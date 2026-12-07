@@ -9,13 +9,13 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS ' + 
 
 function load(fetchAnswer) {
   const els = {};
-  const el = id => els[id] || (els[id] = { id, innerHTML: '', value: 'lab', addEventListener() {} });
+  const el = id => els[id] || (els[id] = { id, innerHTML: '', value: '', addEventListener() {} });
   const ctx = { console: { warn() {}, log() {} }, setTimeout: (f) => { f(); return 0; }, clearTimeout() {}, AbortController: class { constructor() { this.signal = {}; } abort() {} },
     esc: s => String(s == null ? '' : s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c])), nf: v => String(v),
     $: el, ptEmpty: (id, msg) => { el(id).innerHTML = 'EMPTY:' + msg; },
     auth: { currentUser: { getIdToken: async () => 'token' } }, fetch: fetchAnswer };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(FILE, 'utf8') + '\n;this.__t = { LAB, labClean, labByProduct, labRender, labLoad, labStageRow };', ctx);
+  vm.runInContext('const LBR = { tab: "x", from: "2026-12-01", to: "2026-12-05" };\n' + fs.readFileSync(FILE, 'utf8') + '\nfunction lbrDraw() { labRender(); }\n;this.__t = { LAB, labClean, labByProduct, labRender, labLoad, labStageRow };', ctx);
   return { t: ctx.__t, el };
 }
 const dbRow = (product, colour, stage, pieces, days, median, ideal, rej) =>
@@ -46,14 +46,14 @@ const ROWS = [
   const good = load(async () => ({ ok: true, json: async () => ROWS }));
   await good.t.labLoad();
   good.t.LAB.open.add('Tablecloth'); good.t.labRender();
-  const html = good.el('repTable').innerHTML;
+  const html = good.el('lbrBody').innerHTML;
   ok('opened product shows its colour', html.includes('Oak &lt;b&gt;'));
   ok('colour names are escaped', !html.includes('Oak <b>'));
   ok('closed product hides its colours', !html.includes('Emerald Green'));
 
   const bad = load(async () => ({ ok: false, status: 500, text: async () => 'boom' }));
   await bad.t.labLoad();
-  ok('failed read shows the reason and Try again', /Could not load/.test(bad.el('repTable').innerHTML) && /labRetry/.test(bad.el('repTable').innerHTML));
+  ok('failed read shows the reason and Try again', /Could not load/.test(bad.el('lbrBody').innerHTML) && /labRetry/.test(bad.el('lbrBody').innerHTML));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

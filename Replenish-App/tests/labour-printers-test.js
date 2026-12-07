@@ -10,13 +10,13 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS ' + 
 
 function load(fetchAnswer) {
   const els = {};
-  const el = id => els[id] || (els[id] = { id, innerHTML: '', value: 'labp', addEventListener() {} });
+  const el = id => els[id] || (els[id] = { id, innerHTML: '', value: '', addEventListener() {} });
   const ctx = { console: { warn() {}, log() {} }, setTimeout: f => { f(); return 0; }, clearTimeout() {}, AbortController: class { constructor() { this.signal = {}; } abort() {} },
     esc: s => String(s == null ? '' : s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c])), nf: v => String(v),
     $: el, ptEmpty: (id, msg) => { el(id).innerHTML = 'EMPTY:' + msg; }, Date, Math,
     auth: { currentUser: { getIdToken: async () => 'token' } }, fetch: fetchAnswer };
   vm.createContext(ctx);
-  vm.runInContext(SRC + '\n;this.__t = { LABP, labpClean, labpFigures, labpDays, labpPct, labpRender, labpLoad, labpClick };', ctx);
+  vm.runInContext('const LBR = { tab: "x", from: "2026-12-01", to: "2026-12-05" };\n' + SRC + '\nfunction lbrDraw() { labpRender(); }\n;this.__t = { LABP, labpClean, labpFigures, labpDays, labpPct, labpRender, labpLoad, labpClick };', ctx);
   return { t: ctx.__t, el };
 }
 /** A made-up delivery: ordered 1 Nov, due 10 Nov. */
@@ -47,19 +47,19 @@ const ROWS = [
 
   const view = load(async () => ({ ok: true, json: async () => ROWS }));
   await view.t.labpLoad();
-  let html = view.el('repTable').innerHTML;
+  let html = view.el('lbrBody').innerHTML;
   ok('biggest printer first', html.indexOf('Printer A') < html.indexOf('Printer &lt;B&gt;'));
   ok('printer names are escaped', !html.includes('Printer <B>'));
   ok('closed printer hides running/cut', !/>\s*▸ cut</.test(html) && !html.includes('Cotton'));
   ok('receivers listed', html.includes('Taken in by') && html.includes('store1'));
   view.t.labpClick({ target: { closest: s => (s === 'tr.labp-row' ? { getAttribute: () => '|Printer A' } : null) } });
-  html = view.el('repTable').innerHTML;
+  html = view.el('lbrBody').innerHTML;
   ok('opening a printer shows running/cut under it', html.includes('▸ cut'));
   ok('fabric still closed', !html.includes('Cotton'));
 
   const bad = load(async () => ({ ok: false, status: 401, text: async () => 'not an ERP sign-in' }));
   await bad.t.labpLoad();
-  ok('failed read shows the reason and Try again', /Could not load Labour · printers/.test(bad.el('repTable').innerHTML) && /labpRetry/.test(bad.el('repTable').innerHTML));
+  ok('failed read shows the reason and Try again', /Could not load Labour · printers/.test(bad.el('lbrBody').innerHTML) && /labpRetry/.test(bad.el('lbrBody').innerHTML));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

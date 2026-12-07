@@ -854,7 +854,7 @@ const ERP_GROUPS = [
   /* boxes some records still hold for screens that no longer exist — shown so nothing is hidden; they open nothing */
   { name: 'Old screens (no longer in the app)', items: [['ptapp', 'Old Production App'], ['follow', 'Follow-ups (removed)'], ['india', 'India Stock (removed)'], ['prod', 'In Production (removed)']] },
   { name: 'People & pay', items: [['att', 'Attendance'], ['hr', 'Finance & HR']] },
-  { name: 'Reports', items: [['rep', 'Reports'], ['pa', 'Production Analysis'], ['ka', 'Karigar Analysis']] },
+  { name: 'Reports', items: [['rep', 'Reports'], ['pa', 'Production Analysis'], ['ka', 'Karigar Analysis'], ['lbr', 'Labour']] },
 ];
 
 /* The extra powers, beyond opening a screen. Same keys as the access record. */

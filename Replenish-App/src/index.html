@@ -193,12 +193,13 @@
       <a id="tabAccess" class="nav" href="#access" style="display:none">Access</a>
     </div></div>
 
-    <div class="navwrap"><button class="navgrp" id="grpReports" type="button" data-grp="reports" data-tabs="rep,pa,ka">
+    <div class="navwrap"><button class="navgrp" id="grpReports" type="button" data-grp="reports" data-tabs="rep,pa,ka,lbr">
       <span class="caret">&#9656;</span> Reports &amp; analysis</button>
     <div class="navsec" id="secReports">
       <a id="tabRep" class="nav" href="#rep">Reports</a>
       <a id="tabPa" class="nav" href="#pa">Production Analysis</a>
       <a id="tabKa" class="nav" href="#ka">Karigar Analysis</a>
+      <a id="tabLbr" class="nav" href="#lbr">Labour</a>
     </div></div>
 
     <div class="sidefoot">
@@ -1268,9 +1269,6 @@
             <option value="qa">Quality · QC passed = production</option>
             <option value="shpd">Shopify dispatch</option>
             <option value="mtg">Production meeting · weekly</option>
-            <option value="lab">Labour &amp; making time · product → colour → stage</option>
-            <option value="labp">Labour · printers · running/cut → fabric → colour</option>
-            <option value="labpe">Labour · people · department → person → product</option>
           </select>
           <select id="repWk" class="hide" style="flex:0 0 175px" title="Sunday to Saturday. The week we are in is still being worked, so it is not offered."></select>
           <input id="repMonth" type="month" style="flex:0 0 150px">
@@ -1481,6 +1479,7 @@
     <div id="paneGdesk" class="hide"></div>
     <!-- PRINTER LEDGER: what stands with each printer (inventory/printer-ledger.js); drawn only while its switch is on. -->
     <div id="panePled" class="hide"></div>
+    <div id="paneLbr" class="hide"></div>
 
     <div id="paneFlow" class="hide">
       <div class="card" style="padding:12px 14px">

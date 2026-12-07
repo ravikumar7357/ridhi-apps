@@ -1,5 +1,5 @@
-/* ==== LABOUR · PRINTER VIEW · printer → running/cut → fabric → colour (Ravi, 7 Dec 2026) ====
- * Reports & analysis → "Labour · printers". Asked: what each printer prints (running or cut piece, fabric, colour,
+/* ==== LABOUR · PRINTERS TAB · printer → running/cut → fabric → colour (Ravi, 7 Dec 2026) ====
+ * Reports & analysis → Labour → Printers (page shell: reports/labour-page.js). Asked: what each printer prints (running or cut piece, fabric, colour,
  * product), when it delivered against the order and the due date, when our side took it in and who, so the
  * printer's speed can be seen. Rows come from the database door core.labour_printer_deliveries (one row per
  * delivery; supabase/labour_making_time.sql). Reads and retries through labAsk (reports/labour-time.js).
@@ -15,19 +15,19 @@ const LABP_LEVELS = ['printer', 'kind', 'fabric', 'colour'];
 const LABP = { rows: null, busy: false, error: '', open: new Set() };
 
 function labpRender() {
-  if (LABP.busy) return ptEmpty('repTable', 'Loading printer deliveries…');
+  if (LABP.busy) return ptEmpty(LAB_BODY, 'Loading printer deliveries…');
   if (LABP.error) return labpShowError();
-  if (LABP.rows === null) { labpLoad(); return ptEmpty('repTable', 'Loading printer deliveries…'); }
-  $('repKpis').innerHTML = labpKpis(LABP.rows);
-  $('repTable').innerHTML = labpTable(LABP.rows);
+  if (LABP.rows === null) { labpLoad(); return ptEmpty(LAB_BODY, 'Loading printer deliveries…'); }
+  $(LAB_BODY).innerHTML = labpTable(LABP.rows);
 }
 
 async function labpLoad() {
   LABP.busy = true; LABP.error = '';
-  try { LABP.rows = labpClean(await labAsk('labour_printer_deliveries')); }
+  const asked = labRangeKey();
+  try { const rows = labpClean(await labAsk('labour_printer_deliveries', labRange())); if (asked === labRangeKey()) LABP.rows = rows; }
   catch (e) { LABP.error = String((e && e.message) || e); console.warn('Labour · printers: could not load', e); }
   LABP.busy = false;
-  if ($('repView').value === 'labp') labpRender();
+  lbrDraw();
 }
 
 /** Database rows → plain delivery rows. Dates stay YYYY-MM-DD text; a missing date or number stays null. */
@@ -76,25 +76,10 @@ function labpGroup(rows, field) {
   return [...groups].sort((a, b) => b[1].length - a[1].length);
 }
 
-function labpKpis(rows) {
-  const all = labpFigures(rows);
-  const fig = v => (v === null ? '—' : nf(v));
-  return `<div class="kpi" style="flex-basis:100%">
-    <div class="kpihead"><span class="kpiname">Labour · printers</span>
-      <span class="kpiwhen">orders of the last ${LAB_DAYS} days · usual = median · ideal = fastest 25 % · click a row to open it</span></div>
-    <div class="metrics">
-      <div class="metric"><div class="v">${nf(new Set(rows.map(r => r.printer)).size)}</div><div class="l">Printers</div></div>
-      <div class="metric"><div class="v">${nf(all.deliveries)}</div><div class="l">Deliveries</div></div>
-      <div class="metric"><div class="v">${fig(all.usual)}</div><div class="l">Days to deliver (usual)</div></div>
-      <div class="metric"><div class="v"${all.latePct > 50 ? ' style="color:var(--bad)"' : ''}>${fig(all.latePct)}</div><div class="l">Late %</div></div>
-      <div class="metric"><div class="v">${fig(all.daysToTake)}</div><div class="l">Days until we take it in</div></div>
-    </div></div>`;
-}
-
 function labpTable(rows) {
   const head = '<thead><tr>' + ['Printer / running-cut / fabric / colour', 'Deliveries', 'Qty (pcs or m)', 'Days to deliver', 'Ideal', 'Late %', 'Taken in %', 'Days to take in']
     .map((h, i) => `<th${i === 0 ? ' class="frz"' : ' class="num"'}>${h}</th>`).join('') + '</tr></thead><tbody>';
-  if (!rows.length) return head + `<tr><td colspan="8" class="muted">No printer deliveries on orders of the last ${LAB_DAYS} days.</td></tr></tbody>`;
+  if (!rows.length) return head + `<tr><td colspan="8" class="muted">No printer deliveries on deliveries between ${esc(LBR.from)} and ${esc(LBR.to)}.</td></tr></tbody>`;
   return head + labpLevelRows(rows, 0, '') + '</tbody>' + labpReceivers(rows);
 }
 
@@ -131,12 +116,11 @@ function labpReceivers(rows) {
 }
 
 function labpShowError() {
-  $('repKpis').innerHTML = '';
-  $('repTable').innerHTML = `<tbody><tr><td class="bad">Could not load Labour · printers: ${esc(LABP.error)}
+  $(LAB_BODY).innerHTML = `<tbody><tr><td class="bad">Could not load Labour · printers: ${esc(LABP.error)}
     <button type="button" id="labpRetry" style="margin-left:8px">Try again</button></td></tr></tbody>`;
 }
 
-/** Click on the table while the printer view is showing (the listener lives in reports/labour-time.js). */
+/** Click on the table while the printer view is showing (passed on by reports/labour-page.js). */
 function labpClick(e) {
   if (e.target.closest('#labpRetry')) { LABP.error = ''; LABP.rows = null; return labpRender(); }
   const row = e.target.closest('tr.labp-row');

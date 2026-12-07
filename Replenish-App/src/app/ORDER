@@ -134,6 +134,7 @@ reports/meeting.js
 reports/labour-time.js
 reports/labour-printers.js
 reports/labour-people.js
+reports/labour-page.js
 reports/meeting-slides.js
 inventory/fg-other-movements.js
 inventory/fg-receive-excel.js

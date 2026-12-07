@@ -10,7 +10,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS ' + 
 
 function load(fetchAnswer) {
   const els = {};
-  const el = id => els[id] || (els[id] = { id, innerHTML: '', value: 'labpe', addEventListener() {} });
+  const el = id => els[id] || (els[id] = { id, innerHTML: '', value: '', addEventListener() {} });
   const sent = [];
   const ctx = { console: { warn() {}, log() {} }, setTimeout: f => { f(); return 0; }, clearTimeout() {}, AbortController: class { constructor() { this.signal = {}; } abort() {} },
     esc: s => String(s == null ? '' : s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c])), nf: v => String(v),
@@ -18,7 +18,7 @@ function load(fetchAnswer) {
     auth: { currentUser: { getIdToken: async () => 'token' } },
     fetch: async (url, o) => { sent.push(JSON.parse(o.body)); return fetchAnswer(); } };
   vm.createContext(ctx);
-  vm.runInContext(SRC + '\n;this.__t = { LABPE, labpeClean, labpeMarkSingleDays, labpeFigures, labpeLoad, labpeClick, labpeDatesChanged };', ctx);
+  vm.runInContext('const LBR = { tab: "x", from: "2026-12-01", to: "2026-12-05" };\n' + SRC + '\nfunction lbrDraw() { labpeRender(); }\n;this.__t = { LABPE, labpeClean, labpeMarkSingleDays, labpeFigures, labpeLoad, labpeClick };', ctx);
   return { t: ctx.__t, el, sent };
 }
 const work = (o) => Object.assign({ dept: 'Stitching', person: 'Karigar A', product: 'Pillow Cover', colour: 'Blue', day: '2026-12-01', pieces: 40, rejected: 0, waste: null }, o);
@@ -49,22 +49,17 @@ const ROWS = [
   ok('marking does not change the rows it was handed', !('singleDay' in ROWS[0]));
 
   const view = load(async () => ({ ok: true, json: async () => ROWS }));
-  view.t.LABPE.from = '2026-12-01'; view.t.LABPE.to = '2026-12-05';
   await view.t.labpeLoad();
   ok('the date range is what is asked for', view.sent[0].p_from === '2026-12-01' && view.sent[0].p_to === '2026-12-05');
-  let html = view.el('repTable').innerHTML;
+  let html = view.el('lbrBody').innerHTML;
   ok('departments shown, people closed', html.includes('Stitching') && !html.includes('Karigar A'));
   view.t.labpeClick({ target: { closest: s => (s === 'tr.labpe-row' ? { getAttribute: () => '|QC' } : null) } });
-  html = view.el('repTable').innerHTML;
+  html = view.el('lbrBody').innerHTML;
   ok('opening a department shows its people, escaped', html.includes('Checker &lt;X&gt;') && !html.includes('Checker <X>'));
-  view.el('labpeFrom').value = '2026-12-05'; view.el('labpeTo').value = '2026-12-01';
-  view.t.labpeDatesChanged();
-  ok('a backwards date range is not asked for', view.t.LABPE.from === '2026-12-01');
 
   const bad = load(async () => ({ ok: false, status: 400, text: async () => 'dates must be a range' }));
-  bad.t.LABPE.from = '2026-12-01'; bad.t.LABPE.to = '2026-12-05';
   await bad.t.labpeLoad();
-  ok('failed read shows the reason and Try again', /Could not load Labour · people/.test(bad.el('repTable').innerHTML) && /labpeRetry/.test(bad.el('repTable').innerHTML));
+  ok('failed read shows the reason and Try again', /Could not load Labour · people/.test(bad.el('lbrBody').innerHTML) && /labpeRetry/.test(bad.el('lbrBody').innerHTML));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 225 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 226 files of src/ joined into one page.
      The real, grouped source: Replenish-App/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, replenishment, masters, production, vendors, orders, shopify, flow, dashboard, people-pay, inventory, reports, shared, meera
@@ -3128,12 +3128,13 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
       <a id="tabAccess" class="nav" href="#access" style="display:none">Access</a>
     </div></div>
 
-    <div class="navwrap"><button class="navgrp" id="grpReports" type="button" data-grp="reports" data-tabs="rep,pa,ka">
+    <div class="navwrap"><button class="navgrp" id="grpReports" type="button" data-grp="reports" data-tabs="rep,pa,ka,lbr">
       <span class="caret">&#9656;</span> Reports &amp; analysis</button>
     <div class="navsec" id="secReports">
       <a id="tabRep" class="nav" href="#rep">Reports</a>
       <a id="tabPa" class="nav" href="#pa">Production Analysis</a>
       <a id="tabKa" class="nav" href="#ka">Karigar Analysis</a>
+      <a id="tabLbr" class="nav" href="#lbr">Labour</a>
     </div></div>
 
     <div class="sidefoot">
@@ -4203,9 +4204,6 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
             <option value="qa">Quality · QC passed = production</option>
             <option value="shpd">Shopify dispatch</option>
             <option value="mtg">Production meeting · weekly</option>
-            <option value="lab">Labour &amp; making time · product → colour → stage</option>
-            <option value="labp">Labour · printers · running/cut → fabric → colour</option>
-            <option value="labpe">Labour · people · department → person → product</option>
           </select>
           <select id="repWk" class="hide" style="flex:0 0 175px" title="Sunday to Saturday. The week we are in is still being worked, so it is not offered."></select>
           <input id="repMonth" type="month" style="flex:0 0 150px">
@@ -4416,6 +4414,7 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
     <div id="paneGdesk" class="hide"></div>
     <!-- PRINTER LEDGER: what stands with each printer (inventory/printer-ledger.js); drawn only while its switch is on. -->
     <div id="panePled" class="hide"></div>
+    <div id="paneLbr" class="hide"></div>
 
     <div id="paneFlow" class="hide">
       <div class="card" style="padding:12px 14px">
@@ -6438,7 +6437,7 @@ const REPL_TABS = ['repl', 'article', 'target', 'top', 'shopify', 'pack',
    * never built, and pt_cxOrders was never written to. Its pane stays in the page, unreachable. */
   /* Quality Control is three jobs, not one: 'qc' is the checks, 'qcalt' is sending rejects out for
    * alteration, 'qcret' is taking them back. One tab, three grants. */
-  'pmdb', 'mst', 'att', 'pbase', 'pcut', 'ppress', 'qc', 'qcalt', 'qcret', 'ord', 'so', 'vord', 'vreq', 'rfd', 'vend', 'vlog', 'palloc', 'fgi', 'fgacc', 'shpacc', 'vpview', 'fba', 'fab', 'acc', 'rep', 'pa', 'ka', 'hr',
+  'pmdb', 'mst', 'att', 'pbase', 'pcut', 'ppress', 'qc', 'qcalt', 'qcret', 'ord', 'so', 'vord', 'vreq', 'rfd', 'vend', 'vlog', 'palloc', 'fgi', 'fgacc', 'shpacc', 'vpview', 'fba', 'fab', 'acc', 'rep', 'pa', 'ka', 'lbr', 'hr',
   'shop', 'adj', 'shopprod', 'shopret', 'shopbkt', 'dash',
   /* Production flow (test, 2026-10-10): one right per bucket — the same keys as FLOW_BUCKETS in flow/flow-core.js. */
   'flppc', 'fldem', 'flacc', 'flchl', 'flcut', 'flraw', 'flwip',
@@ -6724,7 +6723,7 @@ onAuthStateChanged(auth, async user => {
    * with its own sign-in, and the three read-only views read the factory's database over REST. An
    * account holding only those would otherwise spend its login on reads the rules must refuse, and
    * land on a red "ask an admin for perms.repl" message about a permission it does not need. */
-  const FACTORY_TABS = ['access', 'dash', 'att', 'pmdb', 'mst', 'pbase', 'pcut', 'ppress', 'qc', 'qcalt', 'qcret', 'ord', 'so', 'vord', 'vreq', 'rfd', 'vend', 'palloc', 'fgi', 'fba', 'fab', 'acc', 'rep', 'pa', 'ka', 'hr',
+  const FACTORY_TABS = ['access', 'dash', 'att', 'pmdb', 'mst', 'pbase', 'pcut', 'ppress', 'qc', 'qcalt', 'qcret', 'ord', 'so', 'vord', 'vreq', 'rfd', 'vend', 'palloc', 'fgi', 'fba', 'fab', 'acc', 'rep', 'pa', 'ka', 'lbr', 'hr',
     /* History and Customer Orders are factory screens too; missing here, a login holding History loaded
      * the Replenishment snapshot at sign-in — a vendor's among them. */
     'vlog', 'cx', ...FLOW_TABS,
@@ -7038,7 +7037,7 @@ function navHashPrinter() {
   return /^[A-Za-z0-9_-]{1,20}$/.test(code) ? { code, late: q.get('late') === '1' } : null;
 }
 /* Every screen key with a menu link — the same list showTab keys its table on. */
-const TAB_NAV_IDS = ["repl","article","target","follow","top","india","shopify","prod","pack","att","pmdb","mst","pbase","pcut","ppress","qc","ord","so","vord","vreq","rfd","vend","vlog","cx","palloc","fgi","fba","fab","acc","rep","pa","ka","hr","shop","adj","flow","gdesk","pled","dash","access"];
+const TAB_NAV_IDS = ["repl","article","target","follow","top","india","shopify","prod","pack","att","pmdb","mst","pbase","pcut","ppress","qc","ord","so","vord","vreq","rfd","vend","vlog","cx","palloc","fgi","fba","fab","acc","rep","pa","ka","lbr","hr","shop","adj","flow","gdesk","pled","dash","access"];
 
 /* A Ctrl/Cmd/Shift click opens the link in a new tab or window; it must not ALSO switch this one. The
  * item's own click handler is on the link, so it is stopped here, on the way down. */
@@ -7252,7 +7251,7 @@ const NAV_MAP = { repl: 'tabRepl', article: 'tabArticle', ctrend: 'tabCtrend', t
   top: 'tabTop', india: 'tabIndia', shopify: 'tabShopify', prod: 'tabProd', pack: 'tabPack',
   pmdb: 'tabPmdb', mst: 'tabMst', pbase: 'tabPbase', pcut: 'tabPcut', ppress: 'tabPpress', qc: 'tabQc',
   ord: 'tabOrd', so: 'tabSo', vord: 'tabVord', vreq: 'tabVreq', rfd: 'tabRfd', vend: 'tabVend', vlog: 'tabVlog', cx: 'tabCx',
-  palloc: 'tabPalloc', fgi: 'tabFgi', fba: 'tabFba', fab: 'tabFab', acc: 'tabAcc', rep: 'tabRep', pa: 'tabPa', ka: 'tabKa', att: 'tabAtt', hr: 'tabHr',
+  palloc: 'tabPalloc', fgi: 'tabFgi', fba: 'tabFba', fab: 'tabFab', acc: 'tabAcc', rep: 'tabRep', pa: 'tabPa', ka: 'tabKa', lbr: 'tabLbr', att: 'tabAtt', hr: 'tabHr',
   shop: 'tabShop', adj: 'tabAdj', gdesk: 'tabGdesk', pled: 'tabPled', access: 'tabAccess' };
 
 /** What is on screen right now — so a check that finishes late knows whether to move anybody. */
@@ -7300,15 +7299,15 @@ function showTab(which) {
   if (which === 'shopret') which = 'shop';   // the returns team's only screen, when it is the first one they hold
   if (which === 'shopbkt') which = 'shop';   // the production team's only screen, likewise
   if (which === 'shopprod') which = 'ord';
-  const panes = { access: 'paneAccess', dash: 'paneDash', repl: 'paneRepl', article: 'paneArticle', ctrend: 'paneCtrend', target: 'paneTarget', follow: 'paneFollow', top: 'paneTop', india: 'paneIndia', shopify: 'paneShopify', prod: 'paneProd', pack: 'panePack', att: 'paneAtt', pmdb: 'panePmdb', mst: 'paneMst', pbase: 'panePbase', pcut: 'panePcut', ppress: 'panePpress', qc: 'paneQc', ord: 'paneOrd', so: 'paneSo', vord: 'paneVord', vreq: 'paneVreq', rfd: 'paneRfd', vend: 'paneVend', vlog: 'paneVlog', cx: 'paneCx', palloc: 'panePalloc', fgi: 'paneFgi', fba: 'paneFba', fab: 'paneFab', acc: 'paneAcc', rep: 'paneRep', pa: 'panePa', ka: 'paneKa', hr: 'paneHr', shop: 'paneShop', adj: 'paneAdj', flow: 'paneFlow', gdesk: 'paneGdesk', pled: 'panePled' };
-  const navs = { access: 'tabAccess', dash: 'tabDash', repl: 'tabRepl', article: 'tabArticle', target: 'tabTarget', follow: 'tabFollow', top: 'tabTop', india: 'tabIndia', shopify: 'tabShopify', prod: 'tabProd', pack: 'tabPack', att: 'tabAtt', pmdb: 'tabPmdb', mst: 'tabMst', pbase: 'tabPbase', pcut: 'tabPcut', ppress: 'tabPpress', qc: 'tabQc', ord: 'tabOrd', so: 'tabSo', vord: 'tabVord', vreq: 'tabVreq', rfd: 'tabRfd', vend: 'tabVend', vlog: 'tabVlog', cx: 'tabCx', palloc: 'tabPalloc', fgi: 'tabFgi', fba: 'tabFba', fab: 'tabFab', acc: 'tabAcc', rep: 'tabRep', pa: 'tabPa', ka: 'tabKa', hr: 'tabHr', shop: 'tabShop', adj: 'tabAdj', flow: 'tabFlow', gdesk: 'tabGdesk', pled: 'tabPled' };
+  const panes = { access: 'paneAccess', dash: 'paneDash', repl: 'paneRepl', article: 'paneArticle', ctrend: 'paneCtrend', target: 'paneTarget', follow: 'paneFollow', top: 'paneTop', india: 'paneIndia', shopify: 'paneShopify', prod: 'paneProd', pack: 'panePack', att: 'paneAtt', pmdb: 'panePmdb', mst: 'paneMst', pbase: 'panePbase', pcut: 'panePcut', ppress: 'panePpress', qc: 'paneQc', ord: 'paneOrd', so: 'paneSo', vord: 'paneVord', vreq: 'paneVreq', rfd: 'paneRfd', vend: 'paneVend', vlog: 'paneVlog', cx: 'paneCx', palloc: 'panePalloc', fgi: 'paneFgi', fba: 'paneFba', fab: 'paneFab', acc: 'paneAcc', rep: 'paneRep', pa: 'panePa', ka: 'paneKa', lbr: 'paneLbr', hr: 'paneHr', shop: 'paneShop', adj: 'paneAdj', flow: 'paneFlow', gdesk: 'paneGdesk', pled: 'panePled' };
+  const navs = { access: 'tabAccess', dash: 'tabDash', repl: 'tabRepl', article: 'tabArticle', target: 'tabTarget', follow: 'tabFollow', top: 'tabTop', india: 'tabIndia', shopify: 'tabShopify', prod: 'tabProd', pack: 'tabPack', att: 'tabAtt', pmdb: 'tabPmdb', mst: 'tabMst', pbase: 'tabPbase', pcut: 'tabPcut', ppress: 'tabPpress', qc: 'tabQc', ord: 'tabOrd', so: 'tabSo', vord: 'tabVord', vreq: 'tabVreq', rfd: 'tabRfd', vend: 'tabVend', vlog: 'tabVlog', cx: 'tabCx', palloc: 'tabPalloc', fgi: 'tabFgi', fba: 'tabFba', fab: 'tabFab', acc: 'tabAcc', rep: 'tabRep', pa: 'tabPa', ka: 'tabKa', lbr: 'tabLbr', hr: 'tabHr', shop: 'tabShop', adj: 'tabAdj', flow: 'tabFlow', gdesk: 'tabGdesk', pled: 'tabPled' };
   /* Before anything is shown: hand back what the screen being left was holding. */
   if (TAB_NOW && TAB_NOW !== which) tabShed(TAB_NOW);
   Object.entries(panes).forEach(([k, id]) => $(id).classList.toggle('hide', which !== k));
   Object.entries(navs).forEach(([k, id]) => $(id).classList.toggle('on', which === k));
   if (SHOP_ONLY() && which === 'ord') { $('pageTitle').textContent = 'Shopify Orders'; }
   const TITLES = { dash: 'Dashboard', repl: 'Replenishment', article: 'Article Review', target: 'Revenue Target', follow: 'Ongoing Purchase Order', top: 'Top ASIN Status', india: 'India Stock', shopify: 'Shopify Stock', prod: 'In Production', pack: 'Packing List', plan: 'Action Plan',
-    att: 'Attendance', pmdb: 'Master Database', mst: 'Masters', pbase: 'Job Work Register', pcut: 'Cutting Data', ppress: 'Press Inventory', qc: 'Quality Control', ord: 'Order Console', so: 'Sales Orders', vord: 'Vendor Orders', vreq: 'Vendor Order Requests', rfd: 'RFD Requirements', vend: 'Vendor Portal', vlog: 'History — what printers have sent', cx: 'Customer Orders', palloc: 'Printer Allocation', fgi: 'Finished Goods', fba: 'FBA Dispatch', fab: 'Store Desk', acc: 'Accessories', rep: 'Reports', pa: 'Production Analysis', ka: 'Karigar Analysis', hr: 'Finance & HR', shop: 'Shopify Orders', adj: 'Adjustments', flow: 'Production flow', gdesk: 'Greige Desk (test)', pled: 'Printer Ledger' };
+    att: 'Attendance', pmdb: 'Master Database', mst: 'Masters', pbase: 'Job Work Register', pcut: 'Cutting Data', ppress: 'Press Inventory', qc: 'Quality Control', ord: 'Order Console', so: 'Sales Orders', vord: 'Vendor Orders', vreq: 'Vendor Order Requests', rfd: 'RFD Requirements', vend: 'Vendor Portal', vlog: 'History — what printers have sent', cx: 'Customer Orders', palloc: 'Printer Allocation', fgi: 'Finished Goods', fba: 'FBA Dispatch', fab: 'Store Desk', acc: 'Accessories', rep: 'Reports', pa: 'Production Analysis', ka: 'Karigar Analysis', lbr: 'Labour', hr: 'Finance & HR', shop: 'Shopify Orders', adj: 'Adjustments', flow: 'Production flow', gdesk: 'Greige Desk (test)', pled: 'Printer Ledger' };
   $('pageTitle').textContent = TITLES[which] || 'Replenishment';
   /* The line under a title, and the button that starts work, for the screens that have them. */
   const SUBS = { pbase: 'Track job work issued to karigars and manage receipts' };
@@ -7379,6 +7378,7 @@ function showTab(which) {
   if (which === 'fba') fgiOpen('fba');
   if (which === 'rep') ensureRep();
   if (which === 'pa' || which === 'ka') ensurePa();
+  if (which === 'lbr') lbrOpen();
   if (which === 'fab') ensureFab();
   if (which === 'acc') ensureAcc();
   if (which === 'hr') ensureHr();
@@ -7426,6 +7426,7 @@ $('tabFba').onclick = () => showTab('fba');
 $('tabRep').onclick = () => showTab('rep');
 $('tabPa').onclick = () => showTab('pa');
 $('tabKa').onclick = () => showTab('ka');
+$('tabLbr').onclick = e => { e.preventDefault(); showTab('lbr'); };
 $('tabFab').onclick = () => showTab('fab');
 $('tabAcc').onclick = () => showTab('acc');
 $('tabHr').onclick = () => showTab('hr');
@@ -69408,7 +69409,7 @@ function renderRep() {
   /* Only the controls a report actually uses are shown — a month picker on a report that ignores
    * it is a question the reader will waste time answering. */
   $('repMonth').classList.toggle('hide', v !== 'wpr' && v !== 'ihp' && v !== 'shpd');
-  $('repBrand').classList.toggle('hide', v === 'shpd' || /^lab/.test(v));     // both shops side by side there; labour views have no brand
+  $('repBrand').classList.toggle('hide', v === 'shpd');     // both shops side by side there; labour views have no brand
   $('repWeeks').classList.toggle('hide', v !== 'srpl');
   $('repWk').classList.toggle('hide', v !== 'wow' && v !== 'mtg');
   $('repQ').classList.toggle('hide', v !== 'qa');
@@ -69424,9 +69425,6 @@ function renderRep() {
   if (v === 'fgval') return repRenderFgVal();
   if (v === 'srpl') return repRenderSurplus();
   if (v === 'shpd') return repRenderShopDispatch();
-  if (v === 'lab') return labRender();
-  if (v === 'labp') return labpRender();
-  if (v === 'labpe') return labpeRender();
   return repRenderQa();
 }
 
@@ -70079,8 +70077,8 @@ function mtgExport() {
   ptDownload('production-meeting-' + wk, lines);
 }
 /* ============================== FILE: src/app/reports/labour-time.js ============================== */
-/* ==== LABOUR & MAKING TIME · product type → colour → stage (Ravi, 7 Dec 2026) ====
- * Reports & analysis → "Labour & making time". For each product type, each colour, each stage
+/* ==== LABOUR · ARTICLES TAB · product type → colour → stage (Ravi, 7 Dec 2026) ====
+ * Reports & analysis → Labour → Articles (page shell: reports/labour-page.js). For each product type, each colour, each stage
  * (printing, cutting, stitching, QC): pieces, the usual figure (median), the best-25 % figure ("ideal")
  * and reject / waste %. The figures are worked out in the database (core.labour_making_time,
  * supabase/labour_making_time.sql; rules in docs/labour/PLAN.md); this screen only shows them.
@@ -70093,31 +70091,37 @@ const LAB_DB = {
   url: 'https://xkpktnsdmpkwaingvdbd.supabase.co',          // ERP database (Mumbai)
   key: 'sb_publishable_niq2DDjeCaqJl3_ccv0vtQ_BS8bqQ2Q',     // its publishable key: made for browsers, opens only the doors
 };
-const LAB_DAYS = 90;            // how far back the report looks
 const LAB_MIN_DAYS = 5;         // fewer days than this → "few days", not a standard
 const LAB_TIMEOUT_MS = 30000;
 const LAB_STAGES = { '1 Printing': 'Printing', '2 Cutting': 'Cutting', '3 Stitching': 'Stitching', '4 QC': 'QC' };
+const LAB_BODY = 'lbrBody';       // the table the Labour page shows the open tab in
 const LAB = { rows: null, busy: false, error: '', open: new Set() };
 
 function labRender() {
-  if (LAB.busy) return ptEmpty('repTable', 'Loading making times…');
+  if (LAB.busy) return ptEmpty(LAB_BODY, 'Loading making times…');
   if (LAB.error) return labShowError();
-  if (LAB.rows === null) { labLoad(); return ptEmpty('repTable', 'Loading making times…'); }
-  $('repKpis').innerHTML = labKpis(LAB.rows);
-  $('repTable').innerHTML = labTable(labByProduct(LAB.rows));
+  if (LAB.rows === null) { labLoad(); return ptEmpty(LAB_BODY, 'Loading making times…'); }
+  $(LAB_BODY).innerHTML = labTable(labByProduct(LAB.rows));
 }
 
 async function labLoad() {
   LAB.busy = true; LAB.error = '';
-  try { LAB.rows = labClean(await labAsk('labour_making_time')); }
+  const asked = labRangeKey();
+  try { const rows = labClean(await labAsk('labour_making_time', labRange())); if (asked === labRangeKey()) LAB.rows = rows; }
   catch (e) { LAB.error = String((e && e.message) || e); console.warn('Labour & making time: could not load', e); }
   LAB.busy = false;
-  if ($('repView').value === 'lab') labRender();
+  lbrDraw();
 }
+
+/** The dates the page is set to, as the doors ask for them. */
+function labRange() { return { p_from: LBR.from, p_to: LBR.to }; }
+
+/** Names the dates, so an answer that arrives after the dates were changed is thrown away, not shown. */
+function labRangeKey() { return LBR.from + '..' + LBR.to; }
 
 /** Asks one of the database's labour report doors (read only). One retry after 3 s.
  * Signed-in person only: the database checks the ERP sign-in itself. Answers the raw list. */
-async function labAsk(door, ask = { p_days: LAB_DAYS }) {
+async function labAsk(door, ask) {
   const user = typeof auth !== 'undefined' && auth && auth.currentUser;
   if (!user) throw new Error('Please sign in again.');
   const token = await user.getIdToken();
@@ -70171,24 +70175,10 @@ function labByProduct(rows) {
   }).sort((a, b) => b.pieces - a.pieces);
 }
 
-function labKpis(rows) {
-  const stitch = rows.filter(r => r.stage === 'Stitching' && r.days >= LAB_MIN_DAYS);
-  const products = new Set(rows.map(r => r.product)).size;
-  const colours = new Set(rows.map(r => r.product + '|' + r.colour)).size;
-  return `<div class="kpi" style="flex-basis:100%">
-    <div class="kpihead"><span class="kpiname">Labour &amp; making time</span>
-      <span class="kpiwhen">last ${LAB_DAYS} days · usual = median · ideal = best 25 % · click a product to open its colours</span></div>
-    <div class="metrics">
-      <div class="metric"><div class="v">${nf(products)}</div><div class="l">Product types</div></div>
-      <div class="metric"><div class="v">${nf(colours)}</div><div class="l">Product + colour</div></div>
-      <div class="metric"><div class="v">${nf(stitch.length)}</div><div class="l">With a stitching time (≥ ${LAB_MIN_DAYS} days)</div></div>
-    </div></div>`;
-}
-
 function labTable(products) {
   const head = '<thead><tr>' + ['Product / colour / stage', 'Pieces', 'Days', 'Usual', 'Ideal', 'Unit', 'Reject / waste %']
     .map((h, i) => `<th${i === 0 ? ' class="frz"' : (i < 5 || i === 6 ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead><tbody>';
-  if (!products.length) return head + `<tr><td colspan="7" class="muted">No production in the last ${LAB_DAYS} days.</td></tr></tbody>`;
+  if (!products.length) return head + `<tr><td colspan="7" class="muted">No production between ${esc(LBR.from)} and ${esc(LBR.to)}.</td></tr></tbody>`;
   return head + products.map(labProductRows).join('') + '</tbody>';
 }
 
@@ -70213,26 +70203,23 @@ function labStageRow(r) {
 }
 
 function labShowError() {
-  $('repKpis').innerHTML = '';
-  $('repTable').innerHTML = `<tbody><tr><td class="bad">Could not load Labour &amp; making time: ${esc(LAB.error)}
+  $(LAB_BODY).innerHTML = `<tbody><tr><td class="bad">Could not load Labour · articles: ${esc(LAB.error)}
     <button type="button" id="labRetry" style="margin-left:8px">Try again</button></td></tr></tbody>`;
 }
 
-/* One listener on the table (it is redrawn often): open/close a product, or try the read again. */
-$('repTable').addEventListener('click', e => {
-  if ($('repView').value === 'labp') return labpClick(e);
-  if ($('repView').value === 'labpe') return labpeClick(e);
-  if ($('repView').value !== 'lab') return;
+/** A click inside the Labour page's table, passed on to the tab that is open (called by reports/labour-page.js).
+ * Open/close a product, or try the read again. */
+function labClick(e) {
   if (e.target.closest('#labRetry')) { LAB.error = ''; LAB.rows = null; return labRender(); }
   const row = e.target.closest('tr.lab-product');
   if (!row) return;
   const name = row.getAttribute('data-lab');
   if (LAB.open.has(name)) LAB.open.delete(name); else LAB.open.add(name);
   labRender();
-});
+}
 /* ============================== FILE: src/app/reports/labour-printers.js ============================== */
-/* ==== LABOUR · PRINTER VIEW · printer → running/cut → fabric → colour (Ravi, 7 Dec 2026) ====
- * Reports & analysis → "Labour · printers". Asked: what each printer prints (running or cut piece, fabric, colour,
+/* ==== LABOUR · PRINTERS TAB · printer → running/cut → fabric → colour (Ravi, 7 Dec 2026) ====
+ * Reports & analysis → Labour → Printers (page shell: reports/labour-page.js). Asked: what each printer prints (running or cut piece, fabric, colour,
  * product), when it delivered against the order and the due date, when our side took it in and who, so the
  * printer's speed can be seen. Rows come from the database door core.labour_printer_deliveries (one row per
  * delivery; supabase/labour_making_time.sql). Reads and retries through labAsk (reports/labour-time.js).
@@ -70248,19 +70235,19 @@ const LABP_LEVELS = ['printer', 'kind', 'fabric', 'colour'];
 const LABP = { rows: null, busy: false, error: '', open: new Set() };
 
 function labpRender() {
-  if (LABP.busy) return ptEmpty('repTable', 'Loading printer deliveries…');
+  if (LABP.busy) return ptEmpty(LAB_BODY, 'Loading printer deliveries…');
   if (LABP.error) return labpShowError();
-  if (LABP.rows === null) { labpLoad(); return ptEmpty('repTable', 'Loading printer deliveries…'); }
-  $('repKpis').innerHTML = labpKpis(LABP.rows);
-  $('repTable').innerHTML = labpTable(LABP.rows);
+  if (LABP.rows === null) { labpLoad(); return ptEmpty(LAB_BODY, 'Loading printer deliveries…'); }
+  $(LAB_BODY).innerHTML = labpTable(LABP.rows);
 }
 
 async function labpLoad() {
   LABP.busy = true; LABP.error = '';
-  try { LABP.rows = labpClean(await labAsk('labour_printer_deliveries')); }
+  const asked = labRangeKey();
+  try { const rows = labpClean(await labAsk('labour_printer_deliveries', labRange())); if (asked === labRangeKey()) LABP.rows = rows; }
   catch (e) { LABP.error = String((e && e.message) || e); console.warn('Labour · printers: could not load', e); }
   LABP.busy = false;
-  if ($('repView').value === 'labp') labpRender();
+  lbrDraw();
 }
 
 /** Database rows → plain delivery rows. Dates stay YYYY-MM-DD text; a missing date or number stays null. */
@@ -70309,25 +70296,10 @@ function labpGroup(rows, field) {
   return [...groups].sort((a, b) => b[1].length - a[1].length);
 }
 
-function labpKpis(rows) {
-  const all = labpFigures(rows);
-  const fig = v => (v === null ? '—' : nf(v));
-  return `<div class="kpi" style="flex-basis:100%">
-    <div class="kpihead"><span class="kpiname">Labour · printers</span>
-      <span class="kpiwhen">orders of the last ${LAB_DAYS} days · usual = median · ideal = fastest 25 % · click a row to open it</span></div>
-    <div class="metrics">
-      <div class="metric"><div class="v">${nf(new Set(rows.map(r => r.printer)).size)}</div><div class="l">Printers</div></div>
-      <div class="metric"><div class="v">${nf(all.deliveries)}</div><div class="l">Deliveries</div></div>
-      <div class="metric"><div class="v">${fig(all.usual)}</div><div class="l">Days to deliver (usual)</div></div>
-      <div class="metric"><div class="v"${all.latePct > 50 ? ' style="color:var(--bad)"' : ''}>${fig(all.latePct)}</div><div class="l">Late %</div></div>
-      <div class="metric"><div class="v">${fig(all.daysToTake)}</div><div class="l">Days until we take it in</div></div>
-    </div></div>`;
-}
-
 function labpTable(rows) {
   const head = '<thead><tr>' + ['Printer / running-cut / fabric / colour', 'Deliveries', 'Qty (pcs or m)', 'Days to deliver', 'Ideal', 'Late %', 'Taken in %', 'Days to take in']
     .map((h, i) => `<th${i === 0 ? ' class="frz"' : ' class="num"'}>${h}</th>`).join('') + '</tr></thead><tbody>';
-  if (!rows.length) return head + `<tr><td colspan="8" class="muted">No printer deliveries on orders of the last ${LAB_DAYS} days.</td></tr></tbody>`;
+  if (!rows.length) return head + `<tr><td colspan="8" class="muted">No printer deliveries on deliveries between ${esc(LBR.from)} and ${esc(LBR.to)}.</td></tr></tbody>`;
   return head + labpLevelRows(rows, 0, '') + '</tbody>' + labpReceivers(rows);
 }
 
@@ -70364,12 +70336,11 @@ function labpReceivers(rows) {
 }
 
 function labpShowError() {
-  $('repKpis').innerHTML = '';
-  $('repTable').innerHTML = `<tbody><tr><td class="bad">Could not load Labour · printers: ${esc(LABP.error)}
+  $(LAB_BODY).innerHTML = `<tbody><tr><td class="bad">Could not load Labour · printers: ${esc(LABP.error)}
     <button type="button" id="labpRetry" style="margin-left:8px">Try again</button></td></tr></tbody>`;
 }
 
-/** Click on the table while the printer view is showing (the listener lives in reports/labour-time.js). */
+/** Click on the table while the printer view is showing (passed on by reports/labour-page.js). */
 function labpClick(e) {
   if (e.target.closest('#labpRetry')) { LABP.error = ''; LABP.rows = null; return labpRender(); }
   const row = e.target.closest('tr.labp-row');
@@ -70379,9 +70350,9 @@ function labpClick(e) {
   labpRender();
 }
 /* ============================== FILE: src/app/reports/labour-people.js ============================== */
-/* ==== LABOUR · PEOPLE VIEW · department → person → product → colour (Ravi, 7 Dec 2026) ====
- * Reports & analysis → "Labour · people". Asked: "isme labours ka data bhi ho" — each person's output,
- * speed and quality, for any dates (Se / Tak). Rows come from the database door core.labour_people
+/* ==== LABOUR · PEOPLE TAB · department → person → product → colour (Ravi, 7 Dec 2026) ====
+ * Reports & analysis → Labour → People (page shell: reports/labour-page.js). Asked: "isme labours ka data bhi ho" — each person's output,
+ * speed and quality, for the dates chosen on the page. Rows come from the database door core.labour_people
  * (one row per person, day, product, colour; supabase/labour_making_time.sql), read through labAsk
  * (reports/labour-time.js); grouping and middles use labpGroup / labpPct (reports/labour-printers.js).
  *
@@ -70396,33 +70367,23 @@ function labpClick(e) {
  * Errors: a failed read shows the reason and Try again, never an empty table.
  */
 const LABPE_LEVELS = ['dept', 'person', 'product', 'colour'];
-const LABPE_DEFAULT_DAYS = 30;
 const LABPE_WORK_MINUTES = 480;
-const LABPE = { rows: null, busy: false, error: '', open: new Set(), from: '', to: '' };
+const LABPE = { rows: null, busy: false, error: '', open: new Set() };
 
 function labpeRender() {
-  labpeDefaultDates();
-  if (LABPE.busy) return ptEmpty('repTable', 'Loading people…');
-  $('repKpis').innerHTML = labpeHeader(LABPE.rows || []);
+  if (LABPE.busy) return ptEmpty(LAB_BODY, 'Loading people…');
   if (LABPE.error) return labpeShowError();
-  if (LABPE.rows === null) { labpeLoad(); return ptEmpty('repTable', 'Loading people…'); }
-  $('repTable').innerHTML = labpeTable(LABPE.rows);
-}
-
-/** Last 30 days up to today, India time, the first time the view opens. */
-function labpeDefaultDates() {
-  if (LABPE.from && LABPE.to) return;
-  const today = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
-  LABPE.to = today;
-  LABPE.from = new Date(Date.parse(today + 'T00:00:00Z') - (LABPE_DEFAULT_DAYS - 1) * 86400000).toISOString().slice(0, 10);
+  if (LABPE.rows === null) { labpeLoad(); return ptEmpty(LAB_BODY, 'Loading people…'); }
+  $(LAB_BODY).innerHTML = labpeTable(LABPE.rows);
 }
 
 async function labpeLoad() {
   LABPE.busy = true; LABPE.error = '';
-  try { LABPE.rows = labpeMarkSingleDays(labpeClean(await labAsk('labour_people', { p_from: LABPE.from, p_to: LABPE.to }))); }
+  const asked = labRangeKey();
+  try { const rows = labpeMarkSingleDays(labpeClean(await labAsk('labour_people', labRange()))); if (asked === labRangeKey()) LABPE.rows = rows; }
   catch (e) { LABPE.error = String((e && e.message) || e); console.warn('Labour · people: could not load', e); }
   LABPE.busy = false;
-  if ($('repView').value === 'labpe') labpeRender();
+  lbrDraw();
 }
 
 function labpeClean(list) {
@@ -70470,23 +70431,10 @@ function labpeFigures(rows) {
   };
 }
 
-function labpeHeader(rows) {
-  const people = new Set(rows.map(r => r.dept + '|' + r.person)).size;
-  return `<div class="kpi" style="flex-basis:100%">
-    <div class="kpihead"><span class="kpiname">Labour · people</span>
-      <span class="kpiwhen">usual = median · best/ideal = top 25 % · min per piece = stitching days on one product + colour · click a row to open it</span></div>
-    <div class="metrics" style="align-items:flex-end">
-      <label class="metric"><div class="l">From</div><input type="date" id="labpeFrom" value="${esc(LABPE.from)}"></label>
-      <label class="metric"><div class="l">To</div><input type="date" id="labpeTo" value="${esc(LABPE.to)}"></label>
-      <div class="metric"><div class="v">${nf(people)}</div><div class="l">People</div></div>
-      <div class="metric"><div class="v">${nf(Math.round(rows.reduce((s, r) => s + r.pieces, 0)))}</div><div class="l">Pieces</div></div>
-    </div></div>`;
-}
-
 function labpeTable(rows) {
   const head = '<thead><tr>' + ['Department / person / product / colour', 'Days', 'Pieces', 'Pieces/day', 'Best/day', 'Min/piece', 'Ideal min', 'Reject %', 'Waste']
     .map((h, i) => `<th${i === 0 ? ' class="frz"' : ' class="num"'}>${h}</th>`).join('') + '</tr></thead><tbody>';
-  if (!rows.length) return head + `<tr><td colspan="9" class="muted">No work entered between ${esc(LABPE.from)} and ${esc(LABPE.to)}.</td></tr></tbody>`;
+  if (!rows.length) return head + `<tr><td colspan="9" class="muted">No work entered between ${esc(LBR.from)} and ${esc(LBR.to)}.</td></tr></tbody>`;
   return head + labpeLevelRows(rows, 0, '') + '</tbody>';
 }
 
@@ -70509,11 +70457,11 @@ function labpeLevelRows(rows, depth, parentKey) {
 }
 
 function labpeShowError() {
-  $('repTable').innerHTML = `<tbody><tr><td class="bad">Could not load Labour · people: ${esc(LABPE.error)}
+  $(LAB_BODY).innerHTML = `<tbody><tr><td class="bad">Could not load Labour · people: ${esc(LABPE.error)}
     <button type="button" id="labpeRetry" style="margin-left:8px">Try again</button></td></tr></tbody>`;
 }
 
-/** Click on the table while the people view is showing (the listener lives in reports/labour-time.js). */
+/** Click on the table while the people view is showing (passed on by reports/labour-page.js). */
 function labpeClick(e) {
   if (e.target.closest('#labpeRetry')) { LABPE.error = ''; LABPE.rows = null; return labpeRender(); }
   const row = e.target.closest('tr.labpe-row');
@@ -70522,18 +70470,226 @@ function labpeClick(e) {
   if (LABPE.open.has(key)) LABPE.open.delete(key); else LABPE.open.add(key);
   labpeRender();
 }
+/* ============================== FILE: src/app/reports/labour-page.js ============================== */
+/* ==== LABOUR PAGE · Reports & analysis → Labour (Ravi, 7 Dec 2026: "mujhe ek complete page alag chahiye") ====
+ * One admin-only page: summary cards on top, four tabs (Articles, Printers, People, Printer score), one Se–Tak
+ * date range for all of them, an Excel (CSV) download per tab. The tabs themselves live in labour-time.js (Articles),
+ * labour-printers.js, labour-people.js; this file is the page around them, the printer score and the downloads.
+ * The figures come from three database doors that only an admin may open (supabase/labour_making_time.sql);
+ * hiding the tab is only the front door. Rules behind every figure: docs/labour/PLAN.md.
+ *
+ * PRINTER SCORE (out of 100), cut and running printers ranked separately:
+ *   Speed   40 = 40 × (fastest printer's usual days to deliver ÷ this printer's usual days), same kind.
+ *   On time 30 = 30 × (100 − late %) ÷ 100.
+ *   Quality 30 = not counted yet: QC does not yet note which printer a reject belongs to. Until it does, the score is
+ *               worked out on the 70 points that exist and shown out of 100, with the quality part marked pending.
+ *   Fewer than LBR_MIN_DELIVERIES deliveries: "data kam", listed without a rank.
+ * Errors: a failed read shows its reason and Try again in the table (see the tabs); the page never shows an empty
+ * table that looks like "no work done".
+ */
+const LBR_MIN_DELIVERIES = 5;     // fewer deliveries than this: the printer's score is "data kam"
+const LBR_SPEED_POINTS = 40;
+const LBR_ON_TIME_POINTS = 30;
+const LBR_DEFAULT_DAYS = 30;
+const LBR_TABS = [['art', 'Articles'], ['prn', 'Printers'], ['ppl', 'People'], ['score', 'Printer score']];
+const LBR_QUICK = [['week', 'Is hafte'], ['d30', 'Pichle 30 din'], ['month', 'Is mahine'], ['lastmonth', 'Pichle mahine'], ['d90', 'Pichle 90 din']];
+const LBR = { tab: 'art', from: '', to: '', built: false };
 
-/** New dates: read again for that range (only a full, in-order range is asked for). */
-function labpeDatesChanged() {
-  const from = $('labpeFrom') && $('labpeFrom').value, to = $('labpeTo') && $('labpeTo').value;
-  if (!from || !to || to < from) return;
-  LABPE.from = from; LABPE.to = to; LABPE.rows = null; LABPE.error = '';
-  labpeRender();
+/** The Labour tab was opened: first time builds the page and asks for the last 30 days; later opens just show it. */
+function lbrOpen() {
+  if (!LBR.built) {
+    const range = lbrQuickRange('d30', lbrToday());
+    LBR.from = range.from; LBR.to = range.to;
+    $('paneLbr').innerHTML = lbrShell();
+    LBR.built = true;
+  }
+  lbrDraw();
 }
 
-$('repKpis').addEventListener('change', e => {
-  if ($('repView').value !== 'labpe') return;
-  if (e.target && (e.target.id === 'labpeFrom' || e.target.id === 'labpeTo')) labpeDatesChanged();
+/** Today's business date, India time (YYYY-MM-DD). */
+function lbrToday() { return new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10); }
+
+function lbrDayMs(day) { return Date.parse(day + 'T00:00:00Z'); }
+function lbrDayText(ms) { return new Date(ms).toISOString().slice(0, 10); }
+
+/** The Se–Tak dates a quick button stands for, worked from today's date. */
+function lbrQuickRange(kind, today) {
+  const t = lbrDayMs(today), dayMs = 86400000, d = new Date(t);
+  const monthStart = lbrDayText(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+  if (kind === 'week') return { from: lbrDayText(t - ((d.getUTCDay() + 6) % 7) * dayMs), to: today };
+  if (kind === 'month') return { from: monthStart, to: today };
+  if (kind === 'lastmonth') return { from: lbrDayText(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)), to: lbrDayText(lbrDayMs(monthStart) - dayMs) };
+  const days = kind === 'd90' ? 90 : LBR_DEFAULT_DAYS;
+  return { from: lbrDayText(t - (days - 1) * dayMs), to: today };
+}
+
+function lbrShell() {
+  const tabs = LBR_TABS.map(([key, name]) => `<button type="button" class="ghost lbr-tab" data-lbr-tab="${key}">${name}</button>`).join(' ');
+  const quick = LBR_QUICK.map(([key, name]) => `<button type="button" class="ghost" data-lbr-quick="${key}">${name}</button>`).join(' ');
+  return `<div class="card" style="padding:12px 14px">
+    <div class="toolbar" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+      <label>Se <input type="date" id="lbrFrom" value="${esc(LBR.from)}"></label>
+      <label>Tak <input type="date" id="lbrTo" value="${esc(LBR.to)}"></label>
+      ${quick}
+      <span style="flex:1"></span>
+      <button type="button" id="lbrExport" title="Download this tab as an Excel (CSV) file">Excel download</button>
+    </div>
+    <div class="muted" style="margin-top:6px">Usual = median · ideal = best 25 % · figures from work entered in these dates · only admins can open this page</div>
+  </div>
+  <div id="lbrCards" class="kpis" style="margin-top:10px"></div>
+  <div class="toolbar" style="margin-top:10px;gap:6px">${tabs}</div>
+  <div class="card xlwrap" style="margin-top:12px"><table class="xl" id="${LAB_BODY}"></table></div>`;
+}
+
+/** Draws the cards, the tab buttons, the dates and the open tab. Called when the page opens and whenever a read finishes. */
+function lbrDraw() {
+  if (!LBR.built || !$('lbrCards')) return;
+  $('lbrCards').innerHTML = lbrCards();
+  if ($('lbrFrom')) { $('lbrFrom').value = LBR.from; $('lbrTo').value = LBR.to; }
+  document.querySelectorAll('#paneLbr .lbr-tab').forEach(b => {
+    const on = b.getAttribute('data-lbr-tab') === LBR.tab;
+    b.classList.toggle('on', on); b.style.fontWeight = on ? '700' : '400';
+  });
+  if (LBR.tab === 'art') labRender();
+  else if (LBR.tab === 'prn') labpRender();
+  else if (LBR.tab === 'ppl') labpeRender();
+  else lbrScoreRender();
+}
+
+/** New dates (only a full, in-order range is asked for): every tab reads again for them. */
+function lbrSetRange(from, to) {
+  if (!from || !to || to < from) return;
+  LBR.from = from; LBR.to = to;
+  [LAB, LABP, LABPE].forEach(view => { view.rows = null; view.error = ''; });
+  lbrDraw();
+}
+
+function lbrCards() {
+  const deliveries = LABP.rows ? labpFigures(LABP.rows) : null;
+  const people = LABPE.rows ? lbrPeopleTotals(LABPE.rows) : null;
+  const fig = v => (v === null || v === undefined ? '…' : nf(v));
+  const card = (value, label, bad) => `<div class="metric"><div class="v"${bad ? ' style="color:var(--bad)"' : ''}>${value}</div><div class="l">${label}</div></div>`;
+  return `<div class="kpi" style="flex-basis:100%"><div class="metrics">
+    ${card(LABP.rows ? nf(new Set(LABP.rows.map(r => r.printer)).size) : '…', 'Printers')}
+    ${card(fig(deliveries && deliveries.deliveries), 'Printer deliveries')}
+    ${card(fig(deliveries && deliveries.usual), 'Days to deliver (usual)')}
+    ${card(fig(deliveries && deliveries.latePct), 'Late %', deliveries && deliveries.latePct > 50)}
+    ${card(fig(people && people.people), 'People')}
+    ${card(fig(people && people.pieces), 'Pieces handled')}
+    ${card(fig(people && people.rejectPct), 'Stitching + QC reject %')}
+  </div></div>`;
+}
+
+function lbrPeopleTotals(rows) {
+  const work = rows.filter(r => r.dept === 'Stitching' || r.dept === 'QC');
+  const pieces = work.reduce((s, r) => s + r.pieces, 0), rejected = work.reduce((s, r) => s + r.rejected, 0);
+  const base = pieces + work.filter(r => r.dept === 'Stitching').reduce((s, r) => s + r.rejected, 0);
+  return { people: new Set(rows.map(r => r.dept + '|' + r.person)).size, pieces: Math.round(rows.reduce((s, r) => s + r.pieces, 0)),
+    rejectPct: base ? Math.round(rejected * 1000 / base) / 10 : null };
+}
+
+/* ---- Printer score ---- */
+
+/** One score row per printer and kind (cut / running), from the printer delivery rows. Ranked inside each kind. */
+function lbrScores(rows) {
+  const entries = [];
+  labpGroup(rows, 'printer').forEach(([printer, list]) => labpGroup(list, 'kind').forEach(([kind, own]) => {
+    const f = labpFigures(own);
+    entries.push({ printer, kind, deliveries: f.deliveries, usual: f.usual, latePct: f.latePct, few: f.deliveries < LBR_MIN_DELIVERIES });
+  }));
+  const fastest = {};
+  entries.filter(e => !e.few && e.usual !== null).forEach(e => {
+    fastest[e.kind] = Math.min(fastest[e.kind] === undefined ? Infinity : fastest[e.kind], Math.max(e.usual, 0.5));
+  });
+  const scored = entries.map(e => lbrScoreOne(e, fastest[e.kind]));
+  const kinds = [...new Set(scored.map(e => e.kind))];
+  return kinds.flatMap(kind => {
+    const ranked = scored.filter(e => e.kind === kind && e.score !== null).sort((a, b) => b.score - a.score);
+    ranked.forEach((e, i) => { e.rank = i + 1; });
+    return ranked.concat(scored.filter(e => e.kind === kind && e.score === null));
+  });
+}
+
+/** Points for one printer. The score is out of 100 on the points that can be measured (quality is pending). */
+function lbrScoreOne(entry, fastestUsual) {
+  const out = Object.assign({ speedPts: null, onTimePts: null, available: 0, score: null, rank: null }, entry);
+  if (entry.few) return out;
+  if (entry.usual !== null && fastestUsual) { out.speedPts = Math.round(LBR_SPEED_POINTS * fastestUsual / Math.max(entry.usual, 0.5) * 10) / 10; out.available += LBR_SPEED_POINTS; }
+  if (entry.latePct !== null) { out.onTimePts = Math.round(LBR_ON_TIME_POINTS * (100 - entry.latePct)) / 100; out.available += LBR_ON_TIME_POINTS; }
+  if (!out.available) return out;
+  out.score = Math.round(((out.speedPts || 0) + (out.onTimePts || 0)) * 100 / out.available);
+  return out;
+}
+
+function lbrScoreRender() {
+  if (LABP.busy) return ptEmpty(LAB_BODY, 'Loading printer deliveries…');
+  if (LABP.error) return labpShowError();
+  if (LABP.rows === null) { labpLoad(); return ptEmpty(LAB_BODY, 'Loading printer deliveries…'); }
+  $(LAB_BODY).innerHTML = lbrScoreTable(lbrScores(LABP.rows));
+}
+
+function lbrScoreTable(scores) {
+  const head = '<thead><tr>' + ['Rank', 'Printer', 'Kind', 'Deliveries', 'Usual days', 'Late %', 'Speed /40', 'On time /30', 'Quality /30', 'Score /100']
+    .map((h, i) => `<th${i === 1 || i === 2 ? '' : ' class="num"'}>${h}</th>`).join('') + '</tr></thead><tbody>';
+  if (!scores.length) return head + `<tr><td colspan="10" class="muted">No printer deliveries between ${esc(LBR.from)} and ${esc(LBR.to)}.</td></tr></tbody>`;
+  const fig = v => (v === null ? '—' : nf(v));
+  return head + scores.map(s => `<tr${s.few ? ' style="opacity:.55"' : ''}>
+    <td class="num">${s.rank === null ? '' : s.rank}</td><td style="font-weight:700">${esc(s.printer)}</td><td>${esc(s.kind)}</td>
+    <td class="num">${nf(s.deliveries)}</td><td class="num">${fig(s.usual)}</td>
+    <td class="num"${s.latePct > 50 ? ' style="color:var(--bad)"' : ''}>${fig(s.latePct)}</td>
+    ${s.few ? `<td colspan="3" class="muted">data kam (under ${LBR_MIN_DELIVERIES} deliveries)</td><td></td>`
+      : `<td class="num">${fig(s.speedPts)}</td><td class="num">${fig(s.onTimePts)}</td><td class="muted num">pending</td>
+         <td class="num" style="font-weight:700">${fig(s.score)}</td>`}</tr>`).join('')
+    + `<tr><td colspan="10" class="muted" style="padding-top:12px">Score is worked out on the 70 points that can be measured today and shown out of 100.
+      Quality (30) joins when QC notes which printer a reject belongs to. Cut and running are ranked separately.</td></tr></tbody>`;
+}
+
+/* ---- Excel (CSV) downloads: one list of columns and rows per tab ---- */
+
+function lbrExportArticles(rows) {
+  return { name: 'labour-articles', cols: ['Product', 'Colour', 'Stage', 'Pieces', 'Days', 'Usual', 'Ideal', 'Unit', 'Reject / waste %'],
+    rows: rows.map(r => [r.product, r.colour, r.stage, r.pieces, r.days, r.median, r.ideal, r.unit, r.rejectPct]) };
+}
+
+function lbrExportPrinters(rows) {
+  const groups = new Map();
+  rows.forEach(r => { const k = [r.printer, r.kind, r.fabric, r.colour].join('\u0001'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+  return { name: 'labour-printers', cols: ['Printer', 'Running / cut', 'Fabric', 'Colour', 'Deliveries', 'Qty (pcs or m)', 'Days to deliver (usual)', 'Ideal', 'Late %', 'Taken in %', 'Days to take in'],
+    rows: [...groups].map(([k, list]) => { const f = labpFigures(list); return k.split('\u0001').concat([f.deliveries, Math.round(f.qty), f.usual, f.ideal, f.latePct, f.takenPct, f.daysToTake]); }) };
+}
+
+function lbrExportPeople(rows) {
+  const groups = new Map();
+  rows.forEach(r => { const k = [r.dept, r.person, r.product, r.colour].join('\u0001'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+  return { name: 'labour-people', cols: ['Department', 'Person', 'Product', 'Colour', 'Days', 'Pieces', 'Pieces/day', 'Best/day', 'Min/piece', 'Ideal min', 'Reject %', 'Waste'],
+    rows: [...groups].map(([k, list]) => { const f = labpeFigures(list); return k.split('\u0001').concat([f.days, Math.round(f.pieces), f.usualPerDay, f.bestPerDay, f.minUsual, f.minIdeal, f.rejectPct, f.waste]); }) };
+}
+
+function lbrExportScores(scores) {
+  return { name: 'labour-printer-score', cols: ['Rank', 'Printer', 'Kind', 'Deliveries', 'Usual days', 'Late %', 'Speed /40', 'On time /30', 'Score /100', 'Note'],
+    rows: scores.map(s => [s.rank, s.printer, s.kind, s.deliveries, s.usual, s.latePct, s.speedPts, s.onTimePts, s.score, s.few ? 'data kam' : 'quality pending']) };
+}
+
+/** The open tab as a download; says so when there is nothing loaded yet. */
+function lbrExport() {
+  const source = { art: [LAB, lbrExportArticles], prn: [LABP, lbrExportPrinters], ppl: [LABPE, lbrExportPeople], score: [LABP, rows => lbrExportScores(lbrScores(rows))] }[LBR.tab];
+  if (!source[0].rows) return toast('Labour: this tab is still loading — try again in a moment.');
+  const file = source[1](source[0].rows);
+  csvDownload(file.name + '-' + LBR.from + '-to-' + LBR.to, file.cols, file.rows);
+}
+
+/* ---- Clicks on the page: one listener, the page's own buttons first, then the open tab's rows ---- */
+$('paneLbr').addEventListener('click', e => {
+  const tab = e.target.closest('[data-lbr-tab]'), quick = e.target.closest('[data-lbr-quick]');
+  if (tab) { LBR.tab = tab.getAttribute('data-lbr-tab'); return lbrDraw(); }
+  if (quick) { const r = lbrQuickRange(quick.getAttribute('data-lbr-quick'), lbrToday()); return lbrSetRange(r.from, r.to); }
+  if (e.target.closest('#lbrExport')) return lbrExport();
+  if (LBR.tab === 'art') labClick(e);
+  else if (LBR.tab === 'prn') labpClick(e);
+  else if (LBR.tab === 'ppl') labpeClick(e);
+});
+$('paneLbr').addEventListener('change', e => {
+  if (e.target && (e.target.id === 'lbrFrom' || e.target.id === 'lbrTo')) lbrSetRange($('lbrFrom').value, $('lbrTo').value);
 });
 /* ============================== FILE: src/app/reports/meeting-slides.js ============================== */
 /* ================= PRODUCTION MEETING — PRESENT AS SLIDES =================
@@ -103752,7 +103908,7 @@ const ACX_SIDE = 'erp';
  * never turns perms.repl on (canRepl in the Firestore rules: read of config/api and the snapshot). Same list as Sellora's
  * admin-access.js FACTORY_SECTIONS — change one, change both. */
 const FACTORY_SECTIONS = ['pmdb', 'mst', 'pbase', 'pcut', 'ppress', 'qc', 'qcalt', 'qcret', 'ord', 'so', 'vord', 'vreq', 'rfd', 'att',
-  'hr', 'vend', 'vlog', 'cx', 'palloc', 'fgi', 'fgacc', 'fba', 'fab', 'acc', 'rep', 'pa', 'ka', 'shpacc', 'vpview',
+  'hr', 'vend', 'vlog', 'cx', 'palloc', 'fgi', 'fgacc', 'fba', 'fab', 'acc', 'rep', 'pa', 'ka', 'lbr', 'shpacc', 'vpview',
   'flppc', 'fldem', 'flacc', 'flchl', 'flcut', 'flraw', 'flwip', 'flprn', 'gdesk', 'gdled', 'gdledit', 'gdappr', 'gdcut', 'gdpo', 'gdpoappr', 'pled', 'pledadd', 'pledfix'];
 
 /* ---- the production database's own copy of the rights: pt_perms/<email, dots as commas> = { admin, r: {right: true}, t: {tab: true} }.
@@ -104660,7 +104816,7 @@ const ERP_GROUPS = [
   /* boxes some records still hold for screens that no longer exist — shown so nothing is hidden; they open nothing */
   { name: 'Old screens (no longer in the app)', items: [['ptapp', 'Old Production App'], ['follow', 'Follow-ups (removed)'], ['india', 'India Stock (removed)'], ['prod', 'In Production (removed)']] },
   { name: 'People & pay', items: [['att', 'Attendance'], ['hr', 'Finance & HR']] },
-  { name: 'Reports', items: [['rep', 'Reports'], ['pa', 'Production Analysis'], ['ka', 'Karigar Analysis']] },
+  { name: 'Reports', items: [['rep', 'Reports'], ['pa', 'Production Analysis'], ['ka', 'Karigar Analysis'], ['lbr', 'Labour']] },
 ];
 
 /* The extra powers, beyond opening a screen. Same keys as the access record. */

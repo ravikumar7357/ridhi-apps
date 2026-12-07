@@ -1,5 +1,5 @@
-/* ==== LABOUR & MAKING TIME · product type → colour → stage (Ravi, 7 Dec 2026) ====
- * Reports & analysis → "Labour & making time". For each product type, each colour, each stage
+/* ==== LABOUR · ARTICLES TAB · product type → colour → stage (Ravi, 7 Dec 2026) ====
+ * Reports & analysis → Labour → Articles (page shell: reports/labour-page.js). For each product type, each colour, each stage
  * (printing, cutting, stitching, QC): pieces, the usual figure (median), the best-25 % figure ("ideal")
  * and reject / waste %. The figures are worked out in the database (core.labour_making_time,
  * supabase/labour_making_time.sql; rules in docs/labour/PLAN.md); this screen only shows them.
@@ -12,31 +12,37 @@ const LAB_DB = {
   url: 'https://xkpktnsdmpkwaingvdbd.supabase.co',          // ERP database (Mumbai)
   key: 'sb_publishable_niq2DDjeCaqJl3_ccv0vtQ_BS8bqQ2Q',     // its publishable key: made for browsers, opens only the doors
 };
-const LAB_DAYS = 90;            // how far back the report looks
 const LAB_MIN_DAYS = 5;         // fewer days than this → "few days", not a standard
 const LAB_TIMEOUT_MS = 30000;
 const LAB_STAGES = { '1 Printing': 'Printing', '2 Cutting': 'Cutting', '3 Stitching': 'Stitching', '4 QC': 'QC' };
+const LAB_BODY = 'lbrBody';       // the table the Labour page shows the open tab in
 const LAB = { rows: null, busy: false, error: '', open: new Set() };
 
 function labRender() {
-  if (LAB.busy) return ptEmpty('repTable', 'Loading making times…');
+  if (LAB.busy) return ptEmpty(LAB_BODY, 'Loading making times…');
   if (LAB.error) return labShowError();
-  if (LAB.rows === null) { labLoad(); return ptEmpty('repTable', 'Loading making times…'); }
-  $('repKpis').innerHTML = labKpis(LAB.rows);
-  $('repTable').innerHTML = labTable(labByProduct(LAB.rows));
+  if (LAB.rows === null) { labLoad(); return ptEmpty(LAB_BODY, 'Loading making times…'); }
+  $(LAB_BODY).innerHTML = labTable(labByProduct(LAB.rows));
 }
 
 async function labLoad() {
   LAB.busy = true; LAB.error = '';
-  try { LAB.rows = labClean(await labAsk('labour_making_time')); }
+  const asked = labRangeKey();
+  try { const rows = labClean(await labAsk('labour_making_time', labRange())); if (asked === labRangeKey()) LAB.rows = rows; }
   catch (e) { LAB.error = String((e && e.message) || e); console.warn('Labour & making time: could not load', e); }
   LAB.busy = false;
-  if ($('repView').value === 'lab') labRender();
+  lbrDraw();
 }
+
+/** The dates the page is set to, as the doors ask for them. */
+function labRange() { return { p_from: LBR.from, p_to: LBR.to }; }
+
+/** Names the dates, so an answer that arrives after the dates were changed is thrown away, not shown. */
+function labRangeKey() { return LBR.from + '..' + LBR.to; }
 
 /** Asks one of the database's labour report doors (read only). One retry after 3 s.
  * Signed-in person only: the database checks the ERP sign-in itself. Answers the raw list. */
-async function labAsk(door, ask = { p_days: LAB_DAYS }) {
+async function labAsk(door, ask) {
   const user = typeof auth !== 'undefined' && auth && auth.currentUser;
   if (!user) throw new Error('Please sign in again.');
   const token = await user.getIdToken();
@@ -90,24 +96,10 @@ function labByProduct(rows) {
   }).sort((a, b) => b.pieces - a.pieces);
 }
 
-function labKpis(rows) {
-  const stitch = rows.filter(r => r.stage === 'Stitching' && r.days >= LAB_MIN_DAYS);
-  const products = new Set(rows.map(r => r.product)).size;
-  const colours = new Set(rows.map(r => r.product + '|' + r.colour)).size;
-  return `<div class="kpi" style="flex-basis:100%">
-    <div class="kpihead"><span class="kpiname">Labour &amp; making time</span>
-      <span class="kpiwhen">last ${LAB_DAYS} days · usual = median · ideal = best 25 % · click a product to open its colours</span></div>
-    <div class="metrics">
-      <div class="metric"><div class="v">${nf(products)}</div><div class="l">Product types</div></div>
-      <div class="metric"><div class="v">${nf(colours)}</div><div class="l">Product + colour</div></div>
-      <div class="metric"><div class="v">${nf(stitch.length)}</div><div class="l">With a stitching time (≥ ${LAB_MIN_DAYS} days)</div></div>
-    </div></div>`;
-}
-
 function labTable(products) {
   const head = '<thead><tr>' + ['Product / colour / stage', 'Pieces', 'Days', 'Usual', 'Ideal', 'Unit', 'Reject / waste %']
     .map((h, i) => `<th${i === 0 ? ' class="frz"' : (i < 5 || i === 6 ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead><tbody>';
-  if (!products.length) return head + `<tr><td colspan="7" class="muted">No production in the last ${LAB_DAYS} days.</td></tr></tbody>`;
+  if (!products.length) return head + `<tr><td colspan="7" class="muted">No production between ${esc(LBR.from)} and ${esc(LBR.to)}.</td></tr></tbody>`;
   return head + products.map(labProductRows).join('') + '</tbody>';
 }
 
@@ -132,20 +124,17 @@ function labStageRow(r) {
 }
 
 function labShowError() {
-  $('repKpis').innerHTML = '';
-  $('repTable').innerHTML = `<tbody><tr><td class="bad">Could not load Labour &amp; making time: ${esc(LAB.error)}
+  $(LAB_BODY).innerHTML = `<tbody><tr><td class="bad">Could not load Labour · articles: ${esc(LAB.error)}
     <button type="button" id="labRetry" style="margin-left:8px">Try again</button></td></tr></tbody>`;
 }
 
-/* One listener on the table (it is redrawn often): open/close a product, or try the read again. */
-$('repTable').addEventListener('click', e => {
-  if ($('repView').value === 'labp') return labpClick(e);
-  if ($('repView').value === 'labpe') return labpeClick(e);
-  if ($('repView').value !== 'lab') return;
+/** A click inside the Labour page's table, passed on to the tab that is open (called by reports/labour-page.js).
+ * Open/close a product, or try the read again. */
+function labClick(e) {
   if (e.target.closest('#labRetry')) { LAB.error = ''; LAB.rows = null; return labRender(); }
   const row = e.target.closest('tr.lab-product');
   if (!row) return;
   const name = row.getAttribute('data-lab');
   if (LAB.open.has(name)) LAB.open.delete(name); else LAB.open.add(name);
   labRender();
-});
+}

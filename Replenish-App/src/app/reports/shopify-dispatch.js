@@ -198,7 +198,7 @@ function renderRep() {
   /* Only the controls a report actually uses are shown — a month picker on a report that ignores
    * it is a question the reader will waste time answering. */
   $('repMonth').classList.toggle('hide', v !== 'wpr' && v !== 'ihp' && v !== 'shpd');
-  $('repBrand').classList.toggle('hide', v === 'shpd' || /^lab/.test(v));     // both shops side by side there; labour views have no brand
+  $('repBrand').classList.toggle('hide', v === 'shpd');     // both shops side by side there; labour views have no brand
   $('repWeeks').classList.toggle('hide', v !== 'srpl');
   $('repWk').classList.toggle('hide', v !== 'wow' && v !== 'mtg');
   $('repQ').classList.toggle('hide', v !== 'qa');
@@ -214,9 +214,6 @@ function renderRep() {
   if (v === 'fgval') return repRenderFgVal();
   if (v === 'srpl') return repRenderSurplus();
   if (v === 'shpd') return repRenderShopDispatch();
-  if (v === 'lab') return labRender();
-  if (v === 'labp') return labpRender();
-  if (v === 'labpe') return labpeRender();
   return repRenderQa();
 }
 

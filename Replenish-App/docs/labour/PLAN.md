@@ -145,3 +145,10 @@ month, and can be overwritten by Ravi in one small master (article × stage → 
 4. Add a cutter name to cutting, packer to packing summary, attendance link (later).
 
 Error handling: a read that fails shows "Could not load — try again" on the view; never a 0 that looks real.
+
+## The Labour page (Ravi, 7 Dec: "mujhe ek complete page alag chahiye")
+- **Where:** Reports & analysis → **Labour** (tab key `lbr`). Admin only: the three database doors (`core.labour_making_time`, `labour_printer_deliveries`, `labour_people`, each with Se–Tak dates, up to 366 days) refuse anyone who is not an admin; no role bundle hands the tab out.
+- **Page:** summary cards on top (printers, deliveries, days to deliver, late %, people, pieces, reject %), tabs **Articles / Printers / People / Printer score**, one Se–Tak range for all, quick buttons (Is hafte, Pichle 30 din, Is mahine, Pichle mahine, Pichle 90 din), **Excel (CSV) download** of the open tab.
+- **Printer score (out of 100):** speed 40 (fastest printer's usual days ÷ this printer's, same kind) + on time 30 (100 − late %) + quality 30. Quality is **pending**: QC does not yet note which printer a reject belongs to, so today the score is worked out on the 70 measurable points and shown out of 100. Cut and running are ranked separately. Under 5 deliveries = "data kam", no rank.
+- **Next (agreed, not built):** QC reject-reason drop-down that links printing rejects to the printer (fills quality 30), fabric from the SKU master on cut lines, how often each article is ordered, embroidery / quilt filling, due-date rule for running lines.
+- **Undo:** remove the `lbr` tab and `reports/labour-page.js`; the old `(int)` database doors can be dropped once the page is live.

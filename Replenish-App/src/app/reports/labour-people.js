@@ -1,6 +1,6 @@
-/* ==== LABOUR · PEOPLE VIEW · department → person → product → colour (Ravi, 7 Dec 2026) ====
- * Reports & analysis → "Labour · people". Asked: "isme labours ka data bhi ho" — each person's output,
- * speed and quality, for any dates (Se / Tak). Rows come from the database door core.labour_people
+/* ==== LABOUR · PEOPLE TAB · department → person → product → colour (Ravi, 7 Dec 2026) ====
+ * Reports & analysis → Labour → People (page shell: reports/labour-page.js). Asked: "isme labours ka data bhi ho" — each person's output,
+ * speed and quality, for the dates chosen on the page. Rows come from the database door core.labour_people
  * (one row per person, day, product, colour; supabase/labour_making_time.sql), read through labAsk
  * (reports/labour-time.js); grouping and middles use labpGroup / labpPct (reports/labour-printers.js).
  *
@@ -15,33 +15,23 @@
  * Errors: a failed read shows the reason and Try again, never an empty table.
  */
 const LABPE_LEVELS = ['dept', 'person', 'product', 'colour'];
-const LABPE_DEFAULT_DAYS = 30;
 const LABPE_WORK_MINUTES = 480;
-const LABPE = { rows: null, busy: false, error: '', open: new Set(), from: '', to: '' };
+const LABPE = { rows: null, busy: false, error: '', open: new Set() };
 
 function labpeRender() {
-  labpeDefaultDates();
-  if (LABPE.busy) return ptEmpty('repTable', 'Loading people…');
-  $('repKpis').innerHTML = labpeHeader(LABPE.rows || []);
+  if (LABPE.busy) return ptEmpty(LAB_BODY, 'Loading people…');
   if (LABPE.error) return labpeShowError();
-  if (LABPE.rows === null) { labpeLoad(); return ptEmpty('repTable', 'Loading people…'); }
-  $('repTable').innerHTML = labpeTable(LABPE.rows);
-}
-
-/** Last 30 days up to today, India time, the first time the view opens. */
-function labpeDefaultDates() {
-  if (LABPE.from && LABPE.to) return;
-  const today = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
-  LABPE.to = today;
-  LABPE.from = new Date(Date.parse(today + 'T00:00:00Z') - (LABPE_DEFAULT_DAYS - 1) * 86400000).toISOString().slice(0, 10);
+  if (LABPE.rows === null) { labpeLoad(); return ptEmpty(LAB_BODY, 'Loading people…'); }
+  $(LAB_BODY).innerHTML = labpeTable(LABPE.rows);
 }
 
 async function labpeLoad() {
   LABPE.busy = true; LABPE.error = '';
-  try { LABPE.rows = labpeMarkSingleDays(labpeClean(await labAsk('labour_people', { p_from: LABPE.from, p_to: LABPE.to }))); }
+  const asked = labRangeKey();
+  try { const rows = labpeMarkSingleDays(labpeClean(await labAsk('labour_people', labRange()))); if (asked === labRangeKey()) LABPE.rows = rows; }
   catch (e) { LABPE.error = String((e && e.message) || e); console.warn('Labour · people: could not load', e); }
   LABPE.busy = false;
-  if ($('repView').value === 'labpe') labpeRender();
+  lbrDraw();
 }
 
 function labpeClean(list) {
@@ -89,23 +79,10 @@ function labpeFigures(rows) {
   };
 }
 
-function labpeHeader(rows) {
-  const people = new Set(rows.map(r => r.dept + '|' + r.person)).size;
-  return `<div class="kpi" style="flex-basis:100%">
-    <div class="kpihead"><span class="kpiname">Labour · people</span>
-      <span class="kpiwhen">usual = median · best/ideal = top 25 % · min per piece = stitching days on one product + colour · click a row to open it</span></div>
-    <div class="metrics" style="align-items:flex-end">
-      <label class="metric"><div class="l">From</div><input type="date" id="labpeFrom" value="${esc(LABPE.from)}"></label>
-      <label class="metric"><div class="l">To</div><input type="date" id="labpeTo" value="${esc(LABPE.to)}"></label>
-      <div class="metric"><div class="v">${nf(people)}</div><div class="l">People</div></div>
-      <div class="metric"><div class="v">${nf(Math.round(rows.reduce((s, r) => s + r.pieces, 0)))}</div><div class="l">Pieces</div></div>
-    </div></div>`;
-}
-
 function labpeTable(rows) {
   const head = '<thead><tr>' + ['Department / person / product / colour', 'Days', 'Pieces', 'Pieces/day', 'Best/day', 'Min/piece', 'Ideal min', 'Reject %', 'Waste']
     .map((h, i) => `<th${i === 0 ? ' class="frz"' : ' class="num"'}>${h}</th>`).join('') + '</tr></thead><tbody>';
-  if (!rows.length) return head + `<tr><td colspan="9" class="muted">No work entered between ${esc(LABPE.from)} and ${esc(LABPE.to)}.</td></tr></tbody>`;
+  if (!rows.length) return head + `<tr><td colspan="9" class="muted">No work entered between ${esc(LBR.from)} and ${esc(LBR.to)}.</td></tr></tbody>`;
   return head + labpeLevelRows(rows, 0, '') + '</tbody>';
 }
 
@@ -128,11 +105,11 @@ function labpeLevelRows(rows, depth, parentKey) {
 }
 
 function labpeShowError() {
-  $('repTable').innerHTML = `<tbody><tr><td class="bad">Could not load Labour · people: ${esc(LABPE.error)}
+  $(LAB_BODY).innerHTML = `<tbody><tr><td class="bad">Could not load Labour · people: ${esc(LABPE.error)}
     <button type="button" id="labpeRetry" style="margin-left:8px">Try again</button></td></tr></tbody>`;
 }
 
-/** Click on the table while the people view is showing (the listener lives in reports/labour-time.js). */
+/** Click on the table while the people view is showing (passed on by reports/labour-page.js). */
 function labpeClick(e) {
   if (e.target.closest('#labpeRetry')) { LABPE.error = ''; LABPE.rows = null; return labpeRender(); }
   const row = e.target.closest('tr.labpe-row');
@@ -141,16 +118,3 @@ function labpeClick(e) {
   if (LABPE.open.has(key)) LABPE.open.delete(key); else LABPE.open.add(key);
   labpeRender();
 }
-
-/** New dates: read again for that range (only a full, in-order range is asked for). */
-function labpeDatesChanged() {
-  const from = $('labpeFrom') && $('labpeFrom').value, to = $('labpeTo') && $('labpeTo').value;
-  if (!from || !to || to < from) return;
-  LABPE.from = from; LABPE.to = to; LABPE.rows = null; LABPE.error = '';
-  labpeRender();
-}
-
-$('repKpis').addEventListener('change', e => {
-  if ($('repView').value !== 'labpe') return;
-  if (e.target && (e.target.id === 'labpeFrom' || e.target.id === 'labpeTo')) labpeDatesChanged();
-});
