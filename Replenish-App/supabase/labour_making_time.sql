@@ -109,7 +109,25 @@ begin
     cross join lateral jsonb_array_elements(case when jsonb_typeof(l.deliveries) = 'array' then l.deliveries else '[]'::jsonb end) d
    where not coalesce(l.cancelled, false)
      and jsonb_typeof(d) = 'object' and coalesce((d->>'qty')::numeric, 0) > 0
-     and ((d->>'at')::timestamptz at time zone 'Asia/Kolkata')::date between p_from and p_to;
+     and ((d->>'at')::timestamptz at time zone 'Asia/Kolkata')::date between p_from and p_to
+  union all
+  /* Since mid-Oct 2026 the printer's goods come in as "Send" rows (vendor_sent) and the lines' deliveries list stays
+   * empty; only lines with no list are read here, so nothing is counted twice. Our side's acceptance is not kept
+   * on these rows, so accepted_on / accepted / receiver stay empty for them. */
+  select coalesce(nullif(trim(v.vendor_name), ''), 'Not set'),
+         coalesce(nullif(l.kind, ''), nullif(v.order_type, ''), 'Not set'),
+         coalesce(nullif(trim(l.fabric_type), ''), nullif(trim(sk.fabric), ''), nullif(trim(x.fabric_type), ''), 'Not set'),
+         coalesce(nullif(trim(l.color), ''), 'Not set'),
+         coalesce(nullif(trim(l.article_type), ''), 'Not set'),
+         v.order_no, coalesce(l.qty, l.meters), l.delivery_date, v.order_date,
+         (x.at_time at time zone 'Asia/Kolkata')::date, x.qty, null::date, null::numeric, null::text
+    from production.vendor_sent x
+    join production.vendor_orders v on v.id = x.vendor_order_id
+    join production.vendor_order_lines l on l.vendor_order_id = v.id and l.line_id = x.line_id
+    left join core.skus sk on sk.id = l.sku_id
+   where not coalesce(l.cancelled, false) and x.qty > 0
+     and (jsonb_typeof(l.deliveries) is distinct from 'array' or jsonb_array_length(l.deliveries) = 0)
+     and (x.at_time at time zone 'Asia/Kolkata')::date between p_from and p_to;
 end $$;
 revoke all on function core.labour_printer_deliveries(date, date) from public, anon;
 grant execute on function core.labour_printer_deliveries(date, date) to authenticated, service_role;
