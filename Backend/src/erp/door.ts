@@ -23,16 +23,94 @@ import { qcPass } from './actions/qc-pass.ts';
 import { jobWorkCorrection } from './actions/job-work-correction.ts';
 import { freezePayout } from './actions/freeze-payout.ts';
 import { jobWorkDeps } from './actions/job-work-deps.ts';
+import { logExtraHours, editExtraHours, authoriseExtraHours } from './actions/extra-hours.ts';
+import { decidePrinterRate, approveAllPrinterRates, deletePrinterRate } from './actions/printer-rates.ts';
+import { saveEmployee, savePayRate, setAdvance } from './actions/hr-lists.ts';
+import { markAttendance } from './actions/mark-attendance.ts';
+import { issueJobWork, receiveJobWork, editJobWork, deleteJobWork } from './actions/job-work.ts';
+import { transferToStore, countOrReturnTransfer, addOpeningStock } from './actions/fg-store.ts';
+import { stockEntry } from './actions/fg-entry.ts';
+import { fgChange } from './actions/fg-change.ts';
+import { fgCorrection } from './actions/fg-correction.ts';
+import { fgOverReview } from './actions/fg-over-order.ts';
+import { fbaRepeat } from './actions/fg-fba-repeat.ts';
+import { issueCustomJobWork } from './actions/job-work-custom.ts';
+import { releaseHeld } from './actions/fg-release.ts';
+import { fgScan } from './actions/fg-scan.ts';
+import { fgExcel } from './actions/fg-excel.ts';
+import { issueForWebOrder } from './actions/fg-custom-issue.ts';
+import { masterDatabase } from './actions/master-database.ts';
+import { recipes } from './actions/recipes.ts';
+import { skuCodes } from './actions/sku-codes.ts';
+import { masterImport } from './actions/master-import.ts';
+import { skuRename } from './actions/sku-rename.ts';
+import { asinConsumption } from './actions/asin-consumption.ts';
+import { fabricMaster } from './actions/fabric-master.ts';
+import { masterLists } from './actions/master-lists.ts';
+import { customSkus } from './actions/custom-skus.ts';
+import { vendorMaster } from './actions/vendor-master.ts';
+import { printerRateEdit } from './actions/printer-rate-edit.ts';
+import { cutting } from './actions/cutting.ts';
+import { pressEdit } from './actions/press-edit.ts';
+import { qcAlteration } from './actions/qc-alteration.ts';
+import { shopifyProduction } from './actions/shopify-production.ts';
+import { shopifyBulk } from './actions/shopify-bulk.ts';
+import { completeFromStock } from './actions/complete-from-stock.ts';
+import { replStatus } from './actions/repl-status.ts';
+import { projOverrides } from './actions/proj-overrides.ts';
+import { purchaseOrders } from './actions/purchase-orders.ts';
+import { packingLists } from './actions/packing-lists.ts';
+import { shopifyMarks } from './actions/shopify-marks.ts';
+import { creatorOrders } from './actions/creator-orders.ts';
+import { reportSavesA } from './actions/report-saves-a.ts';
+import { reportSavesB } from './actions/report-saves-b.ts';
+import { reportReads } from './actions/report-reads.ts';
+import { fbaList } from './actions/fba-lists.ts';
+import { fbaDispatch } from './actions/fba-dispatch.ts';
+import { greigePo } from './actions/greige-po.ts';
+import { greigeStore } from './actions/greige-store.ts';
+import { greigeCut } from './actions/greige-cut.ts';
+import { greigeLedger } from './actions/greige-ledger.ts';
+import { accessoryMovement, saveAccessoryItem, importAccessories } from './actions/accessories.ts';
+import type { JobWorkPage } from './job-work-page.ts';
+type JwDepsPage = Pick<JobWorkPage, 'skuOf' | 'orderCapErr' | 'materials'>;
 
 /* actions that need ONE database transaction as the person (the direct link); without it they say they are off */
 const TX_ACTIONS: Record<string, (email: string, p: any, deps: any) => Promise<any>> = {
   'ppc-plan': savePpcPlan, 'place-vendor-order': placeVendorOrder, 'accept-printer-delivery': acceptPrinterDelivery,
   'qc-pass': qcPass, 'job-work-correction': jobWorkCorrection, 'freeze-payout': freezePayout,
+  // 8 Dec: people and pay (built, not yet called by any page)
+  'log-extra-hours': logExtraHours, 'edit-extra-hours': editExtraHours, 'authorise-extra-hours': authoriseExtraHours,
+  'decide-printer-rate': decidePrinterRate, 'approve-all-printer-rates': approveAllPrinterRates, 'delete-printer-rate': deletePrinterRate,
+  'save-employee': saveEmployee, 'save-pay-rate': savePayRate, 'set-advance': setAdvance,
+  'mark-attendance': markAttendance,
+  'fg-transfer-to-store': transferToStore, 'fg-count-transfer': countOrReturnTransfer, 'fg-opening-stock': addOpeningStock,
+  'fg-stock-entry': stockEntry, 'fg-change': fgChange, 'fg-correction': fgCorrection, 'fg-over-review': fgOverReview, 'fg-fba-repeat': fbaRepeat, 'issue-custom-job-work': issueCustomJobWork, 'fg-release': releaseHeld, 'fg-scan': fgScan, 'fg-excel': fgExcel, 'fg-custom-issue': issueForWebOrder,
+  'master-database': masterDatabase,
+  // 9 Dec: masters (built, not yet called by any page)
+  'recipes': recipes, 'sku-codes': skuCodes, 'master-import': masterImport, 'sku-rename': skuRename, 'asin-consumption': asinConsumption,
+  'fabric-master': fabricMaster, 'master-lists': masterLists, 'custom-skus': customSkus, 'vendor-master': vendorMaster, 'printer-rate-edit': printerRateEdit,
+  // 9 Dec: Phase 4 shop floor + Shopify (built, not yet called by any page)
+  'cutting': cutting, 'press-edit': pressEdit, 'qc-alteration': qcAlteration, 'shopify-production': shopifyProduction, 'shopify-bulk': shopifyBulk, 'complete-from-stock': completeFromStock,
+  // 9 Dec: Phase 5, Firestore-held data moved to ERP registers (built, not yet called by any page, nothing copied)
+  'repl-status': replStatus, 'proj-overrides': projOverrides, 'purchase-orders': purchaseOrders, 'packing-lists': packingLists, 'shopify-marks': shopifyMarks, 'creator-orders': creatorOrders,
+  // 9 Dec: Phase 6 reports (built, not yet called by any page)
+  'report-saves-a': reportSavesA, 'report-saves-b': reportSavesB, 'report-reads': reportReads,
+  'fba-list': fbaList,
+  'fba-dispatch': fbaDispatch,
+  'greige-po': greigePo, 'greige-store': greigeStore, 'greige-cut': greigeCut, 'greige-ledger': greigeLedger,
+  'accessory-movement': accessoryMovement, 'save-accessory-item': saveAccessoryItem, 'import-accessories': importAccessories,
+  'issue-job-work': issueJobWork, 'receive-job-work': receiveJobWork, 'edit-job-work': editJobWork, 'delete-job-work': deleteJobWork,
 };
+/** the actions that read the page's lookups through their own transaction (qcTook, recycle; skuOf / orderCapErr / materials not ported) */
+const JOB_WORK_DEPS = new Set(['job-work-correction', 'issue-job-work', 'issue-custom-job-work', 'receive-job-work', 'edit-job-work', 'delete-job-work']);
+// 9 Dec Phase 4: shop-floor actions that read the page's own lookups (cutGuard, belowIssued, issueGuard, materials, lineState, flowOwns,
+// pcsPerPack, scrapOrderOf, employeeOf, qcDirect) from d.jobWorkPage; without them they refuse in plain words
+const SHOP_FLOOR_DEPS = new Set(['cutting', 'press-edit', 'qc-alteration', 'shopify-production', 'shopify-bulk', 'packing-lists', 'creator-orders']);
 export const TX_ACTION_NAMES = Object.keys(TX_ACTIONS);
 
 /** sections an old "repl: true, no list" account gets; only the ones a server action checks matter here */
-const ERP_ALL_SECTIONS = ['qc', 'pbase'] as const;
+const ERP_ALL_SECTIONS = ['qc', 'pbase', 'flppc', 'hr', 'fba', 'gdesk', 'gdled', 'gdledit', 'gdappr', 'gdcut', 'gdpo', 'gdpoappr', 'rep', 'pa', 'ka'] as const;
 
 /** A person's rights, read by the server with its own key — never taken from the page. null = cannot tell. */
 export async function permsOf(d: DoorDeps, email: string): Promise<{ admin?: boolean; soApprove?: boolean; vreqApprove?: boolean; vendor?: boolean; [right: string]: unknown } | null> {
@@ -97,6 +175,11 @@ export interface DoorDeps {
   url?: string;
   /** one database transaction as the signed-in person (PgDb.tx); actions that must be all-or-nothing need it */
   tx?: <T>(work: (sql: import('../lib/pg.ts').Sql) => Promise<T>, asEmail: string) => Promise<T>;
+  /** the page's own Job Work checks (erp/job-work-page.ts): without it an issue, a raised issued figure or a changed SKU is refused */
+  fgEntry?: Partial<import('./fg-entry-page.ts').FgEntryChecks>;
+  /** the FBA lists' own limits, from the page's code (fba-list-page.ts); without them a list can be packed and cancelled, not made or shipped */
+  fbaLists?: Partial<import('./fba-list-page.ts').FbaChecks>;
+  jobWorkPage?: { skuOf: JwDepsPage['skuOf']; orderCapErr: JwDepsPage['orderCapErr']; materials: JwDepsPage['materials'] };
   log?: (line: object) => void;
   now?: () => number;
 }
@@ -161,7 +244,10 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
         : name === 'due-receive' ? (d.tx ? () => dueReceive(email, p, { tx: d.tx!, now }) : () => Promise.reject(new Error('Due receive is not switched on on this server.')))
         : TX_ACTIONS[name] ? (d.tx ? () => TX_ACTIONS[name](email, p, { tx: d.tx!, now, perms: (e: string) => permsOf(d, e),
             // job-work-correction only: the page lookups it reads through its own transaction (skuOf / orderCapErr not ported)
-            ...(name === 'job-work-correction' ? jobWorkDeps(email, now) : {}) })
+            ...(JOB_WORK_DEPS.has(name) ? { ...jobWorkDeps(email, now), ...(d.jobWorkPage || {}) } : {}),
+            ...(SHOP_FLOOR_DEPS.has(name) ? (d.jobWorkPage || {}) : {}),
+            // the stock entry's order checks (and, when given, its store-share refusal); without them it refuses in plain words
+            ...(name === 'fg-stock-entry' || name === 'fg-change' || name === 'fg-correction' || name === 'fg-fba-repeat' || name === 'fg-scan' || name === 'fg-excel' || name === 'fg-custom-issue' || name === 'complete-from-stock' ? (d.fgEntry || {}) : {}), ...(name === 'fba-list' || name === 'fba-dispatch' ? (d.fbaLists || {}) : {}) })
           : () => Promise.reject(new Error(`"${name}" is not switched on on this server.`)))
         : null;
       if (!go) return { ok: false, error: `The door has no "${action}".` };

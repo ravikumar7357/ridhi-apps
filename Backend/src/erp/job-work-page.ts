@@ -1,0 +1,163 @@
+/* THE JOB WORK ISSUE'S PAGE LOOKUPS, FROM THE PAGE'S OWN CODE (9 Dec). Not a copy of the rules: the same cut-out of the built page
+ * that the flow and order-alert reads run (reads/flow.ts loadFlowPage) answers
+ *   skuOf        cutSkuOf          the master row of a SKU, or the Custom SKUs list's (with its look-alike fill)
+ *   orderCapErr  bdGuard           ordered cap, printed-back, cut pieces, the store's acceptance, press / QC made
+ *   materials    ptZipCheck + what ptConsumeZippers / ptConsumeRuffle post — the stock lines the issue writes with itself
+ * so a rule changed in the ERP changes here with the next page release.
+ *
+ * FRESHNESS. The big registers (order book, master, cutting, QC, the flow's) come from the registers cache, at most `maxAgeMs`
+ * old (30 s). What an issue changes — the Job Work rows of THIS SKU — and the accessories ledger are read again inside the
+ * action's own transaction, so two issues one after the other see each other. A cutting entry made in the last 30 s is not
+ * seen yet: the issue is then refused a little early, never allowed a little late.
+ * The server's clock must be India time for dates the page builds with local time (as the other page reads). */
+
+import { statSync } from 'node:fs';
+import type { Sql } from '../lib/pg.ts';
+import type { PageApp } from './page-code.ts';
+import { loadFlowPage, FLOW_OWN_SOURCES } from './reads/flow.ts';
+import { SOURCES, CONSOLE_SOURCES, mergeBase } from './order-alerts.ts';
+import type { RegistersCache } from './registers-cache.ts';
+import type { Materials } from './actions/job-work.ts';
+
+/** Registers the issue's checks are worked out from: the flow's, plus what the store has accepted. */
+export const jobWorkPageSources: string[] = [...new Set([...SOURCES, ...CONSOLE_SOURCES, ...FLOW_OWN_SOURCES].map(s => s.path).concat('pt_baseDone', 'pt_storeAccept'))];
+
+export interface JobWorkPageDeps {
+  cache: Pick<RegistersCache, 'refresh' | 'data' | 'complete'>;
+  page: () => { path: string; sha?: string };
+  storage?: Record<string, string>;
+  maxAgeMs?: number;
+  now?: () => number;
+  load?: (path: string, storage: Record<string, string>) => PageApp;
+}
+
+const q = async (sql: Sql, text: string, p: unknown[]) => (await sql.query(text, p))[0]?.v ?? null;
+const asRows = (v: any): any[] => (v && typeof v === 'object' ? (Array.isArray(v) ? v : Object.values(v)) : []).filter(Boolean);
+const upper = (s: unknown) => String(s == null ? '' : s).trim().toUpperCase();
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+export class JobWorkPage {
+  private d: JobWorkPageDeps;
+  private app: { app: PageApp; key: string } | null = null;
+  private at = 0;
+  private running: Promise<void> | null = null;
+  constructor(d: JobWorkPageDeps) { this.d = d; }
+
+  private pageNow() {
+    const src = this.d.page();
+    let key = src.path;
+    try { key += '|' + statSync(src.path).mtimeMs; } catch { /* a test page */ }
+    if (!this.app || this.app.key !== key) {
+      this.app = { app: (this.d.load || loadFlowPage)(src.path, { lineHold: '1', ...(this.d.storage || {}) }), key };
+      this.at = 0;
+    }
+    return this.app.app;
+  }
+
+  /** The registers, from the cache, worked into the page — as the flow read does after reading. */
+  private async refresh(): Promise<void> {
+    const failed = await this.d.cache.refresh();
+    if (failed.length || !this.d.cache.complete) throw new Error(`registers not read: ${failed.join(', ') || 'first read incomplete'}`);
+    const app = this.pageNow();
+    const data: Record<string, unknown> = { ...this.d.cache.data };
+    if (!('pt_storeAccept' in data)) throw new Error('what the store has accepted is not kept on this server yet');
+    data.pt_baseData = mergeBase(data.pt_baseData, data.pt_baseDone);
+    for (const s of SOURCES) s.put(app, data[s.path] ?? null);
+    for (const s of CONSOLE_SOURCES) if (s.path in data) s.put(app, data[s.path] ?? null);
+    for (const s of FLOW_OWN_SOURCES) s.put(app, data[s.path] ?? null);
+    if (app.has('flowEmbSplit')) app.call('flowEmbSplit');
+    if (app.has('flowTestsOn') && !app.call('flowTestsOn') && app.has('flowDropTests')) app.call('flowDropTests');
+    if (app.get('FLOW_REAL') === false && app.has('flowDropReal')) app.call('flowDropReal');
+    app.set('FLOW_C' as any, { rows: null });
+    app.set('ST_ACC' as any, (data.pt_storeAccept && typeof data.pt_storeAccept === 'object') ? data.pt_storeAccept as object : {});
+    for (const n of ['bdGuard', 'cutSkuOf', 'ptZipCheck']) if (!app.has(n)) throw new Error(`this release of the page has no ${n}`);
+    this.at = (this.d.now || Date.now)();
+  }
+
+  /** The page with the registers worked in (at most `maxAgeMs` old). Shared with the Finished Goods entry checks. */
+  async ready(): Promise<PageApp> {
+    const app = this.pageNow(), max = this.d.maxAgeMs ?? 30_000;
+    if (!this.at || (this.d.now || Date.now)() - this.at > max) {
+      if (!this.running) this.running = this.refresh().finally(() => { this.running = null; });
+      await this.running;
+    }
+    return app;
+  }
+
+  /** The Job Work rows of one SKU read again, put into the page in place of the cached ones (completed rows never gain pieces). */
+  private async freshBase(app: PageApp, sql: Sql, sku: string) {
+    const fresh = await q(sql, 'select core.rt_get($1, $2, $3::jsonb, null) as v', ['pt_baseData', 'sku', JSON.stringify(sku)]);
+    const open: Record<string, any> = { ...((this.d.cache.data.pt_baseData as Record<string, any>) || {}) };
+    for (const [id, r] of Object.entries(open)) if (r && upper(r.sku) === upper(sku)) delete open[id];
+    for (const r of asRows(fresh)) if (r.id) open[r.id] = r;
+    app.set('PT', { base: app.list(mergeBase(open, this.d.cache.data.pt_baseDone)) });
+  }
+
+  skuOf = async (sql: Sql, sku: string) => {
+    const app = await this.ready();
+    let m = app.call<any>('cutSkuOf', sku);
+    if (!m) {
+      // added to the master after the cache was read: ask the database itself, as mdbFetchSku does
+      const row = await q(sql, 'select core.rt_get($1, $2, $3::jsonb, null) as v', ['pt_masterDB', 'sku', JSON.stringify(upper(sku))]);
+      const found = asRows(row).find((r: any) => upper(r.sku) === upper(sku));
+      if (found) {
+        const fixed = app.has('mdbYnFix') ? app.call<any>('mdbYnFix', found) : found;
+        app.set('PTG', { mdb: [...(app.get('PTG')?.mdb || []), fixed] });
+        m = app.call<any>('cutSkuOf', sku);
+      }
+    }
+    return m || null;
+  };
+
+  orderCapErr = async (sql: Sql, orderNo: string, sku: string, issued: number, rowId: string) => {
+    const app = await this.ready();
+    await this.freshBase(app, sql, sku);
+    return String(app.call('bdGuard', orderNo, sku, issued, rowId || undefined, false) || '');
+  };
+
+  /** The zipper check and the zipper / ruffle lines the issue posts (ptZipCheck, ptConsumeZippers, ptConsumeRuffle), as writes. */
+  materials = async (sql: Sql, entry: any, m: any): Promise<Materials> => {
+    const app = await this.ready();
+    const ledger = await q(sql, 'select core.rt_get($1, null, null, null) as v', ['pt_accLedger']);
+    app.set('PTE' as any, { acc: app.list((app.get('PTG')?.masters || {}).accessories), accLedger: asRows(ledger) });
+    const writes: { p: string; v: unknown }[] = [];
+    const notes: string[] = [];
+    const typedZip = entry.zipsIssued === undefined ? null : Number(entry.zipsIssued);
+    const zErr = String(app.call('ptZipCheck', entry.sku, entry.issuePieces, typedZip) || '');
+    if (zErr) return { error: zErr, writes: [] };
+
+    // ptConsumeZippers
+    if (m.isZip === true && m.chainLength != null && !isNaN(parseFloat(m.chainLength))) {
+      const said = parseFloat(entry.zipsIssued);
+      const need = isFinite(said) && said >= 0 ? said : (parseInt(entry.issuePieces, 10) || 0) * app.call<number>('mdbZipQty', m);
+      if (need > 0) {
+        const item = app.call<any[]>('accListNow').find(it => upper(it.code) === upper(m.chainLength));
+        if (!item) return { error: `Zipper "${m.chainLength}" is not on the accessories list. Add it in Accessories and enter what is on the shelf before issuing this SKU.`, writes: [] };
+        const id = 'acc_auto_' + entry.id;
+        writes.push({ p: 'pt_accLedger/' + id, v: { _id: id, txnType: 'OUT', itemCode: item.code, qty: need,
+          date: String(entry.issueDate || '').slice(0, 10), issuedTo: String(entry.empName || '').trim(), ref: 'AUTO · ' + entry.sku,
+          remarks: `Automatic zipper consumption — ${Number(entry.issuePieces).toLocaleString('en-IN')} piece(s) issued to ${entry.empName || ''}`,
+          auto: true, srcEntryId: entry.id, createdBy: entry.addedBy, createdAt: entry.addedAt } });
+      }
+    }
+
+    // ptConsumeRuffle
+    if (app.call<boolean>('ptIsRuffle', m)) {
+      const pcs = parseInt(entry.issuePieces, 10) || 0;
+      const saidM = parseFloat(entry.ruffleMetres), saidF = String(entry.ruffleFabricUsed || '').trim();
+      const r = app.call<any>('ptRuffleOf', m);
+      if (pcs > 0 && !(isFinite(saidM) && saidM <= 0)) {
+        if (!r && !(isFinite(saidM) && saidM > 0 && saidF)) {
+          notes.push(`Ruffle fabric was NOT deducted: neither the SKU, its recipe nor a ruffle rule gives metres for ${m.subtype || '?'} ${m.size || '?'}, and no fabric and metres were entered on the issue. Fill Ruffle metres and Ruffle fabric in its recipe.`);
+        } else {
+          const qty = isFinite(saidM) && saidM > 0 ? r2(saidM) : r2(pcs * r.meters), id = 'fab_ruf_' + entry.id;
+          writes.push({ p: 'pt_fabInvLedger/' + id, v: { _id: id, id, date: String(entry.issueDate || '').slice(0, 10), txnType: 'ISSUE_TO_STITCHERS',
+            fabricType: saidF || r.fabric, colour: '', qty, form: 'RUNNING', state: 'RFD', counterparty: 'STITCHING', counterpartyName: entry.empName || '',
+            orderNo: entry.orderNo || '', remarks: `Ruffle for ${pcs.toLocaleString('en-IN')} × ${entry.sku} ` + (isFinite(saidM) && saidM > 0 ? '(entered on the issue)' : `(${r.meters} m each)`),
+            status: 'CLOSED', auto: true, srcEntryId: entry.id, createdBy: entry.addedBy, createdAt: entry.addedAt } });
+        }
+      }
+    }
+    return { writes, ...(notes.length ? { note: notes.join(' ') } : {}) };
+  };
+}
