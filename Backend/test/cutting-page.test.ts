@@ -1,0 +1,78 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { JobWorkPage } from '../src/erp/job-work-page.ts';
+import { fakeTxDb } from './fake-tx-db.ts';
+
+/* Step 2b (9 Dec): the Cutting entry's own checks from the page's code: cutGuard (ordered cap), cutBelowIssued, the Shopify bulk
+ * "extra" way past the cap, and flowPlanQcDirect. They run over the real built page, with this SKU's rows read fresh in the transaction. */
+const PAGE = resolve(import.meta.dirname, '../../Replenish-App/public/index.html');
+const NOW = Date.parse('2026-12-09T06:00:00Z');
+const skip = existsSync(PAGE) ? false : 'the built page is not here';
+
+const master = (o: any = {}) => ({ sku: 'BS-K-RED', articleType: 'Bedsheet', subtype: 'Flat', color: 'Red', size: 'K', cuttingRequired: true, ...o });
+const cacheOf = (extra: Record<string, unknown> = {}) => ({
+  refresh: async () => [] as string[], complete: true,
+  data: {
+    pt_orderBook: { a: { orderNo: 'ORD1', sku: 'BS-K-RED', qty: 10, orderDate: '2026-12-01' } },
+    pt_masterDB: { m: master() },
+    pt_masters: {}, pt_pressInventory: null, pt_cuttingFreezes: null, pt_shopProd: null, pt_qcChecks: null, pt_cuttingData: null,
+    pt_baseData: null, pt_baseDone: null, pt_customSkus: null, pt_salesOrders: null, pt_ppc: null, pt_cutRequired: null, pt_storeAccept: {},
+    ...extra,
+  } as any,
+});
+const mk = (extra?: Record<string, unknown>) => new JobWorkPage({ cache: cacheOf(extra), page: () => ({ path: PAGE }), now: () => NOW });
+const cut = (id: string, pieces: number) => ({ id, orderNo: 'ORD1', sku: 'BS-K-RED', pieces, addedAt: '2026-12-02T05:00:00.000Z' });
+
+test('cutGuard: room under the ordered quantity, what was cut (read fresh), a missing line, the legacy order, an entry not counted against itself', { skip }, async () => {
+  const p = mk();
+  const db = fakeTxDb({ 'pt_cuttingData/c_old': cut('c_old', 7) });
+  await db.tx(async sql => {
+    assert.equal(await p.cutGuard(sql, 'ORD1', 'BS-K-RED', 3, ''), '');
+    assert.match(await p.cutGuard(sql, 'ORD1', 'BS-K-RED', 4, ''), /ordered 10 pcs, already cut 7 pcs.*at most 3 more allowed/);
+    assert.match(await p.cutGuard(sql, 'ORD9', 'BS-K-RED', 1, ''), /has no line for SKU BS-K-RED/);
+    assert.match(await p.cutGuard(sql, 'LEG-1', 'BS-K-RED', 1, ''), /legacy order/);
+    assert.equal(await p.cutGuard(sql, 'ORD1', 'BS-K-RED', 10, 'c_old'), '');
+  }, 'x@x.com');
+});
+
+test('a cut made after the cache was read still counts (this SKU\'s rows are read in the transaction)', { skip }, async () => {
+  const p = mk({ pt_cuttingData: { c1: cut('c1', 2) } });
+  const db = fakeTxDb({ 'pt_cuttingData/c1': cut('c1', 2), 'pt_cuttingData/c2': cut('c2', 6) });
+  await db.tx(async sql => { assert.match(await p.cutGuard(sql, 'ORD1', 'BS-K-RED', 3, ''), /already cut 8 pcs.*at most 2 more/); }, 'x@x.com');
+});
+
+test('shopify bulk: "extra" passes the ordered cap, a plain cut does not', { skip }, async () => {
+  const p = mk(), db = fakeTxDb({ 'pt_cuttingData/c1': cut('c1', 10) });
+  await db.tx(async sql => {
+    assert.match(await p.cutGuardExtra(sql, 'ORD1', 'BS-K-RED', 1, false), /at most 0 more/);
+    assert.equal(await p.cutGuardExtra(sql, 'ORD1', 'BS-K-RED', 1, true), '');
+  }, 'x@x.com');
+});
+
+test('shopify bulk issue: the Job Work order cap with the same "extra" way past it', { skip }, async () => {
+  const p = mk({ pt_masterDB: { m: master({ cuttingRequired: false }) } });
+  const db = fakeTxDb({ 'pt_baseData/b1': { id: 'b1', sku: 'BS-K-RED', orderNo: 'ORD1', issuePieces: 10, receivedPieces: 0, rejectionPieces: 0 } });
+  await db.tx(async sql => {
+    assert.match(await p.issueGuard(sql, 'ORD1', 'BS-K-RED', 1, false), /at most 0 more allowed/);
+    assert.equal(await p.issueGuard(sql, 'ORD1', 'BS-K-RED', 1, true), '');
+  }, 'x@x.com');
+});
+
+test('belowIssued: the cut cannot drop under what was issued; a SKU that needs no cutting is not asked', { skip }, async () => {
+  const issued = { id: 'b1', sku: 'BS-K-RED', orderNo: 'ORD1', issuePieces: 6, receivedPieces: 0, rejectionPieces: 0 };
+  const p = mk(), db = fakeTxDb({ 'pt_cuttingData/c1': cut('c1', 8), 'pt_baseData/b1': issued });
+  await db.tx(async sql => {
+    assert.match(await p.belowIssued(sql, 'ORD1', 'BS-K-RED', 'c1', 4), /6 piece\(s\) are already issued.*cannot go down to 4/);
+    assert.equal(await p.belowIssued(sql, 'ORD1', 'BS-K-RED', 'c1', 8), '');
+    assert.equal(await p.belowIssued(sql, '', 'BS-K-RED', 'c1', 0), '');
+  }, 'x@x.com');
+  const free = mk({ pt_masterDB: { m: master({ cuttingRequired: false }) } });
+  await db.tx(async sql => { assert.equal(await free.belowIssued(sql, 'ORD1', 'BS-K-RED', 'c1', 0), ''); }, 'x@x.com');
+});
+
+test('qcDirect is false with no PPC plan for the line', { skip }, async () => {
+  const p = mk(), db = fakeTxDb({});
+  await db.tx(async sql => { assert.equal(await p.qcDirect(sql, 'ORD1', 'BS-K-RED'), false); }, 'x@x.com');
+});

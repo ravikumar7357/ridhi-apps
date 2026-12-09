@@ -179,7 +179,14 @@ export interface DoorDeps {
   fgEntry?: Partial<import('./fg-entry-page.ts').FgEntryChecks>;
   /** the FBA lists' own limits, from the page's code (fba-list-page.ts); without them a list can be packed and cancelled, not made or shipped */
   fbaLists?: Partial<import('./fba-list-page.ts').FbaChecks>;
-  jobWorkPage?: { skuOf: JwDepsPage['skuOf']; orderCapErr: JwDepsPage['orderCapErr']; materials: JwDepsPage['materials'] };
+  jobWorkPage?: { skuOf: JwDepsPage['skuOf']; orderCapErr: JwDepsPage['orderCapErr']; materials: JwDepsPage['materials'];
+    /** step 2b: the cutting entry's checks (cutting) and the Shopify bulk cut / issue (shopify-bulk takes cutGuardExtra as its cutGuard) */
+    cutGuard?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string, pieces: number, exclId: string) => Promise<string>;
+    cutGuardExtra?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string, pieces: number, extra: boolean) => Promise<string>;
+    belowIssued?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string, exclId: string, pcs: number) => Promise<string>;
+    issueGuard?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string, pieces: number, extra: boolean) => Promise<string>;
+    qcDirect?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string) => Promise<boolean>;
+  };
   log?: (line: object) => void;
   now?: () => number;
 }
@@ -245,7 +252,7 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
         : TX_ACTIONS[name] ? (d.tx ? () => TX_ACTIONS[name](email, p, { tx: d.tx!, now, perms: (e: string) => permsOf(d, e),
             // job-work-correction only: the page lookups it reads through its own transaction (skuOf / orderCapErr not ported)
             ...(JOB_WORK_DEPS.has(name) ? { ...jobWorkDeps(email, now), ...(d.jobWorkPage || {}) } : {}),
-            ...(SHOP_FLOOR_DEPS.has(name) ? (d.jobWorkPage || {}) : {}),
+            ...(SHOP_FLOOR_DEPS.has(name) ? { ...(d.jobWorkPage || {}), ...(name === 'shopify-bulk' && d.jobWorkPage?.cutGuardExtra ? { cutGuard: d.jobWorkPage.cutGuardExtra } : {}) } : {}),
             // the stock entry's order checks (and, when given, its store-share refusal); without them it refuses in plain words
             ...(name === 'fg-stock-entry' || name === 'fg-change' || name === 'fg-correction' || name === 'fg-fba-repeat' || name === 'fg-scan' || name === 'fg-excel' || name === 'fg-custom-issue' || name === 'complete-from-stock' ? (d.fgEntry || {}) : {}), ...(name === 'fba-list' || name === 'fba-dispatch' ? (d.fbaLists || {}) : {}) })
           : () => Promise.reject(new Error(`"${name}" is not switched on on this server.`)))

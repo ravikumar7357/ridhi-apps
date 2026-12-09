@@ -137,7 +137,9 @@ const readDeps = erpCache ? { cache: erpCache, page: erpPageFn, storage: erpStor
 // the door's page lookups, one shared page + registers copy (erp/job-work-page.ts); none when the switch is off
 const jobWorkPage = readDeps && actionPagesOn ? new JobWorkPage(readDeps) : null;
 const erpPages = jobWorkPage && erpCache ? {
-  jobWorkPage: { skuOf: jobWorkPage.skuOf, orderCapErr: jobWorkPage.orderCapErr, materials: jobWorkPage.materials },
+  jobWorkPage: { skuOf: jobWorkPage.skuOf, orderCapErr: jobWorkPage.orderCapErr, materials: jobWorkPage.materials,
+    cutGuard: jobWorkPage.cutGuard, cutGuardExtra: jobWorkPage.cutGuardExtra, belowIssued: jobWorkPage.belowIssued,
+    issueGuard: jobWorkPage.issueGuard, qcDirect: jobWorkPage.qcDirect },
   fgEntry: new FgEntryPage(jobWorkPage, () => erpCache.data as Record<string, any>),
   fbaLists: new FbaListPage(jobWorkPage, () => erpCache.data as Record<string, any>),
 } : undefined;

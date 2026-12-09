@@ -44,6 +44,7 @@ const EXPORTS = ['ordLines', 'ptList', 'mdbYnFix', 'flowRows', 'flowInView', 'fl
   'flowClothOrder', 'flowTestOnly', 'flowTestsOn', 'flowEmbSplit', 'flowDropTests', 'flowDropReal',
   'p1Board', 'p1DoneRead',                                // the PPC board (ppc-one.js)
   // 9 Dec: the Job Work issue's own checks (erp/job-work-page.ts): the order cap, the master row, the zipper and ruffle stock
+  'cutGuard', 'cutBelowIssued', 'flowPlanQcDirect',          // 9 Dec step 2b: the cutting entry's own checks
   'bdGuard', 'cutSkuOf', 'ptZipCheck', 'mdbZipQty', 'accListNow', 'ptRuffleOf', 'ptIsRuffle', 'mdbOf',
   // 9 Dec: the Finished Goods entry's order checks (erp/fg-entry-page.ts)
   'fgiRecvOrderCheck', 'fgiOutOrderCheck', 'fgiOutTxt', 'fgaIssueRefusal', 'fgaOn',

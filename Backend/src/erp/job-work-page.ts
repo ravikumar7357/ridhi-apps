@@ -93,6 +93,59 @@ export class JobWorkPage {
     app.set('PT', { base: app.list(mergeBase(open, this.d.cache.data.pt_baseDone)) });
   }
 
+  /** This SKU's cutting rows read again, put into the page in place of the cached ones (a cut made a moment ago counts). */
+  private async freshCut(app: PageApp, sql: Sql, sku: string) {
+    const fresh = await q(sql, 'select core.rt_get($1, $2, $3::jsonb, null) as v', ['pt_cuttingData', 'sku', JSON.stringify(sku)]);
+    const rows: Record<string, any> = { ...((this.d.cache.data.pt_cuttingData as Record<string, any>) || {}) };
+    for (const [id, r] of Object.entries(rows)) if (r && upper(r.sku) === upper(sku)) delete rows[id];
+    for (const r of asRows(fresh)) if (r.id) rows[r.id] = r;
+    app.set('PT', { cut: app.list(rows) });
+  }
+
+  private need(app: PageApp, fn: string) {
+    if (!app.has(fn)) throw new Error(`this release of the page has no ${fn}`);
+  }
+
+  /** The Cutting entry's ordered cap (cutGuard): '' = room for `pieces` more, the entry `exclId` left out; else the page's sentence. */
+  cutGuard = async (sql: Sql, orderNo: string, sku: string, pieces: number, exclId: string) => {
+    const app = await this.ready();
+    this.need(app, 'cutGuard');
+    await this.freshCut(app, sql, sku);
+    return String(app.call('cutGuard', orderNo, sku, pieces, exclId || undefined, false) || '');
+  };
+
+  /** Shopify bulk cut: the same cap, with the "extra, reason given" way past it (cutGuard's 5th argument). */
+  cutGuardExtra = async (sql: Sql, orderNo: string, sku: string, pieces: number, extra: boolean) => {
+    const app = await this.ready();
+    this.need(app, 'cutGuard');
+    await this.freshCut(app, sql, sku);
+    return String(app.call('cutGuard', orderNo, sku, pieces, undefined, !!extra) || '');
+  };
+
+  /** cutBelowIssued: '' = the line keeps at least what was issued once this entry has `pcs` good pieces (0 = it leaves the line). */
+  belowIssued = async (sql: Sql, orderNo: string, sku: string, exclId: string, pcs: number) => {
+    const app = await this.ready();
+    this.need(app, 'cutBelowIssued');
+    await this.freshCut(app, sql, sku);
+    await this.freshBase(app, sql, sku);
+    return String(app.call('cutBelowIssued', orderNo, sku, exclId || undefined, pcs) || '');
+  };
+
+  /** Shopify bulk issue: the Job Work issue's ordered cap, with the "extra" way past it. */
+  issueGuard = async (sql: Sql, orderNo: string, sku: string, pieces: number, extra: boolean) => {
+    const app = await this.ready();
+    this.need(app, 'bdGuard');
+    await this.freshBase(app, sql, sku);
+    return String(app.call('bdGuard', orderNo, sku, pieces, undefined, !!extra) || '');
+  };
+
+  /** flowPlanQcDirect: an embroidered line goes straight to QC (from PPC's plan in the cache). */
+  qcDirect = async (_sql: Sql, orderNo: string, sku: string) => {
+    const app = await this.ready();
+    this.need(app, 'flowPlanQcDirect');
+    return app.call<boolean>('flowPlanQcDirect', orderNo, sku) === true;
+  };
+
   skuOf = async (sql: Sql, sku: string) => {
     const app = await this.ready();
     let m = app.call<any>('cutSkuOf', sku);
