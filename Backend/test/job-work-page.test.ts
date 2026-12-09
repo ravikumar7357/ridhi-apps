@@ -9,7 +9,7 @@ import { fakeTxDb } from './fake-tx-db.ts';
 
 const PAGE = resolve(import.meta.dirname, '../../Replenish-App/public/index.html');
 const NOW = Date.parse('2026-12-09T06:00:00Z');
-let skip: string | false = existsSync(PAGE) ? false : 'the built page is not here';
+const skip = existsSync(PAGE) ? false : 'the built page is not here';
 
 const master = (o: any) => ({ sku: 'BS-K-RED', articleType: 'Bedsheet', subtype: 'Flat', color: 'Red', size: 'K', cuttingRequired: false, ...o });
 const cacheOf = (extra: Record<string, unknown> = {}, rows: any[] = [master({})]) => ({
@@ -24,13 +24,6 @@ const cacheOf = (extra: Record<string, unknown> = {}, rows: any[] = [master({})]
 });
 const mk = (extra?: Record<string, unknown>, rows?: any[]) => new JobWorkPage({ cache: cacheOf(extra, rows), page: () => ({ path: PAGE }), now: () => NOW });
 const EMP = [['Company Contractor', 'Asha', 'Stitching', '']];
-// These tests run the page's own code. If the page file on this machine cannot be loaded with bdGuard / cutSkuOf / ptZipCheck
-// (CI run 110 on 9 Dec: "this release of the page has no bdGuard"), they are skipped with the reason instead of failing.
-if (!skip) {
-  try { await fakeTxDb({}).tx(async sql => { await mk().skuOf(sql, 'BS-K-RED'); }, 'x@x.com'); }
-  catch (e: any) { skip = 'the page file here does not load the page rules: ' + String(e && e.message || e); }
-}
-
 test('the master row comes from the page\'s own cutSkuOf; an unknown SKU is null', { skip }, async () => {
   const p = mk(), db = fakeTxDb({});
   await db.tx(async sql => {
