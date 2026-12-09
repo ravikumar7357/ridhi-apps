@@ -50,7 +50,6 @@ export interface CutInput {
 
 const s = (v: unknown) => String(v == null ? '' : v).trim();
 const uc = (v: unknown) => s(v).toUpperCase();
-const nf = (n: number) => Number(n).toLocaleString('en-IN');
 const ID_OK = /^[A-Za-z0-9_-]{1,100}$/;
 const CLOTH_OTHER: Record<string, string> = { rejected: 'Rejected tablecloth', waste: 'Wastage fabric' };
 const entriesOf = (v: any): any[] => (v && typeof v === 'object' ? (Array.isArray(v) ? v : Object.values(v)) : []).filter((r: any) => r && typeof r === 'object');

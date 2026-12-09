@@ -15,7 +15,7 @@
  * recompute the need. Sending cut pieces to a printer (it makes an RFD challan through the flow) belongs with the shop-floor phase. */
 
 import { txKit, requestKey } from './tx-kit.ts';
-import { s, num, r1, r2, nf, todayIndia, fabQty, fabLots, fabRfdOfGreige, mstOf, cutRfdOf, lotThans, ctsMetres } from '../greige-rules.ts';
+import { s, num, r1, r2, nf, todayIndia, fabQty, fabLots, mstOf, cutRfdOf, lotThans, ctsMetres } from '../greige-rules.ts';
 import type { Row } from '../greige-rules.ts';
 import { GD_NODE, GD_NO_DESK, GD_NO_RIGHT, may, rowsOf, listOf } from './greige-po.ts';
 import type { GdDeps } from './greige-po.ts';

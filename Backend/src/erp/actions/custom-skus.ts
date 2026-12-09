@@ -195,7 +195,7 @@ async function newItems(email: string, x: CskInput, d: CskDeps, nowMs: number): 
 
 const FLAT: string[] = ['pt_baseData', 'pt_cuttingData', 'pt_pressInventory', 'pt_qcChecks', 'pt_qcIssuance', 'pt_fgiLedger', 'pt_accLedger'];
 const rowsOf = async (t: Tx, path: string, sku: string): Promise<Row[]> => entriesOf(await t.get(path, 'sku', sku)).filter(([, r]) => uc(r.sku) === sku);
-const linesOf = (o: any): Row[] => (Array.isArray(o && o.lines) ? o.lines.map((l: any, i: number) => [String(i), l]) : Object.entries((o && o.lines) || {})).filter(([, l]) => l && typeof l === 'object') as Row[];
+const linesOf = (o: any): Row[] => (Array.isArray(o && o.lines) ? o.lines.map((l: any, i: number) => [String(i), l]) : Object.entries((o && o.lines) || {})).filter(([, l]: any) => l && typeof l === 'object') as Row[];
 
 interface Move { from: string; to: string; kind: 'merge' | 'rename' | 'create'; brand?: string; art?: any }
 

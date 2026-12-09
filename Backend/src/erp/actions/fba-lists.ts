@@ -85,7 +85,6 @@ export function checkFbaInput(x: any): string {
 }
 
 const keyOfSku = (list: any, sku: string): string | undefined => Object.keys(list.lines || {}).find(k => uc(list.lines[k].sku) === uc(sku));
-const asked = (r: any) => JSON.stringify([r.account, r.lane, Object.keys(r.lines || {}).sort().map(k => [k, r.lines[k].qty])]);
 
 export async function fbaList(email: string, x: FbaInput, d: FbaDeps): Promise<any> {
   const bad = checkFbaInput(x);

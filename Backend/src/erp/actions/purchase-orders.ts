@@ -68,7 +68,7 @@ const s = (v: unknown) => String(v == null ? '' : v).trim();
 const nf = (n: number) => Number(n).toLocaleString('en-US');
 const idOk = (v: unknown) => typeof v === 'string' && /^[\w.-]{2,100}$/.test(v);
 const NUM_MAX = 9_999_999;
-const BRANDS = ['SP', 'CPC'], MODES = ['air', 'sea'], PRIOS = ['high', 'medium', 'low'];
+const PRIOS = ['high', 'medium', 'low'];
 const STATUS_NAME: Record<string, string> = { draft: 'Draft', ordered: 'Ordered', transit: 'In transit', received: 'Received', cancelled: 'Cancelled' };
 
 /** may this person use the Replenishment screen: admin, the section 'repl', or an old whole-ERP record (repl: true, no sections chosen). Never a vendor. */

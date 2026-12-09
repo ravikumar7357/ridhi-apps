@@ -11,9 +11,8 @@
  * Rights are the page's sections: gdesk (issue, receive), gdappr, gdpoappr; admin holds all. Never a vendor.
  * Ids come from the request, so a repeat writes nothing twice. */
 
-import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey } from './tx-kit.ts';
-import { s, num, r1, nf, fmtD, isDay, todayIndia, fabCounts, fabQty, fabLots, lotBales, rfdChNewNo, processorsOf, fabRfdOfGreige, rrLotCloses, rrShrink, rrSentOn, RR_SHRINK_LIMIT } from '../greige-rules.ts';
+import { s, num, r1, nf, fmtD, isDay, todayIndia, fabQty, fabLots, lotBales, rfdChNewNo, processorsOf, fabRfdOfGreige, rrLotCloses, rrShrink, rrSentOn, RR_SHRINK_LIMIT } from '../greige-rules.ts';
 import type { Row } from '../greige-rules.ts';
 import { GD_NODE, GD_NO_DESK, GD_NO_RIGHT, may, rowsOf, listOf } from './greige-po.ts';
 import type { GdDeps } from './greige-po.ts';
