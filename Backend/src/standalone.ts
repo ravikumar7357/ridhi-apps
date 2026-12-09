@@ -41,6 +41,9 @@ import { tmpdir } from 'node:os';
 import { RegistersCache } from './erp/registers-cache.ts';
 import { SOURCES, CONSOLE_SOURCES } from './erp/order-alerts.ts';
 import { OrderLinesService } from './erp/order-lines.ts';
+import { JobWorkPage, jobWorkPageSources } from './erp/job-work-page.ts';
+import { FgEntryPage } from './erp/fg-entry-page.ts';
+import { FbaListPage } from './erp/fba-list-page.ts';
 import { FlowReadService, flowSources } from './erp/reads/flow.ts';
 import { PpcBoardService, ppcSources } from './erp/reads/ppc.ts';
 import { FinishedGoodsService, finishedGoodsSources } from './erp/reads/finished-goods.ts';
@@ -101,14 +104,19 @@ const READS = {
   reserve:           { on: env('READ_RESERVE') === 'on',           paths: reserveSources },
   ppc:               { on: env('READ_PPC') === 'on',               paths: ppcSources },   // the PPC board (ppc-one.js)
 };
+/* ERP SERVER SAVES' PAGE LOOKUPS (9 Dec, step 2): ERP_ACTION_PAGES=on gives the door the page's own checks (Job Work issue, Finished
+ * Goods entry, FBA lists) so those saves can run. Off (the default) = nothing changes: those saves refuse in plain words, as now. */
+const actionPagesOn = env('ERP_ACTION_PAGES') === 'on';
+const actionPageSources = [...jobWorkPageSources, ...CONSOLE_SOURCES.map(s => s.path), 'pt_fgiLedger', 'pt_salesOrders', 'pt_amzListings'];
 const anyRead = Object.values(READS).some(r => r.on);
 const jobs = { ...JOBS };
 const timerList = timersOff ? [] : [...TIMERS];
 const fsPath = (rel: string) => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 // ONE copy of the registers and ONE live-page source, shared by the alert job and the Order Console read
-const erpCache = pgdb && (alertsMode !== 'off' || linesOn || anyRead)
+const erpCache = pgdb && (alertsMode !== 'off' || linesOn || anyRead || actionPagesOn)
   ? new RegistersCache(pgdb, [...new Set([...SOURCES.map(s => s.path), 'pt_baseDone', 'pt_orderAlerts',
     ...(linesOn ? CONSOLE_SOURCES.map(s => s.path) : []),
+    ...(actionPagesOn ? actionPageSources : []),
     ...Object.values(READS).flatMap(r => (r.on ? r.paths : []))])]) : null;
 const pageWarn = (e: unknown) => log({ warn: 'could not read the live ERP release; using the last one', error: String((e as Error)?.message || e).slice(0, 200) });
 // the live page: ERP_PAGE (a fixed file, tests) > this repository's git (a PC with the repo) > GitHub over HTTPS (the Droplet: no git there)
@@ -126,6 +134,14 @@ const erpStorage: Record<string, string> = env('ALERTS_LINE_HOLD') === '1' ? { l
 /* ORDER CONSOLE READ (erp/order-lines.ts): POST /erp/read/order-lines answers only when ORDER_LINES=on. Read only. */
 const orderLines = erpCache && linesOn ? new OrderLinesService({ cache: erpCache, page: erpPageFn, storage: erpStorage }) : undefined;
 const readDeps = erpCache ? { cache: erpCache, page: erpPageFn, storage: erpStorage } : null;
+// the door's page lookups, one shared page + registers copy (erp/job-work-page.ts); none when the switch is off
+const jobWorkPage = readDeps && actionPagesOn ? new JobWorkPage(readDeps) : null;
+const erpPages = jobWorkPage && erpCache ? {
+  jobWorkPage: { skuOf: jobWorkPage.skuOf, orderCapErr: jobWorkPage.orderCapErr, materials: jobWorkPage.materials },
+  fgEntry: new FgEntryPage(jobWorkPage, () => erpCache.data as Record<string, any>),
+  fbaLists: new FbaListPage(jobWorkPage, () => erpCache.data as Record<string, any>),
+} : undefined;
+if (actionPagesOn && !erpPages) log({ warn: 'ERP_ACTION_PAGES=on but there is no database link: the page lookups stay off' });
 const screenReads: Record<string, { query(raw: unknown): Promise<{ ok: boolean; [k: string]: unknown }> }> = {};
 if (readDeps) {
   if (READS.flow.on) screenReads.flow = new FlowReadService(readDeps);
@@ -200,6 +216,7 @@ await startServer({
   screenReads,
   // all-or-nothing actions (due receive) run as the signed-in person over the direct link; off without DATABASE_URL
   erpTx: pgdb ? (work, email) => pgdb.tx(work, email) : undefined,
+  erpPages,
   health: () => {
     const queue = queueStats();
     const ok = isHealthy({ dbConfigured: !!pgdb, lastOk: dbCheck.ok, lastOkAt: dbLastOkAt, now: Date.now() });

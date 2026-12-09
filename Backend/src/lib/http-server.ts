@@ -28,6 +28,8 @@ export interface ServerDeps extends Omit<Deps, 'routes'> {
   erpRules?: DoorDeps['rules'];
   /** One database transaction as the signed-in person, for all-or-nothing actions (PgDb.tx). */
   erpTx?: DoorDeps['tx'];
+  /** The page's own lookups for the server saves (Job Work, Finished Goods entry, FBA lists). Without them those saves refuse in plain words. */
+  erpPages?: Pick<DoorDeps, 'jobWorkPage' | 'fgEntry' | 'fbaLists'>;
   /** The Order Console's lines worked out on the server (erp/order-lines.ts). Without it the route says it is off. */
   orderLines?: { query(raw: unknown): Promise<{ ok: boolean; [k: string]: unknown }>; book?(raw: unknown): Promise<{ ok: boolean; [k: string]: unknown }> };
   /** The fast screen reads (erp/reads/*), by screen name; a screen not in here says it is switched off. */
@@ -185,7 +187,7 @@ export function requestHandler(d: ServerDeps) {
         if (req.method === 'OPTIONS') { preflight('POST'); return; }
         if (req.method !== 'POST' || !d.verifyIdToken) { send(res, { status: 200, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, error: 'The ERP door takes POST only.' }) }); return; }
         const raw = await readBody(req, MAX_ERP_BODY);
-        const out = await erpDoor({ verifyIdToken: d.verifyIdToken, rules: d.erpRules, repeat, perPerson, log: d.log, now: d.now, fetch: d.erpFetch, tx: d.erpTx }, door[1], raw);
+        const out = await erpDoor({ verifyIdToken: d.verifyIdToken, rules: d.erpRules, repeat, perPerson, log: d.log, now: d.now, fetch: d.erpFetch, tx: d.erpTx, ...(d.erpPages || {}) }, door[1], raw);
         send(res, { status: 200, headers: JSON_HEADERS, body: JSON.stringify(out) });
         return;
       }
