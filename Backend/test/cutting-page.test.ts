@@ -72,6 +72,33 @@ test('belowIssued: the cut cannot drop under what was issued; a SKU that needs n
   await db.tx(async sql => { assert.equal(await free.belowIssued(sql, 'ORD1', 'BS-K-RED', 'c1', 0), ''); }, 'x@x.com');
 });
 
+test('lineState: the page\'s own counters for one line, this SKU\'s rows read fresh, received from the Shopify record', { skip }, async () => {
+  const p = mk({ pt_cuttingData: { c1: cut('c1', 2) } });
+  const db = fakeTxDb({
+    'pt_cuttingData/c1': cut('c1', 2), 'pt_cuttingData/c2': cut('c2', 4),
+    'pt_baseData/b1': { id: 'b1', sku: 'BS-K-RED', orderNo: 'ORD1', issuePieces: 3, receivedPieces: 0, rejectionPieces: 0 },
+    'pt_shopProd/ORD1__BS-K-RED': { received: 2 },
+  });
+  await db.tx(async sql => {
+    const s = await p.lineState(sql, 'ord1', 'bs-k-red');
+    assert.deepEqual([s.ordered, s.cut, s.used, s.received, s.scrap, s.pressed], [10, 6, 3, 2, 0, 0]);
+    const none = await p.lineState(sql, 'ORD9', 'BS-K-RED');
+    assert.deepEqual([none.ordered, none.cut, none.received], [0, 0, 0]);
+  }, 'x@x.com');
+});
+
+test('employeeOf: the name as the list spells it, only on that type\'s list; printerSku and scrapOrderOf run the page\'s own code', { skip }, async () => {
+  const p = mk({ pt_cuttingData: { c1: cut('c1', 6) } }), db = fakeTxDb({ pt_empList: [['Company Contractor', 'Asha Devi', 'Stitching', ''], ['Karigar', 'Ravi', 'Stitching', '']] });
+  await db.tx(async sql => {
+    assert.equal(await p.employeeOf(sql, 'Company Contractor', ' asha devi '), 'Asha Devi');
+    assert.equal(await p.employeeOf(sql, 'Company Contractor', 'Ravi'), null);
+    assert.equal(await p.employeeOf(sql, 'Karigar', 'Nobody'), null);
+    assert.equal(await p.printerSku(sql, 'BS-K-RED'), false);
+    assert.equal(await p.scrapOrderOf(sql, 'BS-K-RED'), 'ORD1');
+    assert.equal(await p.scrapOrderOf(sql, 'NOPE-1'), '');
+  }, 'x@x.com');
+});
+
 test('qcDirect is false with no PPC plan for the line', { skip }, async () => {
   const p = mk(), db = fakeTxDb({});
   await db.tx(async sql => { assert.equal(await p.qcDirect(sql, 'ORD1', 'BS-K-RED'), false); }, 'x@x.com');

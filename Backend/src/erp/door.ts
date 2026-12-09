@@ -186,6 +186,11 @@ export interface DoorDeps {
     belowIssued?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string, exclId: string, pcs: number) => Promise<string>;
     issueGuard?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string, pieces: number, extra: boolean) => Promise<string>;
     qcDirect?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string) => Promise<boolean>;
+    /** step 2c */
+    lineState?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string) => Promise<import('./actions/shopify-bulk.ts').LineState>;
+    printerSku?: (sql: import('../lib/pg.ts').Sql, sku: string) => Promise<boolean>;
+    scrapOrderOf?: (sql: import('../lib/pg.ts').Sql, sku: string) => Promise<string>;
+    employeeOf?: (sql: import('../lib/pg.ts').Sql, type: string, name: string) => Promise<string | null>;
   };
   log?: (line: object) => void;
   now?: () => number;

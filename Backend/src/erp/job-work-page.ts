@@ -18,6 +18,7 @@ import { loadFlowPage, FLOW_OWN_SOURCES } from './reads/flow.ts';
 import { SOURCES, CONSOLE_SOURCES, mergeBase } from './order-alerts.ts';
 import type { RegistersCache } from './registers-cache.ts';
 import type { Materials } from './actions/job-work.ts';
+import { txKit, valuesOf } from './actions/tx-kit.ts';
 
 /** Registers the issue's checks are worked out from: the flow's, plus what the store has accepted. */
 export const jobWorkPageSources: string[] = [...new Set([...SOURCES, ...CONSOLE_SOURCES, ...FLOW_OWN_SOURCES].map(s => s.path).concat('pt_baseDone', 'pt_storeAccept'))];
@@ -137,6 +138,44 @@ export class JobWorkPage {
     this.need(app, 'bdGuard');
     await this.freshBase(app, sql, sku);
     return String(app.call('bdGuard', orderNo, sku, pieces, undefined, !!extra) || '');
+  };
+
+  /** spBulkState's figures for ONE order line (Shopify bulk): the page's own counters, this SKU's cutting and Job Work rows read fresh,
+   *  and what the Shopify team has received on the line from its pt_shopProd record. */
+  lineState = async (sql: Sql, orderNo: string, sku: string) => {
+    const app = await this.ready();
+    for (const n of ['obOrderedQty', 'obCutQty', 'flowRejOf', 'obIssueOfOrder', 'obIssueOfCut', 'obPressQty']) this.need(app, n);
+    await this.freshCut(app, sql, sku);
+    await this.freshBase(app, sql, sku);
+    const no = String(orderNo || '').trim().toUpperCase(), s = upper(sku);
+    const sp: any = await txKit(sql).get('pt_shopProd/' + no + '__' + s);
+    const n = (v: unknown) => Number(v) || 0;
+    return {
+      ordered: n(app.call('obOrderedQty', no, s)), cut: n(app.call('obCutQty', no, s)), scrap: n((app.call<any>('flowRejOf', no, s) || {}).scrap),
+      used: n(app.call('obIssueOfOrder', no, s)), cutUsed: n(app.call('obIssueOfCut', no, s)), pressed: n(app.call('obPressQty', no, s)),
+      received: n(sp && sp.received),
+    };
+  };
+
+  /** stPrinterSku: is this SKU made by a printer (a live cut line on a printer's order)? */
+  printerSku = async (_sql: Sql, sku: string) => {
+    const app = await this.ready();
+    this.need(app, 'stPrinterSku');
+    return app.call<boolean>('stPrinterSku', sku) === true;
+  };
+
+  /** qcScrapOrderOf: the SKU's oldest unfinished order, '' when none. */
+  scrapOrderOf = async (_sql: Sql, sku: string) => {
+    const app = await this.ready();
+    this.need(app, 'qcScrapOrderOf');
+    return String(app.call('qcScrapOrderOf', sku) || '');
+  };
+
+  /** The employee as the list spells them (pt_empList row [type, name, …]), or null when not on that type's list. */
+  employeeOf = async (sql: Sql, type: string, name: string) => {
+    const list = valuesOf(await txKit(sql).get('pt_empList'));
+    const e = list.find((r: any) => Array.isArray(r) && String(r[1]).trim().toLowerCase() === String(name).trim().toLowerCase() && String(r[0] || '').trim() === String(type).trim());
+    return e ? String(e[1]).trim() : null;
   };
 
   /** flowPlanQcDirect: an embroidered line goes straight to QC (from PPC's plan in the cache). */
