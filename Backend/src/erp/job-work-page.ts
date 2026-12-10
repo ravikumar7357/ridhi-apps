@@ -193,6 +193,18 @@ export class JobWorkPage {
     return app.call<{ articleType?: string; subtype?: string; color?: string; size?: string }>('soGuessOf', sku) || null;
   };
 
+  private lst: { idx: unknown; map: Map<string, unknown> } | null = null;
+  /** "On FBA" = the SKU is in the Amazon listings register the server keeps (any row, listed or inactive). False while that register is
+   *  not read, so a creator order for a SKU the master lacks is refused, never let through on a guess. */
+  fbaHas = async (_sql: Sql, sku: string) => {
+    const app = await this.ready();
+    this.need(app, 'lstParse');
+    const idx = this.d.cache.data.pt_amzListings;
+    if (!idx || typeof idx !== 'object') return false;
+    if (!this.lst || this.lst.idx !== idx) this.lst = { idx, map: app.call<Map<string, unknown>>('lstParse', idx) };
+    return this.lst.map.has(upper(sku));
+  };
+
   /** The employee as the list spells them (pt_empList row [type, name, …]), or null when not on that type's list. */
   employeeOf = async (sql: Sql, type: string, name: string) => {
     const list = valuesOf(await txKit(sql).get('pt_empList'));

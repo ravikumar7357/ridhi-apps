@@ -66,6 +66,7 @@ import { reportSavesA } from './actions/report-saves-a.ts';
 import { reportSavesB } from './actions/report-saves-b.ts';
 import { reportReads } from './actions/report-reads.ts';
 import { fbaList } from './actions/fba-lists.ts';
+import { fbaPlan, boxesChanged } from './fba-pack-page.ts';
 import { fbaDispatch } from './actions/fba-dispatch.ts';
 import { greigePo } from './actions/greige-po.ts';
 import { greigeStore } from './actions/greige-store.ts';
@@ -127,7 +128,7 @@ export async function permsOf(d: DoorDeps, email: string): Promise<{ admin?: boo
   // list + repl=true → every section (old accounts). NOT perms.tabs — that is the Sellora side's list. (3 Dec review)
   const rt = Array.isArray(p?.replTabs) ? p.replTabs.filter((t: unknown) => typeof t === 'string').slice(0, 200) : [];
   const tabs = rt.length ? rt : (p?.repl === true ? [...ERP_ALL_SECTIONS] : []);
-  return { ...flags, tabs, admin: p?.admin === true, soApprove: p?.soApprove === true, vreqApprove: p?.vreqApprove === true, vendor };
+  return { ...flags, tabs, replTabs: rt, admin: p?.admin === true, soApprove: p?.soApprove === true, vreqApprove: p?.vreqApprove === true, vendor };
 }
 import type { DbLike } from '../lib/db.ts';
 
@@ -189,6 +190,8 @@ export interface DoorDeps {
     /** step 2c */
     lineState?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string) => Promise<import('./actions/shopify-bulk.ts').LineState>;
     printerSku?: (sql: import('../lib/pg.ts').Sql, sku: string) => Promise<boolean>;
+    /** step 2e: "the SKU is in the Amazon listings register" (creator orders) */
+    fbaHas?: (sql: import('../lib/pg.ts').Sql, sku: string) => Promise<boolean>;
     /** step 2d: the order line (complete-from-stock's lineOf), "an open line exists" (fg-custom-issue's lineOf), and the look-alike guess (custom-skus) */
     orderLine?: (orderNo: string, sku: string) => Promise<import('./actions/complete-from-stock.ts').CfsLine | null>;
     lineOpen?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string) => Promise<boolean>;
@@ -262,6 +265,8 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
             // job-work-correction only: the page lookups it reads through its own transaction (skuOf / orderCapErr not ported)
             ...(JOB_WORK_DEPS.has(name) ? { ...jobWorkDeps(email, now), ...(d.jobWorkPage || {}) } : {}),
             ...(SHOP_FLOOR_DEPS.has(name) ? { ...(d.jobWorkPage || {}), ...(name === 'shopify-bulk' && d.jobWorkPage?.cutGuardExtra ? { cutGuard: d.jobWorkPage.cutGuardExtra } : {}) } : {}),
+            // step 2e: the packing list's FBA lookups (read and write the FBA list in its own transaction); with the page lookups only
+            ...(name === 'packing-lists' && d.jobWorkPage ? { fbaPlan, boxesChanged } : {}),
             ...(name === 'complete-from-stock' && d.jobWorkPage?.orderLine ? { lineOf: d.jobWorkPage.orderLine } : {}),
             ...(name === 'fg-custom-issue' && d.jobWorkPage?.lineOpen ? { lineOf: d.jobWorkPage.lineOpen } : {}),
             ...(name === 'custom-skus' && d.jobWorkPage?.guessOf ? { guessOf: d.jobWorkPage.guessOf } : {}),
