@@ -52,7 +52,7 @@ const FUNNEL_FROM = 2;
 // One colour per funnel step (the stages from Contacted on), palest first.
 const FUNNEL_COLORS = ["#c7d7fe", "#93b4fb", "#6d8ef5", "#f2b45a", "#4ade80"];
 
-/** What the task list shows of each row: the same fields as one nested read of these would give. */
+/** What the task list shows of each row. */
 type QueueItem = Prisma.CampaignCreatorGetPayload<{
   select: {
     id: true;
@@ -69,11 +69,10 @@ type QueueItem = Prisma.CampaignCreatorGetPayload<{
 /**
  * The first `take` rows of each queue, longest wait first, in QUEUES order (an empty list for a queue not chosen).
  *
- * Five flat queries for all nine queues, in two steps (speed work, 10 Dec 2026). Before, each queue had its own nested
- * read, and Prisma runs a nested read as one query per level, one after another (the rows, then their campaigns, then
- * the creators, then their profiles): 36 queries, which on the Droplet (database in Virginia, about 0.22 s a round
- * trip) queued in the connection pool for seconds. Now one light read lists every due row (ids and status only), the
- * first rows per queue are picked here, and the rows, campaigns, creators and profiles are read side by side.
+ * Two database calls for all nine queues (speed work, 10 and 11 Dec 2026). Before, each queue had its own nested read,
+ * run as one query per level: 36 queries, which on the Droplet (database in Virginia, about 0.22 s a round trip)
+ * queued in the connection pool for seconds. Now one light read lists every due row (ids and status only), the first
+ * rows per queue are picked here, and those rows are read with their campaign and creator in one joined read.
  * The queues never share a status, so a row belongs to exactly one queue, as before.
  */
 async function queueItemsFor(view: BrandScope, now: Date, narrowed: Prisma.CampaignCreatorWhereInput, activeQueue: string | null, take: number): Promise<QueueItem[][]> {
@@ -92,32 +91,24 @@ async function queueItemsFor(view: BrandScope, now: Date, narrowed: Prisma.Campa
   const wanted = [...picked.values()].flat();
   if (wanted.length === 0) return QUEUES.map(() => []);
 
-  const { profiles, ...influencerFields } = REACHABLE_INFLUENCER_SELECT;
-  const influencerIds = [...new Set(wanted.map((row) => row.influencerId))];
-  const [rows, campaigns, influencers, socialProfiles] = await Promise.all([
-    db.campaignCreator.findMany({
-      where: { id: { in: wanted.map((row) => row.id) } },
-      select: { id: true, status: true, nextAction: true, nextActionDueAt: true, replyWarmth: true, replyRead: true },
-    }),
-    db.campaign.findMany({ where: { id: { in: [...new Set(wanted.map((row) => row.campaignId))] } }, select: { id: true, name: true, creatorConnections: true } }),
-    db.influencer.findMany({ where: { id: { in: influencerIds } }, select: influencerFields }),
-    db.socialProfile.findMany({ where: { influencerId: { in: influencerIds } }, select: { ...profiles.select, influencerId: true }, orderBy: profiles.orderBy }),
-  ]);
+  // One nested read for the picked rows: one database call with relationJoins (schema.prisma, 11 Dec 2026).
+  const rows = await db.campaignCreator.findMany({
+    where: { id: { in: wanted.map((row) => row.id) } },
+    select: {
+      id: true,
+      status: true,
+      nextAction: true,
+      nextActionDueAt: true,
+      replyWarmth: true,
+      replyRead: true,
+      campaign: { select: { name: true, creatorConnections: true } },
+      influencer: { select: REACHABLE_INFLUENCER_SELECT },
+    },
+  });
   const rowById = new Map(rows.map((row) => [row.id, row]));
-  const campaignById = new Map(campaigns.map(({ id, ...campaign }) => [id, campaign]));
-  const influencerById = new Map(influencers.map((influencer) => [influencer.id, influencer]));
-  const profilesOf = new Map<string, QueueItem["influencer"]["profiles"]>();
-  for (const { influencerId, ...profile } of socialProfiles) profilesOf.set(influencerId, [...(profilesOf.get(influencerId) ?? []), profile]);
 
   // Back in each queue's due order; a row that left the list between the two steps is skipped.
-  return QUEUES.map((queue) =>
-    (picked.get(queue.key) ?? []).flatMap((pick) => {
-      const row = rowById.get(pick.id);
-      const campaign = campaignById.get(pick.campaignId);
-      const influencer = influencerById.get(pick.influencerId);
-      return row && campaign && influencer ? [{ ...row, campaign, influencer: { ...influencer, profiles: profilesOf.get(influencer.id) ?? [] } }] : [];
-    }),
-  );
+  return QUEUES.map((queue) => (picked.get(queue.key) ?? []).flatMap((pick) => rowById.get(pick.id) ?? []));
 }
 
 /** The word on the task button: the one thing to do, not the generic "Message". */

@@ -3,6 +3,9 @@ generator client {
   // "native" for the machine that builds; rhel-openssl-3.0.x for Netlify's function servers (Amazon Linux 2023);
   // debian-openssl-3.0.x for the Docker image on the company droplet (Debian bookworm/trixie slim).
   binaryTargets = ["native", "rhel-openssl-3.0.x", "debian-openssl-3.0.x"]
+  // One database call per nested read (a single query with joins) instead of one call per level, one after another
+  // (speed work, 11 Dec 2026). The Droplet is ~0.22 s from the database, so every level saved is a round trip saved.
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {

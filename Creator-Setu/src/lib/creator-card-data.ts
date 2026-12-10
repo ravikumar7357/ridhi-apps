@@ -101,7 +101,7 @@ export type CreatorCard = {
 
 /** A post's most recent numbers: the latest Metric row. */
 export const LATEST_METRICS = {
-  orderBy: { capturedAt: "desc" },
+  orderBy: [{ capturedAt: "desc" }, { id: "desc" }], // id breaks a tie between rows saved at the same moment, so the pick never varies
   take: 1,
   select: { views: true, likes: true, comments: true, shares: true, clicks: true, salesUsd: true, capturedAt: true },
 } as const satisfies Prisma.MetricFindManyArgs;

@@ -47,7 +47,7 @@ async function figuresOf(where: Prisma.CampaignCreatorWhereInput): Promise<Map<s
   const [links, giftRows, postRows, amazon] = await Promise.all([
     db.campaignCreator.findMany({ where, select: { id: true, influencerId: true, status: true } }),
     db.giftOrder.findMany({ where: { status: { not: "cancelled" }, campaignCreator: where }, select: { campaignCreatorId: true, shippedAt: true, deliveredAt: true, ...GIFT_VALUE_SELECT } }),
-    db.post.findMany({ where: { campaignCreator: where }, select: { campaignCreatorId: true, metrics: { orderBy: { capturedAt: "desc" }, take: 1, select: { views: true, clicks: true, salesUsd: true } } } }),
+    db.post.findMany({ where: { campaignCreator: where }, select: { campaignCreatorId: true, metrics: { orderBy: [{ capturedAt: "desc" }, { id: "desc" }], take: 1, select: { views: true, clicks: true, salesUsd: true } } } }),
     attributionByCampaignCreator(where),
   ]);
   const giftsOf = groupByLink(giftRows);

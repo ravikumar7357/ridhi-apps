@@ -253,6 +253,32 @@ not the real link: **measure on the Droplet** (below).
 `/setu/today` 15 s → 5.5 s, `/setu/orders` 8.5 s → 4.4 s, `/setu/health` 2.9 s → 0.62 s (4 s on the first call after a
 restart). That matches the "old code, session pooler" row measured here (Today about 5.5 s). The new code is the rest.
 
+After #270 the Droplet measured Today 2.8-3.2 s, Gifts 2.7-2.8 s. **Second round (11 Dec 2026):**
+
+- **Prisma `relationJoins`** (`previewFeatures` in `prisma/schema.prisma`): a nested read (a row with its relations) is
+  now ONE database call with joins, instead of one call per level, one after another. That was most of the wait on the
+  Creators list (8 calls in a row) and on a creator's page (11 in a row). Gifts' list and Today's picked rows went back
+  to one nested read each, now a single call. No migration; the Docker build's `prisma generate` picks it up.
+- The "latest figures" of a post are sorted by date, then id, so two rows saved at the same moment always give the same pick.
+- **The pool size matters too.** With `connection_limit=5`, Today's ~25 calls queue for 5 connections.
+  `connection_limit=10` helped Today most; 20 gave nothing more.
+
+Measured here (same stand-in link, live-sized data: about 2,000 creators, warmed up, four loads each):
+
+| Page | main before (5 connections) | this change, 5 connections | this change, 10 connections |
+|---|---|---|---|
+| `/today` | 2.3-3.3 s | 1.6-2.1 s | 1.8-1.9 s |
+| `/orders` | 2.0-2.1 s | 1.0-1.3 s | 0.9-1.1 s |
+| `/influencers` (Creators) | 3.5-4.1 s | 1.5-2.0 s | 1.3-1.5 s |
+| `/influencers/<id>` (one creator) | 3.2-5.4 s | 1.3-1.8 s | 1.6-1.8 s |
+| `/campaigns` | 0.8-1.1 s | 0.8-1.1 s | 0.6-0.8 s |
+| `/campaigns/<id>` | 1.3-1.5 s | 1.0-1.3 s | 1.0-1.3 s |
+| `/reports` | 0.5-0.8 s | 0.5-0.6 s | 0.6 s |
+
+Every page shows exactly the same text as before: 16 views (Home four ways, Gifts two, Admin, Creators two pages, a
+creator, Campaigns, a campaign, Reports, Content, Dashboard, Ranking) were saved with and without the change on the same
+data and compared word for word.
+
 **Measuring on the Droplet.** Put `SETU_DB_TIMING=1` in `/opt/setu/.env` and restart `setu`. Every database query then
 prints one line in `docker logs setu`: the time, how long it took and the query's shape (tables and columns, never the
 values). Open a page, then count its lines with `docker logs --since 1m setu | grep -c " db "`. Remove the setting

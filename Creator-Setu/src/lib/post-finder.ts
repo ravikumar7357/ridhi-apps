@@ -128,7 +128,7 @@ export async function findCreatorPosts(now = new Date(), budgetMs = 20_000): Pro
       campaign: { select: { brandId: true } },
       influencer: { select: { profiles: { where: { platform: "instagram" }, take: 1, select: { id: true, handle: true } } } },
       giftOrders: { where: { status: { not: "cancelled" }, shippedAt: { not: null } }, orderBy: { createdAt: "desc" }, take: 1, select: { shippedAt: true, product: { select: { title: true } } } },
-      posts: { select: { id: true, url: true, postedAt: true, metrics: { orderBy: { capturedAt: "desc" }, take: 1, select: { capturedAt: true } } } },
+      posts: { select: { id: true, url: true, postedAt: true, metrics: { orderBy: [{ capturedAt: "desc" }, { id: "desc" }], take: 1, select: { capturedAt: true } } } },
       postCandidates: { select: { externalId: true } },
     },
   });
