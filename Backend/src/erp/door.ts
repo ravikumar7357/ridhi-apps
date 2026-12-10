@@ -189,6 +189,10 @@ export interface DoorDeps {
     /** step 2c */
     lineState?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string) => Promise<import('./actions/shopify-bulk.ts').LineState>;
     printerSku?: (sql: import('../lib/pg.ts').Sql, sku: string) => Promise<boolean>;
+    /** step 2d: the order line (complete-from-stock's lineOf), "an open line exists" (fg-custom-issue's lineOf), and the look-alike guess (custom-skus) */
+    orderLine?: (orderNo: string, sku: string) => Promise<import('./actions/complete-from-stock.ts').CfsLine | null>;
+    lineOpen?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string) => Promise<boolean>;
+    guessOf?: (sql: import('../lib/pg.ts').Sql, sku: string) => Promise<{ articleType?: string; subtype?: string; color?: string; size?: string } | null>;
     scrapOrderOf?: (sql: import('../lib/pg.ts').Sql, sku: string) => Promise<string>;
     employeeOf?: (sql: import('../lib/pg.ts').Sql, type: string, name: string) => Promise<string | null>;
   };
@@ -258,6 +262,9 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
             // job-work-correction only: the page lookups it reads through its own transaction (skuOf / orderCapErr not ported)
             ...(JOB_WORK_DEPS.has(name) ? { ...jobWorkDeps(email, now), ...(d.jobWorkPage || {}) } : {}),
             ...(SHOP_FLOOR_DEPS.has(name) ? { ...(d.jobWorkPage || {}), ...(name === 'shopify-bulk' && d.jobWorkPage?.cutGuardExtra ? { cutGuard: d.jobWorkPage.cutGuardExtra } : {}) } : {}),
+            ...(name === 'complete-from-stock' && d.jobWorkPage?.orderLine ? { lineOf: d.jobWorkPage.orderLine } : {}),
+            ...(name === 'fg-custom-issue' && d.jobWorkPage?.lineOpen ? { lineOf: d.jobWorkPage.lineOpen } : {}),
+            ...(name === 'custom-skus' && d.jobWorkPage?.guessOf ? { guessOf: d.jobWorkPage.guessOf } : {}),
             // the stock entry's order checks (and, when given, its store-share refusal); without them it refuses in plain words
             ...(name === 'fg-stock-entry' || name === 'fg-change' || name === 'fg-correction' || name === 'fg-fba-repeat' || name === 'fg-scan' || name === 'fg-excel' || name === 'fg-custom-issue' || name === 'complete-from-stock' ? (d.fgEntry || {}) : {}), ...(name === 'fba-list' || name === 'fba-dispatch' ? (d.fbaLists || {}) : {}) })
           : () => Promise.reject(new Error(`"${name}" is not switched on on this server.`)))

@@ -140,7 +140,8 @@ const erpPages = jobWorkPage && erpCache ? {
   jobWorkPage: { skuOf: jobWorkPage.skuOf, orderCapErr: jobWorkPage.orderCapErr, materials: jobWorkPage.materials,
     cutGuard: jobWorkPage.cutGuard, cutGuardExtra: jobWorkPage.cutGuardExtra, belowIssued: jobWorkPage.belowIssued,
     issueGuard: jobWorkPage.issueGuard, qcDirect: jobWorkPage.qcDirect,
-    lineState: jobWorkPage.lineState, printerSku: jobWorkPage.printerSku, scrapOrderOf: jobWorkPage.scrapOrderOf, employeeOf: jobWorkPage.employeeOf },
+    lineState: jobWorkPage.lineState, printerSku: jobWorkPage.printerSku, scrapOrderOf: jobWorkPage.scrapOrderOf, employeeOf: jobWorkPage.employeeOf,
+    orderLine: jobWorkPage.orderLine, lineOpen: jobWorkPage.lineOpen, guessOf: jobWorkPage.guessOf },
   fgEntry: new FgEntryPage(jobWorkPage, () => erpCache.data as Record<string, any>),
   fbaLists: new FbaListPage(jobWorkPage, () => erpCache.data as Record<string, any>),
 } : undefined;

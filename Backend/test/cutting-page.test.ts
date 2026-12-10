@@ -99,6 +99,19 @@ test('employeeOf: the name as the list spells it, only on that type\'s list; pri
   }, 'x@x.com');
 });
 
+test('orderLine / lineOpen: the Order Console\'s line from the page\'s ordLines; none for an unknown order; guessOf runs soGuessOf', { skip }, async () => {
+  const p = mk(), db = fakeTxDb({});
+  await db.tx(async sql => {
+    const l: any = await p.orderLine('ord1', 'bs-k-red');
+    assert.deepEqual([l.orderNo, l.sku, l.qty, l.open], ['ORD1', 'BS-K-RED', 10, true]);
+    assert.equal(await p.lineOpen(sql, 'ORD1', 'BS-K-RED'), true);
+    assert.equal(await p.lineOpen(sql, 'ORD9', 'BS-K-RED'), false);
+    assert.equal(await p.orderLine('ORD9', 'BS-K-RED'), null);
+    const g: any = await p.guessOf(sql, 'ZZZ-UNKNOWN-1');
+    assert.deepEqual(Object.keys(g).sort(), ['articleType', 'color', 'size', 'subtype']);
+  }, 'x@x.com');
+});
+
 test('qcDirect is false with no PPC plan for the line', { skip }, async () => {
   const p = mk(), db = fakeTxDb({});
   await db.tx(async sql => { assert.equal(await p.qcDirect(sql, 'ORD1', 'BS-K-RED'), false); }, 'x@x.com');

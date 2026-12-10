@@ -171,6 +171,28 @@ export class JobWorkPage {
     return String(app.call('qcScrapOrderOf', sku) || '');
   };
 
+  /** The order line as the page's ordLines() has it (the Order Console's line), from the registers cache; null = no such line. */
+  orderLine = async (orderNo: string, sku: string) => {
+    const app = await this.ready();
+    this.need(app, 'ordLines');
+    const no = upper(orderNo), s = upper(sku);
+    const l = (app.call<any[]>('ordLines') || []).find((x: any) => x && upper(x.orderNo) === no && upper(x.sku) === s);
+    return l || null;
+  };
+
+  /** Is there an OPEN line for this SKU on this order (the Custom issue is refused then: it must go through the order). */
+  lineOpen = async (_sql: Sql, orderNo: string, sku: string) => {
+    const l: any = await this.orderLine(orderNo, sku);
+    return !!(l && l.open);
+  };
+
+  /** soGuessOf: what a SKU the master lacks probably is, from the SKUs it looks like. */
+  guessOf = async (_sql: Sql, sku: string) => {
+    const app = await this.ready();
+    this.need(app, 'soGuessOf');
+    return app.call<{ articleType?: string; subtype?: string; color?: string; size?: string }>('soGuessOf', sku) || null;
+  };
+
   /** The employee as the list spells them (pt_empList row [type, name, …]), or null when not on that type's list. */
   employeeOf = async (sql: Sql, type: string, name: string) => {
     const list = valuesOf(await txKit(sql).get('pt_empList'));
