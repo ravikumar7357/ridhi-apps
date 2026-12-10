@@ -64605,12 +64605,49 @@ function vprSplitHint(v) {
 }
 
 /* ---- the table ---- */
-/** One table for every tab: the order sheet of the sketch (vpSheetCells, vendor-portal.js, 21 Nov) and Receive at the end. */
+/* SAME SKU, DIFFERENT ORDERS, ONE GROUP (Ravi, 9 Dec: "jese same sku me order h to order combine hokar dikhne chahiye and koi
+ * article jo running me banta h uska fabric bhi combine hokr dikhkna chahiye", example rpc327-1616/1818/2020). The sheet's own
+ * rows (and their Receive cells) are not touched — only grouped under one heading, running cloth by fabric+direction+colour and
+ * cut pieces by SKU, exactly the key vpProductBoard already uses so the two views agree. Every id passed to vprRecvCell stays
+ * o.id + '|' + i, the line's own positional index on its OWN order — grouping is display only. */
+function vprGroupKey(l, run) {
+  return run ? 'R|' + [obUC(l.sku || l.fabricType), String(l.printDirection || '').toLowerCase(), vpColour(l).toLowerCase()].join('|') : 'C|' + obUC(l.sku);
+}
+function vprGroupItems(items) {
+  const groups = new Map();
+  items.forEach(it => {
+    const run = it.o.orderType === 'running', key = vprGroupKey(it.l, run);
+    const g = groups.get(key) || { key, run, l: it.l, items: [] };
+    g.items.push(it);
+    groups.set(key, g);
+  });
+  const dueIso = g => g.items.reduce((m, x) => { const d = (x.due && x.due.due) || voWant(x.l) || '9999'; return d < m ? d : m; }, '9999');
+  return [...groups.values()].sort((a, b) => dueIso(a).localeCompare(dueIso(b)) || a.key.localeCompare(b.key));
+}
+/** The combined heading for one group: what it is, how many SKUs/orders, and the same ordered/sent/received wording and
+ * "all in" pill the rest of this screen already uses (vpToReceiveCell, vpSentStatus) — no new status logic. */
+function vprGroupHead(g, colspan) {
+  const unit = g.run ? 'm' : 'pcs', q = n => nf(Math.round((+n || 0) * 100) / 100);
+  const ord = g.items.reduce((s, x) => s + vpOrdOf(x.o, x.l), 0);
+  const rcQty = g.items.reduce((s, x) => s + vpRecvOf(x.l, x.o).qty, 0);
+  const sent = g.items.reduce((s, x) => s + vpSentKept(x.o, x.l), 0);
+  const left = vpToReceive(ord, rcQty);
+  const skus = new Set(g.items.map(x => obUC(x.l.sku))).size, orders = new Set(g.items.map(x => x.o.orderNo || x.o.id)).size;
+  const what = g.run ? [g.l.fabricType, g.l.printDirection].filter(Boolean).join(' · ') : (g.l.articleSubtype || g.l.articleType || '');
+  const label = [what, vpColour(g.l)].filter(Boolean).join(' · ') || (g.run ? (g.l.fabricType || g.l.sku) : g.l.sku);
+  const pill = left > 0 ? `<span class="pill pill-low">${rcQty > 0 ? 'Partially received' : 'Not received yet'}</span>` : '<span class="pill pill-ok">all in</span>';
+  return `<tr style="background:var(--line-2,#f8fafc)"><td colspan="${colspan}" style="text-align:left;padding:6px 10px;font-size:12.5px;white-space:normal">`
+    + `<b>${esc(label)}</b> <span class="muted">· ${nf(skus)} SKU${skus === 1 ? '' : 's'} · ${nf(orders)} order${orders === 1 ? '' : 's'} · `
+    + `ordered ${q(ord)} ${unit} · sent ${q(sent)} ${unit} · received ${q(rcQty)} ${unit}${left > 0 ? ` · remaining ${q(left)} ${unit}` : ''}</span> ${pill}</td></tr>`;
+}
+/** One table for every tab: the order sheet of the sketch (vpSheetCells, vendor-portal.js, 21 Nov) and Receive at the end,
+ * now with same-fabric/SKU lines from different orders grouped under one combined heading (9 Dec). */
 function vprSheet(rows, f) {
   const may = vprMay(), items = vpSheetLines(rows, f);
   if (!items.length) return VP_SHEET_EMPTY;
-  const body = items.map(({ o, l, i, due }) => `<tr class="${vpDueClass(due)}">` + vpSheetCells(o, l, '')
-    + (may ? vprRecvCell(o, l, o.id + '|' + i) : '') + '</tr>').join('');
+  const colspan = VP_SHEET_COLS.length + (may ? 1 : 0);
+  const body = vprGroupItems(items).map(g => vprGroupHead(g, colspan) + g.items.map(({ o, l, i, due }) => `<tr class="${vpDueClass(due)}">` + vpSheetCells(o, l, '')
+    + (may ? vprRecvCell(o, l, o.id + '|' + i) : '') + '</tr>').join('')).join('');
   return (typeof vpPartBox === 'function' ? vpPartBox(rows) : '') + vpSheetTable(VP_SHEET_COLS.concat(may ? ['Receive'] : []), body);
 }
 
