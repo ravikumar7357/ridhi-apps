@@ -190,6 +190,8 @@ export interface DoorDeps {
     /** step 2c */
     lineState?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string) => Promise<import('./actions/shopify-bulk.ts').LineState>;
     printerSku?: (sql: import('../lib/pg.ts').Sql, sku: string) => Promise<boolean>;
+    /** step 2f: the fabric SKUs the catalogue builds (fabric-master) */
+    builtSkus?: () => Promise<Iterable<string> | null | undefined>;
     /** step 2e: "the SKU is in the Amazon listings register" (creator orders) */
     fbaHas?: (sql: import('../lib/pg.ts').Sql, sku: string) => Promise<boolean>;
     /** step 2d: the order line (complete-from-stock's lineOf), "an open line exists" (fg-custom-issue's lineOf), and the look-alike guess (custom-skus) */
@@ -269,6 +271,7 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
             ...(name === 'packing-lists' && d.jobWorkPage ? { fbaPlan, boxesChanged } : {}),
             ...(name === 'complete-from-stock' && d.jobWorkPage?.orderLine ? { lineOf: d.jobWorkPage.orderLine } : {}),
             ...(name === 'fg-custom-issue' && d.jobWorkPage?.lineOpen ? { lineOf: d.jobWorkPage.lineOpen } : {}),
+            ...(name === 'fabric-master' && d.jobWorkPage?.builtSkus ? { builtSkus: d.jobWorkPage.builtSkus } : {}),
             ...(name === 'custom-skus' && d.jobWorkPage?.guessOf ? { guessOf: d.jobWorkPage.guessOf } : {}),
             // the stock entry's order checks (and, when given, its store-share refusal); without them it refuses in plain words
             ...(name === 'fg-stock-entry' || name === 'fg-change' || name === 'fg-correction' || name === 'fg-fba-repeat' || name === 'fg-scan' || name === 'fg-excel' || name === 'fg-custom-issue' || name === 'complete-from-stock' ? (d.fgEntry || {}) : {}), ...(name === 'fba-list' || name === 'fba-dispatch' ? (d.fbaLists || {}) : {}) })

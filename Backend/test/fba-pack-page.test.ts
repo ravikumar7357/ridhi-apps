@@ -51,6 +51,19 @@ const jw = (idx: unknown) => new JobWorkPage({
     pt_baseData: null, pt_baseDone: null, pt_customSkus: null, pt_salesOrders: null, pt_ppc: null, pt_cutRequired: null, pt_storeAccept: {}, pt_amzListings: idx } as any },
   page: () => ({ path: PAGE }), now: () => Date.parse('2026-12-09T06:00:00Z') });
 
+test('builtSkus: the page\'s fsBuiltSkus over the master database: cambric and sheeting SKUs of a known colour code; nothing for an empty master', { skip }, async () => {
+  const row = (sku: string) => ({ sku, articleType: 'Bedsheet', subtype: 'Flat', color: 'Emerald Green', size: 'K' });
+  const mk = (mdb: any) => new JobWorkPage({
+    cache: { refresh: async () => [] as string[], complete: true, data: {
+      pt_orderBook: null, pt_masterDB: mdb, pt_masters: {}, pt_pressInventory: null, pt_cuttingFreezes: null, pt_shopProd: null, pt_qcChecks: null, pt_cuttingData: null,
+      pt_baseData: null, pt_baseDone: null, pt_customSkus: null, pt_salesOrders: null, pt_ppc: null, pt_cutRequired: null, pt_storeAccept: {}, pt_amzListings: null } as any },
+    page: () => ({ path: PAGE }), now: () => Date.parse('2026-12-09T06:00:00Z') });
+  const built = await mk({ a: row('RBP004-1'), b: row('CPC351-2') }).builtSkus();
+  assert.ok(built.has('RBP004') && built.has('RBPSF004-V-62') && built.has('CPCF351') && built.has('CPCSF351-H-112'));
+  assert.equal(built.has('RBP999'), false);
+  assert.equal((await mk({}).builtSkus()).size, 0);
+});
+
 test('fbaHas: a SKU in the Amazon listings register (listed or inactive) is on FBA; others, and an unread register, are not', { skip }, async () => {
   const p = jw(listings(['SKU-A\tActive\tFBA\tB0AAA', 'SKU-B\tInactive\tFBA\tB0BBB'])), db = fakeTxDb({});
   await run(db, async sql => {

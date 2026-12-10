@@ -193,6 +193,14 @@ export class JobWorkPage {
     return app.call<{ articleType?: string; subtype?: string; color?: string; size?: string }>('soGuessOf', sku) || null;
   };
 
+  /** fsBuiltSkus: the fabric SKUs the printer's catalogue builds itself from the master database's colour codes (a hand-added one is
+   *  not among them). Worked out by the page's own code from the master database in the registers cache. */
+  builtSkus = async () => {
+    const app = await this.ready();
+    this.need(app, 'fsBuiltSkus');
+    return app.call<Set<string>>('fsBuiltSkus');
+  };
+
   private lst: { idx: unknown; map: Map<string, unknown> } | null = null;
   /** "On FBA" = the SKU is in the Amazon listings register the server keeps (any row, listed or inactive). False while that register is
    *  not read, so a creator order for a SKU the master lacks is refused, never let through on a guess. */
