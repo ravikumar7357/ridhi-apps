@@ -190,6 +190,8 @@ export interface DoorDeps {
     /** step 2c */
     lineState?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string) => Promise<import('./actions/shopify-bulk.ts').LineState>;
     printerSku?: (sql: import('../lib/pg.ts').Sql, sku: string) => Promise<boolean>;
+    /** step 2g: the order lines a packing list is packed against */
+    orderLines?: (sql: import('../lib/pg.ts').Sql, scan: any) => Promise<any[]>;
     /** step 2f: the fabric SKUs the catalogue builds (fabric-master) */
     builtSkus?: () => Promise<Iterable<string> | null | undefined>;
     /** step 2e: "the SKU is in the Amazon listings register" (creator orders) */
@@ -268,7 +270,7 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
             ...(JOB_WORK_DEPS.has(name) ? { ...jobWorkDeps(email, now), ...(d.jobWorkPage || {}) } : {}),
             ...(SHOP_FLOOR_DEPS.has(name) ? { ...(d.jobWorkPage || {}), ...(name === 'shopify-bulk' && d.jobWorkPage?.cutGuardExtra ? { cutGuard: d.jobWorkPage.cutGuardExtra } : {}) } : {}),
             // step 2e: the packing list's FBA lookups (read and write the FBA list in its own transaction); with the page lookups only
-            ...(name === 'packing-lists' && d.jobWorkPage ? { fbaPlan, boxesChanged } : {}),
+            ...(name === 'packing-lists' && d.jobWorkPage ? { fbaPlan, boxesChanged, ...(d.jobWorkPage.orderLines ? { orderLines: d.jobWorkPage.orderLines } : {}) } : {}),
             ...(name === 'complete-from-stock' && d.jobWorkPage?.orderLine ? { lineOf: d.jobWorkPage.orderLine } : {}),
             ...(name === 'fg-custom-issue' && d.jobWorkPage?.lineOpen ? { lineOf: d.jobWorkPage.lineOpen } : {}),
             ...(name === 'fabric-master' && d.jobWorkPage?.builtSkus ? { builtSkus: d.jobWorkPage.builtSkus } : {}),

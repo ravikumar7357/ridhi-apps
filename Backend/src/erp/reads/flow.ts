@@ -47,7 +47,8 @@ const EXPORTS = ['ordLines', 'ptList', 'mdbYnFix', 'flowRows', 'flowInView', 'fl
   'cutGuard', 'cutBelowIssued', 'flowPlanQcDirect',          // 9 Dec step 2b: the cutting entry's own checks
   'obOrderedQty', 'obCutQty', 'flowRejOf', 'obIssueOfOrder', 'obIssueOfCut', 'obPressQty', 'stPrinterSku', 'qcScrapOrderOf',   // step 2c
   'soGuessOf',                                               // step 2d: what a new online SKU probably is
-  'fsBuiltSkus',                                             // step 2f: the fabric SKUs the catalogue builds from the master database
+  'fgiOf', 'fgiOutOrders', 'fgiHoldCap', 'shpHoldOn',        // step 2g: the packing list's order lines (page: packOrderLines)
+  'fsBuiltSkus',                                           // step 2f: the fabric SKUs the catalogue builds from the master database
   'bdGuard', 'cutSkuOf', 'ptZipCheck', 'mdbZipQty', 'accListNow', 'ptRuffleOf', 'ptIsRuffle', 'mdbOf',
   // 9 Dec: the Finished Goods entry's order checks (erp/fg-entry-page.ts)
   'fgiRecvOrderCheck', 'fgiOutOrderCheck', 'fgiOutTxt', 'fgaIssueRefusal', 'fgaOn',

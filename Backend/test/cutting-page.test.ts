@@ -25,6 +25,20 @@ const cacheOf = (extra: Record<string, unknown> = {}) => ({
 const mk = (extra?: Record<string, unknown>) => new JobWorkPage({ cache: cacheOf(extra), page: () => ({ path: PAGE }), now: () => NOW });
 const cut = (id: string, pieces: number) => ({ id, orderNo: 'ORD1', sku: 'BS-K-RED', pieces, addedAt: '2026-12-02T05:00:00.000Z' });
 
+test('orderLines: a typed plan and the listed orders become the packing lines; unlisted orders add none; stock read fresh caps the store figure', { skip }, async () => {
+  const led = (id: string, o: any) => ({ id, sku: 'BS-K-RED', txnType: 'RECEIVE', qty: 4, orderNo: 'ORD1', orderSource: 'console', date: '26-Dec-2026', ...o });
+  const p = mk({ pt_fgiLedger: { r1: led('r1', {}) } }), db = fakeTxDb({ 'pt_fgiLedger/r1': led('r1', {}) });
+  await db.tx(async sql => {
+    const none: any[] = await p.orderLines(sql, { orders: ['ORD9'], plan: [] });
+    assert.deepEqual(none, []);
+    const lines: any[] = await p.orderLines(sql, { orders: ['ord1'], plan: [{ sku: 'bs-k-red', qty: 3 }], planNo: 'FBA-PLAN-X' });
+    const plan = lines.find(l => l.plan), ord = lines.find(l => !l.plan);
+    assert.deepEqual([plan.sku, plan.orderNo, plan.qty], ['BS-K-RED', 'FBA-PLAN-X', 3]);
+    assert.deepEqual([ord.sku, ord.orderNo, ord.qty], ['BS-K-RED', 'ORD1', 10]);
+    assert.ok(Number.isFinite(plan.store) && Number.isFinite(ord.store) && ord.store >= 0 && ord.store <= 4);
+  }, 'x@x.com');
+});
+
 test('cutGuard: room under the ordered quantity, what was cut (read fresh), a missing line, the legacy order, an entry not counted against itself', { skip }, async () => {
   const p = mk();
   const db = fakeTxDb({ 'pt_cuttingData/c_old': cut('c_old', 7) });

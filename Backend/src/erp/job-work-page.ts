@@ -180,6 +180,42 @@ export class JobWorkPage {
     return l || null;
   };
 
+  /** The order lines a packing list is packed against: the page's packOrderLines, step by step with the page's own functions
+   *  (a typed plan with the store's figure; the Order Console lines of the listed orders with what each may take for FBA; the
+   *  website-hold cap). The ledger is the cached one (≤30 s old); the SKUs involved are then read again, fresh, and the lines worked
+   *  out a second time, so pieces issued a moment ago are not counted as still there. */
+  orderLines = async (sql: Sql, scan: any) => {
+    const app = await this.ready();
+    for (const n of ['ordLines', 'fgiOf', 'fgiOutOrders', 'fgiHoldCap', 'shpHoldOn']) this.need(app, n);
+    const settings = await txKit(sql).get('pt_fgiSettings');
+    const set = settings && typeof settings === 'object' ? settings : {};
+    const all = valuesOf(this.d.cache.data.pt_fgiLedger);
+    app.set('FGA_SALES' as any, { rows: valuesOf(this.d.cache.data.pt_salesOrders), err: '' });
+    const work = (rows: any[]) => {
+      app.set('FGI', { rows, set });
+      const out: any[] = [];
+      for (const l of Array.isArray(scan?.plan) ? scan.plan : [])
+        out.push({ sku: upper(l.sku), orderNo: scan.planNo, qty: l.qty, store: app.call<any>('fgiOf', l.sku)?.current ?? 0, plan: true });
+      const want = new Set((Array.isArray(scan?.orders) ? scan.orders : []).map(upper).filter(Boolean));
+      if (want.size) {
+        const seen = new Set<string>();
+        for (const l of app.call<any[]>('ordLines') || []) {
+          if (!l || !want.has(upper(l.orderNo)) || seen.has(upper(l.orderNo) + '|' + upper(l.sku))) continue;
+          seen.add(upper(l.orderNo) + '|' + upper(l.sku));
+          const c = (app.call<any[]>('fgiOutOrders', l.sku, 'FBA') || []).find((x: any) => upper(x.orderNo) === upper(l.orderNo));
+          out.push({ sku: l.sku, orderNo: l.orderNo, qty: l.qty, store: c ? c.store : 0 });
+        }
+      }
+      return app.call<boolean>('shpHoldOn') ? (app.call<any[]>('fgiHoldCap', out) || []) : out;
+    };
+    const first = work(all);
+    const skus = new Set(first.map(l => upper(l.sku)));
+    if (!skus.size) return first;
+    const fresh: any[] = [];
+    for (const sku of skus) fresh.push(...valuesOf(await q(sql, 'select core.rt_get($1, $2, $3::jsonb, null) as v', ['pt_fgiLedger', 'sku', JSON.stringify(sku)])));
+    return work(all.filter(r => r && !skus.has(upper(r.sku))).concat(fresh));
+  };
+
   /** Is there an OPEN line for this SKU on this order (the Custom issue is refused then: it must go through the order). */
   lineOpen = async (_sql: Sql, orderNo: string, sku: string) => {
     const l: any = await this.orderLine(orderNo, sku);
