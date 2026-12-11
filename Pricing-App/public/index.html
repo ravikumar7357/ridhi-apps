@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 114 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 116 files of src/ joined into one page.
      The real, grouped source: Pricing-App/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, research, sales, inventory, reimb, listing, ads
@@ -5664,6 +5664,38 @@
   .ff-sq-offer button{min-height:0}.ff-sq-offer small{flex-basis:100%}
   .ff-tr>span.ff-skuc{display:flex;align-items:center;gap:4px}
   .ff-skuc input{flex:1 1 0;width:0;min-width:0}
+  /* Create Listing — Colour + size blocks (colour-blocks.js, 11 Dec 2026) */
+  .bk-switch{margin:4px 0 8px}
+  .bk-block{border:1px solid var(--line);border-radius:10px;margin:0 0 8px;background:var(--soft)}
+  .bk-block.is-open{background:var(--card);padding:0 10px 8px}
+  .bk-bh{display:flex;align-items:center;gap:6px}
+  .bk-block.is-open .bk-bh{margin:0 -10px 4px;border-bottom:1px solid var(--line)}
+  .bk-open{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:8px;width:auto;min-height:0;margin:0;padding:7px 10px;border:0;background:transparent;color:var(--ink);text-align:left;font-size:12.5px;cursor:pointer}
+  .bk-sum{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bk-tools{display:flex;gap:3px;padding-right:6px}.bk-tools button{min-height:0;padding:1px 8px}
+  .bk-sub{font-weight:600;font-size:12px;margin:8px 0 4px;display:flex;gap:8px;align-items:center}
+  .bk-sub .cw-link{margin:0}
+  .bk-chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+  .bk-chip{width:auto;min-height:0;margin:0;padding:2px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted);font-size:12px;cursor:pointer}
+  .bk-chip.is-on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent-ink);font-weight:600}
+  .bk-new{display:inline-flex;gap:4px;align-items:center}.bk-new input{width:200px;min-height:0;margin:0;font-size:12px}.bk-new button{min-height:0}
+  .bk-pq{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:8px;font-size:12px}
+  .bk-pq input{width:80px;min-height:0;margin:0 0 0 4px}
+  .bk-note{font-size:11.5px;margin-top:6px}
+  .bk-rows{list-style:none;margin:8px 0 0;padding:6px 8px;border-radius:8px;background:var(--hover);font-size:12px;max-height:220px;overflow:auto}
+  .bk-rows li{padding:1px 0}.bk-rows li.is-bad{color:var(--bad-ink,var(--bad))}
+  .bk-rows li.is-fam,.bk-skipli{color:var(--faint);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--faint) 60%,transparent)}
+  .bk-skip{font-size:11.5px;color:var(--faint);margin-top:4px}
+  .bk-fam{font-size:12px;margin:0 0 8px;color:var(--faint)}
+  .bk-fam summary{cursor:pointer;color:var(--muted)}
+  .bk-fam ul{list-style:none;margin:4px 0 0;padding:6px 8px;border-radius:8px;background:var(--hover);max-height:160px;overflow:auto}
+  .bk-foot{align-items:center;margin-top:4px;font-size:12px}
+  .bk-col{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:var(--hover);font-size:12.5px;margin-right:4px}
+  .bk-colx{border:0;background:none;color:var(--faint);cursor:pointer;padding:0 2px;font-size:12px}.bk-colx:hover{color:var(--danger,#c33)}
+  .bk-share{font-size:12px;margin-left:6px}
+  .bk-sharel{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 2px;font-size:12px}
+  .rx-tag{margin-left:6px;font-size:11px;white-space:nowrap}
+  .rx-fix{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 2px}
   .ff-skuc .ff-auto{flex:none;font-size:10.5px;padding:0 5px;border-radius:8px;border:1px solid var(--line);line-height:16px}
   /* Create Listing — Follow the family (family-format.js, 2 Dec 2026): the skeleton, the models side by side, the row marks, Compare with siblings */
   .fy-card .fy-sum{font-size:12.5px;margin:4px 0 6px}
@@ -50274,7 +50306,8 @@ const ffTest = () => typeof sqIsTest === 'function' && sqIsTest();
 // b2bPct: the Business (B2B) discount, % below Your Price ('' = FF_B2B_PCT)
 // sizeWord: (5 Dec 2026) the template's Size word chosen for each typed size, by the size in lower case ({ '15x16': 'Medium' }) — ffSwOf
 // startSku: (9 Dec 2026) the "Starting SKU" box — Apply gives the child rows it, then +1 each (ffSeqApply)
-const ffBlank = () => ({ colours: '', sizes: '', prefix: '', design: '', pattern: FF_PATTERN, parentPattern: FF_PARENT_PATTERN, parentSku: '', skus: '', startSku: '', b2bPct: '', price: {}, qty: '', exempt: false, fulfil: '', fills: {}, bySize: {}, sizeWord: {}, over: {}, imp: null, impParent: {}, savedAt: 0 });
+// bkOn / blocks / bkSeq / bkOpen / bkKept: (11 Dec 2026) Colour + size blocks — colour-blocks.js (off = every colour × every size)
+const ffBlank = () => ({ colours: '', sizes: '', prefix: '', design: '', pattern: FF_PATTERN, parentPattern: FF_PARENT_PATTERN, parentSku: '', skus: '', startSku: '', b2bPct: '', price: {}, qty: '', exempt: false, fulfil: '', fills: {}, bySize: {}, sizeWord: {}, over: {}, imp: null, impParent: {}, bkOn: false, blocks: [], bkSeq: 0, bkOpen: 0, bkKept: {}, bkSeen: [], bkLabels: {}, bkShare: 0, bkNote: '', savedAt: 0 });
 // The bulk state, the SAME object every time (missing keys filled in place — a held reference never goes stale).
 const ffS = () => { if (!CL.ff) CL.ff = ffBlank(); const b = ffBlank(); Object.keys(b).forEach(k => { if (CL.ff[k] == null) CL.ff[k] = b[k]; }); return CL.ff; };
 const ffPt = () => String(CL.pt || '').toUpperCase();
@@ -51085,11 +51118,16 @@ function ffSeqOfferHtml() {
   return `<div class="ff-sq-offer" data-ff-seqoffer>Row ${i + 1} is now <b class="ui-mono">${ffEsc(q.sku)}</b>. <button type="button" class="sp-main" data-ff="seqcont" style="width:auto;padding:3px 12px">Continue this sequence for the ${n} row${n === 1 ? '' : 's'} below</button> `
     + `<button type="button" class="ghost im-b" data-ff="seqno">No thanks</button>${ffSeqLineHtml(p)}</div>`;
 }
-/** The rows: the parent first, then every colour × size. → [{ key, parent, sku, colour, code, size, shape, price, qty, upc, n, over }] */
+/** The rows: the parent first, then every colour × size — or (11 Dec 2026) the Colour + size blocks' rows in block order (colour-blocks.js).
+ *  A colour + size the family already has (Existing listing) is never a row: FF.memo.skipped. → [{ key, parent, sku, colour, code, size,
+ *  shape, price, qty, upc, n, over, block }] */
 function ffRows() {
   const s = ffS();
-  const k = JSON.stringify([s.colours, s.sizes, s.prefix, s.design, s.pattern, s.parentPattern, s.parentSku, s.skus, s.b2bPct, s.round, s.price, s.qty, s.exempt, s.over, s.fills, s.bySize, s.sizeWord, s.fulfil, CL.price, CL.title, CL.colour, CL.size, CL.parentSku, CL.pt, CL.brand, CL.wb && CL.wb.product, s.imp && s.imp.at, s.impParent]);
+  const blocks = typeof bkOn === 'function' && bkOn();
+  const famK = typeof bkFamKey === 'function' ? bkFamKey() : '';
+  const k = JSON.stringify([s.colours, s.sizes, s.prefix, s.design, s.pattern, s.parentPattern, s.parentSku, s.skus, s.b2bPct, s.round, s.price, s.qty, s.exempt, s.over, s.fills, s.bySize, s.sizeWord, s.fulfil, CL.price, CL.title, CL.colour, CL.size, CL.parentSku, CL.pt, CL.brand, CL.wb && CL.wb.product, s.imp && s.imp.at, s.impParent, blocks, blocks ? s.blocks : 0, famK]);
   if (FF.memo.k === k && FF.memo.rows) return FF.memo.rows;
+  let skipped = [];
   // a product without colours (or without sizes) still has its rows: the list that is missing counts as one blank value
   const textile = ffTextile();
   let colours = ffColours(s.colours), sizes = ffSizes(s.sizes);
@@ -51111,7 +51149,15 @@ function ffRows() {
       rows.push({ key, parent: false, imp: i, asin: i.asin, pasin: i.pasin, line: i.line, sku: i.sku, colour: i.colour, code: '', size: z, shape: textile ? ffShapeOf(z, /\boval\b/i.test(i.sub) ? 'Oval' : longW) : '',
         price: typed != null && typed !== '' ? typed : amzPrice ? '' : CL.price || '', amzPrice, qty: o.qty != null && o.qty !== '' ? o.qty : s.qty, upc: '', n: n + 1, over: o, action });
     });
-  } else if (colours.length && sizes.length) {
+  } else if (blocks || (colours.length && sizes.length)) {
+    // (11 Dec 2026) which colour + size pairs: the blocks' (in block order), else every colour × every size; either way a pair the family
+    // already has (Existing listing) is skipped — an existing child is never made twice
+    let combos;
+    if (blocks) { const plan = bkPlan(); combos = plan.combos; skipped = plan.blocks.flatMap(b => b.fam); } else {
+      const fam = typeof bkFamily === 'function' ? bkFamily() : new Map();
+      combos = [];
+      colours.forEach(c => sizes.forEach(z => { const m = fam.size ? fam.get(bkFk(c.colour, z)) : null; if (m) skipped.push({ c, z, m }); else combos.push({ c, z, key: ffKey(c.colour, z) }); }));
+    }
     // (2 Dec 2026, the team) the SKUs are the ones TYPED: the parent exactly as typed (nothing added, no "-P"), each child its line of the
     // Child SKUs list (in the rows' order). The pattern runs only on "Make SKUs for me" (ffMakeSkus).
     const pSku = ffLine(s.parentSku);
@@ -51119,24 +51165,25 @@ function ffRows() {
     const prefix = ffPrefixOf();
     const po = s.over.parent || {};
     // one listing alone has no parent (a family needs two or more)
-    if (colours.length * sizes.length > 1) rows.push({ key: 'parent', parent: true, sku: po.sku || pSku, colour: '', size: '', shape: '', price: '', qty: '', upc: '', n: 0, over: po });
-    let n = 0;
-    colours.forEach(c => sizes.forEach(z => {
-      n++;
+    if (combos.length > 1) rows.push({ key: 'parent', parent: true, sku: po.sku || pSku, colour: '', size: '', shape: '', price: '', qty: '', upc: '', n: 0, over: po });
+    const has = v => v != null && String(v).trim() !== '';
+    combos.forEach((x, i) => {
+      const n = i + 1, c = x.c, z = x.z, b = x.b || null;
       const key = ffKey(c.colour, z), o = s.over[key] || {};
       // (2 Dec 2026, the team) a SKU typed for the row wins; else it is made by itself: {PREFIX}-{COLOR_CODE}-{SMALL}{BIG} (ffAutoSku)
       const mine = o.sku || typed[n - 1] || '', auto = mine ? '' : ffAutoSku(prefix, c, z);
+      // the price: the row's own, else its block's, else the size's, else our basics'; the qty: the row's, else its block's, else the stock box
       rows.push({ key, parent: false, sku: mine || auto, auto: !!auto, noCode: !mine && !!c.colour && !ffLine(c.code), colour: c.colour, code: c.code, size: z,
-        shape: textile ? ffShapeOf(z, longW) : '', price: o.price != null && o.price !== '' ? o.price : (s.price[z.toLowerCase()] != null && s.price[z.toLowerCase()] !== '' ? s.price[z.toLowerCase()] : CL.price || ''),
-        qty: o.qty != null && o.qty !== '' ? o.qty : s.qty, upc: o.upc || '', n, over: o });
-    }));
+        shape: textile ? ffShapeOf(z, longW) : '', price: has(o.price) ? o.price : b && has(b.price) ? ffLine(b.price) : (s.price[z.toLowerCase()] != null && s.price[z.toLowerCase()] !== '' ? s.price[z.toLowerCase()] : CL.price || ''),
+        qty: has(o.qty) ? o.qty : b && has(b.qty) ? ffLine(b.qty) : s.qty, upc: o.upc || '', n, over: o, block: b ? x.bi : undefined });
+    });
   }
   // duplicates: within the file, and against every SKU of ours
   const ours = ffOurSkus(), seen = new Map();
   rows.forEach(r => seen.set(r.sku, (seen.get(r.sku) || 0) + 1));
   // (an imported row's SKU IS ours on purpose — it is the listing being updated: never "taken")
   rows.forEach(r => { r.dup = !!r.sku && seen.get(r.sku) > 1; r.taken = !r.imp && !!r.sku && ffTaken(r.sku, ours); });
-  FF.memo = { k, rows };
+  FF.memo = { k, rows, skipped };
   return rows;
 }
 
@@ -51152,9 +51199,10 @@ const ffSizeShort = z => { const t = String(z || '').trim(), m = t.match(/^(\d+(
 /** { title, bullets, desc, kw, hl, fixed } for one row (an override wins field by field). */
 function ffContent(row) {
   const o = row.over || {};
-  const k = JSON.stringify([row.key, row.colour, row.size, CL.title, CL.bullets, CL.desc, CL.kw, ffHl(), CL.colour, CL.size, CL.brand, (row.over && row.over.method) || '', typeof pmKey === 'function' ? pmKey() : '']);
+  const k = JSON.stringify([row.key, row.colour, row.size, CL.title, CL.bullets, CL.desc, CL.kw, ffHl(), CL.colour, CL.size, CL.brand, (row.over && row.over.method) || '', typeof pmKey === 'function' ? pmKey() : '', typeof rxKey === 'function' ? rxKey() : '']);
   let base = FF.cmemo.get(k);
   if (!base) {
+    let rowSwap = null;                                   // (11 Dec 2026, 2nd) text written for the first colour / size → this row's (row-text.js)
     base = { title: CL.title || '', bullets: (CL.bullets || []).map(x => String(x).trim()).filter(Boolean), desc: CL.desc || '', kw: CL.kw || '', hl: ffHl(), fixed: [] };
     if (row.parent) base.title = ffParentTitle();
     else if (!ffTextile() && (row.colour !== CL.colour || row.size !== CL.size)) {
@@ -51166,6 +51214,7 @@ function ffContent(row) {
         return t;
       };
       base = { title: sw(base.title), bullets: base.bullets.map(sw), desc: sw(base.desc), kw: sw(base.kw), hl: sw(base.hl), fixed: [...new Set(fixed)], left: [] };
+      rowSwap = v => sw(v);
     } else if (typeof aiTitleFacts === 'function' && (row.colour !== CL.colour || row.size !== CL.size)) {
       try {
         const c = typeof clCtx === 'function' ? clCtx() : null;
@@ -51179,6 +51228,7 @@ function ffContent(row) {
         const sw = (v, what) => { const a = aiTextSwap(v, F, what); if (!F2) return a; const b2 = aiTextSwap(a.value, F2, what); return { value: b2.value, fixed: a.fixed.concat(b2.fixed), left: a.left.concat(b2.left) }; };
         const b = sw(base.bullets), d = sw(base.desc), w = sw(base.kw, 'the search terms'), h = sw(base.hl, 'Item Highlights');
         base = { title: t.text, bullets: b.value, desc: d.value, kw: w.value, hl: h.value, fixed: [...new Set(t.fixed.concat(b.fixed, d.fixed, w.fixed, h.fixed))], left: [...new Set(b.left.concat(d.left, w.left, h.left))] };
+        rowSwap = v => sw(v).value;
       } catch (e) { /* the chosen text as it is; the checks say so */ }
     }
     // (4 Dec 2026) the title's shape word follows the row's OWN size (60x60 Square, 120x80 Rectangle, 90 Round; Oval only when typed) —
@@ -51211,6 +51261,9 @@ function ffContent(row) {
     if (!row.parent && row.shape && ffTextile() && typeof cpyKwShape === 'function') { try { base = Object.assign({}, base, { kw: cpyKwShape(base.kw, row.shape, base.title) }); } catch (e) { /* as it is */ } }
     // (5 Dec 2026, print method) a row made another way than the rest (step 3): its text says its own method
     if (!row.parent && typeof pmRowText === 'function') { try { base = pmRowText(base, row); } catch (e) { /* as it is; Check rows says so */ } }
+    // (11 Dec 2026, 2nd) only what we sell: a size list → this row's colour's sizes, a sentence naming another colour / size we do not sell
+    // here → our own sentence for this row; the parent names no single colour or size (row-text.js rxGuard). The writing is not changed.
+    if (typeof rxGuard === 'function') { try { base = rxGuard(base, row, rowSwap); } catch (e) { /* as it is; Check rows says so */ } }
     FF.cmemo.set(k, base);
     if (FF.cmemo.size > 2000) FF.cmemo.delete(FF.cmemo.keys().next().value);
   }
@@ -51317,7 +51370,10 @@ function ffBrandPick(col, brand) {
 // The variation theme by what varies: colours and sizes → SizeColor; colours only → Color; sizes only → Size (the template's spelling).
 // Amazon's real list has ~45 themes (COLOR/ITEM_LENGTH/SIZE, COLOR/SIZE/SET_NAME …): only the exact pair counts, the family's own theme first.
 function ffTheme(col) {
-  const s = ffS(), nc = ffColours(s.colours).length, nz = ffSizes(s.sizes).length;
+  const s = ffS();
+  let nc = ffColours(s.colours).length, nz = ffSizes(s.sizes).length;
+  // (11 Dec 2026) Colour + size blocks: what the rows really vary in (2 colours in one size = Color; 1 colour in 3 sizes = Size)
+  if (typeof bkOn === 'function' && bkOn()) { const kids = ffRows().filter(r => !r.parent && !r.imp); nc = new Set(kids.map(r => bkCKey(r.colour)).filter(Boolean)).size; nz = new Set(kids.map(r => bkZKey(r.size)).filter(Boolean)).size; }
   const list = (col && col.valid) || [];
   const parts = v => String(v).toLowerCase().split(/[^a-z]+|(?<=size)(?=colou?r)|(?<=colou?r)(?=size)/).filter(Boolean).map(p => p.replace(/^colou?r(_?name)?$/, 'color').replace(/^size(_?name)?$/, 'size'));
   const exact = want => list.find(v => { const p = parts(v); return p.length === want.length && want.every(w => p.includes(w)); });
@@ -52385,7 +52441,9 @@ function ffCheck() {
     if (cx) rows.filter(r => !r.parent && String(ffContent(r).title || '').trim() && !(r.imp && typeof sfWrite === 'function' && !sfWrite(r, 'title'))).forEach(r => { try { aiCheck(cx, 'title', ffContent(r).title).fails.filter(f => ffTextile() || !/block print|hand block|title keyword missing/i.test(f)).filter(f => !(typeof pmRuleFail === 'function' && pmRuleFail(f, pmRowM(r)))).forEach(f => W(r, 'Title', 'House style: ' + f)); } catch (e) { /* not judged */ } });
   }
   // the family's format (family-format.js): another heading / order, a missing heading, another child's colour or size — warnings
-  if (typeof fyRowCheck === 'function') rows.forEach(r => { const f = fyRowCheck(r, rows); if (f) { f.msgs.forEach(m => W(r, 'Family', 'Family format: ' + m)); f.leaks.forEach(m => W(r, 'Family', "Another child's fact: " + m)); (f.wrong || []).forEach(m => W(r, 'Family', 'Wrong product: ' + m)); } });
+  if (typeof fyRowCheck === 'function') rows.forEach(r => { const f = fyRowCheck(r, rows); if (f) { f.msgs.forEach(m => W(r, 'Family', 'Family format: ' + m)); f.leaks.filter(m => !(typeof rxCovers === 'function' && rxCovers(r, m))).forEach(m => W(r, 'Family', "Another child's fact: " + m)); (f.wrong || []).forEach(m => W(r, 'Family', 'Wrong product: ' + m)); } });
+  // (11 Dec 2026, 2nd) each row's OWN text through the checks the chosen text passed in step 2 + a colour / size we do not sell (row-text.js)
+  if (typeof rxRowProblems === 'function') rows.filter(r => !r.imp).forEach(r => { try { rxRowProblems(r, ffContent(r)).forEach(p => W(r, 'Text', `${p.where[0].toUpperCase() + p.where.slice(1)}: ${p.msg}`)); } catch (e) { /* not judged */ } });
   if (!tpl) errs.push({ key: '', sku: '', col: '', msg: `Upload Amazon's template for ${ffPt() || 'this product type'} first.` });
   else {
     // (5 Dec 2026) a Size of words only: each size's word chosen in step 2, and a different word per size (said once, here)
@@ -52652,7 +52710,7 @@ function ffCellsTable(rows, extra) {
 }
 const FF_PF_TIP = 'Partial update: only the columns this file fills change on Amazon — everything else (pictures, other attributes) stays as it is. Full update: the whole listing is replaced by this row — anything left empty is removed.';
 const ffImpOn = () => typeof sfRows === 'function' && sfRows().length > 0;
-const ffGrid = extra => `grid-template-columns:minmax(130px,1.4fr) minmax(100px,1fr) ${ffImpOn() ? '110px' : '80px'} 80px 74px 56px ${ffImpOn() ? '200px' : '120px'}${extra.map(() => ' 120px').join('')} 96px 70px`;
+const ffGrid = extra => `grid-template-columns:minmax(130px,1.4fr) minmax(100px,1fr) ${ffImpOn() ? '110px' : '80px'} 80px 74px 56px ${ffImpOn() ? '200px' : '120px'}${extra.map(() => ' 120px').join('')} 96px 150px`;   // (11 Dec 2026, 2nd) Check: ✕ / ⚠ + the row's "Text ✓ / ⚠ N"
 // The rows in view only (+ a few each side): the table stays fast with hundreds of rows.
 function ffPaintHtml(rows, extra, top) {
   const from = Math.max(0, Math.floor(top / FF_ROW_H) - FF_PAD_ROWS), to = Math.min(rows.length, Math.ceil((top + FF_VIEW_H) / FF_ROW_H) + FF_PAD_ROWS);
@@ -52672,7 +52730,7 @@ function ffPaintHtml(rows, extra, top) {
         : `<span title="${ffEsc(r.colour)}">${ffEsc(r.colour)}</span><span>${ffEsc(ffSizeText(r.size))}</span><span>${ffEsc(r.shape)}</span><span>${inp('price', r.price, 0, r.amzPrice ? 'now ' + r.amzPrice : '0.00')}</span><span>${inp('qty', r.qty, 0)}</span><span>${r.imp ? impCell() : s.exempt ? '<span class="muted">exempt</span>' : inp('upc', r.upc, 0, '12 digits')}</span>`)
       + extra.map(c => (r.parent ? '<span></span>' : `<span>${c.valid && !ffCmdOnly(c) ? `<select data-ff-cell="${ffEsc(r.key)}" data-ff-f="cell:${ffEsc(c.name)}"><option value="">${ffEsc(s.fills[c.name] || '—')}</option>${c.valid.slice(0, 300).map(v => `<option${((r.over.cells || {})[c.name]) === v ? ' selected' : ''}>${ffEsc(v)}</option>`).join('')}</select>` : inp('cell:' + c.name, (r.over.cells || {})[c.name] || '', 0, s.fills[c.name] || (ffB2bCol(c) ? ffB2bOf(r) : ''))}</span>`)).join('')
       + ffNeedCell(r, rows)
-      + `<span>${st ? `${st.e ? `<b class="err">✕ ${st.e}</b> ` : ''}${st.w ? `<span class="ff-warn">⚠ ${st.w}</span>` : ''}` : FF.checked && ffCheckFresh() ? '<span class="ff-ok">✓</span>' : ''}${typeof fyTagHtml === 'function' ? fyTagHtml(r, rows) : ''}</span></div>`;
+      + `<span>${st ? `${st.e ? `<b class="err">✕ ${st.e}</b> ` : ''}${st.w ? `<span class="ff-warn">⚠ ${st.w}</span>` : ''}` : FF.checked && ffCheckFresh() ? '<span class="ff-ok">✓</span>' : ''}${typeof fyTagHtml === 'function' ? fyTagHtml(r, rows) : ''}${typeof rxTagHtml === 'function' ? rxTagHtml(r) : ''}</span></div>`;
   }
   return h;
 }
@@ -52772,7 +52830,8 @@ function ffHtml(o) {
     : FF.loading[pt] ? `<span class="spin"></span> Looking for the saved template of ${ffEsc(pt)}…` : `<b>No template for ${ffEsc(pt)} yet</b>`;
   const step1 = `<div class="cn-step"><div class="cn-sh">1 · Amazon's template</div>${ffHelp('Seller Central → Catalog → Add Products via Upload → download the template for this category (.xlsm or .xlsx) and upload it here once — the whole team uses it for this product type.')}`
     + `<div class="cn-row">${tplLine} <label class="ghost im-b ff-file">${tpl ? 'Replace' : 'Upload template'}<input type="file" accept=".xlsm,.xlsx" data-ff-file="1" hidden></label></div></div>`;
-  const sizes = ffSizes(s.sizes);
+  // (11 Dec 2026) Colour + size blocks: only the sizes a row has
+  const sizes = typeof bkOn === 'function' && bkOn() ? bkSizesUsed() : ffSizes(s.sizes);
   const inp = (k, v, ph, w) => `<input data-ff-in="${k}" value="${ffEsc(v)}" placeholder="${ffEsc(ph)}" style="width:${w}px">`;
   const listed = (l, w) => l.length ? `${l.length} ${w}${l.length === 1 ? '' : 's'}: ${ffEsc(l.slice(0, 8).join(', '))}${l.length > 8 ? ' …' : ''}` : `no ${w}s yet`;
   const step2w = `<div class="cn-step"><div class="cn-sh">Prices and stock</div>${ffHelp(`${listed(ffColours(s.colours).map(c => c.colour), 'colour')} · ${listed(sizes.map(ffSizeText), 'size')} — change them in step 2.`)}`
@@ -52789,7 +52848,9 @@ function ffHtml(o) {
   // SKU only asked, never part of a child's
   const autoTag = '<small class="muted ff-auto" title="Made by itself: Prefix-colour code-size">auto</small>';
   const codeMiss = r => `<span class="err">${ffEsc(r.colour)}: add the colour code (e.g. ${ffEsc(r.colour)} = 305)</span>`;
-  const order = kidRows.map((r, i) => `<li>${i + 1}. ${ffEsc([r.colour, ffSizeText(r.size)].filter(Boolean).join(' · ') || 'row ' + (i + 1))} — ${r.sku ? `<span class="ui-mono">${ffEsc(r.sku)}</span>${r.auto ? ' ' + autoTag : ''}` : r.noCode ? codeMiss(r) : '<span class="cw-fill">type its SKU</span>'}</li>`).join('');
+  const order = kidRows.map((r, i) => `<li>${i + 1}. ${ffEsc([r.colour, ffSizeText(r.size)].filter(Boolean).join(' · ') || 'row ' + (i + 1))} — ${r.sku ? `<span class="ui-mono">${ffEsc(r.sku)}</span>${r.auto ? ' ' + autoTag : ''}` : r.noCode ? codeMiss(r) : '<span class="cw-fill">type its SKU</span>'}</li>`).join('')
+    // (11 Dec 2026) a colour + size the family already has: greyed, not a row
+    + (FF.memo.skipped || []).map(x => `<li class="bk-skipli" data-bk-skiprow>— ${ffEsc([x.c.colour, ffSizeText(x.z)].filter(Boolean).join(' · '))} — already in the family <span class="ui-mono">(${ffEsc(x.m.sku)})</span>, skipped</li>`).join('');
   const pfx = ffPrefixDef();
   // (3 Dec 2026) on screen: the Parent SKU box and the rows with their automatic SKUs; Prefix, Round sizes and Your own SKUs folded under
   // "Change SKUs (advanced)" — open by itself when a child has no SKU (no prefix)
@@ -52839,6 +52900,7 @@ function ffHtml(o) {
     + `<button type="button" class="${can ? 'sp-main' : 'ghost im-b'}" data-ff="dl" style="width:auto;padding:4px 14px"${can && tpl ? '' : ' disabled'}${can ? '' : ' title="Check rows first — download opens when there is no error"'}>Download flat file (.${tpl && tpl.xlsm ? 'xlsm' : 'xlsx'})</button>`
     + `<button type="button" class="ghost im-b" data-ff="dltxt"${can && tpl ? '' : ' disabled'}>.txt (tab-delimited)</button>`
     + (chk ? `<span class="${errs.length ? 'err' : 'ff-ok'}" data-ff-sum>${errs.length ? `✕ ${errs.length} error${errs.length === 1 ? '' : 's'}` : '✓ No errors'}${chk.red != null ? ` · ${chk.red} red cell${chk.red === 1 ? '' : 's'} in Excel` : ''}${warns.length ? ` · ⚠ ${warns.length} warning${warns.length === 1 ? '' : 's'}` : ''} in ${chk.rows} rows</span>` : FF.checked ? '<span class="muted">Changed since the last check — check again</span>' : '') + '</div>'
+    + (chk && warns.some(w => w.col === 'Text') && typeof rxFixBtnHtml === 'function' ? rxFixBtnHtml() : '')     // (11 Dec 2026, 2nd) ✨ only on a click, its cost first
     + (list ? `<ul class="ff-list">${list}${errs.length + warns.length > 40 ? `<li class="muted">… and ${errs.length + warns.length - 40} more</li>` : ''}</ul>` : '') + '</div>';
   const saved = s.savedAt ? `<span class="muted" style="font-size:11.5px">Draft saved ${new Date(s.savedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}${ffTest() ? ' (this browser — test site)' : FF.draftAt ? ' — yours, on any computer' : ''}</span>` : '';
   if (o.wizard) return `<div id="ffBox" class="cw-ff">${ffYouNeedHtml(rows, fillF)}${fillPanel}${FF.msg ? `<div class="muted" style="font-size:12px;margin-bottom:4px" data-ff-msg>${ffEsc(FF.msg)}</div>` : ''}${step2w}${step3imp || step3.replace('3 · SKUs', 'SKUs')}${step4.replace('4 · Rows', 'Rows')}${step5.replace('5 · Check and download', 'Check and download')}${typeof jfHtml === 'function' ? jfHtml() : ''}</div>`;
@@ -58415,6 +58477,799 @@ if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('input', e => { if (e.target && e.target.dataset && e.target.dataset.pmIn !== undefined) pmInput(e.target); });
   document.addEventListener('change', e => { if (e.target && e.target.dataset && e.target.dataset.pmStyle !== undefined) pmStyleSet(!!e.target.checked); });
 }
+/* ============================== FILE: src/app/listing/colour-blocks.js ============================== */
+/* ================= LISTING · CREATE LISTING — COLOUR + SIZE BLOCKS (11 Dec 2026, Vansh's spec) =================
+ * Step 2, under Colour(s) / Size(s): a switch
+ *   • "All combinations" — every colour in every size (as before);
+ *   • "Pick sizes per colour" — BLOCKS: a block = one colour (or colours sharing the same sizes), + the sizes it comes in (chips from
+ *     the sizes typed, or a new one typed there — it joins the Size(s) box), optional price and qty. ↑ ↓ reorder, ✕ removes. One block open at a time, the others one line
+ *     ("White · 60x60 · 1 row"). Under each block its rows at once: colour · size → SKU (auto, Starting SKU, typed), clashes in red.
+ *   The same colour + size in two blocks: one row (the first block's), a warning on the later one. A block with no colour or no size:
+ *   not counted, said in it.
+ * Step 3's rows (flat-file.js ffRows) = the blocks' rows in block order — then each block's colours, then its sizes in the order typed.
+ * EXISTING LISTING / add children: the family's children Sellora holds (the listing cache under the parent SKU, Listing Health under the
+ * parent ASIN, what Follow the family read, the copied SKU itself) are shown read only; a colour + size the family already has is never a
+ * row again — in blocks AND in All combinations (greyed "already in the family").
+ * (11 Dec 2026, 2nd, Vansh) ONE COLOUR PER BLOCK: Block N = the Nth colour typed at the top (shown as a label, not a choice); "+ share these
+ * sizes with another colour" adds a colour that has no block of its own. Every block shows ALL sizes as chips, none ticked (the only size
+ * when one is typed); a click changes only its own block. "+ Add block" = the next colour with no block — when every colour has one it says
+ * so. A colour typed at the top later gets its own block; one taken out leaves its block (an empty block goes, with a note); a colour
+ * renamed (one out + one in at once, as while typing) keeps its block and ticks (bkSync, from cwSync).
+ * Typed SKUs ("Your own SKUs", line N = row N) follow their colour + size whenever blocks change (bkEdit).
+ * Nothing is sent anywhere. Every name starts with bk / BK. */
+
+const bkCKey = c => ffLine(c).toLowerCase();
+// a size's key: its numbers smaller first (+ r when round) — 80x120 = 120x80 = "120x80 Inch"; a size with another unit (cm, oz…) as text
+function bkZKey(z) {
+  const t = ffLine(ffValOf(z)).replace(/\((?:pack|set)[^)]*\)|\b(?:pack|set)\s+of\s+\d+/gi, ' ').trim();
+  if (!t) return '';
+  if (/\b(cm|mm|ft|feet|oz|ml|lb)\b/i.test(t)) return t.toLowerCase().replace(/\s+/g, ' ');
+  const n = ffNums(t);
+  if (!n.length) return t.toLowerCase().replace(/\s+/g, ' ');
+  const round = /\b(?:round|dia(?:meter)?)\b|Ø/i.test(t) || (n.length === 1 && !/\bsquare\b/i.test(t));
+  return n.slice().sort((a, b) => a - b).join('x') + (round ? 'r' : '');
+}
+const bkFk = (colour, size) => bkCKey(ffValOf(colour)) + '|' + bkZKey(size);
+const bkEsc = s => ffEsc(s);
+// the switch: blocks only for colours × sizes typed (not one SKU, not rows from the stock file)
+const bkOn = () => { const s = ffS(); return !!s.bkOn && !CL.oneSku && !(typeof sfRows === 'function' && sfRows().length); };
+// the sizes typed, each once (as the rows have them: our textiles by ffSizes, any other product as typed)
+const bkSizesAll = () => { const s = ffS(); return ffTextile() ? ffSizes(s.sizes) : [...new Set(String(s.sizes || '').split(/\n|;/).map(x => ffLine(x)).filter(Boolean))]; };
+const bkNew = s => { s.bkSeq = (Number(s.bkSeq) || 0) + 1; return { id: s.bkSeq, colours: [], sizes: [], price: '', qty: '' }; };
+
+/* ----- the family (Existing listing): every child Sellora holds → Map(colour|size → { sku, colour, size }) ----- */
+const BK_FAM = { k: '', v: new Map() };
+function bkFamKey() {
+  if (CL.mode === 'new' || !CL.cloned) return '';
+  const b = CL.brand;
+  const hr = (typeof HEALTH !== 'undefined' && HEALTH[b] && HEALTH[b].rows) || [];
+  const lm = typeof LM !== 'undefined' && LM.list && LM.list[b] && LM.list[b].size ? LM.list[b].size : 0;
+  return JSON.stringify([b, CL.parentSku, CL.parentAsin, CL.cloned, CL.srcColour, CL.srcSize, typeof lmVersion === 'function' ? lmVersion() : 0, lm, hr.length, (CL.fyRead || []).length]);
+}
+function bkFamily() {
+  const k = bkFamKey();
+  if (!k) return new Map();
+  if (BK_FAM.k === k) return BK_FAM.v;
+  const b = CL.brand, ps = CL.parentSku, pa = CL.parentAsin, out = new Map();
+  const add = (sku, colour, size) => {
+    const c = ffLine(ffValOf(colour)), z = ffLine(ffValOf(size));
+    if (!sku || (!c && !z)) return;
+    const fk = bkFk(c, z);
+    if (!out.has(fk)) out.set(fk, { sku: String(sku), colour: c, size: z });
+  };
+  const fromM = m => { if (m && m.sku && m.lvl !== 'parent') add(m.sku, (m.va || {}).color, (m.va || {}).size); };
+  const get = sku => (typeof lmGet === 'function' ? lmGet(sku, b) : null);
+  try {
+    if (ps && typeof LM !== 'undefined' && LM.list && LM.list[b] && (typeof lmOk !== 'function' || lmOk(b))) LM.list[b].forEach((raw, sku) => { if (raw && raw.psku === ps) fromM(get(sku)); });
+  } catch (e) { /* Listing Health's family next */ }
+  if (pa) ((typeof HEALTH !== 'undefined' && HEALTH[b] && HEALTH[b].rows) || []).filter(r => r.parent === pa && r.sku).forEach(r => fromM(get(r.sku)));
+  (CL.fyRead || []).forEach(fromM);
+  // the copied SKU itself is one of the family (a listing alone too)
+  const self = get(CL.cloned);
+  if (self) fromM(self); else add(CL.cloned, CL.srcColour, CL.srcSize);
+  BK_FAM.k = k; BK_FAM.v = out;
+  return out;
+}
+
+/* ----- the plan: the blocks → their rows (in order), duplicates, the family's, empty blocks ----- */
+function bkPlan() {
+  const s = ffS(), fam = bkFamily();
+  let cols = ffColours(s.colours), zs = bkSizesAll();
+  // a product without colours (or without sizes): the missing list counts as one blank value (as ffRows)
+  const noC = !cols.length, noZ = !zs.length;
+  if (noC) cols = [{ colour: '', code: '' }];
+  if (noZ) zs = [''];
+  const cBy = new Set(cols.map(c => bkCKey(c.colour))), zBy = new Set(zs.map(bkZKey));
+  const seen = new Map(), combos = [], blocks = [];
+  (s.blocks || []).forEach((b, bi) => {
+    const ck = new Set(b.colours || []), zk = new Set(b.sizes || []);
+    const bc = noC ? cols : cols.filter(c => ck.has(bkCKey(c.colour)));
+    const bz = noZ ? zs : zs.filter(z => zk.has(bkZKey(z)));
+    const gone = { colours: [...ck].filter(k => !cBy.has(k)), sizes: [...zk].filter(k => !zBy.has(k)) };
+    const empty = (noC && noZ) || (!bc.length && !bz.length) ? 'both' :!bc.length ? 'colour' : !bz.length ? 'size' : '';
+    const info = { b, bi, colours: bc, sizes: bz, gone, empty, rows: [], dup: [], fam: [] };
+    if (!empty) bc.forEach(c => bz.forEach(z => {
+      const fk = bkFk(c.colour, z);
+      if (fam.has(fk)) info.fam.push({ c, z, m: fam.get(fk) });
+      else if (seen.has(fk)) info.dup.push({ c, z, at: seen.get(fk) });
+      else { seen.set(fk, bi); const x = { c, z, bi, b, key: ffKey(c.colour, z) }; info.rows.push(x); combos.push(x); }
+    }));
+    blocks.push(info);
+  });
+  return { combos, blocks, fam, colours: noC ? [] : cols, sizes: noZ ? [] : zs };
+}
+// the colour + size pairs the family already has, skipped (step 2 and step 3 grey them): [{ c, z, m }] — ffRows keeps them
+const bkSkipped = () => { if (typeof ffRows === 'function') ffRows(); return (FF.memo && FF.memo.skipped) || []; };
+// the sizes the rows use, in the order typed (step 3's "Prices and stock")
+function bkSizesUsed() {
+  const used = new Set(ffRows().filter(r => !r.parent && !r.imp).map(r => bkZKey(r.size)));
+  return bkSizesAll().filter(z => used.has(bkZKey(z)));
+}
+
+/* ----- typed SKUs follow their colour + size (line N = row N) ----- */
+function bkSkuMap() {
+  const s = ffS(), lines = ffSkuLines(s.skus), m = new Map(), keys = new Set();
+  FF.memo.k = '';
+  ffRows().filter(r => !r.parent && !r.imp).forEach((r, i) => { keys.add(r.key); if (lines[i]) m.set(r.key, lines[i]); });
+  return { m, keys };
+}
+function bkSkuPut(before) {
+  const s = ffS();
+  FF.memo.k = '';
+  // a typed SKU of a row not shown now is kept (bkKept) and comes back with its row
+  const kept = {};
+  Object.entries(s.bkKept || {}).forEach(([k, v]) => { if (!before.keys.has(k)) kept[k] = v; });
+  before.m.forEach((v, k) => { kept[k] = v; });
+  const kids = ffRows().filter(r => !r.parent && !r.imp);
+  if (!Object.keys(kept).length && !String(s.skus || '').trim()) return;
+  const lines = kids.map(r => { const v = kept[r.key] || ''; delete kept[r.key]; return v; });
+  s.bkKept = kept;
+  s.skus = lines.join('\n').replace(/\n+$/, '');
+  FF.memo.k = '';
+}
+/** Any change of the blocks or the switch: the typed SKUs stay with their colour + size; the rows, the draft. */
+function bkEdit(fn) {
+  const before = bkSkuMap();
+  fn(ffS());
+  bkSkuPut(before);
+  FF.memo.k = '';
+  if (typeof FF !== 'undefined') FF.checked = null;
+  if (typeof ffDraftSoon === 'function') ffDraftSoon(); else if (typeof clDraftSoon === 'function') clDraftSoon();
+}
+const bkBlock = id => (ffS().blocks || []).find(b => String(b.id) === String(id)) || null;
+// the colours typed that no block holds yet
+function bkFree() {
+  const s = ffS(), used = new Set((s.blocks || []).flatMap(b => b.colours || []));
+  return ffColours(s.colours).filter(c => !used.has(bkCKey(c.colour)));
+}
+/** (11 Dec 2026, 2nd, Vansh) ONE COLOUR PER BLOCK: Block N = the Nth colour typed at the top. Turning blocks on: Block 1 = the first colour, no
+ *  size ticked (the only size, when one size is typed); the other colours wait for "+ Add block". The colours known now are remembered
+ *  (bkSeen): a colour typed at the top LATER gets its own block, one taken out at the top leaves its block (bkSync). */
+function bkSetOn(on) {
+  bkEdit(s => {
+    s.bkOn = !!on;
+    if (!on) return;
+    if (!(s.blocks || []).length) {
+      const b = bkNew(s), c = ffColours(s.colours)[0], all = bkSizesAll();
+      if (c) b.colours = [bkCKey(c.colour)];
+      b.sizes = all.length === 1 ? [bkZKey(all[0])] : [];
+      s.blocks = [b];
+      s.bkOpen = b.id;
+      s.bkSeen = ffColours(s.colours).map(x => bkCKey(x.colour));
+      s.bkLabels = Object.fromEntries(ffColours(s.colours).map(x => [bkCKey(x.colour), x.colour]));
+      s.bkNote = '';
+    } else bkSyncIn(s);
+  });
+}
+/** "+ Add block": the next colour typed that has no block yet, no size ticked. Every colour has one → no block (false; the card says so). */
+function bkAdd() {
+  const c = bkFree()[0];
+  if (!c) return false;
+  bkEdit(s => {
+    const b = bkNew(s);
+    b.colours = [bkCKey(c.colour)];
+    s.blocks = (s.blocks || []).concat([b]);
+    s.bkOpen = b.id;
+    s.bkShare = 0;
+  });
+  return true;
+}
+function bkDel(id) { bkEdit(s => { s.blocks = (s.blocks || []).filter(b => String(b.id) !== String(id)); if (String(s.bkOpen) === String(id)) s.bkOpen = s.blocks.length ? s.blocks[0].id : 0; }); }
+function bkMove(id, d) {
+  bkEdit(s => {
+    const l = s.blocks || [], i = l.findIndex(b => String(b.id) === String(id)), j = i + d;
+    if (i < 0 || j < 0 || j >= l.length) return;
+    [l[i], l[j]] = [l[j], l[i]];
+  });
+}
+/** A size chip, or a shared colour: only THIS block's list changes. A colour is added only when no other block holds it; a block keeps
+ *  at least one colour. */
+function bkToggle(id, kind, key) {
+  bkEdit(s => {
+    const b = bkBlock(id);
+    if (!b) return;
+    if (kind === 'c') {
+      const i = b.colours.indexOf(key);
+      if (i >= 0) { if (b.colours.length > 1) b.colours.splice(i, 1); return; }
+      if ((s.blocks || []).some(x => x !== b && (x.colours || []).includes(key))) return;
+      if (!ffColours(s.colours).some(c => bkCKey(c.colour) === key)) return;
+      b.colours.push(key);
+      return;
+    }
+    const i = b.sizes.indexOf(key);
+    if (i >= 0) b.sizes.splice(i, 1); else b.sizes.push(key);
+  });
+}
+function bkAllSizes(id) {
+  bkEdit(() => { const b = bkBlock(id); if (!b) return; const all = bkSizesAll().map(bkZKey); b.sizes = b.sizes.length === all.length && all.every(k => b.sizes.includes(k)) ? [] : all; });
+}
+/** The colours at the top changed (cwSync): one taken out and one typed at once is the same colour renamed ("Gren" → "Green": its block and
+ *  ticks stay); a colour typed later → its own block (no size ticked); a colour taken out → out of its block, and a block left with no colour
+ *  goes (said: "Blue was taken out at the top — its block was removed"). Only while blocks are on. → true when anything changed. */
+function bkSyncIn(s) {
+  const cols = ffColours(s.colours), now = cols.map(c => bkCKey(c.colour)), nowSet = new Set(now);
+  // each colour's name as typed in full (deleting "Blue" letter by letter still says "Blue was taken out")
+  const lab = s.bkLabels = Object.assign({}, s.bkLabels || {});
+  cols.forEach(c => { const k = bkCKey(c.colour); if (!lab[k]) lab[k] = c.colour; });
+  const seen = new Set(s.bkSeen || []);
+  (s.blocks || []).forEach(b => (b.colours || []).forEach(k => seen.add(k)));
+  const added = now.filter(k => !seen.has(k)), removed = [...seen].filter(k => !nowSet.has(k));
+  let changed = false;
+  if (added.length === 1 && removed.length === 1) {
+    if (removed[0].startsWith(added[0]) && lab[removed[0]]) lab[added[0]] = lab[removed[0]];
+    else { const c = cols.find(x => bkCKey(x.colour) === added[0]); if (c) lab[added[0]] = c.colour; }
+    (s.blocks || []).forEach(b => { b.colours = (b.colours || []).map(k => { if (k === removed[0]) { changed = true; return added[0]; } return k; }); });
+    if (!changed && !(s.blocks || []).some(b => b.colours.includes(added[0]))) { const b = bkNew(s); b.colours = [added[0]]; s.blocks.push(b); s.bkOpen = b.id; changed = true; }
+  } else {
+    const gone = [];
+    removed.forEach(k => (s.blocks || []).forEach(b => { const i = (b.colours || []).indexOf(k); if (i >= 0) { b.colours.splice(i, 1); changed = true; if (!b.colours.length) gone.push(k); } }));
+    if (gone.length) {
+      s.blocks = s.blocks.filter(b => (b.colours || []).length);
+      if (!s.blocks.some(b => String(b.id) === String(s.bkOpen))) s.bkOpen = s.blocks.length ? s.blocks[0].id : 0;
+      s.bkNote = `${gone.map(k => lab[k] || bkCName(k)).join(', ')} ${gone.length === 1 ? 'was' : 'were'} taken out at the top — ${gone.length === 1 ? 'its block was' : 'their blocks were'} removed`;
+    }
+    added.forEach(k => { if ((s.blocks || []).some(b => b.colours.includes(k))) return; const b = bkNew(s); b.colours = [k]; s.blocks = (s.blocks || []).concat([b]); s.bkOpen = b.id; changed = true; });   // open, ready for its sizes
+  }
+  s.bkSeen = now;
+  return changed;
+}
+function bkSync() {
+  const s = ffS();
+  if (!s.bkOn || !(s.blocks || []).length) return false;
+  const now = ffColours(s.colours).map(c => bkCKey(c.colour)).join('|');
+  if (now === (s.bkSeen || []).join('|') && (s.blocks || []).every(b => (b.colours || []).every(k => (s.bkSeen || []).includes(k)))) return false;
+  let ch = false;
+  bkEdit(x => { ch = bkSyncIn(x); });
+  return ch;
+}
+/** A size typed in a block: it joins step 2's Size(s) box (if not there yet) and THIS block. (Colours are typed at the top.) */
+function bkAddTyped(id, kind, text) {
+  const v = ffLine(text);
+  if (!v || !bkBlock(id) || kind !== 'z') return false;
+  const wb = typeof cwWb === 'function' ? cwWb() : null;
+  bkEdit(() => {
+    const b = bkBlock(id), key = bkZKey(v);
+    if (!key) return;
+    if (!bkSizesAll().some(z => bkZKey(z) === key)) {
+      if (wb) { wb.sizes = String(wb.sizes || '').replace(/\s+$/, '') + (String(wb.sizes || '').trim() ? '\n' : '') + v; if (typeof cwSync === 'function') cwSync(); }
+      else ffS().sizes = String(ffS().sizes || '').replace(/\s+$/, '') + '\n' + v;
+    }
+    if (!b.sizes.includes(key)) b.sizes.push(key);
+  });
+  return true;
+}
+function bkSet(id, k, v) { const b = bkBlock(id); if (!b || !['price', 'qty'].includes(k)) return; b[k] = String(v == null ? '' : v); FF.memo.k = ''; if (typeof ffDraftSoon === 'function') ffDraftSoon(); }
+
+/* ----- the card (step 2) ----- */
+const bkPlural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const bkCName = k => (typeof lrCaps === 'function' ? lrCaps(k) : k);
+const bkPair = (c, z) => [c && c.colour, z ? ffSizeText(z) : ''].filter(Boolean).join(' · ');
+function bkList(l, max) { max = max || 3; return l.length <= max ? l.join(', ') : `${l.slice(0, max).join(', ')} +${l.length - max}`; }
+// one row's SKU and its clash, from step 3's rows
+function bkRowHtml(x, byKey, kids) {
+  const r = byKey.get(x.key);
+  const name = bkEsc(bkPair(x.c, x.z) || 'row');
+  if (!r) return `<li>${name}</li>`;
+  let st = '';
+  if (r.noCode) st = `<span class="err">add the colour code (e.g. ${bkEsc(r.colour)} = 305)</span>`;
+  else if (!r.sku) st = '<span class="cw-fill">no SKU yet — Prefix in step 3</span>';
+  else {
+    st = `<span class="ui-mono">${bkEsc(r.sku)}</span>${r.auto ? ' <small class="muted">auto</small>' : ''}`;
+    if (r.taken) st += ` <span class="err" data-bk-clash>✕ already a listing of ours</span>`;
+    else if (r.dup) {
+      const o = kids.find(k => k !== r && k.sku === r.sku);
+      st += ` <span class="err" data-bk-clash>✕ the same SKU as ${o && o.block != null && o.block !== r.block ? `block ${o.block + 1} (${bkEsc(bkPair({ colour: o.colour }, o.size))})` : o ? bkEsc(bkPair({ colour: o.colour }, o.size)) : 'another row'}</span>`;
+    }
+  }
+  return `<li${r.taken || r.dup || r.noCode ? ' class="is-bad"' : ''}>${name} → ${st}</li>`;
+}
+function bkFamHtml(fam) {
+  if (!fam.size) return '';
+  const l = [...fam.values()].sort((a, b) => a.sku.localeCompare(b.sku));
+  return `<details class="bk-fam" data-bk-fam${l.length <= 8 ? ' open' : ''}><summary>Already in the family (${l.length}) <small class="muted">read only — a colour + size here is never made again</small></summary>`
+    + `<ul>${l.slice(0, 60).map(m => `<li>${bkEsc([m.colour, m.size].filter(Boolean).join(' · ') || '—')} → <span class="ui-mono">${bkEsc(m.sku)}</span></li>`).join('')}${l.length > 60 ? `<li>… and ${l.length - 60} more</li>` : ''}</ul></details>`;
+}
+const bkSkipHtml = (l, where) => (l.length ? `<div class="bk-skip" data-bk-skip>${where || ''}Skipped — already in the family: ${l.slice(0, 12).map(x => `<span>${bkEsc(bkPair(x.c, x.z))} <span class="ui-mono">(${bkEsc(x.m.sku)})</span></span>`).join(', ')}${l.length > 12 ? ` … and ${l.length - 12} more` : ''}</div>` : '');
+function bkBlockHtml(info, n, plan, byKey, kids) {
+  const s = ffS(), b = info.b, open = String(s.bkOpen) === String(b.id);
+  const sum = `${info.colours.filter(c => c.colour).length ? bkEsc(bkList(info.colours.map(c => c.colour))) : '<i>no colour</i>'} · ${info.sizes.filter(Boolean).length ? bkEsc(bkList(info.sizes.map(ffSizeText))) : '<i>no size</i>'} · ${bkPlural(info.rows.length, 'row')}${info.fam.length ? ` · ${info.fam.length} already in the family` : ''}`;
+  const warn = info.empty || info.dup.length || info.rows.some(x => { const r = byKey.get(x.key); return r && (r.taken || r.dup || r.noCode); });
+  const tools = `<span class="bk-tools"><button type="button" class="ghost im-b" data-bk="up" data-bk-i="${b.id}" title="Move up"${n ? '' : ' disabled'}>↑</button><button type="button" class="ghost im-b" data-bk="down" data-bk-i="${b.id}" title="Move down"${n < plan.blocks.length - 1 ? '' : ' disabled'}>↓</button><button type="button" class="ghost im-b" data-bk="del" data-bk-i="${b.id}" title="Remove this block">✕</button></span>`;
+  const head = `<div class="bk-bh"><button type="button" class="bk-open" data-bk="open" data-bk-i="${b.id}" aria-expanded="${open}"><b>Block ${n + 1}</b> <span class="bk-sum" data-bk-sum>${sum}</span>${warn ? ' <span class="ff-warn" title="Something to look at in this block">⚠</span>' : ''}</button>${tools}</div>`;
+  if (!open) return `<div class="bk-block" data-bk-block="${b.id}">${head}</div>`;
+  const cols = plan.colours, zs = plan.sizes;
+  const chip = (kind, key, label, on) => `<button type="button" class="bk-chip${on ? ' is-on' : ''}" data-bk="${kind}" data-bk-i="${b.id}" data-bk-k="${bkEsc(key)}" aria-pressed="${on}">${on ? '✓ ' : ''}${bkEsc(label)}</button>`;
+  const newBox = (kind, ph) => `<span class="bk-new"><input data-bk-new="${kind}" data-bk-i="${b.id}" placeholder="${bkEsc(ph)}"><button type="button" class="ghost im-b" data-bk="new${kind}" data-bk-i="${b.id}">Add</button></span>`;
+  const share = bkFree();
+  const notes = [];
+  if (info.empty) notes.push(`<div class="bk-note ff-warn" data-bk-empty>Not counted — ${info.empty === 'both' ? 'pick a colour and a size' : info.empty === 'colour' ? 'pick a colour' : 'pick a size'}</div>`);
+  if (info.gone.colours.length || info.gone.sizes.length) notes.push(`<div class="bk-note muted" data-bk-gone>No longer in step 2's boxes: ${bkEsc(info.gone.colours.map(bkCName).concat(info.gone.sizes).join(', '))} — left out</div>`);
+  info.dup.forEach(d => notes.push(`<div class="bk-note ff-warn" data-bk-dup>⚠ ${bkEsc(bkPair(d.c, d.z))} is already in block ${d.at + 1} — one row only (block ${d.at + 1}'s)</div>`));
+  return `<div class="bk-block is-open" data-bk-block="${b.id}">${head}`
+    // (11 Dec 2026, 2nd) the block's own colour as a label; "+ share these sizes with another colour" → only colours no other block holds
+    + (cols.length ? `<div class="bk-sub">Colour</div><div class="bk-chips" data-bk-colours>${info.colours.map(c => `<span class="bk-col" data-bk-col="${bkEsc(bkCKey(c.colour))}"><b>${bkEsc(c.colour)}</b>${info.colours.length > 1 ? `<button type="button" class="bk-colx" data-bk="c" data-bk-i="${b.id}" data-bk-k="${bkEsc(bkCKey(c.colour))}" title="Take ${bkEsc(c.colour)} out of this block">✕</button>` : ''}</span>`).join('')}`
+      + (share.length ? (String(s.bkShare) === String(b.id) ? `<span class="bk-sharel" data-bk-sharelist><small class="muted">the same sizes for:</small> ${share.map(c => chip('c', bkCKey(c.colour), c.colour, false)).join('')}<button type="button" class="cw-link" data-bk="share" data-bk-i="${b.id}">done</button></span>`
+        : `<button type="button" class="cw-link bk-share" data-bk="share" data-bk-i="${b.id}">+ share these sizes with another colour</button>`) : '') + '</div>'
+      : '<div class="bk-sub">Colour <small class="muted">none typed — sizes only</small></div>')
+    + `<div class="bk-sub">Sizes it comes in${zs.length ? ` <button type="button" class="cw-link" data-bk="zall" data-bk-i="${b.id}">${b.sizes.length >= zs.length ? 'none' : 'all sizes'}</button>` : ''}</div><div class="bk-chips">${zs.map(z => chip('z', bkZKey(z), ffSizeText(z), b.sizes.includes(bkZKey(z)))).join('')}${newBox('z', 'new size, e.g. 60x150')}</div>`
+    + `<div class="bk-pq"><label>Price (US $) <input data-bk-in="price" data-bk-i="${b.id}" value="${bkEsc(b.price || '')}" placeholder="optional"></label><label>Qty <input data-bk-in="qty" data-bk-i="${b.id}" value="${bkEsc(b.qty || '')}" placeholder="optional"></label><small class="muted">optional — empty: the price per size and the stock of step 3</small></div>`
+    + notes.join('')
+    + (info.rows.length || info.fam.length ? `<ol class="bk-rows" data-bk-rows>${info.rows.map(x => bkRowHtml(x, byKey, kids)).join('')}${info.fam.map(x => `<li class="is-fam" data-bk-famrow>${bkEsc(bkPair(x.c, x.z))} → already in the family <span class="ui-mono">(${bkEsc(x.m.sku)})</span> — skipped</li>`).join('')}</ol>` : '')
+    + '</div>';
+}
+/** Step 2's "Colour + size" card. */
+function bkCardHtml() {
+  if (CL.oneSku || (typeof sfRows === 'function' && sfRows().length)) return '';
+  if (bkOn()) bkSync();                                // a colour typed / taken out at the top since the last draw
+  const s = ffS(), on = bkOn(), fam = bkFamily();
+  const rows = ffRows(), kids = rows.filter(r => !r.parent && !r.imp), byKey = new Map(kids.map(r => [r.key, r]));
+  const sw = `<div class="seg sp-switch bk-switch" role="group" aria-label="Colour + size">`
+    + [['all', 'All combinations', 'every colour in every size'], ['blocks', 'Pick sizes per colour', 'blocks — a colour and the sizes it comes in']].map(([v, t, sub]) => `<button type="button" class="segbtn${(v === 'blocks') === on ? ' on' : ''}" data-bk="mode" data-bk-v="${v}" aria-pressed="${(v === 'blocks') === on}">${t}<small>${sub}</small></button>`).join('') + '</div>';
+  const skipped = bkSkipped();
+  let body = '';
+  if (!on) {
+    const nc = ffColours(s.colours).length, nz = bkSizesAll().length;
+    body = `<div class="cw-help muted" data-bk-total>${nc && nz ? `${bkPlural(nc, 'colour')} × ${bkPlural(nz, 'size')} = ${bkPlural(kids.length, 'row')}${skipped.length ? ` (${skipped.length} already in the family)` : ''}` : 'Type the colours and sizes above — every colour in every size'}</div>` + bkSkipHtml(skipped);
+  } else {
+    const plan = bkPlan(), free = bkFree();
+    body = (s.bkNote ? `<div class="cw-help ff-warn" data-bk-note>${bkEsc(s.bkNote)}</div>` : '') + plan.blocks.map((info, n) => bkBlockHtml(info, n, plan, byKey, kids)).join('')
+      // (11 Dec 2026, 2nd) + Add block: the next colour with no block; every colour has one → said, no empty block
+      + `<div class="cw-row bk-foot"><button type="button" class="${free.length ? 'sp-main' : 'ghost im-b'}" data-bk="add" style="width:auto;padding:4px 14px"${free.length ? ` title="A block for ${bkEsc(free[0].colour)}"` : ' disabled'}>+ Add block${free.length ? ` — ${bkEsc(free[0].colour)}` : ''}</button>${free.length || !plan.colours.length ? '' : '<small class="muted" data-bk-allused>Every colour has a block</small>'}`
+      + `<span class="muted" data-bk-total>${bkPlural(plan.combos.length, 'row')} from ${bkPlural(plan.blocks.filter(x => x.rows.length).length, 'block')}${plan.blocks.some(x => x.empty) ? ` · ${plan.blocks.filter(x => x.empty).length} not counted` : ''}</span></div>`
+      + (free.length && plan.colours.length ? `<div class="cw-help ff-warn" data-bk-free>Not in a block yet: ${bkEsc(bkList(free.map(c => c.colour), 6))} — no rows for ${free.length === 1 ? 'it' : 'them'} (+ Add block)</div>` : '')
+      + (!plan.blocks.length ? '<div class="cw-help muted">No blocks — + Add block</div>' : '');
+  }
+  return `<div class="cw-card bk-card" data-bk-card><div class="cw-h">Colour + size <small class="muted">does every colour come in every size?</small></div>${sw}${bkFamHtml(fam)}${body}</div>`;
+}
+
+/* ----- clicks and typing ----- */
+function bkClick(el) {
+  const d = el.dataset, act = d.bk, id = d.bkI;
+  ffS().bkNote = '';                                            // a note ("Blue was taken out …") is said once
+  if (act === 'mode') bkSetOn(d.bkV === 'blocks');
+  else if (act === 'add') bkAdd();
+  else if (act === 'del') bkDel(id);
+  else if (act === 'up' || act === 'down') bkMove(id, act === 'up' ? -1 : 1);
+  else if (act === 'open') { const s = ffS(); s.bkOpen = String(s.bkOpen) === String(id) ? 0 : Number(id); }
+  else if (act === 'c' || act === 'z') bkToggle(id, act, d.bkK);
+  else if (act === 'zall') bkAllSizes(id);
+  else if (act === 'share') { const s = ffS(); s.bkShare = String(s.bkShare) === String(id) ? 0 : Number(id); }
+  else if (act === 'newc' || act === 'newz') {
+    const box = typeof document !== 'undefined' && document.querySelector ? document.querySelector(`[data-bk-new="${act.slice(3)}"][data-bk-i="${id}"]`) : null;
+    if (!bkAddTyped(id, act.slice(3), box ? box.value : d.bkV || '')) return null;
+  } else return null;
+  return typeof clDraw === 'function' ? clDraw() : null;
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('click', e => { const el = e.target && e.target.closest ? e.target.closest('[data-bk]') : null; if (el && !el.disabled) bkClick(el); });
+  document.addEventListener('input', e => { const t = e.target; if (t && t.dataset && t.dataset.bkIn !== undefined) bkSet(t.dataset.bkI, t.dataset.bkIn, t.value); });
+  document.addEventListener('keydown', e => {
+    const t = e.target;
+    if (e.key !== 'Enter' || !t || !t.dataset || t.dataset.bkNew === undefined) return;
+    e.preventDefault();
+    if (bkAddTyped(t.dataset.bkI, t.dataset.bkNew, t.value) && typeof clDraw === 'function') {
+      clDraw();
+      const n = document.querySelector(`[data-bk-new="${t.dataset.bkNew}"][data-bk-i="${t.dataset.bkI}"]`);
+      if (n && n.focus) n.focus();
+    }
+  });
+}
+/* ============================== FILE: src/app/listing/row-text.js ============================== */
+/* ================= LISTING · CREATE LISTING — EACH ROW'S OWN TEXT: ONLY WHAT WE SELL, CHECKED (11 Dec 2026, 2nd, Vansh's spec) =================
+ * The writing is NOT changed (✨ Mix, Prepare from our rules, Follow the family, the Reference's format, the heading style, the prompts):
+ * the chosen text is written once, and each row's version is that text with ITS colour, size and shape (flat-file.js ffContent, our rules,
+ * no AI call per row). This file only adds, at the end of each row's version:
+ *   • WHAT WE SELL (rxSold): the colour + size pairs of the rows, and (Existing listing) the family's children — per colour, its sizes.
+ *   • rxGuard: a sentence LISTING sizes keeps its words, its sizes become the ones the row's colour comes in (the parent: every size we
+ *     sell). A sentence naming another colour, or a size the row is not, is taken out and refilled from our own sentences (the same pool
+ *     "rewritten to pass our own checks" uses — each turned to the row's colour and size first). The PARENT names no single colour or size:
+ *     such a sentence (and the seating of one size) goes, and its place gets "Available in Green: 60x60, 60x90 and 60x120 Inch; Blue: …".
+ *   • rxRowProblems: every row's own text through the checks step 2 runs on the chosen text (house style per field, the competitor-
+ *     sentence guard, ticks / true facts, claims we never make, brand names, word rules, lengths) + a colour / size we do not sell — warnings
+ *     of Check rows (col "Text"), a "Text ✓ / ⚠ N" mark per row.
+ *   • ✨ Rewrite the failing sentences (rxFix): only on a click, its cost said first — one small question per row (the existing mix_rewrite
+ *     task: the sentence, what to leave out, the row's facts); an answer that still fails is not used.
+ * Nothing is sent to Amazon. Every name starts with rx / RX. */
+
+let RX = { memo: { k: '', v: null }, ctx: { k: '', v: null }, chk: new Map(), busy: false, off: false, tries: new Map() };
+const rxEsc = s => ffEsc(s);
+const rxSents = t => (typeof fySentences === 'function' ? fySentences(String(t || '')) : [String(t || '')]).map(x => x.trim()).filter(Boolean);
+const rxUsd = v => (v > 0 && v < 0.01 ? 'under $0.01' : typeof cnUsd === 'function' ? cnUsd(v) : '$' + (Math.round(v * 100) / 100).toFixed(2));
+const rxJoin = l => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
+
+/* ----- what we sell: colour → its sizes (the rows + the family's children) ----- */
+function rxSold() {
+  const rows = ffRows();
+  const fam = typeof bkFamily === 'function' ? bkFamily() : new Map();
+  const k = (FF.memo.k || '') + '|' + (typeof bkFamKey === 'function' ? bkFamKey() : '');
+  if (RX.memo.k === k && RX.memo.v) return RX.memo.v;
+  const by = new Map(), typed = new Map(bkSizesAll().map(z => [bkZKey(z), ffLine(z)]));
+  // a size as typed at the top ("60x60"), else as the family's listing wrote it without "Inch" ("60x60 Inch" → "60x60")
+  const zText = (zk, z) => typed.get(zk) || ffLine(String(z || '').replace(/\s*\binch(?:es)?\b\.?/i, ' '));
+  const add = (c, z) => {
+    const ck = bkCKey(c);
+    if (!by.has(ck)) by.set(ck, { colour: ffLine(c), sizes: new Map() });
+    const zk = bkZKey(z);
+    if (zk && !by.get(ck).sizes.has(zk)) by.get(ck).sizes.set(zk, zText(zk, z));
+  };
+  rows.filter(r => !r.parent && !r.imp).forEach(r => add(r.colour, r.size));
+  fam.forEach(m => add(m.colour, m.size));
+  // in the order typed at the top (colours, then each colour's sizes); a family's own colour / size after them
+  const cOrd = ffColours(ffS().colours).map(c => bkCKey(c.colour)), zOrd = bkSizesAll().map(bkZKey);
+  const at = (l, k) => { const i = l.indexOf(k); return i < 0 ? 1e6 : i; };
+  const sorted = new Map([...by.entries()].sort((a, b) => at(cOrd, a[0]) - at(cOrd, b[0])));
+  sorted.forEach(v => { v.sizes = new Map([...v.sizes.entries()].sort((a, b) => at(zOrd, a[0]) - at(zOrd, b[0]))); });
+  by.clear(); sorted.forEach((v, k) => by.set(k, v));
+  const all = new Map();
+  [...by.values()].forEach(v => v.sizes.forEach((t, zk) => { if (!all.has(zk)) all.set(zk, t); }));
+  const v = { by, all, sig: JSON.stringify([...by.entries()].map(([c, x]) => [c, [...x.sizes.keys()]])) };
+  RX.memo = { k, v };
+  return v;
+}
+const rxKey = () => { try { return RX.off ? 'off' : rxSold().sig; } catch (e) { return ''; } };
+// every colour name this listing knows: typed at the top, the family's, the copied SKU's
+function rxColours() {
+  const out = new Map();
+  ffColours(ffS().colours).forEach(c => out.set(bkCKey(c.colour), c.colour));
+  (typeof bkFamily === 'function' ? bkFamily() : new Map()).forEach(m => { if (m.colour) out.set(bkCKey(m.colour), m.colour); });
+  if (CL.srcColour) out.set(bkCKey(CL.srcColour), ffLine(CL.srcColour));
+  return [...out.values()].filter(Boolean);
+}
+const rxHasColour = (t, col) => { if (!col || typeof aiWordRe !== 'function') return false; return (/\s/.test(col.trim()) ? aiWordRe(col, 'i') : aiWordRe(col, '')).test(t); };
+// the other colours a text names (its own colour's words taken out first: "Sage Green" never counts as "Green")
+function rxOtherColours(t, own) {
+  let s = String(t || '');
+  if (own && typeof aiWordRe === 'function') s = s.replace(aiWordRe(own, 'gi'), (m, p) => p + ' ');
+  return rxColours().filter(c => bkCKey(c) !== bkCKey(own || '') && !(own && typeof aiHasPhrase === 'function' && aiHasPhrase(own, c)) && rxHasColour(s, c));
+}
+// the sizes a text names (a tip — "a 6 to 12 inch drop" — is no size): [{ text, key, at, end }] in order
+function rxSizesIn(t) {
+  const s = String(t || ''), out = [];
+  let from = 0;
+  (typeof fySizesIn === 'function' ? fySizesIn(s) : []).forEach(z => {
+    if (typeof aiSizeIsTip === 'function' && aiSizeIsTip(s, z)) return;
+    const at = s.indexOf(z.text, from);
+    if (at < 0) return;
+    const n = (typeof fyNumsOf === 'function' ? fyNumsOf(z) : [z.a, z.b]).slice().sort((a, b) => a - b);
+    out.push({ text: z.text, key: z.one ? `${n[0]}r` : n.join('x'), at, end: at + z.text.length });
+    from = at + z.text.length;
+  });
+  return out.sort((a, b) => a.at - b.at);
+}
+// between two sizes of a list: a comma / and / or (after the first size's own "Inch" and shape word: "70 Inch Round and 90 Inch Round")
+const RX_SEP = /^\s*(?:inch(?:es)?\b|in\.|["”″])?\s*(?:round|square|rectangle|rectangular|oblong|oval)?\s*(?:,|&|\/|\band\b|\bor\b)?\s*(?:,|&|\/|\band\b|\bor\b)?\s*$/i;
+// the size LISTS of a sentence: runs of 2+ sizes with only separators between ("60x60, 60x90 & 60x120 Inch"); "40, 60 & 70 INCH" too
+function rxLists(s) {
+  const z = rxSizesIn(s), out = [];
+  let run = [];
+  z.forEach(x => {
+    if (run.length && RX_SEP.test(s.slice(run[run.length - 1].end, x.at)) && s.slice(run[run.length - 1].end, x.at).trim()) run.push(x);
+    else { if (run.length > 1) out.push(run); run = [x]; }
+  });
+  if (run.length > 1) out.push(run);
+  const m = typeof CQ_NUM_LIST !== 'undefined' ? s.match(CQ_NUM_LIST) : null;
+  if (m && !/\d\s*[x×X*]\s*\d/.test(m[0])) {
+    const at = s.indexOf(m[0]), nums = m[0].match(/\d+(?:\.\d+)?/g);
+    if (nums.length > 1 && !out.some(r => r[0].at <= at && r[r.length - 1].end >= at)) {
+      const unit = (s.slice(at + m[0].length).match(/^\s*(?:inch(?:es)?|in\b|["”″])/i) || [''])[0];
+      out.push(nums.map(n => ({ text: n, key: `${n}r`, at, end: at + m[0].length + unit.length, nums: true })));
+    }
+  }
+  return out;
+}
+// sizes as a list in the way the text wrote it (an uppercase heading stays uppercase; "Inch" once at the end, or after each)
+function rxListText(sizes, like) {
+  const round = sizes.some(z => ffRoundSize(z));
+  const unit = (String(like || '').match(/(\s*(?:inch(?:es)?|in\.?|["”″]))\s*$/i) || [])[1] || '';
+  const each = (String(like || '').match(/inch|["”″]/gi) || []).length > 1;
+  let t = round || each ? rxJoin(sizes.map(ffSizeText)) : rxJoin(sizes.map(z => (typeof ffSizeShort === 'function' ? ffSizeShort(z) : z))) + (unit || (ffTextile() && sizes.every(z => ffNums(z).length) ? ' Inch' : ''));
+  if (like && /[A-Z]/.test(like) && like === like.toUpperCase()) t = t.toUpperCase();
+  return t;
+}
+/** "Available in Green: 60x60, 60x90 and 60x120 Inch; Blue: 60x90 Inch and 70 Inch Round." — only colours that really come in those sizes. */
+function rxAvailLine() {
+  const S = rxSold(), cols = [...S.by.values()].filter(v => v.sizes.size);
+  if (!cols.length) return '';
+  if (cols.length === 1 || cols.every(v => [...v.sizes.keys()].join() === [...cols[0].sizes.keys()].join())) {
+    const c = cols.map(v => v.colour).filter(Boolean);
+    return `Available in ${rxListText([...cols[0].sizes.values()])}${c.length > 1 ? ` (${rxJoin(c)})` : ''}.`;
+  }
+  return `Available in ${cols.map(v => `${v.colour ? v.colour + ': ' : ''}${rxListText([...v.sizes.values()])}`).join('; ')}.`;
+}
+
+/* ----- one sentence: what it names that this row does not sell ----- */
+/** → [reason] ('' list = fine). row: a child (its colour, its size) or the parent (no single colour or size). */
+function rxSentLeaks(s, row) {
+  const out = [];
+  if (row.parent) {
+    const av = rxAvailLine();
+    if (av && ffLine(s) && av.includes(ffLine(s))) return out;      // our own "Available in Green: … ; Blue: …" line (or a piece of it)
+    rxColours().forEach(c => { if (rxHasColour(s, c)) out.push(`names ${c} (one row's colour)`); });
+    const lists = rxLists(s), inList = x => lists.some(l => l.some(y => y.at === x.at));
+    rxSizesIn(s).forEach(z => { if (!inList(z)) out.push(`names ${z.text} (one row's size)`); });
+    if (/\bseats?\s+\d+\s*(?:–|-|to)\s*\d+/i.test(s)) out.push("the seating of one row's size");
+    return out;
+  }
+  rxOtherColours(s, row.colour).forEach(c => out.push(`names ${c} (not this row's colour)`));
+  const own = bkZKey(row.size), sold = (rxSold().by.get(bkCKey(row.colour)) || { sizes: new Map() }).sizes;
+  const lists = rxLists(s), inList = x => lists.some(l => l.some(y => y.at === x.at));
+  rxSizesIn(s).forEach(z => {
+    if (z.key === own || inList(z)) return;
+    out.push(sold.has(z.key) ? `names ${z.text} (another row's size)` : `names ${z.text} (a size we do not sell in ${row.colour || 'this colour'})`);
+  });
+  return [...new Set(out)];
+}
+// a sentence's size lists → the sizes allowed (the row's colour's / every size we sell)
+function rxFixLists(s, allowed) {
+  const lists = rxLists(s);
+  if (!lists.length || !allowed.length) return s;
+  const want = allowed.map(bkZKey);
+  let out = s;
+  lists.slice().reverse().forEach(l => {
+    const keys = l.map(x => x.key);
+    if (keys.length === want.length && keys.every(k => want.includes(k))) return;
+    const at = l[0].at, end = l[l.length - 1].end, like = s.slice(at, end);
+    out = out.slice(0, at) + rxListText(allowed, like) + out.slice(end);
+  });
+  return out;
+}
+
+/* ----- our own sentences for a refill, written for the first colour / size → this row's ----- */
+function rxCtx() {
+  const k = JSON.stringify([CL.mode, CL.pt, CL.title, CL.colour, CL.size, CL.brand, typeof cnS === 'function' ? cnS().basics : 0]);
+  if (RX.ctx.k === k) return RX.ctx.v;
+  let v = null;
+  try {
+    if (CL.mode === 'new') v = typeof cpyCtxNew === 'function' && typeof cnFacts === 'function' ? cpyCtxNew(cnFacts()) : null;
+    else v = typeof cpyCtxClone === 'function' ? cpyCtxClone(typeof clCtx === 'function' ? clCtx() : null, typeof clF === 'function' ? clF() : null) : null;
+  } catch (e) { v = null; }
+  RX.ctx = { k, v };
+  return v;
+}
+function rxPool(row, swap) {
+  const ctx = rxCtx();
+  if (!ctx || typeof cpySentencePool !== 'function') return [];
+  let pool = [];
+  try { pool = cpySentencePool(ctx).concat(typeof cqFactSentences === 'function' ? cqFactSentences(ctx.f) : []); } catch (e) { pool = []; }
+  return [...new Set(pool.map(p => ffLine(swap ? swap(p) : p)))].filter(p => p && !rxSentLeaks(p, row).length && !rxLists(p).length);
+}
+
+/* ----- THE GUARD: a row's version (ffContent's base) → only what this row sells ----- */
+/** base: { title, bullets, desc, kw, hl, fixed }; swap: the row's own swap (text written for the first colour / size → this row's). */
+function rxGuard(base, row, swap) {
+  if (RX.off || !base || row.imp) return base;
+  let S;
+  try { S = rxSold(); } catch (e) { return base; }
+  if (!S.all.size) return base;
+  const allowed = row.parent ? [...S.all.values()] : [...((S.by.get(bkCKey(row.colour)) || { sizes: new Map() }).sizes.values())];
+  const fixed = [], said = new Set();
+  let pool = null;
+  const poolOf = () => { if (!pool) pool = rxPool(row, swap); return pool; };
+  const avail = row.parent ? rxAvailLine() : '';
+  let availUsed = false;                                          // once in the bullets, once in the description
+  // one text (a bullet's body, a paragraph): lists fixed, leaking sentences out → [sentences], and whether one went
+  const clean = (text, where) => {
+    let went = false;
+    const kept = [];
+    rxSents(text).forEach(s0 => {
+      const s1 = rxFixLists(s0, allowed);
+      if (s1 !== s0) fixed.push(`${where}: sizes listed → ${row.parent ? 'every size we sell' : `${row.colour || 'this row'}'s sizes`}`);
+      const why = rxSentLeaks(s1, row);
+      if (why.length) { went = true; fixed.push(`${where}: "${s1.slice(0, 48)}…" taken out — ${why[0]}`); if (row.parent && avail && !availUsed) { kept.push(avail); availUsed = true; } return; }
+      kept.push(s1);
+    });
+    return { kept, went };
+  };
+  const fill = (sents, min, max, lead) => {
+    let out = sents.join(' ');
+    if (row.parent) return out;
+    for (const p of poolOf()) {
+      if (lead + out.length >= min) break;
+      if (said.has(p) || out.includes(p) || lead + out.length + 1 + p.length > max) continue;
+      out = out ? `${out} ${p}` : p; said.add(p);
+    }
+    return out;
+  };
+  const bullets = (base.bullets || []).map((b, i) => {
+    const h = typeof fyHead === 'function' ? fyHead(b) : null, body = h ? h.body : b;
+    const r = clean(body, `bullet ${i + 1}`);
+    if (!r.went && r.kept.join(' ') === ffLine(body)) return b;
+    const lead = h ? h.raw.length + 1 : 0;
+    const out = r.went ? fill(r.kept, 300, 450, lead) : r.kept.join(' ');
+    if (!out) return b;                                           // nothing true left: kept as it was (Check rows says why)
+    return h ? `${h.raw} ${out}` : out;
+  });
+  bullets.forEach(b => rxSents(b).forEach(s => said.add(s)));
+  let desc = base.desc;
+  availUsed = false;
+  if (desc) {
+    const br = /<br\s*\/?>/i.test(desc), sep = br ? '<br><br>' : '\n\n';
+    let went = false;
+    const paras = String(desc).split(/\n\s*\n|(?:<br\s*\/?>\s*){2,}/i).map(p => { const r = clean(p, 'the description'); if (r.went) went = true; return r.kept.join(' '); }).filter(Boolean);
+    let d = paras.join(sep);
+    if (went && d.length < 800) { const more = fill([], 800 - d.length, 1500 - d.length, 0); if (more) d = `${d}${sep}${more}`; }
+    if (d && d !== desc) desc = d;
+  }
+  let hl = base.hl;
+  if (hl) {
+    const parts = String(hl).split(/\s*,\s*/), keep = parts.filter(p => !rxSentLeaks(p, row).length);
+    if (keep.length !== parts.length) { hl = keep.join(', '); fixed.push(`Item Highlights: ${parts.length - keep.length} part${parts.length - keep.length === 1 ? '' : 's'} naming another colour or size taken out`); }
+  }
+  // the swap's own notes ("bullet 1 still names another size: 60x120"): only what the text still says that this row does not sell
+  let left = base.left;
+  if (left && left.length) {
+    const out = [bullets.map(b => (typeof fyHead === 'function' && fyHead(b) ? fyHead(b).body : b)).join(' '), String(desc || '').replace(/<br\s*\/?>/gi, ' '), hl || ''].join(' ');
+    const leaks = new Set(rxSents(out).flatMap(x => rxSentLeaks(x, row)).map(m => (m.match(/^names (.+?) \(/) || [])[1]).filter(Boolean).flatMap(w => [w.toLowerCase(), bkZKey(w)]));
+    const keep = left.filter(m => {
+      const z = (m.match(/still names another size: (.+)$/) || [])[1];
+      if (z) return leaks.has(bkZKey(z)) || leaks.has(z.toLowerCase());
+      const c = (m.match(/still names the old colour (.+)$/) || [])[1];
+      if (c) return rxHasColour(out, c);
+      return true;
+    });
+    if (keep.length !== left.length) { left = keep; if (!fixed.length) return Object.assign({}, base, { left }); }
+  }
+  if (!fixed.length) return base;
+  return Object.assign({}, base, { bullets, desc, hl, left, fixed: [...new Set((base.fixed || []).concat(fixed))] });
+}
+
+/* ----- THE CHECKS of one row's own text (Check rows, col "Text") ----- */
+/** → [{ where, msg, s (the sentence, when one sentence is the problem), drop: [words to leave out] }] */
+function rxRowProblems(row, c) {
+  if (RX.off || !c || row.imp) return [];
+  const k = JSON.stringify([row.key, row.colour, row.size, c.title, c.bullets, c.desc, c.kw, c.hl, rxKey(), CL.mode, CL.brand]);
+  if (RX.chk.has(k)) return RX.chk.get(k);
+  const out = [], seen = new Set();
+  const add = (where, msg, s, drop) => { const key = where + '|' + msg; if (seen.has(key)) return; seen.add(key); out.push({ where, msg, s: s || '', drop: drop || [] }); };
+  const ctx = rxCtx(), f = ctx && ctx.f;
+  const comps = typeof cnS === 'function' && CL.mode === 'new' ? cnS().comps || [] : [];
+  const V = ctx && (ctx.voc || (typeof cpyVocFor === 'function' ? (() => { try { return cpyVocFor(String((f && f.pt) || CL.pt || '').toUpperCase(), ctx.comps && ctx.comps.length ? { comps: ctx.comps, W: ctx.W } : undefined); } catch (e) { return null; } })() : null));
+  const F = f && typeof cpyFeatFacts === 'function' ? cpyFeatFacts(f) : null;
+  const sentChecks = (where, s) => {
+    rxSentLeaks(s, row).forEach(m => add(where, m, s, (m.match(/^names (.+?) \(/) || [])[1] ? [(m.match(/^names (.+?) \(/) || [])[1]] : []));
+    if (row.parent) return;
+    if (comps.length && CL.mode !== 'new' && typeof cnCopied === 'function') { try { cnCopied(s, comps).forEach(x => add(where, `close to a competitor's sentence${x.asin ? ` (${x.asin})` : ''}`, s)); } catch (e) { /* the rest */ } }
+    if (f && typeof cpyNotTicked === 'function') { try { cpyNotTicked(s, f).forEach(w => add(where, `"${w}" is not ticked as true for our product`, s, [w])); } catch (e) { /* the rest */ } }
+    if (F && typeof cpyFeatClaims === 'function') { try { cpyFeatClaims(s, F).forEach(w => add(where, `${w} is not a fact of this product`, s, [w])); } catch (e) { /* the rest */ } }
+    if (typeof cpyBannedIn === 'function') { const b = cpyBannedIn(s); if (b) add(where, `says "${b}" — a claim we never make`, s, [b]); }
+    if (comps.length && CL.mode !== 'new' && typeof cnScrub === 'function') { try { cnScrub(s).removed.forEach(b => add(where, `names ${b.w} (${b.why || 'another brand'})`, s, [b.w])); } catch (e) { /* the rest */ } }
+    if (V && typeof cpyVocHits === 'function') { try { cpyVocHits(s, V).forEach(x => add(where, `"${x.said}" is ${x.shape ? 'a shape word' : (x.of || 'another product') + "'s word"} (word rules)`, s, [x.said])); } catch (e) { /* the rest */ } }
+  };
+  if (!row.parent) rxSentLeaks(c.title, row).forEach(m => add('the title', m));
+  (c.bullets || []).forEach((b, i) => { const h = typeof fyHead === 'function' ? fyHead(b) : null; rxSents(h ? h.body : b).forEach(s => sentChecks(`bullet ${i + 1}`, s)); });
+  rxSents(String(c.desc || '').replace(/<br\s*\/?>/gi, ' ')).forEach(s => sentChecks('the description', s));
+  String(c.hl || '').split(/\s*,\s*/).filter(Boolean).forEach(p => rxSentLeaks(p, row).forEach(m => add('Item Highlights', m)));
+  if (!row.parent) {
+    // the house style of each field: the SAME judge the chosen text met in step 2 — New listing: cnJudge (house style, competitor
+    // sentences, brand names, facts never typed); Existing: aiCheck on the whole set (as clChecks) and the writing's Item Highlights check
+    const hs = (where, fails) => (fails || []).forEach(m => add(where, `house style: ${m}`));
+    if (CL.mode === 'new' && typeof cnJudge === 'function') {
+      try {
+        (c.bullets || []).forEach((b, i) => hs(`bullet ${i + 1}`, cnJudge('bullet', b).fails));
+        if (ffLine(c.desc)) hs('the description', cnJudge('desc', c.desc).fails);
+        if (ffLine(c.kw)) hs('the search terms', cnJudge('kw', c.kw).fails);
+        if (ffLine(c.hl)) hs('Item Highlights', cnJudge('hl', c.hl).fails);
+      } catch (e) { /* the rest */ }
+    } else if (typeof aiCheck === 'function') {
+      let cx = null;
+      try { cx = typeof clCtx === 'function' ? clCtx() : null; if (cx) cx = Object.assign({}, cx, { now: Object.assign({}, cx.now, { title: '' }) }); } catch (e) { cx = null; }
+      const run = (where, field, v, o) => { try { if (ffLine(Array.isArray(v) ? v.join(' ') : v)) hs(where, aiCheck(cx, field, v, o).fails.filter(m => !/bullets? — \d+ are asked for|bullet\(s\) — Listing Rules want \d+|already in the title/.test(m))); } catch (e) { /* the rest */ } };
+      if (cx) { run('the bullets', 'bullets', c.bullets || []); run('the description', 'desc', c.desc); run('the search terms', 'kw', c.kw, { ai: true }); }
+      if (ffLine(c.hl) && typeof cpyCheck === 'function' && typeof clCpyCtx === 'function') { try { const hx = clCpyCtx(); if (hx) hs('Item Highlights', cpyCheck('hl', c.hl, hx)); } catch (e) { /* the rest */ } }
+    }
+    // our lengths: what this row's own colour / size changed (the chosen text's lengths were step 2's)
+    if (typeof cqQuality === 'function') {
+      try {
+        const g = x => cqQuality({ title: x.title, bullets: x.bullets, hl: x.hl, desc: x.desc, kw: x.kw }).miss, kind = m => m.replace(/\d+/g, 'N');
+        const was = new Set(g({ title: CL.title, bullets: CL.bullets, hl: ffHl(), desc: CL.desc, kw: CL.kw }).map(kind));
+        g(c).filter(m => !was.has(kind(m)) && !/^search terms/.test(m)).forEach(m => add('lengths', m));   // search terms: Check rows' own byte rule (lrKwBytes)
+      } catch (e) { /* the rest */ }
+    }
+  }
+  RX.chk.set(k, out);
+  if (RX.chk.size > 3000) RX.chk.delete(RX.chk.keys().next().value);
+  return out;
+}
+const rxFixable = p => !!p.s;
+/** The family check (family-format.js fyRowCheck) says the same thing ("bullet 7 names Green (another child's colour)"): one line per
+ *  problem — the "Text" one, which ✨ can fix. */
+function rxCovers(r, msg) {
+  const m = String(msg || '').toLowerCase();
+  try { return rxRowProblems(r, ffContent(r)).some(p => { const w = (p.msg.match(/^names (.+?) \(/) || [])[1]; return w && m.includes(p.where.toLowerCase()) && m.includes('names ' + w.toLowerCase()); }); } catch (e) { return false; }
+}
+// the row's mark in the table (after Check rows): "Text ✓" / "Text ⚠ 2"
+function rxTagHtml(r) {
+  if (r.parent || r.imp || !(FF.checked && typeof ffCheckFresh === 'function' && ffCheckFresh())) return '';
+  const n = FF.checked.warns.filter(w => w.key === r.key && w.col === 'Text').length;
+  return n ? ` <small class="rx-tag ff-warn" data-rx-tag title="Its own text: ${n} thing${n === 1 ? '' : 's'} to look at (Check rows list)">Text ⚠ ${n}</small>` : ' <small class="rx-tag ff-ok" data-rx-tag title="Its own text passes every check">Text ✓</small>';
+}
+
+/* ----- ✨ Rewrite the failing sentences: only on a click, its cost first ----- */
+function rxFailing() {
+  const out = [];
+  ffRows().filter(r => !r.parent && !r.imp).forEach(r => {
+    const c = ffContent(r), ps = rxRowProblems(r, c).filter(rxFixable);
+    const sents = [...new Map(ps.map(p => [p.s, p])).values()];
+    if (sents.length) out.push({ r, c, sents: sents.slice(0, 12) });
+  });
+  return out;
+}
+/** Can it run, and about how much? { ok, why, est, rows, n } */
+function rxFixState() {
+  const f = rxFailing(), n = f.reduce((a, x) => a + x.sents.length, 0);
+  const base = { rows: f.length, n };
+  if (!n) return Object.assign(base, { ok: false, why: 'nothing to rewrite' });
+  if (!(typeof aiOn === 'function' && aiOn())) return Object.assign(base, { ok: false, why: 'the AI is not set up' });
+  if (!(typeof aiHas === 'function' && aiHas('mix_rewrite'))) return Object.assign(base, { ok: false, why: 'AI comes after the backend update' });
+  const P = (typeof AI !== 'undefined' && AI.price) || {}, fast = Array.isArray(P.fast) ? P.fast : (typeof CN_PRICE_DEF !== 'undefined' ? CN_PRICE_DEF.fast : [1, 5]);
+  const sys = typeof CN_SYS_CHARS !== 'undefined' ? CN_SYS_CHARS : 27000;
+  const est = f.reduce((a, x) => a + ((sys / 2 + 1500 + x.sents.length * 450) / 3.5 * fast[0] + x.sents.length * 110 * fast[1]) / 1e6, 0);
+  return Object.assign(base, { ok: true, est });
+}
+function rxFixBtnHtml() {
+  const st = rxFixState();
+  if (!st.n) return '';
+  const usd = rxUsd;
+  return `<div class="rx-fix" data-rx-fix><button type="button" class="${st.ok ? 'sp-main' : 'ghost im-b'} ai-btn" data-rx="fix" style="width:auto;padding:4px 14px"${st.ok && !RX.busy ? '' : ' disabled'}${st.ok ? '' : ` title="${rxEsc(st.why)}"`}>${RX.busy ? '✨ Rewriting…' : `✨ Rewrite the failing sentences`}</button> `
+    + `<small class="muted" data-rx-cost>${st.n} sentence${st.n === 1 ? '' : 's'} in ${st.rows} row${st.rows === 1 ? '' : 's'} — ${st.ok ? `${st.est < 0.01 ? usd(st.est) : 'about ' + usd(st.est)}, one small question per row; only when you click` : rxEsc(st.why)}</small></div>`;
+}
+/** One small question per failing row (mix_rewrite: the sentence, the words to leave out, the row's facts); an answer that still fails a
+ *  check is not used. The rewritten field goes into the row's own text (as a row edited by hand). → { n (sentences rewritten), cost } */
+async function rxFix() {
+  const st = rxFixState();
+  if (!st.ok || RX.busy) return { n: 0, cost: 0 };
+  RX.busy = true;
+  let n = 0, cost = 0;
+  try {
+    for (const x of rxFailing()) {
+      const r = x.r, b = typeof cnS === 'function' ? cnS().basics : {};
+      const items = x.sents.map((p, k) => ({ id: String(k), text: p.s.slice(0, 400), theirs: '', field: /^bullet/.test(p.where) ? 'bullet' : /description/.test(p.where) ? 'desc' : 'hl', drop: [...new Set(x.sents.filter(q => q.s === p.s).flatMap(q => q.drop))].slice(0, 6) }));
+      const T = typeof cnTruthNow === 'function' ? cnTruthNow() : { yes: [], no: [] };
+      const d = { items, ours: { product: ffLine((CL.wb && CL.wb.product) || b.product || ''), colour: r.colour, size: r.size, material: ffLine((CL.wb && CL.wb.material) || b.material || ''), brand: CL.brandName || '', features: (T.yes || []).slice(0, 20) },
+        avoid: (T.no || []).concat(rxColours().filter(c => bkCKey(c) !== bkCKey(r.colour))).slice(0, 30) };
+      // asked again after an answer that failed a check: a new question (the AI's answers are remembered per question)
+      const tk = r.key + '\u0001' + items.map(i => i.text).join('\u0001'), tries = RX.tries.get(tk) || 0;
+      if (tries) d.again = tries;
+      RX.tries.set(tk, tries + 1);
+      let res = null;
+      try { res = await aiAsk('mix_rewrite', CL.brand, '', { d }); } catch (e) { res = null; }
+      if (res && res.costUsd) cost += Number(res.costUsd) || 0;
+      if (!(res && res.ok && res.result && Array.isArray(res.result.items))) continue;
+      const s = ffS(), o = s.over[r.key] || (s.over[r.key] = {});
+      let bl = (x.c.bullets || []).slice(), desc = x.c.desc || '', hl = x.c.hl || '';
+      res.result.items.forEach(it => {
+        const p = x.sents[Number(it && it.id)], nt0 = ffLine(it && it.text);
+        if (!p || !nt0) return;
+        const nt = /[.!?]$/.test(nt0) ? nt0 : nt0 + '.';
+        // the answer judged by the same checks: still failing → not used
+        const probe = rxRowProblems(r, { title: '', bullets: [nt], desc: '', kw: '', hl: '' }).filter(q => q.s && q.s === nt && q.where !== 'lengths');
+        if (probe.length) return;
+        const was = JSON.stringify([bl, desc, hl]);
+        bl = bl.map(t => t.split(p.s).join(nt)); desc = desc.split(p.s).join(nt); hl = hl.split(p.s).join(nt);
+        if (JSON.stringify([bl, desc, hl]) !== was) n++;
+      });
+      if (JSON.stringify(bl) !== JSON.stringify(x.c.bullets || [])) o.bullets = bl;
+      if (desc !== (x.c.desc || '')) o.desc = desc;
+      if (hl !== (x.c.hl || '')) o.hl = hl;
+    }
+  } finally { RX.busy = false; }
+  RX.chk.clear(); FF.memo.k = '';
+  FF.msg = n ? `✨ ${n} sentence${n === 1 ? '' : 's'} rewritten in the rows' own text (${rxUsd(cost)}) — checked again below.` : `✨ Nothing could be used — the answers still failed a check (${rxUsd(cost)}). Edit those sentences in the row, or click ✨ again.`;
+  if (typeof ffDraftSoon === 'function') ffDraftSoon();
+  if (typeof ffCheck === 'function') ffCheck();
+  if (typeof ffRedraw === 'function') ffRedraw();
+  return { n, cost };
+}
+// step 2, under Prepare / ✨ Mix: what the rows cost
+function rxCostNote() {
+  let n = 0;
+  try { n = ffRows().filter(r => !r.parent && !r.imp).length; } catch (e) { n = 0; }
+  if (n < 2) return '';
+  return `<div class="cw-help muted" data-rx-costnote>The text is written once; each of the ${n} rows gets its own colour and size from it by our rules — no extra AI cost per row.</div>`;
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('click', e => { const el = e.target && e.target.closest ? e.target.closest('[data-rx="fix"]') : null; if (el && !el.disabled && !RX.busy) { const p = rxFix(); if (typeof ffRedraw === 'function') ffRedraw(); return p; } return null; });
+}
 /* ============================== FILE: src/app/listing/create-wizard.js ============================== */
 /* ================= LISTING · CREATE LISTING — THE 3-STEP WIZARD (redesign, 30 Nov 2026) =================
  * The Create Listing screen, re-arranged (every working part is the same code as before — the clone, Fetch, Generate, the SKU generator,
@@ -58494,7 +59349,7 @@ function cwPtChange(pt) {
   Object.assign(CL, { colour: '', size: '', title: '', bullets: ['', '', '', '', ''], desc: '', kw: '', ai: {}, amz: null, schema: null, theme: '', kwNote: null });
   CL.fields = {};
   if (CL.cn) { CL.cn.gen = null; CL.cn.used = false; Object.assign(CL.cn.basics, { colour: '', size: '', material: '', design: '', print: '', product: '', pack: '' }); }
-  if (CL.ff) Object.assign(CL.ff, { colours: '', sizes: '', price: {}, fills: {}, sizeWord: {}, over: {}, imp: null, impParent: {} });
+  if (CL.ff) Object.assign(CL.ff, { colours: '', sizes: '', price: {}, fills: {}, sizeWord: {}, over: {}, imp: null, impParent: {}, bkOn: false, blocks: [], bkOpen: 0, bkKept: {}, bkSeen: [], bkLabels: {}, bkShare: 0, bkNote: '' });
   if (typeof FF !== 'undefined') { FF.memo.k = ''; FF.cmemo.clear(); FF.checked = null; FF.sel = ''; }
   if (typeof CN_MEMO !== 'undefined') CN_MEMO.clear();
   CL.msg = `Product type is now ${pt} — the old colour, size, material and text were cleared.`;
@@ -58517,6 +59372,8 @@ function cwSync() {
   // one SKU: the first colour and the first size only (the same steps; Sellora says so in step 2)
   if (CL.oneSku) { cols.length = Math.min(cols.length, 1); sizes.length = Math.min(sizes.length, 1); }
   if (typeof ffS === 'function') { const f = ffS(); f.colours = (CL.oneSku ? N.colours.slice(0, 1) : N.colours).join('\n'); f.sizes = sizes.join('\n'); f.setBySize = N.setBySize || {}; if (typeof FF !== 'undefined') FF.memo.k = ''; }
+  // (11 Dec 2026, 2nd) Colour + size blocks: a colour typed at the top later gets its own block, one taken out leaves its block (colour-blocks.js)
+  if (typeof bkSync === 'function') bkSync();
   // the brand chooses its template (TABLECLOTH · CPC or TABLECLOTH · Ridhi)
   if (CL.pt && typeof ffTplSync === 'function') ffTplSync(CL.pt);
 }
@@ -58554,6 +59411,7 @@ function cwNextWhy(st) {
       if (CL.mode === 'clone' && !CL.cloned) out.push({ msg: 'Copy one of our SKUs (the listing to start from)', btn: { label: 'Our SKU', attrs: 'data-cw="focus" data-cw-f="src"' } });
       if (!cwLines(wb.sizes).length && (cwIsTextile() || !cwLines(wb.colours).length)) out.push({ msg: 'Add at least one size', btn: focus('sizes', 'Sizes') });
       if (!cwLines(wb.colours).length && cwIsTextile()) out.push({ msg: 'Add at least one colour', btn: focus('colours', 'Colours') });
+      else if (cwLines(wb.sizes).length && cwBkNeed()) out.push({ msg: cwBkNeed(), btn: null });
       if (!(String(CL.title || '').trim() && cwTextUsed())) {
         const gen = CL.mode === 'new' ? !!(CL.cn && CL.cn.gen) : Object.values(CL.ai || {}).some(x => x && !x.err);
         out.push(gen ? { msg: 'Pick a title and put the text in the listing', btn: CL.mode === 'new' ? { label: 'Use selected', attrs: 'data-cn="use"' } : { label: 'Use all', attrs: 'data-cl="aiuseall"' } }
@@ -58708,7 +59566,7 @@ function cwWriteHtml() {
     const n = (s.comps || []).length;
     return `<div class="cw-card"><div class="cw-h">The text <small class="muted">${ai ? `✨ the AI writes it in our style${n ? `, mixing the best points of ${n} competitor${n === 1 ? '' : 's'}` : ''}` : 'prepared by our rules from your facts'} — every option checked and editable; no sentence or brand name of a competitor's</small></div>`
       + (miss.length ? `<div class="cw-gap">Still to fill: ${miss.map(m => `<span class="cw-fill">${cwEsc(m)}</span>`).join(' ')}</div>` : '')
-      + btns
+      + btns + (typeof rxCostNote === 'function' ? rxCostNote() : '')        // (11 Dec 2026, 2nd) the rows' own text: by our rules, no AI cost per row
       + (typeof cnGenHtml === 'function' ? cnGenHtml() : '') + (s.used && CL.title ? '<div class="cw-found">✓ In the listing — Next for the rows</div>' : '') + '</div>';
   }
   // Existing: the clone's own text with the new colour / size, by our rules (and the AI when set up)
@@ -58717,6 +59575,7 @@ function cwWriteHtml() {
   return `<div class="cw-card"><div class="cw-h">The text <small class="muted">from ${cwEsc(CL.src || 'the SKU')}, with the new colour and size — checked by our rules</small></div>`
     + `<button type="button" class="${CL.cloned && CL.colour && CL.size ? 'sp-main' : 'ghost im-b'} ai-btn" data-cl="prep" style="width:auto;padding:5px 14px"${CL.cloned && CL.colour && CL.size && !CL.busy ? '' : ' disabled'}${CL.cloned ? '' : ' title="Copy a SKU first"'}>${CL.busy === 'prep' ? '✨ Preparing…' : has ? 'Prepare again' : '✨ Prepare the text'}</button>`
     + (has ? ` <button type="button" class="sp-main" data-cl="aiuseall" style="width:auto;padding:5px 14px">Use all</button>` : '')
+    + (typeof rxCostNote === 'function' ? rxCostNote() : '')
     + fields.map(([f, t]) => (CL.ai && CL.ai[f] ? `<div class="cw-sub">${t}</div>${clAiHtml(f)}` : '')).join('')
     + (CL.title && cwTextUsed() ? `<div class="cw-found">✓ In the listing — title: ${cwEsc(CL.title)}. Next for the rows</div>` : '') + '</div>';
 }
@@ -58737,9 +59596,20 @@ function cwStep3Need() {
     const nc = typeof ffColours === 'function' ? ffColours(s.colours).length : 0, nz = String(s.sizes || '').trim() ? 1 : 0;
     if (!nz && (cwIsTextile() || !nc)) out.push({ msg: 'Add at least one size in Step 2', n: 2 });
     if (!nc && cwIsTextile()) out.push({ msg: 'Add at least one colour in Step 2', n: 2 });
+    const rowsMsg = cwBkNeed();
+    if (!out.length && rowsMsg) out.push({ msg: rowsMsg + ' in Step 2', n: 2 });
   }
   if (!String(CL.title || '').trim() && !imp.length) out.push({ msg: 'Put the text in the listing in Step 2 (Prepare, then Use)', n: 2 });
   return out;
+}
+/** (11 Dec 2026) Colours and sizes are typed but they make no row: no block picks a colour and a size, or the family already has every
+ *  pair (Existing listing) → the words, else ''. */
+function cwBkNeed() {
+  if (typeof ffRows !== 'function' || typeof bkOn !== 'function') return '';
+  const kids = ffRows().filter(r => !r.parent);
+  if (kids.length) return '';
+  if (bkOn()) return 'Pick a colour and a size in a block (Colour + size)';
+  return (typeof bkSkipped === 'function' ? bkSkipped() : []).length ? 'Every colour + size typed is already in the family — type a new colour or size' : '';
 }
 function cwStep3Html() {
   const need = cwStep3Need();
@@ -58770,6 +59640,7 @@ function cwDraw() {
   let body = '';
   if (n === 1) body = cwStep1Html();
   else if (n === 2) body = (typeof sfHtml === 'function' ? sfHtml() : '') + (CL.mode === 'new' ? cwCompHtml() : cwSkuHtml()) + cwBasicsHtml()
+    + (typeof bkCardHtml === 'function' ? bkCardHtml() : '')                              // (11 Dec 2026) Colour + size blocks (colour-blocks.js)
     + (CL.mode !== 'new' && typeof fyCardHtml === 'function' ? fyCardHtml() : '')        // Follow the family (family-format.js)
     + (typeof cpyHsCardHtml === 'function' ? cpyHsCardHtml() : '') + cwWriteHtml();     // (4 Dec 2026) the brand + category heading style (listing-copy.js)
   else body = cwStep3Html();

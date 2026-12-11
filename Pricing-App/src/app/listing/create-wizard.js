@@ -76,7 +76,7 @@ function cwPtChange(pt) {
   Object.assign(CL, { colour: '', size: '', title: '', bullets: ['', '', '', '', ''], desc: '', kw: '', ai: {}, amz: null, schema: null, theme: '', kwNote: null });
   CL.fields = {};
   if (CL.cn) { CL.cn.gen = null; CL.cn.used = false; Object.assign(CL.cn.basics, { colour: '', size: '', material: '', design: '', print: '', product: '', pack: '' }); }
-  if (CL.ff) Object.assign(CL.ff, { colours: '', sizes: '', price: {}, fills: {}, sizeWord: {}, over: {}, imp: null, impParent: {} });
+  if (CL.ff) Object.assign(CL.ff, { colours: '', sizes: '', price: {}, fills: {}, sizeWord: {}, over: {}, imp: null, impParent: {}, bkOn: false, blocks: [], bkOpen: 0, bkKept: {}, bkSeen: [], bkLabels: {}, bkShare: 0, bkNote: '' });
   if (typeof FF !== 'undefined') { FF.memo.k = ''; FF.cmemo.clear(); FF.checked = null; FF.sel = ''; }
   if (typeof CN_MEMO !== 'undefined') CN_MEMO.clear();
   CL.msg = `Product type is now ${pt} — the old colour, size, material and text were cleared.`;
@@ -99,6 +99,8 @@ function cwSync() {
   // one SKU: the first colour and the first size only (the same steps; Sellora says so in step 2)
   if (CL.oneSku) { cols.length = Math.min(cols.length, 1); sizes.length = Math.min(sizes.length, 1); }
   if (typeof ffS === 'function') { const f = ffS(); f.colours = (CL.oneSku ? N.colours.slice(0, 1) : N.colours).join('\n'); f.sizes = sizes.join('\n'); f.setBySize = N.setBySize || {}; if (typeof FF !== 'undefined') FF.memo.k = ''; }
+  // (11 Dec 2026, 2nd) Colour + size blocks: a colour typed at the top later gets its own block, one taken out leaves its block (colour-blocks.js)
+  if (typeof bkSync === 'function') bkSync();
   // the brand chooses its template (TABLECLOTH · CPC or TABLECLOTH · Ridhi)
   if (CL.pt && typeof ffTplSync === 'function') ffTplSync(CL.pt);
 }
@@ -136,6 +138,7 @@ function cwNextWhy(st) {
       if (CL.mode === 'clone' && !CL.cloned) out.push({ msg: 'Copy one of our SKUs (the listing to start from)', btn: { label: 'Our SKU', attrs: 'data-cw="focus" data-cw-f="src"' } });
       if (!cwLines(wb.sizes).length && (cwIsTextile() || !cwLines(wb.colours).length)) out.push({ msg: 'Add at least one size', btn: focus('sizes', 'Sizes') });
       if (!cwLines(wb.colours).length && cwIsTextile()) out.push({ msg: 'Add at least one colour', btn: focus('colours', 'Colours') });
+      else if (cwLines(wb.sizes).length && cwBkNeed()) out.push({ msg: cwBkNeed(), btn: null });
       if (!(String(CL.title || '').trim() && cwTextUsed())) {
         const gen = CL.mode === 'new' ? !!(CL.cn && CL.cn.gen) : Object.values(CL.ai || {}).some(x => x && !x.err);
         out.push(gen ? { msg: 'Pick a title and put the text in the listing', btn: CL.mode === 'new' ? { label: 'Use selected', attrs: 'data-cn="use"' } : { label: 'Use all', attrs: 'data-cl="aiuseall"' } }
@@ -290,7 +293,7 @@ function cwWriteHtml() {
     const n = (s.comps || []).length;
     return `<div class="cw-card"><div class="cw-h">The text <small class="muted">${ai ? `✨ the AI writes it in our style${n ? `, mixing the best points of ${n} competitor${n === 1 ? '' : 's'}` : ''}` : 'prepared by our rules from your facts'} — every option checked and editable; no sentence or brand name of a competitor's</small></div>`
       + (miss.length ? `<div class="cw-gap">Still to fill: ${miss.map(m => `<span class="cw-fill">${cwEsc(m)}</span>`).join(' ')}</div>` : '')
-      + btns
+      + btns + (typeof rxCostNote === 'function' ? rxCostNote() : '')        // (11 Dec 2026, 2nd) the rows' own text: by our rules, no AI cost per row
       + (typeof cnGenHtml === 'function' ? cnGenHtml() : '') + (s.used && CL.title ? '<div class="cw-found">✓ In the listing — Next for the rows</div>' : '') + '</div>';
   }
   // Existing: the clone's own text with the new colour / size, by our rules (and the AI when set up)
@@ -299,6 +302,7 @@ function cwWriteHtml() {
   return `<div class="cw-card"><div class="cw-h">The text <small class="muted">from ${cwEsc(CL.src || 'the SKU')}, with the new colour and size — checked by our rules</small></div>`
     + `<button type="button" class="${CL.cloned && CL.colour && CL.size ? 'sp-main' : 'ghost im-b'} ai-btn" data-cl="prep" style="width:auto;padding:5px 14px"${CL.cloned && CL.colour && CL.size && !CL.busy ? '' : ' disabled'}${CL.cloned ? '' : ' title="Copy a SKU first"'}>${CL.busy === 'prep' ? '✨ Preparing…' : has ? 'Prepare again' : '✨ Prepare the text'}</button>`
     + (has ? ` <button type="button" class="sp-main" data-cl="aiuseall" style="width:auto;padding:5px 14px">Use all</button>` : '')
+    + (typeof rxCostNote === 'function' ? rxCostNote() : '')
     + fields.map(([f, t]) => (CL.ai && CL.ai[f] ? `<div class="cw-sub">${t}</div>${clAiHtml(f)}` : '')).join('')
     + (CL.title && cwTextUsed() ? `<div class="cw-found">✓ In the listing — title: ${cwEsc(CL.title)}. Next for the rows</div>` : '') + '</div>';
 }
@@ -319,9 +323,20 @@ function cwStep3Need() {
     const nc = typeof ffColours === 'function' ? ffColours(s.colours).length : 0, nz = String(s.sizes || '').trim() ? 1 : 0;
     if (!nz && (cwIsTextile() || !nc)) out.push({ msg: 'Add at least one size in Step 2', n: 2 });
     if (!nc && cwIsTextile()) out.push({ msg: 'Add at least one colour in Step 2', n: 2 });
+    const rowsMsg = cwBkNeed();
+    if (!out.length && rowsMsg) out.push({ msg: rowsMsg + ' in Step 2', n: 2 });
   }
   if (!String(CL.title || '').trim() && !imp.length) out.push({ msg: 'Put the text in the listing in Step 2 (Prepare, then Use)', n: 2 });
   return out;
+}
+/** (11 Dec 2026) Colours and sizes are typed but they make no row: no block picks a colour and a size, or the family already has every
+ *  pair (Existing listing) → the words, else ''. */
+function cwBkNeed() {
+  if (typeof ffRows !== 'function' || typeof bkOn !== 'function') return '';
+  const kids = ffRows().filter(r => !r.parent);
+  if (kids.length) return '';
+  if (bkOn()) return 'Pick a colour and a size in a block (Colour + size)';
+  return (typeof bkSkipped === 'function' ? bkSkipped() : []).length ? 'Every colour + size typed is already in the family — type a new colour or size' : '';
 }
 function cwStep3Html() {
   const need = cwStep3Need();
@@ -352,6 +367,7 @@ function cwDraw() {
   let body = '';
   if (n === 1) body = cwStep1Html();
   else if (n === 2) body = (typeof sfHtml === 'function' ? sfHtml() : '') + (CL.mode === 'new' ? cwCompHtml() : cwSkuHtml()) + cwBasicsHtml()
+    + (typeof bkCardHtml === 'function' ? bkCardHtml() : '')                              // (11 Dec 2026) Colour + size blocks (colour-blocks.js)
     + (CL.mode !== 'new' && typeof fyCardHtml === 'function' ? fyCardHtml() : '')        // Follow the family (family-format.js)
     + (typeof cpyHsCardHtml === 'function' ? cpyHsCardHtml() : '') + cwWriteHtml();     // (4 Dec 2026) the brand + category heading style (listing-copy.js)
   else body = cwStep3Html();

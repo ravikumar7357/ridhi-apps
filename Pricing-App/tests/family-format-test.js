@@ -307,7 +307,7 @@ const allText = L => [L.ai.title.text].concat(L.ai.bullets.text, [L.ai.desc.text
     const other = rows().find(r => r.colour !== r3.colour);
     N.ffInput({ dataset: { ffOver: 'desc' }, value: `A ${other.colour} tablecloth for the table.` });
     const x3 = N.fyRowCheck(rows()[3], N.ffRows());
-    ok(`another child's colour in a row ("${other.colour}" in ${r3.colour}'s description) → "Another child's fact" warning`, x3.leaks.some(l => l === `the description names ${other.colour} (another child's colour)`) && N.ffCheck().warns.some(w => w.key === r3.key && /^Another child's fact: the description names/.test(w.msg)), x3.leaks.join(' | '));
+    ok(`another child's colour in a row ("${other.colour}" in ${r3.colour}'s description) → a warning, said once (11 Dec 2026, 2nd: the row's "Text" line — row-text.js)`, x3.leaks.some(l => l === `the description names ${other.colour} (another child's colour)`) && N.ffCheck().warns.some(w => w.key === r3.key && (/^Another child's fact: the description names/.test(w.msg) || w.msg === `The description: names ${other.colour} (not this row's colour)`)), x3.leaks.join(' | '));
     const cmpN = N.fyCompareHtml(rows()[0], N.ffRows());
     ok('Compare with siblings (New listing): the row next to two other rows', /Compare with siblings/.test(cmpN) && (cmpN.match(/<th>[A-Z0-9-]+<\/th>/g) || []).length === 2, cmpN.slice(0, 300));
   }
