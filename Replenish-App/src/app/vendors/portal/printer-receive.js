@@ -226,7 +226,7 @@ function vprGridLine(o, l, i, due, may) {
     + `<td style="text-align:center;font-size:12px;white-space:normal">${voDueHtml(due, voWant(l))}</td>`
     + `<td style="text-align:center;font-size:12.5px;font-weight:700">${vpOrderLabel(o, l)}${editNote}${recvNote}</td>`
     + `<td style="text-align:center;font-size:12px;white-space:nowrap">${esc(run ? '' : (l.size || '')) || '<span class="muted">—</span>'}</td>`
-    + `<td class="num" style="font-weight:700">${nf(ord)} <span class="muted" style="font-weight:400;font-size:10px">${unit}</span>${vpTotalNote(l, ord, unit)}${vpFabricPendingNote(l)}</td>`
+    + (extra => `<td class="num" style="font-weight:700">${nf(ord)} <span class="muted" style="font-weight:400;font-size:10px">${unit}</span>${extra > 0 ? `<div class="muted" style="font-size:10.5px;font-weight:400">incl. +${nf(extra)} approved</div>` : ''}${vpTotalNote(l, ord, unit)}</td>`)(vpVsApproved(vpVsOf(o, l)))
     + (sent => `<td class="num">${nf(sent)}${sent > rc.qty + 0.01 && rc.qty > 0 ? `<div class="muted" style="font-size:10.5px;font-weight:400">${nf(vpOnTheWay(sent, rc.qty))} on the way</div>` : ''}</td>`)(vpSentKept(o, l))
     + vpToReceiveCell(ord, rc, unit)
     + (may ? vprRecvCell(o, l, o.id + '|' + i) : '');
