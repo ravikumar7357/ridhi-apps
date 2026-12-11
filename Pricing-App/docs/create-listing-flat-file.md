@@ -473,3 +473,22 @@ fabric, colour and size (Quality 35, title 36 characters, a bullet left as "SIZE
 points and the unticked ones in `avoid`; a rewrite that still says a dropped claim is checked again and the sentence taken out.
 
 - Tests: `tests/create-shoes-test.js` (83 — section 10 is the moisture absorber).
+
+## Colour + size blocks (11 Dec 2026, `src/app/listing/colour-blocks.js`)
+
+Step 2, under Colour(s) / Size(s), the card **Colour + size** asks "does every colour come in every size?":
+
+- **All combinations** (the default, as before): every colour × every size.
+- **Pick sizes per colour**: blocks. A block = one colour, or several colours that share the same sizes, + the sizes it comes in (chips
+  from the sizes typed, or a new one typed in the block — it joins the Size(s) box; a new colour "Teal = 410" joins Colour(s)). Optional
+  price and qty per block (a row's own price wins, then the block's, then the size's, then the basics'). **+ Add block** starts with the
+  next colour not in a block; ↑ ↓ reorder, ✕ removes. One block open at a time, the others one line ("White · 60x60 Inch · 1 row").
+  Under each block its rows at once: colour · size → SKU, with clashes in red (our SKUs of both brands, another block's SKU, no colour code).
+- The same colour + size in two blocks = one row (the first block's) and a warning; a block with no colour or no size is not counted.
+- Step 3's rows = the blocks' rows in block order; "Prices and stock" asks only the sizes used; the variation theme follows what the rows
+  vary in (Color/Size, Color or Size). Starting SKU + Apply, "continue this sequence", Check rows, the download work as before; a SKU
+  typed for a row stays with its colour + size when blocks change or the switch is flipped.
+- **Existing listing / add children**: the family's children Sellora holds (listing cache under the parent SKU, Listing Health under the
+  parent ASIN, the copied SKU) are listed read only; a colour + size the family already has is never a row — in blocks and in All
+  combinations — greyed "already in the family" in step 2 and step 3.
+- Nothing is sent to Amazon; no backend change. Test: `tests/create-colour-blocks-test.js` (57).

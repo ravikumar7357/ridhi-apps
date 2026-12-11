@@ -39,7 +39,8 @@ const ffTest = () => typeof sqIsTest === 'function' && sqIsTest();
 // b2bPct: the Business (B2B) discount, % below Your Price ('' = FF_B2B_PCT)
 // sizeWord: (5 Dec 2026) the template's Size word chosen for each typed size, by the size in lower case ({ '15x16': 'Medium' }) — ffSwOf
 // startSku: (9 Dec 2026) the "Starting SKU" box — Apply gives the child rows it, then +1 each (ffSeqApply)
-const ffBlank = () => ({ colours: '', sizes: '', prefix: '', design: '', pattern: FF_PATTERN, parentPattern: FF_PARENT_PATTERN, parentSku: '', skus: '', startSku: '', b2bPct: '', price: {}, qty: '', exempt: false, fulfil: '', fills: {}, bySize: {}, sizeWord: {}, over: {}, imp: null, impParent: {}, savedAt: 0 });
+// bkOn / blocks / bkSeq / bkOpen / bkKept: (11 Dec 2026) Colour + size blocks — colour-blocks.js (off = every colour × every size)
+const ffBlank = () => ({ colours: '', sizes: '', prefix: '', design: '', pattern: FF_PATTERN, parentPattern: FF_PARENT_PATTERN, parentSku: '', skus: '', startSku: '', b2bPct: '', price: {}, qty: '', exempt: false, fulfil: '', fills: {}, bySize: {}, sizeWord: {}, over: {}, imp: null, impParent: {}, bkOn: false, blocks: [], bkSeq: 0, bkOpen: 0, bkKept: {}, savedAt: 0 });
 // The bulk state, the SAME object every time (missing keys filled in place — a held reference never goes stale).
 const ffS = () => { if (!CL.ff) CL.ff = ffBlank(); const b = ffBlank(); Object.keys(b).forEach(k => { if (CL.ff[k] == null) CL.ff[k] = b[k]; }); return CL.ff; };
 const ffPt = () => String(CL.pt || '').toUpperCase();
@@ -850,11 +851,16 @@ function ffSeqOfferHtml() {
   return `<div class="ff-sq-offer" data-ff-seqoffer>Row ${i + 1} is now <b class="ui-mono">${ffEsc(q.sku)}</b>. <button type="button" class="sp-main" data-ff="seqcont" style="width:auto;padding:3px 12px">Continue this sequence for the ${n} row${n === 1 ? '' : 's'} below</button> `
     + `<button type="button" class="ghost im-b" data-ff="seqno">No thanks</button>${ffSeqLineHtml(p)}</div>`;
 }
-/** The rows: the parent first, then every colour × size. → [{ key, parent, sku, colour, code, size, shape, price, qty, upc, n, over }] */
+/** The rows: the parent first, then every colour × size — or (11 Dec 2026) the Colour + size blocks' rows in block order (colour-blocks.js).
+ *  A colour + size the family already has (Existing listing) is never a row: FF.memo.skipped. → [{ key, parent, sku, colour, code, size,
+ *  shape, price, qty, upc, n, over, block }] */
 function ffRows() {
   const s = ffS();
-  const k = JSON.stringify([s.colours, s.sizes, s.prefix, s.design, s.pattern, s.parentPattern, s.parentSku, s.skus, s.b2bPct, s.round, s.price, s.qty, s.exempt, s.over, s.fills, s.bySize, s.sizeWord, s.fulfil, CL.price, CL.title, CL.colour, CL.size, CL.parentSku, CL.pt, CL.brand, CL.wb && CL.wb.product, s.imp && s.imp.at, s.impParent]);
+  const blocks = typeof bkOn === 'function' && bkOn();
+  const famK = typeof bkFamKey === 'function' ? bkFamKey() : '';
+  const k = JSON.stringify([s.colours, s.sizes, s.prefix, s.design, s.pattern, s.parentPattern, s.parentSku, s.skus, s.b2bPct, s.round, s.price, s.qty, s.exempt, s.over, s.fills, s.bySize, s.sizeWord, s.fulfil, CL.price, CL.title, CL.colour, CL.size, CL.parentSku, CL.pt, CL.brand, CL.wb && CL.wb.product, s.imp && s.imp.at, s.impParent, blocks, blocks ? s.blocks : 0, famK]);
   if (FF.memo.k === k && FF.memo.rows) return FF.memo.rows;
+  let skipped = [];
   // a product without colours (or without sizes) still has its rows: the list that is missing counts as one blank value
   const textile = ffTextile();
   let colours = ffColours(s.colours), sizes = ffSizes(s.sizes);
@@ -876,7 +882,15 @@ function ffRows() {
       rows.push({ key, parent: false, imp: i, asin: i.asin, pasin: i.pasin, line: i.line, sku: i.sku, colour: i.colour, code: '', size: z, shape: textile ? ffShapeOf(z, /\boval\b/i.test(i.sub) ? 'Oval' : longW) : '',
         price: typed != null && typed !== '' ? typed : amzPrice ? '' : CL.price || '', amzPrice, qty: o.qty != null && o.qty !== '' ? o.qty : s.qty, upc: '', n: n + 1, over: o, action });
     });
-  } else if (colours.length && sizes.length) {
+  } else if (blocks || (colours.length && sizes.length)) {
+    // (11 Dec 2026) which colour + size pairs: the blocks' (in block order), else every colour × every size; either way a pair the family
+    // already has (Existing listing) is skipped — an existing child is never made twice
+    let combos;
+    if (blocks) { const plan = bkPlan(); combos = plan.combos; skipped = plan.blocks.flatMap(b => b.fam); } else {
+      const fam = typeof bkFamily === 'function' ? bkFamily() : new Map();
+      combos = [];
+      colours.forEach(c => sizes.forEach(z => { const m = fam.size ? fam.get(bkFk(c.colour, z)) : null; if (m) skipped.push({ c, z, m }); else combos.push({ c, z, key: ffKey(c.colour, z) }); }));
+    }
     // (2 Dec 2026, the team) the SKUs are the ones TYPED: the parent exactly as typed (nothing added, no "-P"), each child its line of the
     // Child SKUs list (in the rows' order). The pattern runs only on "Make SKUs for me" (ffMakeSkus).
     const pSku = ffLine(s.parentSku);
@@ -884,24 +898,25 @@ function ffRows() {
     const prefix = ffPrefixOf();
     const po = s.over.parent || {};
     // one listing alone has no parent (a family needs two or more)
-    if (colours.length * sizes.length > 1) rows.push({ key: 'parent', parent: true, sku: po.sku || pSku, colour: '', size: '', shape: '', price: '', qty: '', upc: '', n: 0, over: po });
-    let n = 0;
-    colours.forEach(c => sizes.forEach(z => {
-      n++;
+    if (combos.length > 1) rows.push({ key: 'parent', parent: true, sku: po.sku || pSku, colour: '', size: '', shape: '', price: '', qty: '', upc: '', n: 0, over: po });
+    const has = v => v != null && String(v).trim() !== '';
+    combos.forEach((x, i) => {
+      const n = i + 1, c = x.c, z = x.z, b = x.b || null;
       const key = ffKey(c.colour, z), o = s.over[key] || {};
       // (2 Dec 2026, the team) a SKU typed for the row wins; else it is made by itself: {PREFIX}-{COLOR_CODE}-{SMALL}{BIG} (ffAutoSku)
       const mine = o.sku || typed[n - 1] || '', auto = mine ? '' : ffAutoSku(prefix, c, z);
+      // the price: the row's own, else its block's, else the size's, else our basics'; the qty: the row's, else its block's, else the stock box
       rows.push({ key, parent: false, sku: mine || auto, auto: !!auto, noCode: !mine && !!c.colour && !ffLine(c.code), colour: c.colour, code: c.code, size: z,
-        shape: textile ? ffShapeOf(z, longW) : '', price: o.price != null && o.price !== '' ? o.price : (s.price[z.toLowerCase()] != null && s.price[z.toLowerCase()] !== '' ? s.price[z.toLowerCase()] : CL.price || ''),
-        qty: o.qty != null && o.qty !== '' ? o.qty : s.qty, upc: o.upc || '', n, over: o });
-    }));
+        shape: textile ? ffShapeOf(z, longW) : '', price: has(o.price) ? o.price : b && has(b.price) ? ffLine(b.price) : (s.price[z.toLowerCase()] != null && s.price[z.toLowerCase()] !== '' ? s.price[z.toLowerCase()] : CL.price || ''),
+        qty: has(o.qty) ? o.qty : b && has(b.qty) ? ffLine(b.qty) : s.qty, upc: o.upc || '', n, over: o, block: b ? x.bi : undefined });
+    });
   }
   // duplicates: within the file, and against every SKU of ours
   const ours = ffOurSkus(), seen = new Map();
   rows.forEach(r => seen.set(r.sku, (seen.get(r.sku) || 0) + 1));
   // (an imported row's SKU IS ours on purpose — it is the listing being updated: never "taken")
   rows.forEach(r => { r.dup = !!r.sku && seen.get(r.sku) > 1; r.taken = !r.imp && !!r.sku && ffTaken(r.sku, ours); });
-  FF.memo = { k, rows };
+  FF.memo = { k, rows, skipped };
   return rows;
 }
 
@@ -1082,7 +1097,10 @@ function ffBrandPick(col, brand) {
 // The variation theme by what varies: colours and sizes → SizeColor; colours only → Color; sizes only → Size (the template's spelling).
 // Amazon's real list has ~45 themes (COLOR/ITEM_LENGTH/SIZE, COLOR/SIZE/SET_NAME …): only the exact pair counts, the family's own theme first.
 function ffTheme(col) {
-  const s = ffS(), nc = ffColours(s.colours).length, nz = ffSizes(s.sizes).length;
+  const s = ffS();
+  let nc = ffColours(s.colours).length, nz = ffSizes(s.sizes).length;
+  // (11 Dec 2026) Colour + size blocks: what the rows really vary in (2 colours in one size = Color; 1 colour in 3 sizes = Size)
+  if (typeof bkOn === 'function' && bkOn()) { const kids = ffRows().filter(r => !r.parent && !r.imp); nc = new Set(kids.map(r => bkCKey(r.colour)).filter(Boolean)).size; nz = new Set(kids.map(r => bkZKey(r.size)).filter(Boolean)).size; }
   const list = (col && col.valid) || [];
   const parts = v => String(v).toLowerCase().split(/[^a-z]+|(?<=size)(?=colou?r)|(?<=colou?r)(?=size)/).filter(Boolean).map(p => p.replace(/^colou?r(_?name)?$/, 'color').replace(/^size(_?name)?$/, 'size'));
   const exact = want => list.find(v => { const p = parts(v); return p.length === want.length && want.every(w => p.includes(w)); });
@@ -2537,7 +2555,8 @@ function ffHtml(o) {
     : FF.loading[pt] ? `<span class="spin"></span> Looking for the saved template of ${ffEsc(pt)}…` : `<b>No template for ${ffEsc(pt)} yet</b>`;
   const step1 = `<div class="cn-step"><div class="cn-sh">1 · Amazon's template</div>${ffHelp('Seller Central → Catalog → Add Products via Upload → download the template for this category (.xlsm or .xlsx) and upload it here once — the whole team uses it for this product type.')}`
     + `<div class="cn-row">${tplLine} <label class="ghost im-b ff-file">${tpl ? 'Replace' : 'Upload template'}<input type="file" accept=".xlsm,.xlsx" data-ff-file="1" hidden></label></div></div>`;
-  const sizes = ffSizes(s.sizes);
+  // (11 Dec 2026) Colour + size blocks: only the sizes a row has
+  const sizes = typeof bkOn === 'function' && bkOn() ? bkSizesUsed() : ffSizes(s.sizes);
   const inp = (k, v, ph, w) => `<input data-ff-in="${k}" value="${ffEsc(v)}" placeholder="${ffEsc(ph)}" style="width:${w}px">`;
   const listed = (l, w) => l.length ? `${l.length} ${w}${l.length === 1 ? '' : 's'}: ${ffEsc(l.slice(0, 8).join(', '))}${l.length > 8 ? ' …' : ''}` : `no ${w}s yet`;
   const step2w = `<div class="cn-step"><div class="cn-sh">Prices and stock</div>${ffHelp(`${listed(ffColours(s.colours).map(c => c.colour), 'colour')} · ${listed(sizes.map(ffSizeText), 'size')} — change them in step 2.`)}`
@@ -2554,7 +2573,9 @@ function ffHtml(o) {
   // SKU only asked, never part of a child's
   const autoTag = '<small class="muted ff-auto" title="Made by itself: Prefix-colour code-size">auto</small>';
   const codeMiss = r => `<span class="err">${ffEsc(r.colour)}: add the colour code (e.g. ${ffEsc(r.colour)} = 305)</span>`;
-  const order = kidRows.map((r, i) => `<li>${i + 1}. ${ffEsc([r.colour, ffSizeText(r.size)].filter(Boolean).join(' · ') || 'row ' + (i + 1))} — ${r.sku ? `<span class="ui-mono">${ffEsc(r.sku)}</span>${r.auto ? ' ' + autoTag : ''}` : r.noCode ? codeMiss(r) : '<span class="cw-fill">type its SKU</span>'}</li>`).join('');
+  const order = kidRows.map((r, i) => `<li>${i + 1}. ${ffEsc([r.colour, ffSizeText(r.size)].filter(Boolean).join(' · ') || 'row ' + (i + 1))} — ${r.sku ? `<span class="ui-mono">${ffEsc(r.sku)}</span>${r.auto ? ' ' + autoTag : ''}` : r.noCode ? codeMiss(r) : '<span class="cw-fill">type its SKU</span>'}</li>`).join('')
+    // (11 Dec 2026) a colour + size the family already has: greyed, not a row
+    + (FF.memo.skipped || []).map(x => `<li class="bk-skipli" data-bk-skiprow>— ${ffEsc([x.c.colour, ffSizeText(x.z)].filter(Boolean).join(' · '))} — already in the family <span class="ui-mono">(${ffEsc(x.m.sku)})</span>, skipped</li>`).join('');
   const pfx = ffPrefixDef();
   // (3 Dec 2026) on screen: the Parent SKU box and the rows with their automatic SKUs; Prefix, Round sizes and Your own SKUs folded under
   // "Change SKUs (advanced)" — open by itself when a child has no SKU (no prefix)

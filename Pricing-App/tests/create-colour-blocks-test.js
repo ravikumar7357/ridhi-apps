@@ -1,0 +1,182 @@
+/* Create Listing — COLOUR + SIZE BLOCKS (11 Dec 2026, src/app/listing/colour-blocks.js):
+ *   step 2's switch "All combinations" (as before) | "Pick sizes per colour" (blocks: a colour, or colours sharing sizes, + the sizes it
+ *   comes in, optional price / qty); step 3's rows = the blocks' rows in block order; duplicates across blocks = one row + a warning; a block
+ *   with no colour / size not counted; Starting SKU across blocks; typed SKUs follow their colour + size; clashes (our SKUs both brands,
+ *   another block); the variation theme from what the rows vary in; EXISTING LISTING: the family's children read only, a pair the family has
+ *   is never a row again — in blocks and in All combinations.
+ *   node tests/create-colour-blocks-test.js */
+const { setup } = require('./stock-import-test.js');
+let pass = 0, fail = 0;
+const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS ' + name); } else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? ' — ' + String(typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 900) : '')); } };
+const strip = h => String(h).replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const click = (C, d) => C.cwClick({ dataset: d, disabled: false });
+const bk = (C, d) => C.bkClick({ dataset: d, disabled: false });
+const THEMES = { valid: ['COLOR/SIZE', 'COLOR', 'SIZE', 'COLOR/ITEM_LENGTH/SIZE'] };
+
+(async () => {
+  const C = await setup({ tab: 'new' });
+  const s = () => C.ffS();
+  const kids = () => (C.getFF().memo.k = '', C.ffRows().filter(r => !r.parent && !r.imp));
+  const sum = () => kids().map(r => `${r.colour}|${r.size}|${r.sku}`);
+  const step2 = () => { C.getCL().step = 2; C.clDraw(); return C.el('clPane').innerHTML; };
+  const step3 = () => { C.getCL().step = 3; C.clDraw(); return C.el('clPane').innerHTML; };
+  const ids = () => s().blocks.map(b => b.id);
+
+  console.log('== All combinations: unchanged ==');
+  Object.assign(C.cwWb(), { brandName: 'Ridhi', product: 'Tablecloth', material: '100% Cotton', colours: 'Black = 101\nWhite = 102\nGreen = 103', sizes: '60x60\n60x90\n60x120', price: '39.99', design: 'Marigold' });
+  C.cwSync(); await C.cnGenerate(); await C.cnUse();
+  await click(C, { cw: 'next' });
+  ok('step 3 reached', C.getCL().step === 3, C.getCL().step);
+  Object.assign(s(), { exempt: true, fulfil: 'FBA', parentSku: 'RTC-BLOCKS-P' });
+  const all = ['Black|60x60|RTC-101-6060', 'Black|60x90|RTC-101-6090', 'Black|60x120|RTC-101-60120', 'White|60x60|RTC-102-6060', 'White|60x90|RTC-102-6090', 'White|60x120|RTC-102-60120', 'Green|60x60|RTC-103-6060', 'Green|60x90|RTC-103-6090', 'Green|60x120|RTC-103-60120'];
+  ok('switch off (the default): 3 colours × 3 sizes = 9 rows, colour by colour, automatic SKUs', JSON.stringify(sum()) === JSON.stringify(all), sum());
+  ok('…the parent first, nothing skipped (a new listing has no family)', C.ffRows()[0].parent && C.bkSkipped().length === 0 && C.bkFamily().size === 0);
+  ok('…the theme: both vary → COLOR/SIZE', C.ffTheme(THEMES) === 'COLOR/SIZE', C.ffTheme(THEMES));
+  let h = step2();
+  ok('step 2: the "Colour + size" card with the switch, All combinations on', /data-bk-card/.test(h) && /class="segbtn on" data-bk="mode" data-bk-v="all"/.test(h) && /3 colours × 3 sizes = 9 rows/.test(strip(h)), strip(h).slice(0, 300));
+
+  console.log('== Pick sizes per colour: 3 blocks (Black × 3 sizes, White × 1, Green × 2) ==');
+  bk(C, { bk: 'mode', bkV: 'blocks' });
+  ok('switch on: block 1 = the first colour (Black) in every size, open', s().bkOn && s().blocks.length === 1 && JSON.stringify(s().blocks[0].colours) === '["black"]' && s().blocks[0].sizes.length === 3 && s().bkOpen === s().blocks[0].id, s().blocks);
+  ok('…its rows: Black × 3', JSON.stringify(sum()) === JSON.stringify(all.slice(0, 3)), sum());
+  h = step2();
+  ok('…"Not in a block yet: White, Green"', /Not in a block yet: White, Green/.test(strip(h)), strip(h));
+  bk(C, { bk: 'add' });
+  const [b1, b2] = ids();
+  ok('+ Add block: block 2 = the next colour not in a block (White), no size yet, open; block 1 closed', s().blocks.length === 2 && JSON.stringify(s().blocks[1].colours) === '["white"]' && !s().blocks[1].sizes.length && s().bkOpen === b2);
+  h = step2();
+  ok('…block 2 with no size: "Not counted — pick a size", no rows for it', /data-bk-empty>Not counted — pick a size/.test(h) && kids().length === 3, strip(h));
+  ok('…block 1 shows one line: "Black · 60x60, 60x90, 60x120 · 3 rows"', /<b>Block 1<\/b> <span class="bk-sum" data-bk-sum>Black · 60x60 Inch, 60x90 Inch, 60x120 Inch · 3 rows<\/span>/.test(h), (h.match(/<b>Block 1<\/b>[^]{0,200}/) || [''])[0]);
+  bk(C, { bk: 'z', bkI: b2, bkK: C.bkZKey('60x60') });
+  bk(C, { bk: 'add' });
+  const b3 = ids()[2];
+  bk(C, { bk: 'z', bkI: b3, bkK: '60x90' }); bk(C, { bk: 'z', bkI: b3, bkK: '60x120' });
+  const want6 = ['Black|60x60|RTC-101-6060', 'Black|60x90|RTC-101-6090', 'Black|60x120|RTC-101-60120', 'White|60x60|RTC-102-6060', 'Green|60x90|RTC-103-6090', 'Green|60x120|RTC-103-60120'];
+  ok('3 blocks = 6 rows, in block order, the right SKUs', JSON.stringify(sum()) === JSON.stringify(want6), sum());
+  ok('…the parent row first (a family of 6), each child knows its block', C.ffRows()[0].parent && kids().map(r => r.block).join('') === '000122', kids().map(r => r.block));
+  ok('…the theme: both colour and size vary → COLOR/SIZE', C.ffTheme(THEMES) === 'COLOR/SIZE');
+  h = step2();
+  ok('…block 3 open, its rows under it: "Green · 60x90 Inch → RTC-103-6090 auto"', /<ol class="bk-rows" data-bk-rows><li>Green · 60x90 Inch → <span class="ui-mono">RTC-103-6090<\/span> <small class="muted">auto<\/small><\/li><li>Green · 60x120 Inch → /.test(h), (h.match(/data-bk-rows>[^]{0,300}/) || [''])[0]);
+  ok('…"6 rows from 3 blocks", nothing "not in a block"', /6 rows from 3 blocks/.test(strip(h)) && !/Not in a block yet/.test(h), strip(h).slice(-400));
+  h = step3();
+  ok('step 3: the rows list = the 6 block rows (no combination that was not picked)', (h.match(/<li>\d+\. /g) || []).length === 6 && !/White · 60x90/.test(strip(h)) && !/Green · 60x60/.test(strip(h)), (h.match(/data-ff-order>[^]{0,600}/) || [''])[0]);
+  ok('…"Prices and stock": only the 3 sizes the rows use', (h.match(/data-ff-price="/g) || []).length === 3);
+
+  console.log('== a duplicate across blocks; an empty block; two colours sharing sizes ==');
+  bk(C, { bk: 'add' });
+  const b4 = ids()[3];
+  // all colours are in blocks: block 4 starts with no colour
+  ok('+ Add block when every colour has a block: no colour picked, "pick a colour and a size"', !s().blocks[3].colours.length && /Not counted — pick a colour and a size/.test(step2()));
+  bk(C, { bk: 'c', bkI: b4, bkK: 'white' }); bk(C, { bk: 'z', bkI: b4, bkK: '60x60' }); bk(C, { bk: 'z', bkI: b4, bkK: '60x90' });
+  ok('White · 60x60 again in block 4: one row only; White · 60x90 is new → 7 rows', kids().length === 7 && kids().filter(r => r.colour === 'White' && r.size === '60x60').length === 1 && kids()[6].colour === 'White' && kids()[6].size === '60x90', sum());
+  h = step2();
+  ok('…block 4 warns: "White · 60x60 Inch is already in block 2 — one row only"', /data-bk-dup>⚠ White · 60x60 Inch is already in block 2 — one row only/.test(h), strip(h).slice(-700));
+  bk(C, { bk: 'del', bkI: b4 });
+  ok('✕ removes block 4: 6 rows again', kids().length === 6 && s().blocks.length === 3);
+  // two colours that share the same sizes, typed in the block (they join step 2's Colour(s) box)
+  bk(C, { bk: 'add' });
+  const b5 = ids()[3];
+  C.bkAddTyped(b5, 'c', 'Navy = 201'); C.bkAddTyped(b5, 'c', 'Red = 202');
+  bk(C, { bk: 'z', bkI: b5, bkK: '60x60' }); bk(C, { bk: 'z', bkI: b5, bkK: '60x90' });
+  ok('a block with 2 colours (Navy, Red typed in the block) × 2 sizes = 4 rows, colour by colour', JSON.stringify(sum().slice(6)) === JSON.stringify(['Navy|60x60|RTC-201-6060', 'Navy|60x90|RTC-201-6090', 'Red|60x60|RTC-202-6060', 'Red|60x90|RTC-202-6090']), sum());
+  ok('…the typed colours joined step 2\'s Colour(s) box', /Navy = 201/.test(C.cwWb().colours) && /Red = 202/.test(C.cwWb().colours), C.cwWb().colours);
+  C.bkAddTyped(b5, 'z', '60x150');
+  ok('a size typed in a block joins Size(s) and the block (not the others)', /60x150/.test(C.cwWb().sizes) && kids().length === 12 && kids().filter(r => r.size === '60x150').length === 2, sum());
+  bk(C, { bk: 'del', bkI: b5 });
+  C.cwWb().colours = 'Black = 101\nWhite = 102\nGreen = 103'; C.cwWb().sizes = '60x60\n60x90\n60x120'; C.cwSync();
+  ok('back to the 3 blocks: 6 rows', JSON.stringify(sum()) === JSON.stringify(want6), sum());
+
+  console.log('== price and qty per block ==');
+  C.bkSet(b2, 'price', '19.99'); C.bkSet(b2, 'qty', '7');
+  s().price['60x60'] = '24.99';
+  const r60 = () => kids().filter(r => r.size === '60x60');
+  ok('block 2 (White) price 19.99 beats the 60x60 price 24.99; Black 60x60 keeps 24.99; others the basics 39.99', r60().map(r => r.price).join(' ') === '24.99 19.99' && kids()[1].price === '39.99', kids().map(r => r.price));
+  ok('…qty 7 on White only', kids().filter(r => r.colour === 'White').every(r => r.qty === '7') && kids().filter(r => r.colour !== 'White').every(r => r.qty !== '7'));
+  C.bkSet(b2, 'price', ''); C.bkSet(b2, 'qty', ''); delete s().price['60x60'];
+
+  console.log('== Starting SKU across blocks; typed SKUs follow their colour + size ==');
+  const got = C.ffSeqApply('RTC-DH-001', 0);
+  ok('Starting SKU RTC-DH-001 + Apply: the 6 block rows get 001 … 006 in block order', JSON.stringify(kids().map(r => r.sku)) === JSON.stringify(['RTC-DH-001', 'RTC-DH-002', 'RTC-DH-003', 'RTC-DH-004', 'RTC-DH-005', 'RTC-DH-006']) && got.length === 6, kids().map(r => r.sku));
+  bk(C, { bk: 'up', bkI: b3 });
+  ok('↑ moves Green above White: the rows reorder, every SKU stays with its colour + size', JSON.stringify(sum()) === JSON.stringify(['Black|60x60|RTC-DH-001', 'Black|60x90|RTC-DH-002', 'Black|60x120|RTC-DH-003', 'Green|60x90|RTC-DH-005', 'Green|60x120|RTC-DH-006', 'White|60x60|RTC-DH-004']), sum());
+  bk(C, { bk: 'z', bkI: b1, bkK: '60x90' });
+  ok('a size taken off block 1: its row goes, the others keep their SKUs', JSON.stringify(sum()) === JSON.stringify(['Black|60x60|RTC-DH-001', 'Black|60x120|RTC-DH-003', 'Green|60x90|RTC-DH-005', 'Green|60x120|RTC-DH-006', 'White|60x60|RTC-DH-004']), sum());
+  bk(C, { bk: 'z', bkI: b1, bkK: '60x90' });
+  ok('…put back: Black · 60x90 comes back with its own SKU (RTC-DH-002)', kids().find(r => r.colour === 'Black' && r.size === '60x90').sku === 'RTC-DH-002', sum());
+  bk(C, { bk: 'down', bkI: b3 });
+  bk(C, { bk: 'mode', bkV: 'all' });
+  ok('switch back to All combinations: 9 rows, the typed SKUs on their own colour + size, the new pairs automatic', kids().length === 9 && kids().find(r => r.colour === 'White' && r.size === '60x60').sku === 'RTC-DH-004' && kids().find(r => r.colour === 'Green' && r.size === '60x60').sku === 'RTC-103-6060', sum());
+  bk(C, { bk: 'mode', bkV: 'blocks' });
+  ok('…and blocks again: the same 3 blocks, the same 6 rows and SKUs', s().blocks.length === 3 && JSON.stringify(kids().map(r => r.sku)) === JSON.stringify(['RTC-DH-001', 'RTC-DH-002', 'RTC-DH-003', 'RTC-DH-004', 'RTC-DH-005', 'RTC-DH-006']), sum());
+
+  console.log('== clashes: our SKUs (both brands), another block ==');
+  s().skus = ''; s().startSku = ''; C.getFF().memo.k = '';
+  C.HEALTH.SP.rows.push({ brand: 'SP', sku: 'RTC-103-6090', asin: 'B0CLASH001', parent: 'B0X', qty: 1, status: 'Active', content: {} });
+  C.HEALTH.CPC.rows.push({ brand: 'CPC', sku: 'RTC-102-6060', asin: 'B0CLASH002', parent: 'B0Y', qty: 1, status: 'Active', content: {} });
+  h = step2();
+  bk(C, { bk: 'open', bkI: b3 }); h = step2();
+  ok('Green · 60x90 → RTC-103-6090 is a Ridhi listing: red in its block', /Green · 60x90 Inch → <span class="ui-mono">RTC-103-6090<\/span> <small class="muted">auto<\/small> <span class="err" data-bk-clash>✕ already a listing of ours/.test(h), (h.match(/data-bk-rows>[^]{0,500}/) || [''])[0]);
+  bk(C, { bk: 'open', bkI: b2 }); h = step2();
+  ok('White · 60x60 → RTC-102-6060 is a CPC listing (the other brand): red too', /White · 60x60 Inch → <span class="ui-mono">RTC-102-6060<\/span>[^<]*<small class="muted">auto<\/small> <span class="err" data-bk-clash>✕ already a listing of ours/.test(h));
+  ok('…the closed blocks carry ⚠', (h.match(/title="Something to look at in this block">⚠/g) || []).length >= 2);
+  C.HEALTH.SP.rows.pop(); C.HEALTH.CPC.rows.pop();
+  // a SKU typed for White 60x60 = Black 60x60's → both red, each naming the other's block
+  C.ffSkuTyped('white|60x60', 'RTC-101-6060');
+  h = step2();
+  ok('a typed SKU the same as block 1\'s row: "✕ the same SKU as block 1 (Black · 60x60 Inch)"', /White · 60x60 Inch → <span class="ui-mono">RTC-101-6060<\/span> <span class="err" data-bk-clash>✕ the same SKU as block 1 \(Black · 60x60 Inch\)/.test(h), (h.match(/data-bk-rows>[^]{0,500}/) || [''])[0]);
+  ok('…Check rows blocks it (duplicate SKU error)', (C.ffCheck(), C.getFF().checked.errs.some(e => /RTC-101-6060/.test(e.sku || '') || /RTC-101-6060/.test(e.msg))), C.getFF().checked.errs.slice(0, 3));
+  C.ffSkuTyped('white|60x60', '');
+
+  console.log('== the theme follows the rows ==');
+  bk(C, { bk: 'del', bkI: b3 });
+  bk(C, { bk: 'z', bkI: b1, bkK: '60x90' }); bk(C, { bk: 'z', bkI: b1, bkK: '60x120' });
+  ok('Black 60x60 + White 60x60: only the colour varies → COLOR', sum().length === 2 && C.ffTheme(THEMES) === 'COLOR', [sum(), C.ffTheme(THEMES)]);
+  bk(C, { bk: 'del', bkI: b2 });
+  bk(C, { bk: 'zall', bkI: b1 });
+  ok('Black × 3 sizes only: only the size varies → SIZE', sum().length === 3 && C.ffTheme(THEMES) === 'SIZE', [sum(), C.ffTheme(THEMES)]);
+  bk(C, { bk: 'zall', bkI: b1 });
+  ok('"none": block 1 with no size → no rows; step 3 says what is missing', kids().length === 0 && /Pick a colour and a size in a block/.test(strip(step3())), strip(step3()).slice(0, 300));
+  ok('…no page error so far', !C.errors.length, C.errors);
+
+  console.log('== EXISTING LISTING: the family (CPC-RT-P: Autumn Vine 90 Round = CPC043-6R, Sage Garden 90 Round = CPC031-6R) ==');
+  const E = await setup({ tab: 'clone' });
+  const eKids = () => (E.getFF().memo.k = '', E.ffRows().filter(r => !r.parent && !r.imp));
+  const eSum = () => eKids().map(r => `${r.colour}|${r.size}|${r.sku}`);
+  E.getCL().step = 2; E.getCL().src = 'CPC043-6R';
+  await E.clClone('CPC043-6R'); await wait(20);
+  Object.assign(E.cwWb(), { brandName: 'CPC', product: 'Tablecloth', material: '100% Cotton', colours: 'Autumn Vine = 043\nSage Garden = 031\nRose = 050', sizes: '90 Round\n60 Round', price: '54.99' });
+  E.cwSync();
+  const fam = E.bkFamily();
+  ok('the family: both children Sellora holds (the copied SKU and its sibling)', fam.size === 2 && [...fam.values()].map(m => m.sku).sort().join(' ') === 'CPC031-6R CPC043-6R', [...fam.values()]);
+  ok('All combinations: 3 × 2 = 6 pairs, the 2 the family has skipped → 4 rows', JSON.stringify(eSum()) === JSON.stringify(['Autumn Vine|60 Round|CPC-043-4R', 'Sage Garden|60 Round|CPC-031-4R', 'Rose|90 Round|CPC-050-6R', 'Rose|60 Round|CPC-050-4R']), eSum());
+  ok('…skipped: Autumn Vine · 90 Round (CPC043-6R), Sage Garden · 90 Round (CPC031-6R)', E.bkSkipped().map(x => x.m.sku).join(' ') === 'CPC043-6R CPC031-6R', E.bkSkipped());
+  E.clDraw(); h = E.el('clPane').innerHTML;
+  ok('step 2: "Already in the family (2)" read only, and the skipped pairs greyed', /data-bk-fam open><summary>Already in the family \(2\)/.test(h) && /Autumn Vine · 90 Inch Round → <span class="ui-mono">CPC043-6R/.test(h) && /data-bk-skip>Skipped — already in the family: <span>Autumn Vine · 90 Inch Round <span class="ui-mono">\(CPC043-6R\)/.test(h), strip(h).slice(0, 2000));
+  ok('…"3 colours × 2 sizes = 4 rows (2 already in the family)"', /3 colours × 2 sizes = 4 rows \(2 already in the family\)/.test(strip(h)), strip(h));
+  E.getCL().step = 3; E.clDraw(); h = E.el('clPane').innerHTML;
+  ok('step 3: the rows list greys the 2 skipped pairs (not rows)', (h.match(/data-bk-skiprow>/g) || []).length === 2 && /— Autumn Vine · 90 Inch Round — already in the family/.test(strip(h)), (h.match(/data-ff-order>[^]{0,900}/) || [''])[0]);
+  E.getCL().step = 2;
+  E.bkSetOn(true);
+  const e1 = E.ffS().blocks[0].id;
+  ok('blocks: block 1 = Autumn Vine in both sizes → 90 Round is the family\'s (skipped), 60 Round is new → 1 row', JSON.stringify(eSum()) === JSON.stringify(['Autumn Vine|60 Round|CPC-043-4R']), eSum());
+  E.clDraw(); h = E.el('clPane').innerHTML;
+  ok('…under block 1: "Autumn Vine · 90 Inch Round → already in the family (CPC043-6R) — skipped", greyed', /<li class="is-fam" data-bk-famrow>Autumn Vine · 90 Inch Round → already in the family <span class="ui-mono">\(CPC043-6R\)<\/span> — skipped/.test(h), (h.match(/data-bk-rows>[^]{0,600}/) || [''])[0]);
+  ok('…its one line says why: "Autumn Vine · 90 Inch Round, 60 Inch Round · 1 row · 1 already in the family"', /data-bk-sum>Autumn Vine · 90 Inch Round, 60 Inch Round · 1 row · 1 already in the family</.test(h), (h.match(/data-bk-sum>[^<]*/) || [''])[0]);
+  E.bkAdd(); const e2 = E.ffS().blocks[1].id;
+  E.bkToggle(e2, 'z', E.bkZKey('90 Round'));
+  E.bkAdd(); const e3 = E.ffS().blocks[2].id;
+  E.bkToggle(e3, 'z', E.bkZKey('90 Round')); E.bkToggle(e3, 'z', E.bkZKey('60 Round'));
+  ok('Sage Garden × 90 Round (the family\'s) = no row; Rose × 2 = 2 rows → 3 rows, only new pairs', JSON.stringify(eSum()) === JSON.stringify(['Autumn Vine|60 Round|CPC-043-4R', 'Rose|90 Round|CPC-050-6R', 'Rose|60 Round|CPC-050-4R']), eSum());
+  ok('…skipped: 2 (Autumn Vine 90, Sage Garden 90); no page error', E.bkSkipped().length === 2 && !E.errors.length, [E.bkSkipped().length, E.errors]);
+  // the family has every pair typed → nothing to make: said, never a row made twice
+  E.bkToggle(e1, 'z', E.bkZKey('60 Round')); E.bkDel(e3);
+  ok('every pair already in the family: 0 rows, "Pick a colour and a size in a block" in step 3', eKids().length === 0 && /Pick a colour and a size/.test(E.cwBkNeed()), E.cwBkNeed());
+  E.bkSetOn(false);
+  E.cwWb().colours = 'Autumn Vine = 043'; E.cwWb().sizes = '90 Round'; E.cwSync();
+  ok('All combinations, only the copied SKU\'s own colour + size: 0 rows, "Every colour + size typed is already in the family"', eKids().length === 0 && /already in the family/.test(E.cwBkNeed()), [eSum(), E.cwBkNeed()]);
+  ok('New listing tab: no family, never skipped', C.bkFamily().size === 0);
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
