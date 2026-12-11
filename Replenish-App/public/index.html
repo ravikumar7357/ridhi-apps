@@ -63338,7 +63338,7 @@ function vpProductBoard(rows, f) {
     if (!keep.length) return;
     const ctx = vpRawCtx(o);
     keep.forEach(({ l, i }) => {
-      const key = (run ? 'R|' + [obUC(l.sku || l.fabricType), String(l.printDirection || '').toLowerCase(), vpColour(l).toLowerCase()].join('|') : 'C|' + obUC(l.sku));
+      const key = (run ? 'R|' + [obUC(l.fabricType || l.sku), String(l.printDirection || '').toLowerCase(), vpColour(l).toLowerCase()].join('|') : 'C|' + obUC(l.sku));
       const g = groups.get(key) || { key, run, l, items: [], pri: 9, want: '' };
       const rw = vpLineRaw(o, l, ctx), w = voWant(l);
       g.items.push({ o, l, i, st, ord: vpQty(o, l), raw: rw.raw, sent: rw.sent, vs: vpVsSum(vpVsOf(o, l)), want: w, due: voDueOf(o, l) });
@@ -63353,11 +63353,18 @@ function vpProductBoard(rows, f) {
     const l = g.l, run = g.run, unit = run ? 'm' : 'pcs';
     const sum = k => g.items.reduce((t, x) => t + (+x[k] || 0), 0), ord = sum('ord'), sent = sum('sent'), vs = sum('vs'), rawKnown = g.items.some(x => x.raw != null), raw = sum('raw');
     const orders = [...new Set(g.items.map(x => x.o.orderNo || x.o.id))];
+    const skus = [...new Set(g.items.map(x => obUC(x.l.sku)))];
     const pic = run ? vpRunPic(l, 44) : ptImgSpan(l.sku, 44);
     const what = run ? [l.fabricType, l.printDirection].filter(Boolean).join(' · ') : [l.articleSubtype || l.articleType, l.size].filter(Boolean).join(' · ');
     const pri = String(l.priority || '').toUpperCase();
     const forOf = x => [...new Set((x.l.forOrders || []).map(fo => fo && fo.orderNo).filter(Boolean))].join(', ') || (x.o.channel ? 'For ' + x.o.channel : '');
-    const rowsH = g.items.slice().sort((a, b) => String(a.want || '9').localeCompare(String(b.want || '9')) || String(a.o.orderNo).localeCompare(String(b.o.orderNo))).map(x => {
+    /* SAME SKU ACROSS ORDERS, ONE ROW (Ravi, 11 Dec: "same sku... wo 1 sath dikhe"): within this fabric card, items for the
+     * same SKU are grouped again. A SKU with one order renders exactly as before (the per-order line, with its own "record a
+     * send" box). A SKU with several gets a combined totals line above its own order lines — nothing is merged in the data,
+     * "record a send" stays on each order's own line so it is never ambiguous which order it is recorded against. */
+    const bySku = new Map();
+    g.items.forEach(x => { const k = obUC(x.l.sku); if (!bySku.has(k)) bySku.set(k, []); bySku.get(k).push(x); });
+    const orderLine = x => {
       const chip = x.raw == null ? '' : x.raw <= 0 ? '<span class="vpb-no">no raw yet</span>' : `<span class="vpb-raw">raw ${q(x.raw)}</span>`;
       return `<div class="vpb-line ${vpDueClass(x.due)}" style="align-items:flex-start"><div class="vpb-what"><b style="font-size:12.5px">${esc(x.o.orderNo || x.o.id)}</b>`
         + `<span class="muted">${esc(forOf(x))}${forOf(x) ? ' · ' : ''}raised ${esc(x.o.orderDate || '—')}</span></div>`
@@ -63365,12 +63372,22 @@ function vpProductBoard(rows, f) {
         + `<div class="vpb-n"><b>${q(x.ord)}</b><span class="muted">${x.sent > 0 ? 'sent ' + q(x.sent) : 'none sent'}</span><span class="muted">remaining ${q(Math.max(0, x.ord - x.sent))}</span>${chip}</div>`
         + `<div class="vpb-n">${vpSentStatus(x.ord, x.sent)}</div></div>`
         + vpVsHtml(x.o, x.l, x.i, x.ord, unit, 'flat');
+    };
+    const rowsH = [...bySku.values()].sort((a, b) => String(a[0].want || '9').localeCompare(String(b[0].want || '9')) || String(a[0].o.orderNo).localeCompare(String(b[0].o.orderNo))).map(items => {
+      const sorted = items.slice().sort((a, b) => String(a.want || '9').localeCompare(String(b.want || '9')) || String(a.o.orderNo).localeCompare(String(b.o.orderNo)));
+      if (sorted.length === 1) return orderLine(sorted[0]);
+      const sOrd = sorted.reduce((t, x) => t + x.ord, 0), sSent = sorted.reduce((t, x) => t + x.sent, 0);
+      const skuOrders = [...new Set(sorted.map(x => x.o.orderNo || x.o.id))].join(', ');
+      const head = skus.length > 1 ? `<div class="vpb-line" style="align-items:flex-start;padding-top:2px"><div class="vpb-what"><b style="font-size:12.5px">${esc(sorted[0].l.sku || '')}</b>`
+        + `<span class="muted">${esc(skuOrders)}</span></div><div class="vpb-n"><b>${q(sOrd)}</b><span class="muted">${sSent > 0 ? 'sent ' + q(sSent) : 'none sent'}</span>`
+        + `<span class="muted">remaining ${q(Math.max(0, sOrd - sSent))}</span></div><div class="vpb-n">${vpSentStatus(sOrd, sSent)}</div></div>` : '';
+      return head + sorted.map(orderLine).join('');
     }).join('');
-    return `<div class="vpb-card"><div class="vpb-line" style="border-top:0;padding-top:0">${pic}<div class="vpb-what"><span class="vpb-sku">${esc(run ? (l.sku || l.fabricType) : l.sku)}</span>`
+    return `<div class="vpb-card"><div class="vpb-line" style="border-top:0;padding-top:0">${pic}<div class="vpb-what"><span class="vpb-sku">${skus.length > 1 ? nf(skus.length) + ' SKUs' : esc(run ? (l.sku || l.fabricType) : l.sku)}</span>`
       + `<span class="muted">${esc(what)}</span><b style="font-size:13.5px">${esc(vpColour(l) || '')}</b></div>${pri ? `<span class="vpb-pri">${esc(pri)}</span>` : ''}${vpSentStatus(ord, sent)}</div>`
       + `<div class="vpb-tot"><div><span>Ordered</span><b>${q(ord)}</b></div><div class="r"><span>Raw</span><b>${rawKnown ? q(raw) : '—'}</b></div>`
       + `<div class="s"><span>Sent</span><b>${q(sent)}</b></div><div class="v"><span>Vendor sent</span><b>${q(vs)}</b></div><div class="b"><span>Remaining</span><b>${q(Math.max(0, ord - sent))}</b></div></div>`
-      + `<details${orders.length === 1 ? '' : ''}><summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--brand)">${nf(orders.length)} order${orders.length === 1 ? '' : 's'} · ${unit}${g.want ? ' · first due ' + day(g.want) : ''}${(n => n ? ` · <span style="color:var(--bad)">${nf(n)} late</span>` : '')(g.items.filter(x => x.due && x.due.st === 'late').length)}</summary>${rowsH}</details></div>`;
+      + `<details${orders.length === 1 ? '' : ''}><summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--brand)">${nf(skus.length)} SKU${skus.length === 1 ? '' : 's'} · ${nf(orders.length)} order${orders.length === 1 ? '' : 's'} · ${unit}${g.want ? ' · first due ' + day(g.want) : ''}${(n => n ? ` · <span style="color:var(--bad)">${nf(n)} late</span>` : '')(g.items.filter(x => x.due && x.due.st === 'late').length)}</summary>${rowsH}</details></div>`;
   }).join('');
   return `<div class="card vpb-wrap"><div class="vpb-order"><b style="font-size:15px">By product</b><span class="muted" style="font-size:12px">${nf(list.length)} product(s) across ${nf(rows.length)} order(s) — open a card's list to see which orders it is for.${vpViewAll() ? '' : ' Record a send on "By order" or "Every line".'}</span></div><div class="vpb-grid">${cards}</div></div>`;
 }
@@ -64611,7 +64628,7 @@ function vprSplitHint(v) {
  * cut pieces by SKU, exactly the key vpProductBoard already uses so the two views agree. Every id passed to vprRecvCell stays
  * o.id + '|' + i, the line's own positional index on its OWN order — grouping is display only. */
 function vprGroupKey(l, run) {
-  return run ? 'R|' + [obUC(l.sku || l.fabricType), String(l.printDirection || '').toLowerCase(), vpColour(l).toLowerCase()].join('|') : 'C|' + obUC(l.sku);
+  return run ? 'R|' + [obUC(l.fabricType || l.sku), String(l.printDirection || '').toLowerCase(), vpColour(l).toLowerCase()].join('|') : 'C|' + obUC(l.sku);
 }
 function vprGroupItems(items) {
   const groups = new Map();
@@ -64640,14 +64657,37 @@ function vprGroupHead(g, colspan) {
     + `<b>${esc(label)}</b> <span class="muted">· ${nf(skus)} SKU${skus === 1 ? '' : 's'} · ${nf(orders)} order${orders === 1 ? '' : 's'} · `
     + `ordered ${q(ord)} ${unit} · sent ${q(sent)} ${unit} · received ${q(rcQty)} ${unit}${left > 0 ? ` · remaining ${q(left)} ${unit}` : ''}</span> ${pill}</td></tr>`;
 }
+/* SAME SKU, SEVERAL ORDERS, ONE SUB-ROW (Ravi, 11 Dec: "same sku... wo 1 sath dikhe"). A fabric group (0ca5d099) can now
+ * hold more than one SKU (the group key dropped the SKU), so each SKU gets its own sub-heading naming it — except when the
+ * whole group is one SKU, where the old single heading already says enough and nothing new is shown. A SKU that spans more
+ * than one order gets its combined ordered/sent/received figures on the sub-heading; its own order rows (and their Receive
+ * cells, untouched) still follow underneath, one per real line — the sub-heading never carries a Receive of its own. */
+function vprSkuHead(items, colspan, named) {
+  if (!named && items.length < 2) return '';
+  const run = items[0].o.orderType === 'running', unit = run ? 'm' : 'pcs', q = n => nf(Math.round((+n || 0) * 100) / 100);
+  const ord = items.reduce((s, x) => s + vpOrdOf(x.o, x.l), 0), rcQty = items.reduce((s, x) => s + vpRecvOf(x.l, x.o).qty, 0);
+  const sent = items.reduce((s, x) => s + vpSentKept(x.o, x.l), 0), left = vpToReceive(ord, rcQty);
+  const orders = new Set(items.map(x => x.o.orderNo || x.o.id)).size;
+  const pill = left > 0 ? `<span class="pill pill-low">${rcQty > 0 ? 'Partially received' : 'Not received yet'}</span>` : '<span class="pill pill-ok">all in</span>';
+  return `<tr><td colspan="${colspan}" style="text-align:left;padding:4px 10px 4px 22px;font-size:12px;white-space:normal;color:var(--muted,#6b7686)">`
+    + `<b style="color:inherit">${esc(items[0].l.sku || '')}</b>${orders > 1 ? ` · ${nf(orders)} orders · ordered ${q(ord)} ${unit} · sent ${q(sent)} ${unit} · received ${q(rcQty)} ${unit}${left > 0 ? ` · remaining ${q(left)} ${unit}` : ''} ${pill}` : ''}</td></tr>`;
+}
 /** One table for every tab: the order sheet of the sketch (vpSheetCells, vendor-portal.js, 21 Nov) and Receive at the end,
- * now with same-fabric/SKU lines from different orders grouped under one combined heading (9 Dec). */
+ * now with same-fabric/SKU lines from different orders grouped under one combined heading (9 Dec), and, inside it, the
+ * same SKU from more than one order combined under its own sub-heading (11 Dec). */
 function vprSheet(rows, f) {
   const may = vprMay(), items = vpSheetLines(rows, f);
   if (!items.length) return VP_SHEET_EMPTY;
   const colspan = VP_SHEET_COLS.length + (may ? 1 : 0);
-  const body = vprGroupItems(items).map(g => vprGroupHead(g, colspan) + g.items.map(({ o, l, i, due }) => `<tr class="${vpDueClass(due)}">` + vpSheetCells(o, l, '')
-    + (may ? vprRecvCell(o, l, o.id + '|' + i) : '') + '</tr>').join('')).join('');
+  const body = vprGroupItems(items).map(g => {
+    const bySku = new Map();
+    g.items.forEach(it => { const k = obUC(it.l.sku); if (!bySku.has(k)) bySku.set(k, []); bySku.get(k).push(it); });
+    const named = bySku.size > 1;
+    const skuRows = [...bySku.values()].map(skuItems => vprSkuHead(skuItems, colspan, named)
+      + skuItems.map(({ o, l, i, due }) => `<tr class="${vpDueClass(due)}">` + vpSheetCells(o, l, '')
+        + (may ? vprRecvCell(o, l, o.id + '|' + i) : '') + '</tr>').join('')).join('');
+    return vprGroupHead(g, colspan) + skuRows;
+  }).join('');
   return (typeof vpPartBox === 'function' ? vpPartBox(rows) : '') + vpSheetTable(VP_SHEET_COLS.concat(may ? ['Receive'] : []), body);
 }
 

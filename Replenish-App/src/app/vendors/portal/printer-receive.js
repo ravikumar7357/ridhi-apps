@@ -175,7 +175,7 @@ function vprSplitHint(v) {
  * cut pieces by SKU, exactly the key vpProductBoard already uses so the two views agree. Every id passed to vprRecvCell stays
  * o.id + '|' + i, the line's own positional index on its OWN order — grouping is display only. */
 function vprGroupKey(l, run) {
-  return run ? 'R|' + [obUC(l.sku || l.fabricType), String(l.printDirection || '').toLowerCase(), vpColour(l).toLowerCase()].join('|') : 'C|' + obUC(l.sku);
+  return run ? 'R|' + [obUC(l.fabricType || l.sku), String(l.printDirection || '').toLowerCase(), vpColour(l).toLowerCase()].join('|') : 'C|' + obUC(l.sku);
 }
 function vprGroupItems(items) {
   const groups = new Map();
@@ -204,14 +204,37 @@ function vprGroupHead(g, colspan) {
     + `<b>${esc(label)}</b> <span class="muted">· ${nf(skus)} SKU${skus === 1 ? '' : 's'} · ${nf(orders)} order${orders === 1 ? '' : 's'} · `
     + `ordered ${q(ord)} ${unit} · sent ${q(sent)} ${unit} · received ${q(rcQty)} ${unit}${left > 0 ? ` · remaining ${q(left)} ${unit}` : ''}</span> ${pill}</td></tr>`;
 }
+/* SAME SKU, SEVERAL ORDERS, ONE SUB-ROW (Ravi, 11 Dec: "same sku... wo 1 sath dikhe"). A fabric group (0ca5d099) can now
+ * hold more than one SKU (the group key dropped the SKU), so each SKU gets its own sub-heading naming it — except when the
+ * whole group is one SKU, where the old single heading already says enough and nothing new is shown. A SKU that spans more
+ * than one order gets its combined ordered/sent/received figures on the sub-heading; its own order rows (and their Receive
+ * cells, untouched) still follow underneath, one per real line — the sub-heading never carries a Receive of its own. */
+function vprSkuHead(items, colspan, named) {
+  if (!named && items.length < 2) return '';
+  const run = items[0].o.orderType === 'running', unit = run ? 'm' : 'pcs', q = n => nf(Math.round((+n || 0) * 100) / 100);
+  const ord = items.reduce((s, x) => s + vpOrdOf(x.o, x.l), 0), rcQty = items.reduce((s, x) => s + vpRecvOf(x.l, x.o).qty, 0);
+  const sent = items.reduce((s, x) => s + vpSentKept(x.o, x.l), 0), left = vpToReceive(ord, rcQty);
+  const orders = new Set(items.map(x => x.o.orderNo || x.o.id)).size;
+  const pill = left > 0 ? `<span class="pill pill-low">${rcQty > 0 ? 'Partially received' : 'Not received yet'}</span>` : '<span class="pill pill-ok">all in</span>';
+  return `<tr><td colspan="${colspan}" style="text-align:left;padding:4px 10px 4px 22px;font-size:12px;white-space:normal;color:var(--muted,#6b7686)">`
+    + `<b style="color:inherit">${esc(items[0].l.sku || '')}</b>${orders > 1 ? ` · ${nf(orders)} orders · ordered ${q(ord)} ${unit} · sent ${q(sent)} ${unit} · received ${q(rcQty)} ${unit}${left > 0 ? ` · remaining ${q(left)} ${unit}` : ''} ${pill}` : ''}</td></tr>`;
+}
 /** One table for every tab: the order sheet of the sketch (vpSheetCells, vendor-portal.js, 21 Nov) and Receive at the end,
- * now with same-fabric/SKU lines from different orders grouped under one combined heading (9 Dec). */
+ * now with same-fabric/SKU lines from different orders grouped under one combined heading (9 Dec), and, inside it, the
+ * same SKU from more than one order combined under its own sub-heading (11 Dec). */
 function vprSheet(rows, f) {
   const may = vprMay(), items = vpSheetLines(rows, f);
   if (!items.length) return VP_SHEET_EMPTY;
   const colspan = VP_SHEET_COLS.length + (may ? 1 : 0);
-  const body = vprGroupItems(items).map(g => vprGroupHead(g, colspan) + g.items.map(({ o, l, i, due }) => `<tr class="${vpDueClass(due)}">` + vpSheetCells(o, l, '')
-    + (may ? vprRecvCell(o, l, o.id + '|' + i) : '') + '</tr>').join('')).join('');
+  const body = vprGroupItems(items).map(g => {
+    const bySku = new Map();
+    g.items.forEach(it => { const k = obUC(it.l.sku); if (!bySku.has(k)) bySku.set(k, []); bySku.get(k).push(it); });
+    const named = bySku.size > 1;
+    const skuRows = [...bySku.values()].map(skuItems => vprSkuHead(skuItems, colspan, named)
+      + skuItems.map(({ o, l, i, due }) => `<tr class="${vpDueClass(due)}">` + vpSheetCells(o, l, '')
+        + (may ? vprRecvCell(o, l, o.id + '|' + i) : '') + '</tr>').join('')).join('');
+    return vprGroupHead(g, colspan) + skuRows;
+  }).join('');
   return (typeof vpPartBox === 'function' ? vpPartBox(rows) : '') + vpSheetTable(VP_SHEET_COLS.concat(may ? ['Receive'] : []), body);
 }
 
