@@ -65,6 +65,7 @@ listing/category-profile.js
 listing/create-quality.js
 listing/print-method.js
 listing/colour-blocks.js
+listing/row-text.js
 listing/create-wizard.js
 research/keywords.js
 research/by-amazon-link.js

@@ -479,16 +479,41 @@ points and the unticked ones in `avoid`; a rewrite that still says a dropped cla
 Step 2, under Colour(s) / Size(s), the card **Colour + size** asks "does every colour come in every size?":
 
 - **All combinations** (the default, as before): every colour × every size.
-- **Pick sizes per colour**: blocks. A block = one colour, or several colours that share the same sizes, + the sizes it comes in (chips
-  from the sizes typed, or a new one typed in the block — it joins the Size(s) box; a new colour "Teal = 410" joins Colour(s)). Optional
-  price and qty per block (a row's own price wins, then the block's, then the size's, then the basics'). **+ Add block** starts with the
-  next colour not in a block; ↑ ↓ reorder, ✕ removes. One block open at a time, the others one line ("White · 60x60 Inch · 1 row").
-  Under each block its rows at once: colour · size → SKU, with clashes in red (our SKUs of both brands, another block's SKU, no colour code).
-- The same colour + size in two blocks = one row (the first block's) and a warning; a block with no colour or no size is not counted.
+- **Pick sizes per colour**: blocks, ONE colour per block (11 Dec 2026, 2nd). Block N = the Nth colour typed at the top, shown as a label.
+  Every block shows ALL sizes as chips, none ticked (only the one size when one is typed); a click changes only its own block. **+ Add
+  block** adds the next colour that has no block; when every colour has one it is greyed: "Every colour has a block". A colour typed at
+  the top later gets its own block (open); one taken out at the top leaves its block — an empty block goes, with the note "Blue was taken
+  out at the top — its block was removed"; a colour renamed (or typed letter by letter) keeps its block and ticks. "+ share these sizes
+  with another colour" adds a colour that has no block of its own (its own ✕). A size typed in a block joins Size(s) and that block.
+  Optional price and qty per block (a row's own price wins, then the block's, then the size's, then the basics'). ↑ ↓ reorder, ✕ removes.
+  One block open at a time, the others one line ("White · 60x60 Inch · 1 row"). Under each block its rows at once: colour · size → SKU,
+  with clashes in red (our SKUs of both brands, another block's SKU, no colour code).
+- The same colour + size in two blocks (an older draft) = one row (the first block's) and a warning; a block with no colour or no size is not counted.
 - Step 3's rows = the blocks' rows in block order; "Prices and stock" asks only the sizes used; the variation theme follows what the rows
   vary in (Color/Size, Color or Size). Starting SKU + Apply, "continue this sequence", Check rows, the download work as before; a SKU
   typed for a row stays with its colour + size when blocks change or the switch is flipped.
 - **Existing listing / add children**: the family's children Sellora holds (listing cache under the parent SKU, Listing Health under the
   parent ASIN, the copied SKU) are listed read only; a colour + size the family already has is never a row — in blocks and in All
   combinations — greyed "already in the family" in step 2 and step 3.
-- Nothing is sent to Amazon; no backend change. Test: `tests/create-colour-blocks-test.js` (57).
+- Nothing is sent to Amazon; no backend change. Test: `tests/create-colour-blocks-test.js` (77).
+
+## Each row's own text (11 Dec 2026, 2nd, `src/app/listing/row-text.js`)
+
+The writing is not changed: ✨ Mix, Prepare from our rules, Follow the family, the Reference ASIN's format, the heading style and the
+prompts write the text once (for the first colour and size). Each row's version is that text with ITS colour, size and shape, by our
+rules (`ffContent`, no AI call per row — step 2 says "no extra AI cost per row"). Added at the end of each row's version (`rxGuard`):
+
+- **Only what we sell.** "Sold" = the rows + (Existing listing) the family's children, per colour. A sentence listing sizes keeps its
+  words, with the sizes its colour comes in ("Choose from 60x90 Inch and 70 Inch Round sizes."). A sentence naming another colour, or a
+  size this row is not, is taken out and refilled from our own sentences (turned to the row first). The parent names no single colour or
+  size: such sentences (and one size's seating) go, and "Available in Green: 60x60, 60x90 and 60x120 Inch; Blue: 60x90 Inch and 70 Inch
+  Round; Red: 90 Inch Round." takes their place in the bullets and the description.
+- **Checks per row.** Check rows runs every row's own text through the checks of step 2 (New listing: `cnJudge` — house style,
+  competitor sentences, brand names; Existing: `aiCheck` on the set + the highlights check), ticks / true facts, claims we never make,
+  word rules, the lengths its own colour / size changed, and any colour / size we do not sell — warnings in the column "Text" (the family
+  check's same line is not said twice). Each row: "Text ✓" or "Text ⚠ N" in the Check column.
+- **✨ Rewrite the failing sentences** under the check summary: only on a click, its cost first ("1 sentence in 1 row — under $0.01, one
+  small question per row"); greyed with the reason when the AI or `mix_rewrite` is missing. One `mix_rewrite` question per failing row
+  (the sentence, what to leave out, the row's colour and size); an answer that still fails a check is not used; asked again, it is a new
+  question. A text edited by hand in a row is checked, never rewritten by itself.
+- Test: `tests/create-row-text-test.js` (39). No backend change; nothing is sent to Amazon.

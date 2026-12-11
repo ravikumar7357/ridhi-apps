@@ -40,7 +40,7 @@ const ffTest = () => typeof sqIsTest === 'function' && sqIsTest();
 // sizeWord: (5 Dec 2026) the template's Size word chosen for each typed size, by the size in lower case ({ '15x16': 'Medium' }) — ffSwOf
 // startSku: (9 Dec 2026) the "Starting SKU" box — Apply gives the child rows it, then +1 each (ffSeqApply)
 // bkOn / blocks / bkSeq / bkOpen / bkKept: (11 Dec 2026) Colour + size blocks — colour-blocks.js (off = every colour × every size)
-const ffBlank = () => ({ colours: '', sizes: '', prefix: '', design: '', pattern: FF_PATTERN, parentPattern: FF_PARENT_PATTERN, parentSku: '', skus: '', startSku: '', b2bPct: '', price: {}, qty: '', exempt: false, fulfil: '', fills: {}, bySize: {}, sizeWord: {}, over: {}, imp: null, impParent: {}, bkOn: false, blocks: [], bkSeq: 0, bkOpen: 0, bkKept: {}, savedAt: 0 });
+const ffBlank = () => ({ colours: '', sizes: '', prefix: '', design: '', pattern: FF_PATTERN, parentPattern: FF_PARENT_PATTERN, parentSku: '', skus: '', startSku: '', b2bPct: '', price: {}, qty: '', exempt: false, fulfil: '', fills: {}, bySize: {}, sizeWord: {}, over: {}, imp: null, impParent: {}, bkOn: false, blocks: [], bkSeq: 0, bkOpen: 0, bkKept: {}, bkSeen: [], bkLabels: {}, bkShare: 0, bkNote: '', savedAt: 0 });
 // The bulk state, the SAME object every time (missing keys filled in place — a held reference never goes stale).
 const ffS = () => { if (!CL.ff) CL.ff = ffBlank(); const b = ffBlank(); Object.keys(b).forEach(k => { if (CL.ff[k] == null) CL.ff[k] = b[k]; }); return CL.ff; };
 const ffPt = () => String(CL.pt || '').toUpperCase();
@@ -932,9 +932,10 @@ const ffSizeShort = z => { const t = String(z || '').trim(), m = t.match(/^(\d+(
 /** { title, bullets, desc, kw, hl, fixed } for one row (an override wins field by field). */
 function ffContent(row) {
   const o = row.over || {};
-  const k = JSON.stringify([row.key, row.colour, row.size, CL.title, CL.bullets, CL.desc, CL.kw, ffHl(), CL.colour, CL.size, CL.brand, (row.over && row.over.method) || '', typeof pmKey === 'function' ? pmKey() : '']);
+  const k = JSON.stringify([row.key, row.colour, row.size, CL.title, CL.bullets, CL.desc, CL.kw, ffHl(), CL.colour, CL.size, CL.brand, (row.over && row.over.method) || '', typeof pmKey === 'function' ? pmKey() : '', typeof rxKey === 'function' ? rxKey() : '']);
   let base = FF.cmemo.get(k);
   if (!base) {
+    let rowSwap = null;                                   // (11 Dec 2026, 2nd) text written for the first colour / size → this row's (row-text.js)
     base = { title: CL.title || '', bullets: (CL.bullets || []).map(x => String(x).trim()).filter(Boolean), desc: CL.desc || '', kw: CL.kw || '', hl: ffHl(), fixed: [] };
     if (row.parent) base.title = ffParentTitle();
     else if (!ffTextile() && (row.colour !== CL.colour || row.size !== CL.size)) {
@@ -946,6 +947,7 @@ function ffContent(row) {
         return t;
       };
       base = { title: sw(base.title), bullets: base.bullets.map(sw), desc: sw(base.desc), kw: sw(base.kw), hl: sw(base.hl), fixed: [...new Set(fixed)], left: [] };
+      rowSwap = v => sw(v);
     } else if (typeof aiTitleFacts === 'function' && (row.colour !== CL.colour || row.size !== CL.size)) {
       try {
         const c = typeof clCtx === 'function' ? clCtx() : null;
@@ -959,6 +961,7 @@ function ffContent(row) {
         const sw = (v, what) => { const a = aiTextSwap(v, F, what); if (!F2) return a; const b2 = aiTextSwap(a.value, F2, what); return { value: b2.value, fixed: a.fixed.concat(b2.fixed), left: a.left.concat(b2.left) }; };
         const b = sw(base.bullets), d = sw(base.desc), w = sw(base.kw, 'the search terms'), h = sw(base.hl, 'Item Highlights');
         base = { title: t.text, bullets: b.value, desc: d.value, kw: w.value, hl: h.value, fixed: [...new Set(t.fixed.concat(b.fixed, d.fixed, w.fixed, h.fixed))], left: [...new Set(b.left.concat(d.left, w.left, h.left))] };
+        rowSwap = v => sw(v).value;
       } catch (e) { /* the chosen text as it is; the checks say so */ }
     }
     // (4 Dec 2026) the title's shape word follows the row's OWN size (60x60 Square, 120x80 Rectangle, 90 Round; Oval only when typed) —
@@ -991,6 +994,9 @@ function ffContent(row) {
     if (!row.parent && row.shape && ffTextile() && typeof cpyKwShape === 'function') { try { base = Object.assign({}, base, { kw: cpyKwShape(base.kw, row.shape, base.title) }); } catch (e) { /* as it is */ } }
     // (5 Dec 2026, print method) a row made another way than the rest (step 3): its text says its own method
     if (!row.parent && typeof pmRowText === 'function') { try { base = pmRowText(base, row); } catch (e) { /* as it is; Check rows says so */ } }
+    // (11 Dec 2026, 2nd) only what we sell: a size list → this row's colour's sizes, a sentence naming another colour / size we do not sell
+    // here → our own sentence for this row; the parent names no single colour or size (row-text.js rxGuard). The writing is not changed.
+    if (typeof rxGuard === 'function') { try { base = rxGuard(base, row, rowSwap); } catch (e) { /* as it is; Check rows says so */ } }
     FF.cmemo.set(k, base);
     if (FF.cmemo.size > 2000) FF.cmemo.delete(FF.cmemo.keys().next().value);
   }
@@ -2168,7 +2174,9 @@ function ffCheck() {
     if (cx) rows.filter(r => !r.parent && String(ffContent(r).title || '').trim() && !(r.imp && typeof sfWrite === 'function' && !sfWrite(r, 'title'))).forEach(r => { try { aiCheck(cx, 'title', ffContent(r).title).fails.filter(f => ffTextile() || !/block print|hand block|title keyword missing/i.test(f)).filter(f => !(typeof pmRuleFail === 'function' && pmRuleFail(f, pmRowM(r)))).forEach(f => W(r, 'Title', 'House style: ' + f)); } catch (e) { /* not judged */ } });
   }
   // the family's format (family-format.js): another heading / order, a missing heading, another child's colour or size — warnings
-  if (typeof fyRowCheck === 'function') rows.forEach(r => { const f = fyRowCheck(r, rows); if (f) { f.msgs.forEach(m => W(r, 'Family', 'Family format: ' + m)); f.leaks.forEach(m => W(r, 'Family', "Another child's fact: " + m)); (f.wrong || []).forEach(m => W(r, 'Family', 'Wrong product: ' + m)); } });
+  if (typeof fyRowCheck === 'function') rows.forEach(r => { const f = fyRowCheck(r, rows); if (f) { f.msgs.forEach(m => W(r, 'Family', 'Family format: ' + m)); f.leaks.filter(m => !(typeof rxCovers === 'function' && rxCovers(r, m))).forEach(m => W(r, 'Family', "Another child's fact: " + m)); (f.wrong || []).forEach(m => W(r, 'Family', 'Wrong product: ' + m)); } });
+  // (11 Dec 2026, 2nd) each row's OWN text through the checks the chosen text passed in step 2 + a colour / size we do not sell (row-text.js)
+  if (typeof rxRowProblems === 'function') rows.filter(r => !r.imp).forEach(r => { try { rxRowProblems(r, ffContent(r)).forEach(p => W(r, 'Text', `${p.where[0].toUpperCase() + p.where.slice(1)}: ${p.msg}`)); } catch (e) { /* not judged */ } });
   if (!tpl) errs.push({ key: '', sku: '', col: '', msg: `Upload Amazon's template for ${ffPt() || 'this product type'} first.` });
   else {
     // (5 Dec 2026) a Size of words only: each size's word chosen in step 2, and a different word per size (said once, here)
@@ -2435,7 +2443,7 @@ function ffCellsTable(rows, extra) {
 }
 const FF_PF_TIP = 'Partial update: only the columns this file fills change on Amazon — everything else (pictures, other attributes) stays as it is. Full update: the whole listing is replaced by this row — anything left empty is removed.';
 const ffImpOn = () => typeof sfRows === 'function' && sfRows().length > 0;
-const ffGrid = extra => `grid-template-columns:minmax(130px,1.4fr) minmax(100px,1fr) ${ffImpOn() ? '110px' : '80px'} 80px 74px 56px ${ffImpOn() ? '200px' : '120px'}${extra.map(() => ' 120px').join('')} 96px 70px`;
+const ffGrid = extra => `grid-template-columns:minmax(130px,1.4fr) minmax(100px,1fr) ${ffImpOn() ? '110px' : '80px'} 80px 74px 56px ${ffImpOn() ? '200px' : '120px'}${extra.map(() => ' 120px').join('')} 96px 150px`;   // (11 Dec 2026, 2nd) Check: ✕ / ⚠ + the row's "Text ✓ / ⚠ N"
 // The rows in view only (+ a few each side): the table stays fast with hundreds of rows.
 function ffPaintHtml(rows, extra, top) {
   const from = Math.max(0, Math.floor(top / FF_ROW_H) - FF_PAD_ROWS), to = Math.min(rows.length, Math.ceil((top + FF_VIEW_H) / FF_ROW_H) + FF_PAD_ROWS);
@@ -2455,7 +2463,7 @@ function ffPaintHtml(rows, extra, top) {
         : `<span title="${ffEsc(r.colour)}">${ffEsc(r.colour)}</span><span>${ffEsc(ffSizeText(r.size))}</span><span>${ffEsc(r.shape)}</span><span>${inp('price', r.price, 0, r.amzPrice ? 'now ' + r.amzPrice : '0.00')}</span><span>${inp('qty', r.qty, 0)}</span><span>${r.imp ? impCell() : s.exempt ? '<span class="muted">exempt</span>' : inp('upc', r.upc, 0, '12 digits')}</span>`)
       + extra.map(c => (r.parent ? '<span></span>' : `<span>${c.valid && !ffCmdOnly(c) ? `<select data-ff-cell="${ffEsc(r.key)}" data-ff-f="cell:${ffEsc(c.name)}"><option value="">${ffEsc(s.fills[c.name] || '—')}</option>${c.valid.slice(0, 300).map(v => `<option${((r.over.cells || {})[c.name]) === v ? ' selected' : ''}>${ffEsc(v)}</option>`).join('')}</select>` : inp('cell:' + c.name, (r.over.cells || {})[c.name] || '', 0, s.fills[c.name] || (ffB2bCol(c) ? ffB2bOf(r) : ''))}</span>`)).join('')
       + ffNeedCell(r, rows)
-      + `<span>${st ? `${st.e ? `<b class="err">✕ ${st.e}</b> ` : ''}${st.w ? `<span class="ff-warn">⚠ ${st.w}</span>` : ''}` : FF.checked && ffCheckFresh() ? '<span class="ff-ok">✓</span>' : ''}${typeof fyTagHtml === 'function' ? fyTagHtml(r, rows) : ''}</span></div>`;
+      + `<span>${st ? `${st.e ? `<b class="err">✕ ${st.e}</b> ` : ''}${st.w ? `<span class="ff-warn">⚠ ${st.w}</span>` : ''}` : FF.checked && ffCheckFresh() ? '<span class="ff-ok">✓</span>' : ''}${typeof fyTagHtml === 'function' ? fyTagHtml(r, rows) : ''}${typeof rxTagHtml === 'function' ? rxTagHtml(r) : ''}</span></div>`;
   }
   return h;
 }
@@ -2625,6 +2633,7 @@ function ffHtml(o) {
     + `<button type="button" class="${can ? 'sp-main' : 'ghost im-b'}" data-ff="dl" style="width:auto;padding:4px 14px"${can && tpl ? '' : ' disabled'}${can ? '' : ' title="Check rows first — download opens when there is no error"'}>Download flat file (.${tpl && tpl.xlsm ? 'xlsm' : 'xlsx'})</button>`
     + `<button type="button" class="ghost im-b" data-ff="dltxt"${can && tpl ? '' : ' disabled'}>.txt (tab-delimited)</button>`
     + (chk ? `<span class="${errs.length ? 'err' : 'ff-ok'}" data-ff-sum>${errs.length ? `✕ ${errs.length} error${errs.length === 1 ? '' : 's'}` : '✓ No errors'}${chk.red != null ? ` · ${chk.red} red cell${chk.red === 1 ? '' : 's'} in Excel` : ''}${warns.length ? ` · ⚠ ${warns.length} warning${warns.length === 1 ? '' : 's'}` : ''} in ${chk.rows} rows</span>` : FF.checked ? '<span class="muted">Changed since the last check — check again</span>' : '') + '</div>'
+    + (chk && warns.some(w => w.col === 'Text') && typeof rxFixBtnHtml === 'function' ? rxFixBtnHtml() : '')     // (11 Dec 2026, 2nd) ✨ only on a click, its cost first
     + (list ? `<ul class="ff-list">${list}${errs.length + warns.length > 40 ? `<li class="muted">… and ${errs.length + warns.length - 40} more</li>` : ''}</ul>` : '') + '</div>';
   const saved = s.savedAt ? `<span class="muted" style="font-size:11.5px">Draft saved ${new Date(s.savedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}${ffTest() ? ' (this browser — test site)' : FF.draftAt ? ' — yours, on any computer' : ''}</span>` : '';
   if (o.wizard) return `<div id="ffBox" class="cw-ff">${ffYouNeedHtml(rows, fillF)}${fillPanel}${FF.msg ? `<div class="muted" style="font-size:12px;margin-bottom:4px" data-ff-msg>${ffEsc(FF.msg)}</div>` : ''}${step2w}${step3imp || step3.replace('3 · SKUs', 'SKUs')}${step4.replace('4 · Rows', 'Rows')}${step5.replace('5 · Check and download', 'Check and download')}${typeof jfHtml === 'function' ? jfHtml() : ''}</div>`;

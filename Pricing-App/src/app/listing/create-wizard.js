@@ -76,7 +76,7 @@ function cwPtChange(pt) {
   Object.assign(CL, { colour: '', size: '', title: '', bullets: ['', '', '', '', ''], desc: '', kw: '', ai: {}, amz: null, schema: null, theme: '', kwNote: null });
   CL.fields = {};
   if (CL.cn) { CL.cn.gen = null; CL.cn.used = false; Object.assign(CL.cn.basics, { colour: '', size: '', material: '', design: '', print: '', product: '', pack: '' }); }
-  if (CL.ff) Object.assign(CL.ff, { colours: '', sizes: '', price: {}, fills: {}, sizeWord: {}, over: {}, imp: null, impParent: {}, bkOn: false, blocks: [], bkOpen: 0, bkKept: {} });
+  if (CL.ff) Object.assign(CL.ff, { colours: '', sizes: '', price: {}, fills: {}, sizeWord: {}, over: {}, imp: null, impParent: {}, bkOn: false, blocks: [], bkOpen: 0, bkKept: {}, bkSeen: [], bkLabels: {}, bkShare: 0, bkNote: '' });
   if (typeof FF !== 'undefined') { FF.memo.k = ''; FF.cmemo.clear(); FF.checked = null; FF.sel = ''; }
   if (typeof CN_MEMO !== 'undefined') CN_MEMO.clear();
   CL.msg = `Product type is now ${pt} — the old colour, size, material and text were cleared.`;
@@ -99,6 +99,8 @@ function cwSync() {
   // one SKU: the first colour and the first size only (the same steps; Sellora says so in step 2)
   if (CL.oneSku) { cols.length = Math.min(cols.length, 1); sizes.length = Math.min(sizes.length, 1); }
   if (typeof ffS === 'function') { const f = ffS(); f.colours = (CL.oneSku ? N.colours.slice(0, 1) : N.colours).join('\n'); f.sizes = sizes.join('\n'); f.setBySize = N.setBySize || {}; if (typeof FF !== 'undefined') FF.memo.k = ''; }
+  // (11 Dec 2026, 2nd) Colour + size blocks: a colour typed at the top later gets its own block, one taken out leaves its block (colour-blocks.js)
+  if (typeof bkSync === 'function') bkSync();
   // the brand chooses its template (TABLECLOTH · CPC or TABLECLOTH · Ridhi)
   if (CL.pt && typeof ffTplSync === 'function') ffTplSync(CL.pt);
 }
@@ -291,7 +293,7 @@ function cwWriteHtml() {
     const n = (s.comps || []).length;
     return `<div class="cw-card"><div class="cw-h">The text <small class="muted">${ai ? `✨ the AI writes it in our style${n ? `, mixing the best points of ${n} competitor${n === 1 ? '' : 's'}` : ''}` : 'prepared by our rules from your facts'} — every option checked and editable; no sentence or brand name of a competitor's</small></div>`
       + (miss.length ? `<div class="cw-gap">Still to fill: ${miss.map(m => `<span class="cw-fill">${cwEsc(m)}</span>`).join(' ')}</div>` : '')
-      + btns
+      + btns + (typeof rxCostNote === 'function' ? rxCostNote() : '')        // (11 Dec 2026, 2nd) the rows' own text: by our rules, no AI cost per row
       + (typeof cnGenHtml === 'function' ? cnGenHtml() : '') + (s.used && CL.title ? '<div class="cw-found">✓ In the listing — Next for the rows</div>' : '') + '</div>';
   }
   // Existing: the clone's own text with the new colour / size, by our rules (and the AI when set up)
@@ -300,6 +302,7 @@ function cwWriteHtml() {
   return `<div class="cw-card"><div class="cw-h">The text <small class="muted">from ${cwEsc(CL.src || 'the SKU')}, with the new colour and size — checked by our rules</small></div>`
     + `<button type="button" class="${CL.cloned && CL.colour && CL.size ? 'sp-main' : 'ghost im-b'} ai-btn" data-cl="prep" style="width:auto;padding:5px 14px"${CL.cloned && CL.colour && CL.size && !CL.busy ? '' : ' disabled'}${CL.cloned ? '' : ' title="Copy a SKU first"'}>${CL.busy === 'prep' ? '✨ Preparing…' : has ? 'Prepare again' : '✨ Prepare the text'}</button>`
     + (has ? ` <button type="button" class="sp-main" data-cl="aiuseall" style="width:auto;padding:5px 14px">Use all</button>` : '')
+    + (typeof rxCostNote === 'function' ? rxCostNote() : '')
     + fields.map(([f, t]) => (CL.ai && CL.ai[f] ? `<div class="cw-sub">${t}</div>${clAiHtml(f)}` : '')).join('')
     + (CL.title && cwTextUsed() ? `<div class="cw-found">✓ In the listing — title: ${cwEsc(CL.title)}. Next for the rows</div>` : '') + '</div>';
 }

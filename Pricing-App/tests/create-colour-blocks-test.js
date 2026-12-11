@@ -4,6 +4,8 @@
  *   with no colour / size not counted; Starting SKU across blocks; typed SKUs follow their colour + size; clashes (our SKUs both brands,
  *   another block); the variation theme from what the rows vary in; EXISTING LISTING: the family's children read only, a pair the family has
  *   is never a row again — in blocks and in All combinations.
+ *   (11 Dec 2026, 2nd) ONE colour per block: Block N = the Nth colour typed, every size a chip, none ticked; + Add block until every colour has
+ *   one; a colour added / taken out / renamed at the top; + share these sizes with another colour (only colours with no block).
  *   node tests/create-colour-blocks-test.js */
 const { setup } = require('./stock-import-test.js');
 let pass = 0, fail = 0;
@@ -36,21 +38,34 @@ const THEMES = { valid: ['COLOR/SIZE', 'COLOR', 'SIZE', 'COLOR/ITEM_LENGTH/SIZE'
   let h = step2();
   ok('step 2: the "Colour + size" card with the switch, All combinations on', /data-bk-card/.test(h) && /class="segbtn on" data-bk="mode" data-bk-v="all"/.test(h) && /3 colours × 3 sizes = 9 rows/.test(strip(h)), strip(h).slice(0, 300));
 
-  console.log('== Pick sizes per colour: 3 blocks (Black × 3 sizes, White × 1, Green × 2) ==');
+  console.log('== Pick sizes per colour: ONE colour per block — Block N = the Nth colour typed ==');
   bk(C, { bk: 'mode', bkV: 'blocks' });
-  ok('switch on: block 1 = the first colour (Black) in every size, open', s().bkOn && s().blocks.length === 1 && JSON.stringify(s().blocks[0].colours) === '["black"]' && s().blocks[0].sizes.length === 3 && s().bkOpen === s().blocks[0].id, s().blocks);
-  ok('…its rows: Black × 3', JSON.stringify(sum()) === JSON.stringify(all.slice(0, 3)), sum());
+  ok('switch on: block 1 = the first colour typed (Black), no size ticked yet (3 sizes typed), open', s().bkOn && s().blocks.length === 1 && JSON.stringify(s().blocks[0].colours) === '["black"]' && s().blocks[0].sizes.length === 0 && s().bkOpen === s().blocks[0].id, s().blocks);
+  ok('…no rows until a size is clicked', kids().length === 0, sum());
   h = step2();
+  const b1 = ids()[0];
+  ok('…block 1 shows its colour as a label, not a colour to choose', /data-bk-col="black"><b>Black<\/b>/.test(h) && !new RegExp(`data-bk="c" data-bk-i="${b1}" data-bk-k="(white|green)"`).test(h), (h.match(/data-bk-colours>[^]{0,400}/) || [''])[0]);
+  ok('…ALL 3 sizes as chips, none ticked', (h.match(new RegExp(`data-bk="z" data-bk-i="${b1}"`, 'g')) || []).length === 3 && !/class="bk-chip is-on" data-bk="z"/.test(h), (h.match(/data-bk-sizes[^]{0,600}/) || [''])[0]);
+  ok('…the other colours behind "+ share these sizes with another colour"', new RegExp(`data-bk="share" data-bk-i="${b1}">\\+ share these sizes with another colour`).test(h));
   ok('…"Not in a block yet: White, Green"', /Not in a block yet: White, Green/.test(strip(h)), strip(h));
+  ['60x60', '60x90', '60x120'].forEach(z => bk(C, { bk: 'z', bkI: b1, bkK: z }));
+  ok('3 size clicks → Black × 3 rows', JSON.stringify(sum()) === JSON.stringify(all.slice(0, 3)), sum());
   bk(C, { bk: 'add' });
-  const [b1, b2] = ids();
-  ok('+ Add block: block 2 = the next colour not in a block (White), no size yet, open; block 1 closed', s().blocks.length === 2 && JSON.stringify(s().blocks[1].colours) === '["white"]' && !s().blocks[1].sizes.length && s().bkOpen === b2);
+  const b2 = ids()[1];
+  ok('+ Add block: block 2 = the next colour typed (White), no size, open; block 1 closed', s().blocks.length === 2 && JSON.stringify(s().blocks[1].colours) === '["white"]' && !s().blocks[1].sizes.length && s().bkOpen === b2);
   h = step2();
+  ok('…block 2 shows ALL 3 sizes too, none ticked', (h.match(new RegExp(`data-bk="z" data-bk-i="${b2}"`, 'g')) || []).length === 3 && !/class="bk-chip is-on" data-bk="z"/.test(h));
   ok('…block 2 with no size: "Not counted — pick a size", no rows for it', /data-bk-empty>Not counted — pick a size/.test(h) && kids().length === 3, strip(h));
   ok('…block 1 shows one line: "Black · 60x60, 60x90, 60x120 · 3 rows"', /<b>Block 1<\/b> <span class="bk-sum" data-bk-sum>Black · 60x60 Inch, 60x90 Inch, 60x120 Inch · 3 rows<\/span>/.test(h), (h.match(/<b>Block 1<\/b>[^]{0,200}/) || [''])[0]);
   bk(C, { bk: 'z', bkI: b2, bkK: C.bkZKey('60x60') });
+  ok('a size click in block 2 changes ONLY block 2 (block 1 keeps its 3 sizes)', JSON.stringify(s().blocks[0].sizes) === '["60x60","60x90","60x120"]' && JSON.stringify(s().blocks[1].sizes) === '["60x60"]', s().blocks);
+  bk(C, { bk: 'z', bkI: b1, bkK: '60x60' });
+  ok('…and a click in block 1 never changes block 2', JSON.stringify(s().blocks[1].sizes) === '["60x60"]' && JSON.stringify(s().blocks[0].sizes) === '["60x90","60x120"]', s().blocks);
+  bk(C, { bk: 'z', bkI: b1, bkK: '60x60' });
+  s().blocks[0].sizes = ['60x60', '60x90', '60x120']; C.getFF().memo.k = '';
   bk(C, { bk: 'add' });
   const b3 = ids()[2];
+  ok('+ Add block again: block 3 = Green (the 3rd colour)', JSON.stringify(s().blocks[2].colours) === '["green"]');
   bk(C, { bk: 'z', bkI: b3, bkK: '60x90' }); bk(C, { bk: 'z', bkI: b3, bkK: '60x120' });
   const want6 = ['Black|60x60|RTC-101-6060', 'Black|60x90|RTC-101-6090', 'Black|60x120|RTC-101-60120', 'White|60x60|RTC-102-6060', 'Green|60x90|RTC-103-6090', 'Green|60x120|RTC-103-60120'];
   ok('3 blocks = 6 rows, in block order, the right SKUs', JSON.stringify(sum()) === JSON.stringify(want6), sum());
@@ -59,32 +74,62 @@ const THEMES = { valid: ['COLOR/SIZE', 'COLOR', 'SIZE', 'COLOR/ITEM_LENGTH/SIZE'
   h = step2();
   ok('…block 3 open, its rows under it: "Green · 60x90 Inch → RTC-103-6090 auto"', /<ol class="bk-rows" data-bk-rows><li>Green · 60x90 Inch → <span class="ui-mono">RTC-103-6090<\/span> <small class="muted">auto<\/small><\/li><li>Green · 60x120 Inch → /.test(h), (h.match(/data-bk-rows>[^]{0,300}/) || [''])[0]);
   ok('…"6 rows from 3 blocks", nothing "not in a block"', /6 rows from 3 blocks/.test(strip(h)) && !/Not in a block yet/.test(h), strip(h).slice(-400));
+  ok('+ Add block when every colour has a block: no new block, the button off, "Every colour has a block"', C.bkAdd() === false && s().blocks.length === 3 && /data-bk-allused>Every colour has a block/.test(h) && /data-bk="add"[^>]*disabled/.test(h), (h.match(/bk-foot[^]{0,500}/) || [''])[0]);
+  bk(C, { bk: 'add' });
+  ok('…a click on it changes nothing', s().blocks.length === 3 && kids().length === 6);
   h = step3();
   ok('step 3: the rows list = the 6 block rows (no combination that was not picked)', (h.match(/<li>\d+\. /g) || []).length === 6 && !/White · 60x90/.test(strip(h)) && !/Green · 60x60/.test(strip(h)), (h.match(/data-ff-order>[^]{0,600}/) || [''])[0]);
   ok('…"Prices and stock": only the 3 sizes the rows use', (h.match(/data-ff-price="/g) || []).length === 3);
 
-  console.log('== a duplicate across blocks; an empty block; two colours sharing sizes ==');
-  bk(C, { bk: 'add' });
+  console.log('== colours at the top: added later, taken out, shared ==');
+  C.cwWb().colours += '\nNavy = 201'; C.cwSync();
+  ok('a colour typed at the top LATER gets its own new block (Navy, no size), open', s().blocks.length === 4 && JSON.stringify(s().blocks[3].colours) === '["navy"]' && !s().blocks[3].sizes.length && kids().length === 6 && s().bkOpen === s().blocks[3].id, s().blocks);
   const b4 = ids()[3];
-  // all colours are in blocks: block 4 starts with no colour
-  ok('+ Add block when every colour has a block: no colour picked, "pick a colour and a size"', !s().blocks[3].colours.length && /Not counted — pick a colour and a size/.test(step2()));
-  bk(C, { bk: 'c', bkI: b4, bkK: 'white' }); bk(C, { bk: 'z', bkI: b4, bkK: '60x60' }); bk(C, { bk: 'z', bkI: b4, bkK: '60x90' });
-  ok('White · 60x60 again in block 4: one row only; White · 60x90 is new → 7 rows', kids().length === 7 && kids().filter(r => r.colour === 'White' && r.size === '60x60').length === 1 && kids()[6].colour === 'White' && kids()[6].size === '60x90', sum());
+  bk(C, { bk: 'z', bkI: b4, bkK: '60x60' });
+  ok('…a size for Navy: 7 rows', kids().length === 7 && kids()[6].colour === 'Navy');
+  C.cwWb().colours = 'Black = 101\nWhite = 102\nGreen = 103'; C.cwSync();
   h = step2();
-  ok('…block 4 warns: "White · 60x60 Inch is already in block 2 — one row only"', /data-bk-dup>⚠ White · 60x60 Inch is already in block 2 — one row only/.test(h), strip(h).slice(-700));
-  bk(C, { bk: 'del', bkI: b4 });
-  ok('✕ removes block 4: 6 rows again', kids().length === 6 && s().blocks.length === 3);
-  // two colours that share the same sizes, typed in the block (they join step 2's Colour(s) box)
-  bk(C, { bk: 'add' });
-  const b5 = ids()[3];
-  C.bkAddTyped(b5, 'c', 'Navy = 201'); C.bkAddTyped(b5, 'c', 'Red = 202');
-  bk(C, { bk: 'z', bkI: b5, bkK: '60x60' }); bk(C, { bk: 'z', bkI: b5, bkK: '60x90' });
-  ok('a block with 2 colours (Navy, Red typed in the block) × 2 sizes = 4 rows, colour by colour', JSON.stringify(sum().slice(6)) === JSON.stringify(['Navy|60x60|RTC-201-6060', 'Navy|60x90|RTC-201-6090', 'Red|60x60|RTC-202-6060', 'Red|60x90|RTC-202-6090']), sum());
-  ok('…the typed colours joined step 2\'s Colour(s) box', /Navy = 201/.test(C.cwWb().colours) && /Red = 202/.test(C.cwWb().colours), C.cwWb().colours);
-  C.bkAddTyped(b5, 'z', '60x150');
-  ok('a size typed in a block joins Size(s) and the block (not the others)', /60x150/.test(C.cwWb().sizes) && kids().length === 12 && kids().filter(r => r.size === '60x150').length === 2, sum());
-  bk(C, { bk: 'del', bkI: b5 });
-  C.cwWb().colours = 'Black = 101\nWhite = 102\nGreen = 103'; C.cwWb().sizes = '60x60\n60x90\n60x120'; C.cwSync();
+  ok('a colour taken out at the top: its block goes, with a note', s().blocks.length === 3 && !s().blocks.some(b => b.colours.includes('navy')) && kids().length === 6 && /data-bk-note>Navy was taken out at the top — its block was removed/.test(h), [s().blocks, (h.match(/data-bk-note>[^<]*/) || [''])[0]]);
+  // typed letter by letter, then deleted letter by letter (cwSync runs on every key): one block, and the note names the colour in full
+  const base3 = 'Black = 101\nWhite = 102\nGreen = 103';
+  ['R', 'Re', 'Red', 'Red = 2', 'Red = 202'].forEach(v => { C.cwWb().colours = base3 + '\n' + v; C.cwSync(); });
+  ok('typing "Red = 202" letter by letter: ONE new block, for Red', s().blocks.length === 4 && JSON.stringify(s().blocks[3].colours) === '["red"]', s().blocks.map(b => b.colours));
+  bk(C, { bk: 'z', bkI: ids()[3], bkK: '60x90' });
+  ['Red', 'Re', 'R', ''].forEach(v => { C.cwWb().colours = base3 + (v ? '\n' + v : ''); C.cwSync(); });
+  ok('…deleted letter by letter: its block goes, the note says "Red was taken out"', s().blocks.length === 3 && /^Red was taken out at the top/.test(s().bkNote) && kids().length === 6, [s().blocks.map(b => b.colours), s().bkNote]);
+  bk(C, { bk: 'open', bkI: b1 });
+  ok('…the note goes with the next click', !s().bkNote);
+  // a colour renamed at the top (one out + one in at once): its block and its ticks stay
+  C.cwWb().colours = 'Black = 101\nWhite = 102\nSage Green = 103'; C.cwSync();
+  ok('a colour renamed at the top (Green → Sage Green): the same block, the same sizes', s().blocks.length === 3 && JSON.stringify(s().blocks[2].colours) === '["sage green"]' && JSON.stringify(s().blocks[2].sizes) === '["60x90","60x120"]', s().blocks);
+  C.cwWb().colours = base3; C.cwSync();
+  ok('…and back: 6 rows', JSON.stringify(sum()) === JSON.stringify(want6), sum());
+  // share: a colour with no block of its own joins a block's sizes; a colour in another block is never offered
+  C.cwWb().colours = base3 + '\nNavy = 201'; C.cwSync();
+  bk(C, { bk: 'del', bkI: ids()[3] });
+  s().bkOpen = b1; bk(C, { bk: 'share', bkI: b1 });
+  h = step2();
+  ok('"+ share these sizes with another colour": only Navy (no block) is offered, never White / Green', /data-bk-sharelist/.test(h) && new RegExp(`data-bk="c" data-bk-i="${b1}" data-bk-k="navy"`).test(h) && !new RegExp(`data-bk="c" data-bk-i="${b1}" data-bk-k="(white|green)"`).test(h), (h.match(/data-bk-sharelist>[^]{0,500}/) || [''])[0]);
+  C.bkToggle(b1, 'c', 'white');
+  ok('…White (in block 2) cannot join block 1', JSON.stringify(s().blocks[0].colours) === '["black"]');
+  bk(C, { bk: 'c', bkI: b1, bkK: 'navy' });
+  ok('Navy shares block 1\'s sizes: Black × 3 + Navy × 3, colour by colour → 9 rows', kids().length === 9 && JSON.stringify(sum().slice(3, 6)) === JSON.stringify(['Navy|60x60|RTC-201-6060', 'Navy|60x90|RTC-201-6090', 'Navy|60x120|RTC-201-60120']), sum());
+  h = step2();
+  ok('…a shared colour has its own ✕; "+ Add block" now says every colour has a block', new RegExp(`class="bk-colx" data-bk="c" data-bk-i="${b1}" data-bk-k="navy"`).test(h) && /data-bk-allused>Every colour has a block/.test(h), (h.match(/data-bk-colours>[^]{0,500}/) || [''])[0]);
+  bk(C, { bk: 'c', bkI: b1, bkK: 'navy' });
+  bk(C, { bk: 'c', bkI: b1, bkK: 'black' });
+  ok('…✕ takes Navy out; the block\'s own colour cannot be taken out (a block keeps one colour)', JSON.stringify(s().blocks[0].colours) === '["black"]' && kids().length === 6, s().blocks[0].colours);
+  C.cwWb().colours = base3; C.cwSync();
+  // an old draft (before 12 Dec) with the same pair in two blocks: one row + a warning
+  s().blocks.push({ id: 90, colours: ['white'], sizes: ['60x60', '60x90'], price: '', qty: '' }); C.getFF().memo.k = '';
+  ok('an old draft with White · 60x60 in two blocks: one row only; White · 60x90 is new → 7 rows', kids().length === 7 && kids().filter(r => r.colour === 'White' && r.size === '60x60').length === 1, sum());
+  s().bkOpen = 90; h = step2();
+  ok('…the later block warns: "White · 60x60 Inch is already in block 2 — one row only"', /data-bk-dup>⚠ White · 60x60 Inch is already in block 2 — one row only/.test(h), strip(h).slice(-700));
+  bk(C, { bk: 'del', bkI: 90 });
+  C.bkAddTyped(b3, 'z', '60x150');
+  ok('a size typed in a block joins Size(s) and THAT block only', /60x150/.test(C.cwWb().sizes) && kids().length === 7 && s().blocks[2].sizes.includes('60x150') && !s().blocks[0].sizes.includes('60x150'), sum());
+  bk(C, { bk: 'z', bkI: b3, bkK: '60x150' });
+  C.cwWb().sizes = '60x60\n60x90\n60x120'; C.cwSync();
   ok('back to the 3 blocks: 6 rows', JSON.stringify(sum()) === JSON.stringify(want6), sum());
 
   console.log('== price and qty per block ==');
@@ -159,7 +204,9 @@ const THEMES = { valid: ['COLOR/SIZE', 'COLOR', 'SIZE', 'COLOR/ITEM_LENGTH/SIZE'
   E.getCL().step = 2;
   E.bkSetOn(true);
   const e1 = E.ffS().blocks[0].id;
-  ok('blocks: block 1 = Autumn Vine in both sizes → 90 Round is the family\'s (skipped), 60 Round is new → 1 row', JSON.stringify(eSum()) === JSON.stringify(['Autumn Vine|60 Round|CPC-043-4R']), eSum());
+  ok('blocks: block 1 = Autumn Vine (the first colour), no size ticked (2 sizes typed)', JSON.stringify(E.ffS().blocks[0].colours) === '["autumn vine"]' && !E.ffS().blocks[0].sizes.length && eKids().length === 0, E.ffS().blocks);
+  E.bkToggle(e1, 'z', E.bkZKey('90 Round')); E.bkToggle(e1, 'z', E.bkZKey('60 Round'));
+  ok('…both sizes clicked → 90 Round is the family\'s (skipped), 60 Round is new → 1 row', JSON.stringify(eSum()) === JSON.stringify(['Autumn Vine|60 Round|CPC-043-4R']), eSum());
   E.clDraw(); h = E.el('clPane').innerHTML;
   ok('…under block 1: "Autumn Vine · 90 Inch Round → already in the family (CPC043-6R) — skipped", greyed', /<li class="is-fam" data-bk-famrow>Autumn Vine · 90 Inch Round → already in the family <span class="ui-mono">\(CPC043-6R\)<\/span> — skipped/.test(h), (h.match(/data-bk-rows>[^]{0,600}/) || [''])[0]);
   ok('…its one line says why: "Autumn Vine · 90 Inch Round, 60 Inch Round · 1 row · 1 already in the family"', /data-bk-sum>Autumn Vine · 90 Inch Round, 60 Inch Round · 1 row · 1 already in the family</.test(h), (h.match(/data-bk-sum>[^<]*/) || [''])[0]);

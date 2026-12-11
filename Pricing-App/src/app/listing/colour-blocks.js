@@ -1,9 +1,8 @@
 /* ================= LISTING · CREATE LISTING — COLOUR + SIZE BLOCKS (11 Dec 2026, Vansh's spec) =================
  * Step 2, under Colour(s) / Size(s): a switch
  *   • "All combinations" — every colour in every size (as before);
- *   • "Pick sizes per colour" — BLOCKS: a block = one colour, or several colours that share the same sizes, + the sizes it comes in
- *     (chips from the sizes typed, or a new one typed there — it joins the Size(s) box), optional price and qty. "+ Add block" starts the
- *     next one with the next colour not in a block yet; ↑ ↓ reorder, ✕ removes. One block open at a time, the others one line
+ *   • "Pick sizes per colour" — BLOCKS: a block = one colour (or colours sharing the same sizes), + the sizes it comes in (chips from
+ *     the sizes typed, or a new one typed there — it joins the Size(s) box), optional price and qty. ↑ ↓ reorder, ✕ removes. One block open at a time, the others one line
  *     ("White · 60x60 · 1 row"). Under each block its rows at once: colour · size → SKU (auto, Starting SKU, typed), clashes in red.
  *   The same colour + size in two blocks: one row (the first block's), a warning on the later one. A block with no colour or no size:
  *   not counted, said in it.
@@ -11,6 +10,11 @@
  * EXISTING LISTING / add children: the family's children Sellora holds (the listing cache under the parent SKU, Listing Health under the
  * parent ASIN, what Follow the family read, the copied SKU itself) are shown read only; a colour + size the family already has is never a
  * row again — in blocks AND in All combinations (greyed "already in the family").
+ * (11 Dec 2026, 2nd, Vansh) ONE COLOUR PER BLOCK: Block N = the Nth colour typed at the top (shown as a label, not a choice); "+ share these
+ * sizes with another colour" adds a colour that has no block of its own. Every block shows ALL sizes as chips, none ticked (the only size
+ * when one is typed); a click changes only its own block. "+ Add block" = the next colour with no block — when every colour has one it says
+ * so. A colour typed at the top later gets its own block; one taken out leaves its block (an empty block goes, with a note); a colour
+ * renamed (one out + one in at once, as while typing) keeps its block and ticks (bkSync, from cwSync).
  * Typed SKUs ("Your own SKUs", line N = row N) follow their colour + size whenever blocks change (bkEdit).
  * Nothing is sent anywhere. Every name starts with bk / BK. */
 
@@ -138,26 +142,37 @@ function bkFree() {
   const s = ffS(), used = new Set((s.blocks || []).flatMap(b => b.colours || []));
   return ffColours(s.colours).filter(c => !used.has(bkCKey(c.colour)));
 }
-/** The switch. On the first time: block 1 = the first colour in every size typed (the other colours wait for "+ Add block"). */
+/** (11 Dec 2026, 2nd, Vansh) ONE COLOUR PER BLOCK: Block N = the Nth colour typed at the top. Turning blocks on: Block 1 = the first colour, no
+ *  size ticked (the only size, when one size is typed); the other colours wait for "+ Add block". The colours known now are remembered
+ *  (bkSeen): a colour typed at the top LATER gets its own block, one taken out at the top leaves its block (bkSync). */
 function bkSetOn(on) {
   bkEdit(s => {
     s.bkOn = !!on;
-    if (on && !(s.blocks || []).length) {
-      const b = bkNew(s), c = ffColours(s.colours)[0];
+    if (!on) return;
+    if (!(s.blocks || []).length) {
+      const b = bkNew(s), c = ffColours(s.colours)[0], all = bkSizesAll();
       if (c) b.colours = [bkCKey(c.colour)];
-      b.sizes = bkSizesAll().map(bkZKey);
+      b.sizes = all.length === 1 ? [bkZKey(all[0])] : [];
       s.blocks = [b];
       s.bkOpen = b.id;
-    }
+      s.bkSeen = ffColours(s.colours).map(x => bkCKey(x.colour));
+      s.bkLabels = Object.fromEntries(ffColours(s.colours).map(x => [bkCKey(x.colour), x.colour]));
+      s.bkNote = '';
+    } else bkSyncIn(s);
   });
 }
+/** "+ Add block": the next colour typed that has no block yet, no size ticked. Every colour has one → no block (false; the card says so). */
 function bkAdd() {
+  const c = bkFree()[0];
+  if (!c) return false;
   bkEdit(s => {
-    const b = bkNew(s), c = bkFree()[0];
-    if (c) b.colours = [bkCKey(c.colour)];
+    const b = bkNew(s);
+    b.colours = [bkCKey(c.colour)];
     s.blocks = (s.blocks || []).concat([b]);
     s.bkOpen = b.id;
+    s.bkShare = 0;
   });
+  return true;
 }
 function bkDel(id) { bkEdit(s => { s.blocks = (s.blocks || []).filter(b => String(b.id) !== String(id)); if (String(s.bkOpen) === String(id)) s.bkOpen = s.blocks.length ? s.blocks[0].id : 0; }); }
 function bkMove(id, d) {
@@ -167,41 +182,79 @@ function bkMove(id, d) {
     [l[i], l[j]] = [l[j], l[i]];
   });
 }
+/** A size chip, or a shared colour: only THIS block's list changes. A colour is added only when no other block holds it; a block keeps
+ *  at least one colour. */
 function bkToggle(id, kind, key) {
-  bkEdit(() => {
+  bkEdit(s => {
     const b = bkBlock(id);
     if (!b) return;
-    const l = kind === 'c' ? b.colours : b.sizes, i = l.indexOf(key);
-    if (i >= 0) l.splice(i, 1); else l.push(key);
+    if (kind === 'c') {
+      const i = b.colours.indexOf(key);
+      if (i >= 0) { if (b.colours.length > 1) b.colours.splice(i, 1); return; }
+      if ((s.blocks || []).some(x => x !== b && (x.colours || []).includes(key))) return;
+      if (!ffColours(s.colours).some(c => bkCKey(c.colour) === key)) return;
+      b.colours.push(key);
+      return;
+    }
+    const i = b.sizes.indexOf(key);
+    if (i >= 0) b.sizes.splice(i, 1); else b.sizes.push(key);
   });
 }
 function bkAllSizes(id) {
   bkEdit(() => { const b = bkBlock(id); if (!b) return; const all = bkSizesAll().map(bkZKey); b.sizes = b.sizes.length === all.length && all.every(k => b.sizes.includes(k)) ? [] : all; });
 }
-/** A colour ("Teal = 410") or a size typed in a block: it joins step 2's Colour(s) / Size(s) box (if not there yet) and the block. */
+/** The colours at the top changed (cwSync): one taken out and one typed at once is the same colour renamed ("Gren" → "Green": its block and
+ *  ticks stay); a colour typed later → its own block (no size ticked); a colour taken out → out of its block, and a block left with no colour
+ *  goes (said: "Blue was taken out at the top — its block was removed"). Only while blocks are on. → true when anything changed. */
+function bkSyncIn(s) {
+  const cols = ffColours(s.colours), now = cols.map(c => bkCKey(c.colour)), nowSet = new Set(now);
+  // each colour's name as typed in full (deleting "Blue" letter by letter still says "Blue was taken out")
+  const lab = s.bkLabels = Object.assign({}, s.bkLabels || {});
+  cols.forEach(c => { const k = bkCKey(c.colour); if (!lab[k]) lab[k] = c.colour; });
+  const seen = new Set(s.bkSeen || []);
+  (s.blocks || []).forEach(b => (b.colours || []).forEach(k => seen.add(k)));
+  const added = now.filter(k => !seen.has(k)), removed = [...seen].filter(k => !nowSet.has(k));
+  let changed = false;
+  if (added.length === 1 && removed.length === 1) {
+    if (removed[0].startsWith(added[0]) && lab[removed[0]]) lab[added[0]] = lab[removed[0]];
+    else { const c = cols.find(x => bkCKey(x.colour) === added[0]); if (c) lab[added[0]] = c.colour; }
+    (s.blocks || []).forEach(b => { b.colours = (b.colours || []).map(k => { if (k === removed[0]) { changed = true; return added[0]; } return k; }); });
+    if (!changed && !(s.blocks || []).some(b => b.colours.includes(added[0]))) { const b = bkNew(s); b.colours = [added[0]]; s.blocks.push(b); s.bkOpen = b.id; changed = true; }
+  } else {
+    const gone = [];
+    removed.forEach(k => (s.blocks || []).forEach(b => { const i = (b.colours || []).indexOf(k); if (i >= 0) { b.colours.splice(i, 1); changed = true; if (!b.colours.length) gone.push(k); } }));
+    if (gone.length) {
+      s.blocks = s.blocks.filter(b => (b.colours || []).length);
+      if (!s.blocks.some(b => String(b.id) === String(s.bkOpen))) s.bkOpen = s.blocks.length ? s.blocks[0].id : 0;
+      s.bkNote = `${gone.map(k => lab[k] || bkCName(k)).join(', ')} ${gone.length === 1 ? 'was' : 'were'} taken out at the top — ${gone.length === 1 ? 'its block was' : 'their blocks were'} removed`;
+    }
+    added.forEach(k => { if ((s.blocks || []).some(b => b.colours.includes(k))) return; const b = bkNew(s); b.colours = [k]; s.blocks = (s.blocks || []).concat([b]); s.bkOpen = b.id; changed = true; });   // open, ready for its sizes
+  }
+  s.bkSeen = now;
+  return changed;
+}
+function bkSync() {
+  const s = ffS();
+  if (!s.bkOn || !(s.blocks || []).length) return false;
+  const now = ffColours(s.colours).map(c => bkCKey(c.colour)).join('|');
+  if (now === (s.bkSeen || []).join('|') && (s.blocks || []).every(b => (b.colours || []).every(k => (s.bkSeen || []).includes(k)))) return false;
+  let ch = false;
+  bkEdit(x => { ch = bkSyncIn(x); });
+  return ch;
+}
+/** A size typed in a block: it joins step 2's Size(s) box (if not there yet) and THIS block. (Colours are typed at the top.) */
 function bkAddTyped(id, kind, text) {
   const v = ffLine(text);
-  if (!v || !bkBlock(id)) return false;
+  if (!v || !bkBlock(id) || kind !== 'z') return false;
   const wb = typeof cwWb === 'function' ? cwWb() : null;
   bkEdit(() => {
-    const b = bkBlock(id);
-    if (kind === 'c') {
-      const name = ffLine(v.split('=')[0]), key = bkCKey(name);
-      if (!name) return;
-      if (!ffColours(ffS().colours).some(c => bkCKey(c.colour) === key)) {
-        if (wb) { wb.colours = String(wb.colours || '').replace(/\s+$/, '') + (String(wb.colours || '').trim() ? '\n' : '') + v; if (typeof cwSync === 'function') cwSync(); }
-        else ffS().colours = String(ffS().colours || '').replace(/\s+$/, '') + '\n' + v;
-      }
-      if (!b.colours.includes(key)) b.colours.push(key);
-    } else {
-      const key = bkZKey(v);
-      if (!key) return;
-      if (!bkSizesAll().some(z => bkZKey(z) === key)) {
-        if (wb) { wb.sizes = String(wb.sizes || '').replace(/\s+$/, '') + (String(wb.sizes || '').trim() ? '\n' : '') + v; if (typeof cwSync === 'function') cwSync(); }
-        else ffS().sizes = String(ffS().sizes || '').replace(/\s+$/, '') + '\n' + v;
-      }
-      if (!b.sizes.includes(key)) b.sizes.push(key);
+    const b = bkBlock(id), key = bkZKey(v);
+    if (!key) return;
+    if (!bkSizesAll().some(z => bkZKey(z) === key)) {
+      if (wb) { wb.sizes = String(wb.sizes || '').replace(/\s+$/, '') + (String(wb.sizes || '').trim() ? '\n' : '') + v; if (typeof cwSync === 'function') cwSync(); }
+      else ffS().sizes = String(ffS().sizes || '').replace(/\s+$/, '') + '\n' + v;
     }
+    if (!b.sizes.includes(key)) b.sizes.push(key);
   });
   return true;
 }
@@ -247,13 +300,17 @@ function bkBlockHtml(info, n, plan, byKey, kids) {
   const cols = plan.colours, zs = plan.sizes;
   const chip = (kind, key, label, on) => `<button type="button" class="bk-chip${on ? ' is-on' : ''}" data-bk="${kind}" data-bk-i="${b.id}" data-bk-k="${bkEsc(key)}" aria-pressed="${on}">${on ? '✓ ' : ''}${bkEsc(label)}</button>`;
   const newBox = (kind, ph) => `<span class="bk-new"><input data-bk-new="${kind}" data-bk-i="${b.id}" placeholder="${bkEsc(ph)}"><button type="button" class="ghost im-b" data-bk="new${kind}" data-bk-i="${b.id}">Add</button></span>`;
+  const share = bkFree();
   const notes = [];
   if (info.empty) notes.push(`<div class="bk-note ff-warn" data-bk-empty>Not counted — ${info.empty === 'both' ? 'pick a colour and a size' : info.empty === 'colour' ? 'pick a colour' : 'pick a size'}</div>`);
   if (info.gone.colours.length || info.gone.sizes.length) notes.push(`<div class="bk-note muted" data-bk-gone>No longer in step 2's boxes: ${bkEsc(info.gone.colours.map(bkCName).concat(info.gone.sizes).join(', '))} — left out</div>`);
   info.dup.forEach(d => notes.push(`<div class="bk-note ff-warn" data-bk-dup>⚠ ${bkEsc(bkPair(d.c, d.z))} is already in block ${d.at + 1} — one row only (block ${d.at + 1}'s)</div>`));
   return `<div class="bk-block is-open" data-bk-block="${b.id}">${head}`
-    + (cols.length ? `<div class="bk-sub">Colours <small class="muted">one, or several that share these sizes</small></div><div class="bk-chips">${cols.map(c => chip('c', bkCKey(c.colour), c.colour, b.colours.includes(bkCKey(c.colour)))).join('')}${newBox('c', 'new colour, e.g. Teal = 410')}</div>`
-      : `<div class="bk-sub">Colours <small class="muted">none typed — sizes only</small></div><div class="bk-chips">${newBox('c', 'new colour, e.g. Teal = 410')}</div>`)
+    // (11 Dec 2026, 2nd) the block's own colour as a label; "+ share these sizes with another colour" → only colours no other block holds
+    + (cols.length ? `<div class="bk-sub">Colour</div><div class="bk-chips" data-bk-colours>${info.colours.map(c => `<span class="bk-col" data-bk-col="${bkEsc(bkCKey(c.colour))}"><b>${bkEsc(c.colour)}</b>${info.colours.length > 1 ? `<button type="button" class="bk-colx" data-bk="c" data-bk-i="${b.id}" data-bk-k="${bkEsc(bkCKey(c.colour))}" title="Take ${bkEsc(c.colour)} out of this block">✕</button>` : ''}</span>`).join('')}`
+      + (share.length ? (String(s.bkShare) === String(b.id) ? `<span class="bk-sharel" data-bk-sharelist><small class="muted">the same sizes for:</small> ${share.map(c => chip('c', bkCKey(c.colour), c.colour, false)).join('')}<button type="button" class="cw-link" data-bk="share" data-bk-i="${b.id}">done</button></span>`
+        : `<button type="button" class="cw-link bk-share" data-bk="share" data-bk-i="${b.id}">+ share these sizes with another colour</button>`) : '') + '</div>'
+      : '<div class="bk-sub">Colour <small class="muted">none typed — sizes only</small></div>')
     + `<div class="bk-sub">Sizes it comes in${zs.length ? ` <button type="button" class="cw-link" data-bk="zall" data-bk-i="${b.id}">${b.sizes.length >= zs.length ? 'none' : 'all sizes'}</button>` : ''}</div><div class="bk-chips">${zs.map(z => chip('z', bkZKey(z), ffSizeText(z), b.sizes.includes(bkZKey(z)))).join('')}${newBox('z', 'new size, e.g. 60x150')}</div>`
     + `<div class="bk-pq"><label>Price (US $) <input data-bk-in="price" data-bk-i="${b.id}" value="${bkEsc(b.price || '')}" placeholder="optional"></label><label>Qty <input data-bk-in="qty" data-bk-i="${b.id}" value="${bkEsc(b.qty || '')}" placeholder="optional"></label><small class="muted">optional — empty: the price per size and the stock of step 3</small></div>`
     + notes.join('')
@@ -263,6 +320,7 @@ function bkBlockHtml(info, n, plan, byKey, kids) {
 /** Step 2's "Colour + size" card. */
 function bkCardHtml() {
   if (CL.oneSku || (typeof sfRows === 'function' && sfRows().length)) return '';
+  if (bkOn()) bkSync();                                // a colour typed / taken out at the top since the last draw
   const s = ffS(), on = bkOn(), fam = bkFamily();
   const rows = ffRows(), kids = rows.filter(r => !r.parent && !r.imp), byKey = new Map(kids.map(r => [r.key, r]));
   const sw = `<div class="seg sp-switch bk-switch" role="group" aria-label="Colour + size">`
@@ -274,8 +332,9 @@ function bkCardHtml() {
     body = `<div class="cw-help muted" data-bk-total>${nc && nz ? `${bkPlural(nc, 'colour')} × ${bkPlural(nz, 'size')} = ${bkPlural(kids.length, 'row')}${skipped.length ? ` (${skipped.length} already in the family)` : ''}` : 'Type the colours and sizes above — every colour in every size'}</div>` + bkSkipHtml(skipped);
   } else {
     const plan = bkPlan(), free = bkFree();
-    body = plan.blocks.map((info, n) => bkBlockHtml(info, n, plan, byKey, kids)).join('')
-      + `<div class="cw-row bk-foot"><button type="button" class="sp-main" data-bk="add" style="width:auto;padding:4px 14px">+ Add block</button>`
+    body = (s.bkNote ? `<div class="cw-help ff-warn" data-bk-note>${bkEsc(s.bkNote)}</div>` : '') + plan.blocks.map((info, n) => bkBlockHtml(info, n, plan, byKey, kids)).join('')
+      // (11 Dec 2026, 2nd) + Add block: the next colour with no block; every colour has one → said, no empty block
+      + `<div class="cw-row bk-foot"><button type="button" class="${free.length ? 'sp-main' : 'ghost im-b'}" data-bk="add" style="width:auto;padding:4px 14px"${free.length ? ` title="A block for ${bkEsc(free[0].colour)}"` : ' disabled'}>+ Add block${free.length ? ` — ${bkEsc(free[0].colour)}` : ''}</button>${free.length || !plan.colours.length ? '' : '<small class="muted" data-bk-allused>Every colour has a block</small>'}`
       + `<span class="muted" data-bk-total>${bkPlural(plan.combos.length, 'row')} from ${bkPlural(plan.blocks.filter(x => x.rows.length).length, 'block')}${plan.blocks.some(x => x.empty) ? ` · ${plan.blocks.filter(x => x.empty).length} not counted` : ''}</span></div>`
       + (free.length && plan.colours.length ? `<div class="cw-help ff-warn" data-bk-free>Not in a block yet: ${bkEsc(bkList(free.map(c => c.colour), 6))} — no rows for ${free.length === 1 ? 'it' : 'them'} (+ Add block)</div>` : '')
       + (!plan.blocks.length ? '<div class="cw-help muted">No blocks — + Add block</div>' : '');
@@ -286,6 +345,7 @@ function bkCardHtml() {
 /* ----- clicks and typing ----- */
 function bkClick(el) {
   const d = el.dataset, act = d.bk, id = d.bkI;
+  ffS().bkNote = '';                                            // a note ("Blue was taken out …") is said once
   if (act === 'mode') bkSetOn(d.bkV === 'blocks');
   else if (act === 'add') bkAdd();
   else if (act === 'del') bkDel(id);
@@ -293,6 +353,7 @@ function bkClick(el) {
   else if (act === 'open') { const s = ffS(); s.bkOpen = String(s.bkOpen) === String(id) ? 0 : Number(id); }
   else if (act === 'c' || act === 'z') bkToggle(id, act, d.bkK);
   else if (act === 'zall') bkAllSizes(id);
+  else if (act === 'share') { const s = ffS(); s.bkShare = String(s.bkShare) === String(id) ? 0 : Number(id); }
   else if (act === 'newc' || act === 'newz') {
     const box = typeof document !== 'undefined' && document.querySelector ? document.querySelector(`[data-bk-new="${act.slice(3)}"][data-bk-i="${id}"]`) : null;
     if (!bkAddTyped(id, act.slice(3), box ? box.value : d.bkV || '')) return null;
