@@ -183,7 +183,7 @@ async function plan(c: Tx, apply: boolean, log: (line: string) => void): Promise
   const nameCopies = names.filter((row) => !haveNames.has(row.creatorKey)).map(({ creatorKey, amazonCreatorName, influencerId, notCreator, decidedById }) => ({ brandId: MWC, creatorKey, amazonCreatorName, influencerId: inMwc(influencerId), notCreator, decidedById, wasLinked: influencerId !== null }));
   const namesLeftUnlinked = nameCopies.filter((row) => row.wasLinked && !row.influencerId).length;
   log(`    ${nameCopies.length} decided names ${would("were", "would be")} copied to MWC; ${namesLeftUnlinked} of them left not linked (their creator is in no MWC campaign), for an MWC teammate to link.`);
-  writes.push(() => c.creatorConnectionsName.createMany({ data: nameCopies.map(({ wasLinked: _, ...row }) => row), skipDuplicates: true }));
+  writes.push(() => c.creatorConnectionsName.createMany({ data: nameCopies.map(({ brandId, creatorKey, amazonCreatorName, influencerId, notCreator, decidedById }) => ({ brandId, creatorKey, amazonCreatorName, influencerId, notCreator, decidedById })), skipDuplicates: true }));
 
   // Business Report rows of MWC's products.
   const sales = mwcAsins.size ? await c.productMonthlySales.findMany({ where: { brandId: CPC, childAsin: { in: [...mwcAsins] } }, select: { id: true, month: true, childAsin: true, importId: true } }) : [];

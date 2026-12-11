@@ -324,14 +324,16 @@ export function RachnaProvider({ userId, tipsOn, counts, intro, children }: { us
     setCurrent(null);
   }, [pathname]);
 
-  // The first page after signing in: she says hello. The cookie goes, so a reload stays quiet.
+  // The first page after signing in: she says hello. The cookie goes, so a reload stays quiet. Once, on mount: the
+  // guard stops a repeat when tips or the counts change.
+  const introDone = useRef(false);
   useEffect(() => {
+    if (introDone.current) return;
+    introDone.current = true;
     if (!intro) return;
     document.cookie = `${RACHNA_INTRO_COOKIE}=; path=${COOKIE_PATH}; max-age=0`;
     say({ ...INTRO, anchor: null, kind: "intro" });
-    // Once, on mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [intro, say]);
 
   return (
     <RachnaContext.Provider value={{ userId, tipsOn, current, asleep, pointing, pointers: pointers.map((pointer) => pointer.label), counts, mood: moodFor(counts), intro, say, nudge, milestone, startTour, tourNext, togglePointing, close, questEpoch, restartQuests }}>
@@ -681,8 +683,14 @@ function useQuests() {
   const userId = rachna?.userId;
   const counts = rachna?.counts;
   const epoch = rachna?.questEpoch ?? 0;
+  // The snapshot reads the latest counts but is taken once per day (and again after a tidy-up), not on every count change.
+  const latestCounts = useRef(counts);
   useEffect(() => {
-    if (!userId || !counts) return;
+    latestCounts.current = counts;
+  }, [counts]);
+  useEffect(() => {
+    const now = latestCounts.current;
+    if (!userId || !now) return;
     const key = storageKey(userId, `quests:${day}`);
     const stored = store.get(key);
     if (stored) {
@@ -693,11 +701,9 @@ function useQuests() {
         // Unreadable: today's counts become the start.
       }
     }
-    const snapshot: QuestCounts = { replies: counts.replies, parcels: counts.parcels, approvals: counts.approvals, todaySent: counts.todaySent, dailyTarget: counts.dailyTarget, hot: counts.hot };
+    const snapshot: QuestCounts = { replies: now.replies, parcels: now.parcels, approvals: now.approvals, todaySent: now.todaySent, dailyTarget: now.dailyTarget, hot: now.hot };
     store.set(key, JSON.stringify(snapshot));
     setStart(snapshot);
-    // The snapshot is taken once per day (and again after a tidy-up), not on every count change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, day, epoch]);
   const quests = start && counts ? questsFor(counts, start) : [];
   const cleared = dayCleared(quests);
@@ -883,7 +889,11 @@ export function RachnaStrip() {
  */
 export function RachnaGreeting({ name, replies, parcels, total, weekSent, weekTarget, weekKey }: { name: string; replies: number; parcels: number; total: number; weekSent: number; weekTarget: number; weekKey: string }) {
   const rachna = useRachna();
+  // Once per page load is the point: the first run reads the values it mounted with, later renders do nothing.
+  const greeted = useRef(false);
   useEffect(() => {
+    if (greeted.current) return;
+    greeted.current = true;
     if (!rachna || !rachna.tipsOn) return;
     const key = storageKey(rachna.userId, "greeted");
     const now = new Date();
@@ -897,9 +907,7 @@ export function RachnaGreeting({ name, replies, parcels, total, weekSent, weekTa
       rachna.say({ ...speech, anchor: total > 0 ? "task-first" : null, kind: "greeting" });
     }
     if (weekTarget > 0 && weekSent >= weekTarget) rachna.milestone(`week:${weekKey}`, MILESTONES.weeklyTarget(weekTarget));
-    // Once per page load is the point.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [rachna, name, replies, parcels, total, weekSent, weekTarget, weekKey]);
   return null;
 }
 

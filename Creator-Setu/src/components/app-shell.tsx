@@ -439,14 +439,16 @@ function EditProfileDialog({ user, open, onOpenChange }: { user: ShellUser; open
   const [readError, setReadError] = useState<string | null>(null);
   const savedMessage = state?.message;
 
+  // Close once, when a save succeeds: only a new save result acts, so opening the dialog again never shuts it.
+  const handledSave = useRef(savedMessage);
   useEffect(() => {
+    if (savedMessage === handledSave.current) return;
+    handledSave.current = savedMessage;
     if (savedMessage && open) {
       onOpenChange(false);
       router.refresh();
     }
-    // Close once, when a save succeeds.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedMessage]);
+  }, [savedMessage, open, onOpenChange, router]);
 
   useEffect(() => {
     if (open) {

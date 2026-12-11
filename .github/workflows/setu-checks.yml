@@ -3,8 +3,8 @@
 # same file first on main and builds nothing unless it passes.
 #
 # The tests need no service and no real key: they start a throwaway in-memory Postgres (PGlite) and local stand-ins for Meta,
-# YouTube, the AI scoring and Amazon. Not here: `pnpm test:isolation` (it starts the built app as a Windows process; it is run
-# on the office PC before a release).
+# YouTube, the AI scoring and Amazon. After the build, `pnpm test:isolation` starts that built app on a throwaway database and
+# proves one brand's user cannot reach the other brand's records (since 9 Dec 2026; before that it ran only on the office PC).
 name: Creator Setu — checks
 
 on:
@@ -54,3 +54,5 @@ jobs:
           NEXT_TELEMETRY_DISABLED: '1'
           APP_TIME_ZONE: Asia/Kolkata
         run: pnpm build
+      - name: Brand isolation, against the /setu build just made (PGlite, no network, no real keys)
+        run: pnpm test:isolation

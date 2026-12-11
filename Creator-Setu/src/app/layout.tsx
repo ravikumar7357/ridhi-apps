@@ -1,14 +1,19 @@
 import { withBase } from "@/lib/base-path";
 import type { Metadata } from "next";
-import { Figtree } from "next/font/google";
+import localFont from "next/font/local";
 import { RegisterServiceWorker } from "@/components/register-sw";
 import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 // One typeface for the whole portal; headings and figures differ by weight only.
-const figtree = Figtree({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+// Figtree is kept in the project (src/app/fonts/, SIL Open Font Licence in OFL.txt there) instead of being fetched
+// from Google Fonts at build time: that fetch failed at random ("Cannot read properties of null (reading '1')" in
+// Next's font loader) and stopped builds. It is the same file Google served: the latin subset, one variable font for
+// weights 400 to 700, with the same variable name and display: swap.
+const figtree = localFont({
+  src: "./fonts/figtree-latin.woff2",
+  weight: "400 700",
+  style: "normal",
   variable: "--font-figtree",
   display: "swap",
 });

@@ -4,6 +4,9 @@
  *   pnpm build
  *   pnpm test:isolation
  *
+ * Works on Windows and on Linux (GitHub runs it after the /setu build in setu-checks.yml), with or without a base
+ * path: the address prefix is read from the build itself.
+ *
  * Starts the production server on a throwaway in-memory Postgres with one
  * creator, campaign, product and gift order per brand, signs in as the
  * Cotton Print Club user and as the Ridhi user, and tries to reach the other
@@ -25,7 +28,13 @@ import bcrypt from "bcryptjs";
 
 const DB_PORT = 54332;
 const APP_PORT = 3999;
-const BASE = `http://127.0.0.1:${APP_PORT}`;
+/** The base path the build was made with ("" on Netlify, "/setu" on the Droplet), from the routes manifest it writes. */
+function builtBasePath(): string {
+  const file = path.resolve(".next/routes-manifest.json");
+  return existsSync(file) ? ((JSON.parse(readFileSync(file, "utf8")) as { basePath?: string }).basePath ?? "") : "";
+}
+const BASE_PATH = builtBasePath();
+const BASE = `http://127.0.0.1:${APP_PORT}${BASE_PATH}`;
 const DB_URL = `postgresql://postgres:postgres@127.0.0.1:${DB_PORT}/postgres?sslmode=disable&connection_limit=1&pgbouncer=true`;
 const PASSWORD = "Test-password-1";
 
@@ -124,6 +133,8 @@ before(async () => {
     ADDRESS_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     CRON_SECRET: "test-cron-secret",
     PORT: String(APP_PORT),
+    // `next start` reads next.config.ts again when it starts, so it needs the same base path the build was made with.
+    NEXT_PUBLIC_BASE_PATH: BASE_PATH,
   };
   await promisify(exec)("pnpm exec prisma migrate deploy", { env });
 
@@ -199,12 +210,27 @@ before(async () => {
     fixtures[brand] = { user, campaignId: campaign.id, influencerId: influencer.id, profileId: profile.id, creatorId: creator.id, giftId: gift.id, assetId: asset.id, uploadToken, linkId: link.id, ccImportId: ccImport.id, ccContentImportId: ccContentImport.id };
   }
 
-  server = spawn("pnpm", ["exec", "next", "start", "-p", String(APP_PORT), "-H", "127.0.0.1"], { env, shell: true, stdio: "ignore" });
+  // The built app with `next start`, run by this same Node, without a shell. On Linux and macOS it gets its own process
+  // group, so the whole group can be stopped afterwards.
+  server = spawn(process.execPath, [path.resolve("node_modules/next/dist/bin/next"), "start", "-p", String(APP_PORT), "-H", "127.0.0.1"], {
+    env,
+    stdio: "ignore",
+    detached: process.platform !== "win32",
+  });
   await waitForServer();
 });
 
 after(async () => {
-  if (server?.pid) await promisify(exec)(`taskkill /PID ${server.pid} /T /F`).catch(() => undefined);
+  if (server?.pid) {
+    if (process.platform === "win32") await promisify(exec)(`taskkill /PID ${server.pid} /T /F`).catch(() => undefined);
+    else {
+      try {
+        process.kill(-server.pid, "SIGTERM");
+      } catch {
+        // already stopped
+      }
+    }
+  }
   await db?.$disconnect();
   await socket?.stop();
   await pglite?.close();

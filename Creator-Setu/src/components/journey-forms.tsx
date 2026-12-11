@@ -77,14 +77,16 @@ export function LogReplyForm({ campaignCreatorId }: { campaignCreatorId: string 
     return () => window.clearTimeout(timer);
   }, [text, campaignCreatorId, touched, fee]);
 
-  // Once logged, one line from her about what comes next.
+  // Once logged, one line from her about what comes next: only for a new save result, never again when the class
+  // dropdown changes or the page refreshes.
+  const handledState = useRef(state);
   useEffect(() => {
+    if (state === handledState.current) return;
+    handledState.current = state;
     if (!state?.message || !replyClass || !rachna) return;
     const line = afterReplyLine(replyClass);
     if (line) rachna.say({ ...line, anchor: null, kind: "nudge" });
-    // Only when the save lands.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state]);
+  }, [state, replyClass, rachna]);
 
   const suggested = reading?.sure && !touched && replyClass === reading.replyClass;
 
