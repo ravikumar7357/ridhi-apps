@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { checkAmazonNow, previewForAmazon, sendToAmazon } from "@/actions/mcf";
 import { Button } from "@/components/ui/button";
-import type { McfPreview } from "@/lib/mcf";
+import type { McfPreview, McfSpeedPreview, SkuCheck } from "@/lib/mcf";
 
 const day = (value: string | Date | null) => (value ?new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : null);
 
@@ -22,6 +22,14 @@ const STATUS_WORDS: Record<string, string> = {
   Cancelled: "cancelled at Amazon",
 };
 
+/** "Dec 13" or "Dec 13 to Dec 15". */
+function arrivalWindow(from: string | null, to: string | null): string | null {
+  const start = day(from);
+  const end = day(to);
+  if (!start) return null;
+  return end && end !== start ? `${start} to ${end}` : start;
+}
+
 type AmazonGift ={ id: string; reference: string; giftStatus: string; sentAt: Date | null; amazonStatus: string | null; error: string | null };
 
 /**
@@ -33,6 +41,8 @@ export function SendToAmazon({ gift }: { gift: AmazonGift }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [preview, setPreview] = useState<McfPreview | null>(null);
+  const [speeds, setSpeeds] = useState<McfSpeedPreview[]>([]);
+  const [stock, setStock] = useState<SkuCheck[] | null>(null);
   const [alreadyThere, setAlreadyThere] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,6 +92,8 @@ export function SendToAmazon({ gift }: { gift: AmazonGift }) {
       const result = await previewForAmazon(gift.id).catch(() => ({ ok: false as const, error: "Amazon could not be reached. Try again in a minute." }));
       if (result.ok) {
         setPreview(result.preview);
+        setSpeeds(result.speeds);
+        setStock(result.stock);
         setAlreadyThere(result.alreadyAtAmazon);
       } else setError(result.error);
     });
@@ -93,6 +105,8 @@ export function SendToAmazon({ gift }: { gift: AmazonGift }) {
       const result = await sendToAmazon(gift.id).catch(() => ({ ok: false as const, error: "The answer was lost on the way. Do not send it again: press Check Amazon now in a minute, or wait for the hourly check." }));
       // The preview is spent either way: a new send starts from a fresh check.
       setPreview(null);
+      setSpeeds([]);
+      setStock(null);
       setAlreadyThere(false);
       if (!result.ok) setError(result.error);
       router.refresh();
@@ -117,13 +131,40 @@ export function SendToAmazon({ gift }: { gift: AmazonGift }) {
           ) : (
             <p className="font-semibold text-danger-text">Amazon cannot ship this order{preview.reasons.length ? `: ${preview.reasons.join(", ").toLowerCase().replace(/_/g, " ")}` : ""}.</p>
           )}
+          {!alreadyThere && speeds.length > 0 ? (
+            <div className="text-xs">
+              <p className="font-semibold">Speeds Amazon offers (we send Standard)</p>
+              <ul className="mt-0.5 grid gap-0.5 text-muted-foreground">
+                {speeds.map((option) => (
+                  <li key={option.speed}>
+                    <span className="font-medium text-foreground">{option.speed}:</span>{" "}
+                    {option.fulfillable
+                      ? [option.feesUsd !== null ? `$${option.feesUsd.toFixed(2)}` : null, arrivalWindow(option.earliestArrival, option.latestArrival) ? `arrives ${arrivalWindow(option.earliestArrival, option.latestArrival)}` : null].filter(Boolean).join(", ") || "can ship"
+                      : "cannot ship"}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {!alreadyThere && stock && stock.length > 0 ? (
+            <div className="text-xs">
+              <p className="font-semibold">Stock at Amazon now</p>
+              <ul className="mt-0.5 grid gap-0.5 text-muted-foreground">
+                {stock.map((item) => (
+                  <li key={item.sellerSku} className={item.checked && item.found && item.fulfillable > 0 ? "" : "font-semibold text-danger-text"}>
+                    {item.sellerSku}: {!item.checked ? (item.note ?? "could not be checked") : item.found ? `${item.fulfillable} ready to ship` : "not found in this Amazon account"}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <div className="flex gap-2">
             {preview.fulfillable ? (
               <Button variant="action" disabled={pending} onClick={place}>
                 <Truck className="size-4" /> {pending ? "Placing..." : alreadyThere ? "Link it" : "Place the order"}
               </Button>
             ) : null}
-            <Button variant="outline" disabled={pending} onClick={() => setPreview(null)}>
+            <Button variant="outline" disabled={pending} onClick={() => { setPreview(null); setSpeeds([]); setStock(null); }}>
               Not now
             </Button>
           </div>

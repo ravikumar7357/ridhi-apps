@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ArchiveSampleButton, SendSummaryButton } from "@/components/admin-forms";
+import { AmazonConnectionCheck } from "@/components/amazon-connection-check";
 import { InstagramConnectionPanel } from "@/components/instagram-connection-panel";
 import { MarketplaceFieldsButton } from "@/components/marketplace-fields";
 import { PageHeader, Panel } from "@/components/panel";
@@ -53,7 +54,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     { name: "Product list from the ERP (hourly)", ready: erpProductsConfigured(), setting: "ERP_PRODUCTS_URL and ERP_PRODUCTS_KEY" },
     { name: "Dropbox for creators' clips", ready: dropboxConfigured(), setting: "DROPBOX_APP_KEY, DROPBOX_APP_SECRET and DROPBOX_REFRESH_TOKEN" },
     { name: "Content library storage (Cloudflare R2)", ready: storageMode() === "s3", setting: "CONTENT_S3_ENDPOINT, CONTENT_S3_BUCKET, CONTENT_S3_ACCESS_KEY_ID and CONTENT_S3_SECRET_ACCESS_KEY" },
-    ...BRANDS.map((brand) => ({ name: `One-click Amazon orders, ${brand.name}`, ready: mcfConfigured(brand.id), setting: `SPAPI_LWA_CLIENT_ID_${brand.sellerAccount.toUpperCase().replace(/-/g, "_")}, SPAPI_LWA_CLIENT_SECRET_${brand.sellerAccount.toUpperCase().replace(/-/g, "_")} and SPAPI_REFRESH_TOKEN_${brand.sellerAccount.toUpperCase().replace(/-/g, "_")}` })),
+    // The shared app pair serves both seller accounts; an account's own pair (..._RIDHI) wins when set.
+    ...BRANDS.map((brand) => ({ name: `One-click Amazon orders, ${brand.name}`, ready: mcfConfigured(brand.id), setting: `SPAPI_LWA_CLIENT_ID, SPAPI_LWA_CLIENT_SECRET (or SPAPI_LWA_CLIENT_ID_${brand.sellerAccount.toUpperCase().replace(/-/g, "_")} and SPAPI_LWA_CLIENT_SECRET_${brand.sellerAccount.toUpperCase().replace(/-/g, "_")}) and SPAPI_REFRESH_TOKEN_${brand.sellerAccount.toUpperCase().replace(/-/g, "_")}` })),
   ];
   const emailReady = emailConfigured();
 
@@ -99,6 +101,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <p className="border-t px-4 py-2.5 text-muted-foreground">
             Keys are set in the server environment (.env locally, Site configuration › Environment variables on Netlify) and are never shown here.
           </p>
+        </Panel>
+
+        <Panel title="Amazon connection check">
+          <AmazonConnectionCheck />
         </Panel>
 
         <InstagramConnectionPanel result={typeof metaResult === "string" ? metaResult : null} />

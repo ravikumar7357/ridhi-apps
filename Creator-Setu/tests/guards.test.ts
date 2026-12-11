@@ -64,6 +64,13 @@ const spapi = {
   previewUnfulfillable: false,
   /** Previews get no answer at all (the connection drops): "Amazon could not be reached". */
   previewDown: false,
+  /** 9 Dec 2026: Amazon answers previews / order lookups only after this long (a slow Amazon). */
+  previewDelayMs: 0,
+  getDelayMs: 0,
+  /** When set, getDelayMs applies only to the lookup of this order reference (one slow gift). */
+  getDelayRef: "",
+  /** Amazon takes the order at once but answers only after this long (the answer is cut off on the way). */
+  createDelayMs: 0,
   previewCalls: 0,
   nextPkg: 7,
   tokenCalls: 0,
@@ -333,6 +340,8 @@ before(async () => {
         if (req.method === "POST" && path === "/fulfillmentOrders/preview") {
           spapi.previewCalls += 1;
           if (spapi.previewDown) return void req.socket.destroy();
+          if (spapi.previewDelayMs) await new Promise((resolve) => setTimeout(resolve, spapi.previewDelayMs));
+          if (res.destroyed) return;
           return send(200, {
             payload: {
               fulfillmentPreviews: [
@@ -354,6 +363,8 @@ before(async () => {
           if (spapi.orders.has(String(order.sellerFulfillmentOrderId))) return send(400, { errors: [{ code: "InvalidInput", message: "Duplicate sellerFulfillmentOrderId." }] });
           spapi.orders.set(String(order.sellerFulfillmentOrderId), { status: "Received", tracking: null, packageStatus: "IN_TRANSIT", body: order, pkg: spapi.nextPkg++ });
           if (spapi.onCreate) await spapi.onCreate();
+          if (spapi.createDelayMs) await new Promise((resolve) => setTimeout(resolve, spapi.createDelayMs));
+          if (res.destroyed) return;
           // Amazon took it, but the answer is lost on the way back (and, with "down", Amazon then stops answering).
           if (spapi.createFails === "after-store-down") spapi.getFails = true;
           if (spapi.createFails === "after-store" || spapi.createFails === "after-store-down") return send(503, { errors: [{ code: "ServiceUnavailable", message: "Try again later." }] });
@@ -361,6 +372,8 @@ before(async () => {
         }
         const one = /^\/fulfillmentOrders\/([^/]+)(\/cancel)?$/.exec(path);
         if (one) {
+          if (spapi.getDelayMs && (!spapi.getDelayRef || decodeURIComponent(one[1]) === spapi.getDelayRef)) await new Promise((resolve) => setTimeout(resolve, spapi.getDelayMs));
+          if (res.destroyed) return;
           if (spapi.getFails) return send(503, { errors: [{ code: "ServiceUnavailable", message: "Try again later." }] });
           const order = spapi.orders.get(decodeURIComponent(one[1]));
           if (!order) return spapi.notFoundAs400 ? send(400, { errors: [{ code: "InvalidInput", message: "Unable to get order. Order not found." }] }) : send(404, { errors: [{ code: "NotFound", message: "Requested order not found." }] });
@@ -2934,6 +2947,49 @@ test("one-click Amazon orders: a send cut off half-way is settled, cancel follow
   row = await db.giftOrder.findUniqueOrThrow({ where: { id: parcel.id } });
   assert.deepEqual([row.status, row.trackingStatus], ["shipped", "Carrier re-routing it"], "the same Amazon status does not raise the problem again");
 
+  // Review 9 Dec 2026: the run's time runs out while Amazon is slow (the request is cut off by the shared deadline):
+  // no error is written, but the slow gift is marked as checked and goes to the back of the queue, so on the next
+  // run it does not block the gifts behind it. A gift Amazon was never asked about stays exactly as it was.
+  const { withDeadline, RETRY } = await import("@/lib/mcf");
+  const slowGift = await gift("mcf2_slow");
+  const nextGift = await gift("mcf2_next");
+  assert.ok((await sendGiftToAmazon(slowGift.id, scope, user.id)).ok);
+  assert.ok((await sendGiftToAmazon(nextGift.id, scope, user.id)).ok);
+  const longAgo = new Date("2001-01-01T00:00:00Z");
+  // The slow gift has never been checked (first in line); the next one was checked long ago (right behind it).
+  await db.giftOrder.update({ where: { id: slowGift.id }, data: { mcfCheckedAt: null } });
+  await db.giftOrder.update({ where: { id: nextGift.id }, data: { mcfCheckedAt: longAgo, mcfStatus: null } });
+  const checkedOf = (id: string) => db.giftOrder.findUniqueOrThrow({ where: { id }, select: { mcfError: true, mcfCheckedAt: true, mcfStatus: true } });
+  spapi.getDelayMs = 3_000;
+  spapi.getDelayRef = giftReference(slowGift.id);
+  try {
+    const slowRun = await withDeadline(1_500, () => syncAmazonOrders(new Date()));
+    assert.equal(slowRun.failed, 0, "out of time is not a failure");
+    const slowAfter = await checkedOf(slowGift.id);
+    assert.equal(slowAfter.mcfError, null, "no error written on the slow gift");
+    assert.ok(slowAfter.mcfCheckedAt, "but it is marked as checked, so it moves to the back");
+    assert.deepEqual(await checkedOf(nextGift.id), { mcfError: null, mcfCheckedAt: longAgo, mcfStatus: null }, "the run stopped at the slow gift");
+    // Next run, Amazon still slow for that gift: the gift behind it is checked first now.
+    await withDeadline(1_500, () => syncAmazonOrders(new Date()));
+    const nextAfter = await checkedOf(nextGift.id);
+    assert.ok(nextAfter.mcfCheckedAt && nextAfter.mcfCheckedAt > longAgo && nextAfter.mcfStatus === "Received", "the slow gift does not block the next gift");
+    assert.equal((await checkedOf(slowGift.id)).mcfError, null);
+  } finally {
+    spapi.getDelayMs = 0;
+    spapi.getDelayRef = "";
+  }
+  // Never asked (too little time left to start a request, code "deadline"): nothing is written at all.
+  await db.giftOrder.update({ where: { id: nextGift.id }, data: { mcfCheckedAt: longAgo } });
+  const neverAskedRun = await withDeadline(RETRY.minAttemptMs - 200, () => syncAmazonOrders(new Date(), { firstGiftId: nextGift.id }));
+  assert.equal(neverAskedRun.failed, 0);
+  assert.deepEqual(await checkedOf(nextGift.id), { mcfError: null, mcfCheckedAt: longAgo, mcfStatus: "Received" }, "a gift never asked about stays as it was");
+  spapi.getFails = true;
+  const refusedRun = await syncAmazonOrders(new Date(), { firstGiftId: parcel.id });
+  spapi.getFails = false;
+  assert.ok(refusedRun.failed >= 1);
+  assert.match((await db.giftOrder.findUniqueOrThrow({ where: { id: parcel.id }, select: { mcfError: true } })).mcfError ?? "", /Try again later/, "Amazon's refusal is written");
+  await db.giftOrder.update({ where: { id: parcel.id }, data: { mcfError: null } });
+
   // The check keeps to its time and to brands with keys.
   assert.equal((await syncAmazonOrders(new Date(), { budgetMs: -1 })).checked, 0);
   assert.equal((await syncAmazonOrders(new Date(), { brandIds: ["cotton-print-club"] })).checked, 0);
@@ -3934,6 +3990,78 @@ test("Message window: Product type, then the exact product by its real name, onl
   assert.ok(dialog.includes("Other (type it)"), "free text stays possible");
 });
 
+test("one-click Amazon orders out of time: the claim is given back only when the order was never asked for, and an order cut off on the way is never sent twice", async () => {
+  const { sealAddress } = await import("@/lib/address-crypto");
+  const { allowed } = await import("@/lib/brand-scope");
+  const { sendGiftToAmazon, syncAmazonOrders } = await import("@/lib/mcf-flow");
+  const { withDeadline, RETRY } = await import("@/lib/mcf");
+  const { giftReference } = await import("@/lib/gifts");
+  const { user, campaign } = await makeUserAndCampaign("mcf3", ["home decor"]);
+  await db.campaign.update({ where: { id: campaign.id }, data: { brandId: "ridhi" } });
+  const product = await db.product.create({ data: { brandId: "ridhi", sku: "BR-MCF-03", title: "Runner", stock: 9 } });
+  const scope = allowed({ id: user.id, brandId: null, viewBrand: null });
+  const gift = async (handle: string) => {
+    const creator = await makeCreator(campaign.id, handle, { status: "address_collected" });
+    return db.giftOrder.create({ data: { campaignCreatorId: creator.id, productId: product.id, status: "approved", ...sealAddress({ shipName: "Ida Lark", address1: "9 Oak Rd", address2: null, city: "Austin", state: "TX", postalCode: "78701", country: "US", phone: null }) } });
+  };
+  const posts = () => spapi.calls.filter((call) => call === "POST /fulfillmentOrders").length;
+  const rowOf = (id: string) => db.giftOrder.findUniqueOrThrow({ where: { id }, select: { status: true, mcfSentAt: true, mcfError: true, orderNumber: true } });
+  // Smaller limits so the test runs in about a second (the same rules, scaled down).
+  const savedRetry = { ...RETRY };
+  Object.assign(RETRY, { minAttemptMs: 100, minOrderMs: 300 });
+  try {
+    // (a) The lookup before the order is cut off by the time limit: the order was never asked for, so the claim
+    // is given back with no note and createOrder is never called.
+    const early = await gift("mcf3_early");
+    const postsA = posts();
+    spapi.getDelayMs = 1_000;
+    const a = await withDeadline(400, () => sendGiftToAmazon(early.id, scope, user.id)).finally(() => {
+      spapi.getDelayMs = 0;
+    });
+    assert.ok(!a.ok && a.outOfTime && a.timedOut, "out of time, after a lookup that was sent");
+    assert.equal(posts(), postsA, "no order request");
+    assert.deepEqual(await rowOf(early.id), { status: "approved", mcfSentAt: null, mcfError: null, orderNumber: null }, "claim given back, no note");
+
+    // (b) Less than RETRY.minOrderMs left when the order would go: createOrder refuses to send it (code "deadline"),
+    // so nothing reached Amazon and the claim is given back.
+    const short = await gift("mcf3_short");
+    const postsB = posts();
+    const b = await withDeadline(RETRY.minOrderMs - 50, () => sendGiftToAmazon(short.id, scope, user.id));
+    assert.ok(!b.ok && b.outOfTime && !b.timedOut, "out of time before the order was asked for");
+    assert.equal(posts(), postsB, "nothing sent");
+    assert.ok(!spapi.orders.has(giftReference(short.id)));
+    assert.deepEqual(await rowOf(short.id), { status: "approved", mcfSentAt: null, mcfError: null, orderNumber: null });
+
+    // (c) The order request is sent and then cut off waiting for the answer: Amazon may have it, so the claim
+    // stays and the gift goes to the "not confirmed" path; it is never posted a second time.
+    const midway = await gift("mcf3_midway");
+    const postsC = posts();
+    spapi.createDelayMs = 1_500;
+    const c = await withDeadline(600, () => sendGiftToAmazon(midway.id, scope, user.id)).finally(() => {
+      spapi.createDelayMs = 0;
+    });
+    assert.ok(!c.ok && !c.outOfTime, "not a plain out of time: the order may be at Amazon");
+    assert.match(c.ok ? "" : c.error, /do not send it again/);
+    assert.equal(posts(), postsC + 1, "one order request");
+    const kept = await rowOf(midway.id);
+    assert.ok(kept.mcfSentAt, "the claim is kept");
+    assert.match(kept.mcfError ?? "", /Not confirmed with Amazon yet/);
+    // Another press (or the automation) cannot send it again while the claim stands.
+    const again = await sendGiftToAmazon(midway.id, scope, user.id);
+    assert.ok(!again.ok && /already gone to Amazon/.test(again.error));
+    assert.equal(posts(), postsC + 1, "never a second POST");
+    // The check after the claim went stale finds the order Amazon took and links it.
+    await syncAmazonOrders(new Date(Date.now() + 3 * 60_000));
+    const linked = await rowOf(midway.id);
+    assert.deepEqual([linked.status, linked.orderNumber, linked.mcfError], ["ordered", giftReference(midway.id), null]);
+    assert.equal(posts(), postsC + 1);
+  } finally {
+    Object.assign(RETRY, savedRetry);
+    spapi.getDelayMs = 0;
+    spapi.createDelayMs = 0;
+  }
+});
+
 test("automatic Amazon orders: off by default, only brands with keys an admin switched on, after the hold, within the 24-hour cap, and never twice", async () => {
   const { sealAddress } = await import("@/lib/address-crypto");
   const { autoSendApprovedGifts } = await import("@/lib/mcf-auto");
@@ -4008,13 +4136,106 @@ test("automatic Amazon orders: off by default, only brands with keys an admin sw
   const callsBefore = spapi.previewCalls;
   for (let tick = 1; tick <= 5; tick++) await autoSendApprovedGifts(tomorrow);
   spapi.previewDown = false;
-  assert.equal(spapi.previewCalls - callsBefore, 3, "Amazon is asked 3 times, not once a tick for ever");
+  // 3 ticks, each with at most 3 tries inside the call (bounded retries, 9 Dec 2026), then never again.
+  assert.equal(spapi.previewCalls - callsBefore, 9, "Amazon is asked on 3 ticks (3 tries each), not once a tick for ever");
   const gaveUp = await db.giftOrder.findUniqueOrThrow({ where: { id: unreachable.id }, select: { mcfSentAt: true, mcfError: true, mcfAutoTries: true } });
   assert.equal(gaveUp.mcfAutoTries, 0, "reset, so a person who clears the note gives it 3 fresh tries");
   assert.equal(gaveUp.mcfSentAt, null);
   assert.match(gaveUp.mcfError ?? "", /could not be reached 3 times/);
   assert.equal((await autoSendApprovedGifts(tomorrow)).sent, 0, "Amazon back: the gift still waits for a person");
   assert.ok(!spapi.orders.has(giftReference(unreachable.id)));
+
+  // Review 9 Dec 2026: the cron tick's time. Without time for a check and an order, the gift waits for the next
+  // tick untouched (Amazon not asked, no note, no try counted).
+  const { RETRY } = await import("@/lib/mcf");
+  const timed = await gift("auto_timed", new Date(tomorrow.getTime() - 60 * 60_000));
+  const previewsBefore = spapi.previewCalls;
+  const tight = await autoSendApprovedGifts(tomorrow, { deadlineMs: RETRY.minOrderMs });
+  assert.deepEqual([tight.sent, tight.failed, tight.leftForPerson], [0, 0, 0]);
+  assert.equal(spapi.previewCalls, previewsBefore, "Amazon not asked");
+  const untouched = () => db.giftOrder.findUniqueOrThrow({ where: { id: timed.id }, select: { mcfSentAt: true, mcfError: true, mcfAutoTries: true } });
+  assert.deepEqual(await untouched(), { mcfSentAt: null, mcfError: null, mcfAutoTries: 0 });
+  // With time, it goes on the next tick.
+  assert.equal((await autoSendApprovedGifts(tomorrow)).sent, 1);
+  assert.ok(spapi.orders.has(giftReference(timed.id)));
+
+  // Amazon always too slow: the check is sent and cut off by the tick's deadline (retries cannot run past it).
+  // No note, but each such tick counts as a try, so after MAX_AUTO_TRIES ticks the gift goes to a person
+  // instead of being previewed for ever.
+  const { MAX_AUTO_TRIES } = await import("@/lib/mcf-auto");
+  const slow = await gift("auto_slow", new Date(tomorrow.getTime() - 60 * 60_000));
+  const slowRow = () => db.giftOrder.findUniqueOrThrow({ where: { id: slow.id }, select: { mcfSentAt: true, mcfError: true, mcfAutoTries: true } });
+  const savedRetry = { ...RETRY };
+  Object.assign(RETRY, { minAttemptMs: 100, minOrderMs: 300 });
+  spapi.previewDelayMs = 3_000;
+  try {
+    for (let tick = 1; tick <= MAX_AUTO_TRIES; tick++) {
+      const slowStarted = Date.now();
+      const slowTick = await autoSendApprovedGifts(tomorrow, { deadlineMs: 900 });
+      assert.ok(Date.now() - slowStarted < 2_000, "the tick ends at its deadline, not when Amazon answers");
+      assert.deepEqual([slowTick.sent, slowTick.failed, slowTick.leftForPerson], [0, 1, 0], "a request sent and not answered in time is a try");
+      if (tick < MAX_AUTO_TRIES) assert.deepEqual(await slowRow(), { mcfSentAt: null, mcfError: null, mcfAutoTries: tick }, "no note before the last try");
+    }
+    const handed = await slowRow();
+    assert.equal(handed.mcfSentAt, null);
+    assert.equal(handed.mcfAutoTries, 0);
+    assert.match(handed.mcfError ?? "", /could not be reached 3 times in a row \(no answer, or no answer in time\)/);
+    const previewsAfter = spapi.previewCalls;
+    await autoSendApprovedGifts(tomorrow, { deadlineMs: 900 });
+    assert.equal(spapi.previewCalls, previewsAfter, "never previewed again once it is with a person");
+  } finally {
+    spapi.previewDelayMs = 0;
+    Object.assign(RETRY, savedRetry);
+  }
+  assert.ok(!spapi.orders.has(giftReference(slow.id)));
+
+  // Amazon permanently slow but answering (verifier, 9 Dec 2026): the check answers within the deadline but leaves
+  // too little time for the order, so the send is always skipped. Requests were really sent, so each tick is a try
+  // and the gift reaches MAX_AUTO_TRIES instead of being checked on every tick for ever (blocking those behind it).
+  const handedRow = (id: string) => db.giftOrder.findUniqueOrThrow({ where: { id }, select: { mcfSentAt: true, mcfError: true, mcfAutoTries: true } });
+  const sluggish = await gift("auto_sluggish", new Date(tomorrow.getTime() - 60 * 60_000));
+  const refsBefore = sentRefs().length;
+  Object.assign(RETRY, { minAttemptMs: 100, minOrderMs: 600 });
+  spapi.previewDelayMs = 400;
+  try {
+    for (let tick = 1; tick <= MAX_AUTO_TRIES; tick++) {
+      const sluggishTick = await autoSendApprovedGifts(tomorrow, { deadlineMs: 900 });
+      assert.deepEqual([sluggishTick.sent, sluggishTick.failed, sluggishTick.leftForPerson], [0, 1, 0], "a check that answered too slowly to send is a try");
+      if (tick < MAX_AUTO_TRIES) assert.deepEqual(await handedRow(sluggish.id), { mcfSentAt: null, mcfError: null, mcfAutoTries: tick }, "no note before the last try");
+    }
+    const handed = await handedRow(sluggish.id);
+    assert.deepEqual([handed.mcfSentAt, handed.mcfAutoTries], [null, 0]);
+    assert.match(handed.mcfError ?? "", /could not be reached 3 times in a row/);
+  } finally {
+    spapi.previewDelayMs = 0;
+    Object.assign(RETRY, savedRetry);
+  }
+  assert.equal(sentRefs().length, refsBefore, "never ordered");
+  assert.ok(!spapi.orders.has(giftReference(sluggish.id)));
+
+  // The lookup answers slowly, then the preview is refused for too little time (code "deadline"): Amazon was
+  // already asked in this call, so it is a try too, and the gift still reaches MAX_AUTO_TRIES.
+  const lagging = await gift("auto_lagging", new Date(tomorrow.getTime() - 60 * 60_000));
+  Object.assign(RETRY, { minAttemptMs: 300, minOrderMs: 300 });
+  spapi.getDelayMs = 750;
+  spapi.getDelayRef = giftReference(lagging.id);
+  const laggingPreviews = spapi.previewCalls;
+  try {
+    for (let tick = 1; tick <= MAX_AUTO_TRIES; tick++) {
+      const laggingTick = await autoSendApprovedGifts(tomorrow, { deadlineMs: 900 });
+      assert.deepEqual([laggingTick.sent, laggingTick.failed, laggingTick.leftForPerson], [0, 1, 0], "a slow lookup then a deadline refusal is a try");
+      if (tick < MAX_AUTO_TRIES) assert.deepEqual(await handedRow(lagging.id), { mcfSentAt: null, mcfError: null, mcfAutoTries: tick });
+    }
+    assert.equal(spapi.previewCalls, laggingPreviews, "the preview itself was never sent");
+    const handed = await handedRow(lagging.id);
+    assert.deepEqual([handed.mcfSentAt, handed.mcfAutoTries], [null, 0]);
+    assert.match(handed.mcfError ?? "", /could not be reached 3 times in a row/);
+  } finally {
+    spapi.getDelayMs = 0;
+    spapi.getDelayRef = "";
+    Object.assign(RETRY, savedRetry);
+  }
+  assert.ok(!spapi.orders.has(giftReference(lagging.id)));
 
   // Switched off again: nothing more goes.
   await db.brandSettings.update({ where: { brandId: "ridhi" }, data: { mcfAutoSend: false } });

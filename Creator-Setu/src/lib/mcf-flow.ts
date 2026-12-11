@@ -9,20 +9,27 @@ import {
   addressProblems,
   CANCELLABLE_STATUSES,
   cancelOrder,
+  checkSkus,
   countryCode,
   createOrder,
   getOrder,
+  isOutOfTime,
   mcfConfigured,
   McfError,
+  neverAsked,
   NOTE_PACKAGE_STATUSES,
   packageTracking,
-  previewOrder,
+  previewSpeeds,
   PROBLEM_PACKAGE_STATUSES,
+  standardPreview,
   STOPPED_STATUSES,
   type McfAddress,
   type McfItem,
   type McfOrder,
   type McfPreview,
+  type McfSpeedPreview,
+  type SkuCheck,
+  withDeadline,
 } from "@/lib/mcf";
 
 /*
@@ -37,9 +44,21 @@ import {
 
 type GiftForAmazon = { id: string; brandId: BrandId; reference: string; address: McfAddress; items: McfItem[]; createdAt: Date; status: string; mcfSentAt: Date | null };
 
-type Refused = { ok: false; error: string };
-/** What Amazon would charge and when the gift would arrive, or why not. */
-export type McfPreviewResult = { ok: true; preview: McfPreview; alreadyAtAmazon: boolean } | Refused;
+/**
+ * outOfTime: the run's time ran out before Amazon was asked or answered; nothing was ordered and nothing written
+ * on the gift (try again later). timedOut (only with outOfTime): Amazon was asked something in this call (a request
+ * was cut off waiting for its answer, or an earlier request in the same call had answered slowly) and the time ran
+ * out, as opposed to Amazon never being asked at all; mcf-auto counts that as a try.
+ */
+type Refused = { ok: false; error: string; outOfTime?: boolean; timedOut?: boolean };
+/** The outOfTime / timedOut marks for an out-of-time error; answered: an earlier request in the same call answered. */
+const outOfTimeMarks = (error: unknown, answered = false) => ({ outOfTime: true as const, timedOut: answered || !neverAsked(error) });
+/**
+ * What Amazon would charge and when the gift would arrive, or why not. preview is the Standard speed (what a
+ * send uses); speeds has every speed Amazon offered; stock is each item's live FBA stock when asked for
+ * (null when not asked or Amazon could not say: the preview still counts).
+ */
+export type McfPreviewResult = { ok: true; preview: McfPreview; alreadyAtAmazon: boolean; speeds: McfSpeedPreview[]; stock: SkuCheck[] | null } | Refused;
 /** The order reference Amazon accepted, or why not. */
 export type McfSendResult = { ok: true; reference: string } | Refused;
 
@@ -104,21 +123,38 @@ async function lookup(brandId: BrandId, reference: string): Promise<McfOrder | n
  * already has this order (uploaded with the file); then the gift is only
  * linked, unless Amazon stopped that order, which a person must look at.
  */
-export async function previewGiftForAmazon(giftId: string, scope: BrandScope): Promise<McfPreviewResult> {
+export async function previewGiftForAmazon(giftId: string, scope: BrandScope, options: { withStock?: boolean } = {}): Promise<McfPreviewResult> {
   const loaded = await loadForAmazon(giftId, scope);
   if (!loaded.ok) return loaded;
   if (loaded.gift.status !== "approved" || loaded.gift.mcfSentAt) return { ok: false, error: "Only an approved gift that has not gone to Amazon yet can be sent." };
-  try {
-    const existing = await getOrder(loaded.gift.brandId, loaded.gift.reference);
-    if (existing && STOPPED_STATUSES.has(existing.status)) {
-      return { ok: false, error: `Amazon already has an order ${loaded.gift.reference}, and it is ${existing.status.toLowerCase()}. Check it in Seller Central before sending this gift.` };
+  const { gift } = loaded;
+  // One time limit for the whole check, so the button answers within about 9 seconds.
+  // Amazon answered the first question: a later out-of-time refusal still followed a real request (a slow Amazon).
+  let answered = false;
+  return withDeadline(PREVIEW_MS, async (): Promise<McfPreviewResult> => {
+    try {
+      const existing = await getOrder(gift.brandId, gift.reference);
+      answered = true;
+      if (existing && STOPPED_STATUSES.has(existing.status)) {
+        return { ok: false, error: `Amazon already has an order ${gift.reference}, and it is ${existing.status.toLowerCase()}. Check it in Seller Central before sending this gift.` };
+      }
+      if (existing) return { ok: true, alreadyAtAmazon: true, preview: { fulfillable: true, feesUsd: null, earliestArrival: null, latestArrival: null, reasons: [] }, speeds: [], stock: null };
+      // Every speed and (for a person at the button) each item's stock, asked at the same time.
+      const [speeds, stock] = await Promise.all([
+        previewSpeeds(gift.brandId, gift.address, gift.items),
+        options.withStock ? checkSkus(gift.brandId, gift.items.map((item) => item.sellerSku)).catch(() => null) : Promise.resolve(null),
+      ]);
+      return { ok: true, alreadyAtAmazon: false, preview: standardPreview(speeds), speeds, stock };
+    } catch (error) {
+      return isOutOfTime(error) ? { ok: false, error: plain(error), ...outOfTimeMarks(error, answered) } : { ok: false, error: plain(error) };
     }
-    if (existing) return { ok: true, alreadyAtAmazon: true, preview: { fulfillable: true, feesUsd: null, earliestArrival: null, latestArrival: null, reasons: [] } };
-    return { ok: true, alreadyAtAmazon: false, preview: await previewOrder(loaded.gift.brandId, loaded.gift.address, loaded.gift.items) };
-  } catch (error) {
-    return { ok: false, error: plain(error) };
-  }
+  });
 }
+
+/** Time limits (ms) that keep a button press under about 9 seconds: the check; the send; the look after a send that failed. */
+const PREVIEW_MS = 8_500;
+const SEND_MS = 6_500;
+const LOOKUP_AFTER_MS = 2_500;
 
 const UNCONFIRMED = "Not confirmed with Amazon yet. The portal checks again within the hour; do not send it again.";
 
@@ -137,14 +173,28 @@ export async function sendGiftToAmazon(giftId: string, scope: BrandScope, userId
 
   const comment = `A gift from ${brandName(gift.brandId)}. Thank you for creating with us!`;
   let status = "Received";
+  let orderAsked = false;
   try {
-    // An order Amazon already has (sent with the Amazon file) is only linked.
-    const existing = await getOrder(gift.brandId, gift.reference);
-    if (existing) status = existing.status;
-    else await createOrder(gift.brandId, { sellerFulfillmentOrderId: gift.reference, displayableOrderDate: gift.createdAt, comment, address: gift.address, items: gift.items });
+    await withDeadline(SEND_MS, async () => {
+      // An order Amazon already has (sent with the Amazon file) is only linked.
+      const existing = await getOrder(gift.brandId, gift.reference);
+      if (existing) status = existing.status;
+      else {
+        orderAsked = true;
+        await createOrder(gift.brandId, { sellerFulfillmentOrderId: gift.reference, displayableOrderDate: gift.createdAt, comment, address: gift.address, items: gift.items });
+      }
+    });
   } catch (error) {
+    // Out of time before the order could have reached Amazon (it was never asked for, or there was no time
+    // left to send it, code "deadline"): nothing was ordered, so the claim is given back with no note.
+    // An order request cut off on the way ("timeout") may have reached Amazon and goes through the look below.
+    if (isOutOfTime(error) && (!orderAsked || (error instanceof McfError && error.code === "deadline"))) {
+      await db.giftOrder.update({ where: { id: gift.id }, data: { mcfSentAt: null, mcfError: null } });
+      return { ok: false, error: `Not sent: ${plain(error)}`, ...outOfTimeMarks(error) };
+    }
     // A lost answer may still mean Amazon took the order; a refusal may mean Amazon already has it.
-    const after = await lookup(gift.brandId, gift.reference);
+    // This look gets its own short time limit, so it still happens when the send used up its own.
+    const after = await withDeadline(LOOKUP_AFTER_MS, () => lookup(gift.brandId, gift.reference));
     if (after === "unknown") {
       await db.giftOrder.update({ where: { id: gift.id }, data: { mcfError: UNCONFIRMED } });
       return { ok: false, error: `Amazon did not answer clearly (${plain(error)}). ${UNCONFIRMED}` };
@@ -226,6 +276,11 @@ const STALE_CLAIM_MS = 2 * 60 * 1000;
  * first, so the rest are seen on the next run.
  */
 export async function syncAmazonOrders(now = new Date(), options: { brandIds?: string[]; budgetMs?: number; firstGiftId?: string | null } = {}): Promise<SyncSummary> {
+  // A call started just before the budget runs out may still finish, but never more than 3 seconds past it.
+  return withDeadline((options.budgetMs ?? 5_000) + 3_000, () => syncWithinBudget(now, options));
+}
+
+async function syncWithinBudget(now: Date, options: { brandIds?: string[]; budgetMs?: number; firstGiftId?: string | null }): Promise<SyncSummary> {
   const summary: SyncSummary = { checked: 0, linked: 0, released: 0, shipped: 0, delivered: 0, problems: 0, failed: 0 };
   const brands = BRANDS.map((brand) => brand.id).filter((id) => mcfConfigured(id) && (!options.brandIds || options.brandIds.includes(id)));
   if (brands.length === 0) return summary;
@@ -313,6 +368,16 @@ export async function syncAmazonOrders(now = new Date(), options: { brandIds?: s
         data: { mcfStatus: order.status, mcfCheckedAt: now, mcfPackageNumber: packageNumber, mcfPackageStatus: packageStatus, mcfError: null, ...(trackingLink ? { trackingLink } : {}), ...(note ? { trackingStatus: note } : {}) },
       });
     } catch (error) {
+      // Out of time for this run: no error is written on the gift and the run stops. When the request was
+      // sent and cut off by the run's deadline, the gift is still marked as checked (no error), so a gift
+      // whose lookup is always slow goes to the back of the queue instead of blocking the gifts behind it.
+      // When Amazon was never asked (code "deadline"), the gift is left exactly as it was.
+      // A try that ran into its own 8-second limit with the deadline still ahead (possible for "Check Amazon
+      // now", whose first try has the full time) is not out of time: it is written below as an error.
+      if (isOutOfTime(error)) {
+        if (!neverAsked(error)) await db.giftOrder.update({ where: { id: gift.id }, data: { mcfCheckedAt: now } });
+        break;
+      }
       summary.failed += 1;
       await db.giftOrder.update({ where: { id: gift.id }, data: { mcfCheckedAt: now, mcfError: plain(error) } });
       // Amazon is busy: stop for this run rather than hammer it.

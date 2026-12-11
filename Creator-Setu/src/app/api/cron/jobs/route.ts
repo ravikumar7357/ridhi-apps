@@ -39,9 +39,11 @@ export async function GET(request: Request) {
   // Automatic orders (only brands an admin switched on, with keys) run on the other ticks of the hour, never in
   // the same run as the hourly check, so the two never add up past the function's time limit.
   const autoBudgetMs = Math.min(4_000, 8_000 - (Date.now() - started));
+  // Every Amazon call it makes (retries included) must end by about 9 seconds into the tick.
+  const autoDeadlineMs = Math.min(autoBudgetMs + 3_000, 9_000 - (Date.now() - started));
   const autoSend =
     !amazon && now.getUTCMinutes() >= 10 && autoBudgetMs > 1_500 && BRANDS.some((brand) => mcfConfigured(brand.id))
-      ? await autoSendApprovedGifts(now, { budgetMs: autoBudgetMs })
+      ? await autoSendApprovedGifts(now, { budgetMs: autoBudgetMs, deadlineMs: autoDeadlineMs })
       : null;
   // Creators' Dropbox folders (when Dropbox is connected): whatever time is left, at most three seconds.
   // A folder not reached is checked on the next tick; each folder is looked at once every ten minutes at most.
