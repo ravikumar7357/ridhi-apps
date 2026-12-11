@@ -191,8 +191,7 @@ function vprGroupItems(items) {
 /** THE GRID (Ravi, 11 Dec: his own sheet — Image, Item, Order Date, Due Date, Order Number, Size, Ordered, Sent by
  * printer, To receive, Receive, plain cells, "mere picture ki tarah hubahub"): the banner heading and the SKU sub-row
  * are gone — Image and Item merge (rowspan) over every order of one SKU cluster instead, so the picture and what it is
- * are said once, not repeated per order. The FIFO combined-receive control (vprComboHtml) that used to sit on the
- * sub-row now sits inside that same merged Item cell. */
+ * are said once, not repeated per order. */
 const VPR_GRID_COLS = ['Image', 'Item', 'Order Date', 'Due Date', 'Order Number', 'Size', 'Ordered', 'Sent by printer', 'To receive'];
 function vprGridImgInner(l, run) {
   if (l.img) return `<img src="${esc(ptImgSrc(l.img, 48))}" alt="" loading="lazy" style="width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--line)">`;
@@ -205,12 +204,11 @@ function vprGridItemHtml(l, run) {
   return [vpColour(l), what, tail].filter(Boolean).map(esc).join('<br>');
 }
 function vprSkuCluster(items, may) {
-  const first = items[0], run = first.o.orderType === 'running', orders = new Set(items.map(x => x.o.orderNo || x.o.id)).size;
-  const combo = may && orders > 1 ? vprComboHtml(items, run ? 'm' : 'pcs') : '';
+  const first = items[0], run = first.o.orderType === 'running';
   const span = n => n > 1 ? ` rowspan="${n}"` : '';
   return items.map((x, k) => {
     const lead = k === 0 ? `<td${span(items.length)} style="text-align:center;vertical-align:middle">${vprGridImgInner(first.l, run)}</td>`
-      + `<td${span(items.length)} style="text-align:center;vertical-align:middle;font-size:12px;line-height:1.4">${vprGridItemHtml(first.l, run)}${combo}</td>` : '';
+      + `<td${span(items.length)} style="text-align:center;vertical-align:middle;font-size:12px;line-height:1.4">${vprGridItemHtml(first.l, run)}</td>` : '';
     return '<tr>' + lead + vprGridLine(x.o, x.l, x.i, x.due, may) + '</tr>';
   }).join('');
 }
@@ -231,73 +229,6 @@ function vprGridLine(o, l, i, due, may) {
     + vpToReceiveCell(ord, rc, unit)
     + (may ? vprRecvCell(o, l, o.id + '|' + i) : '');
 }
-/* FIFO, ONE BOX (Ravi, 11 Dec: "order fulfilment FIFO method se karna hai ... qty sirf ek jagah daalo jisse uska time
- * bache"): one figure for the whole SKU, given to its own orders oldest-first, each up to its own real cap (vprOffer) —
- * exactly the same call (vprReceiveLine) and the same cap every single order's own Receive box already uses, just run
- * for each order in turn until the figure runs out. Nothing is merged in the data; every save still lands on its own
- * order. Held fabric (vprHeldOf) asks its own "yes" dialog, which a loop cannot show mid-flight, so the combined box
- * is left out whenever any member order has fabric held — those stay on their own row, received one at a time as today. */
-function vprComboOffer(items) {
-  if (!vprReady()) return null;
-  const sorted = items.slice().sort((a, b) => String(a.o.at || a.o.orderDate || '9999').localeCompare(String(b.o.at || b.o.orderDate || '9999'))
-    || String(a.o.orderNo || a.o.id).localeCompare(String(b.o.orderNo || b.o.id)));
-  const parts = sorted.map(x => ({ id: x.o.id + '|' + x.i, v: vprOffer(x.o, x.l) })).filter(p => p.v.t.length && p.v.most > 0);
-  if (parts.length < 2 || parts.some(p => vprHeldOf(p.id).length)) return null;
-  const most = flowR2(parts.reduce((s, p) => s + p.v.most, 0));
-  return most > 0 ? { ids: parts.map(p => p.id), most } : null;
-}
-function vprComboHtml(items, unit) {
-  const c = vprComboOffer(items); if (!c) return '';
-  const key = c.ids.join(','), q = n => flowQtyTxt(n, unit);
-  if (VPR.saving === 'combo:' + key) return ' <span class="muted" style="font-size:11px">Saving…</span>';
-  return ` <span style="display:inline-flex;gap:4px;align-items:center;margin-left:6px">`
-    + `<input data-vprcombobox="${esc(key)}" type="number" min="${unit === 'pcs' ? 1 : 0.01}" max="${esc(String(c.most))}" step="${unit === 'pcs' ? 1 : 0.01}" placeholder="0" style="width:64px;padding:3px 6px;font-size:12px;text-align:right" aria-label="How much came, for every one of its orders, oldest first">`
-    + `<button type="button" data-vprcombo="${esc(key)}" data-unit="${esc(unit)}" style="width:auto;padding:4px 10px;font-size:12px">Receive — oldest order first</button></span>`
-    + `<div style="font-size:10.5px;color:var(--muted,#6b7686);margin-top:2px">one figure, given to its orders oldest first — at most ${esc(q(c.most))}</div>`;
-}
-/** Give one figure to a SKU's own orders, oldest first (the order `ids` already comes in), each up to its own real cap
- * (vprOffer) — the same call and the same cap every single order's own Receive box already uses, run once per order
- * until the figure runs out or an order refuses it. Returns what was actually received, what was left over (an order's
- * cap shrank between the box being drawn and the button being pressed), and where it stopped on a refusal. */
-async function vprComboReceive(ids, unit, qty, rows) {
-  let remaining = flowR2(qty), done = 0, stoppedAt = '';
-  for (const id of ids) {
-    if (!(remaining > 0)) break;
-    const [oid, i] = id.split('|'), o = (rows || VP.rows || []).find(r => r && r.id === oid), l = o && voLines(o)[+i];
-    if (!l) continue;
-    const v = vprOffer(o, l); if (!(v.most > 0)) continue;
-    let share = flowR2(Math.min(remaining, v.most));
-    if (unit === 'pcs') share = Math.floor(share + 1e-9);
-    if (!(share > 0)) continue;
-    const er = await vprReceiveLine(id, share, rows);
-    if (er) { stoppedAt = `${o.orderNo || o.id}: ${er}`; break; }
-    remaining = flowR2(remaining - share); done = flowR2(done + share);
-  }
-  return { done, remaining, stoppedAt };
-}
-if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('click', async e => {
-  const t = e.target; if (!t || !t.closest) return;
-  const combo = t.closest('[data-vprcombo]'); if (!combo || combo.disabled) return;
-  e.preventDefault();
-  const key = combo.getAttribute('data-vprcombo'), ids = key.split(',').filter(Boolean), unit = combo.getAttribute('data-unit') || 'pcs';
-  const box = document.querySelector(`input[data-vprcombobox="${CSS.escape(key)}"]`);
-  const qty = flowR2(+(box ? box.value : 0) || 0);
-  if (!(qty > 0)) { vprSay('Type how much came.'); return; }
-  if (unit === 'pcs' && qty !== Math.round(qty)) { vprSay('Pieces are whole.'); return; }
-  if (VPR.saving) { vprSay('Still saving the last receive — wait a moment.'); return; }
-  VPR.saving = 'combo:' + key; renderVp();
-  let r; try { r = await vprComboReceive(ids, unit, qty, VP.rows); } finally { VPR.saving = ''; }
-  if (r.done > 0 && typeof flowVoProgSync === 'function') flowVoProgSync();
-  if (r.stoppedAt) { renderVp(); vprSay(`Received ${flowQtyTxt(r.done, unit)} before it stopped — ${r.stoppedAt}`); return; }
-  if (!(r.done > 0)) { renderVp(); vprSay('Nothing was received — press Refresh.'); return; }
-  const left = r.remaining > 1e-6 ? ` ${esc(flowQtyTxt(r.remaining, unit))} more than its orders could take right now was not received — press Refresh and try the rest again.` : '';
-  VPR.said = `Received ${flowQtyTxt(r.done, unit)}, oldest order first.${left} The printer's portal shows it in a few seconds.`;
-  renderVp(); vprSay('');
-});
-if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('input', e => {
-  const t = e.target; if (!t || !t.dataset || t.dataset.vprcombobox == null || !t.max) return;
-  if (+t.value > +t.max) t.value = t.max;
-});
 /** One grid for every tab (Ravi, 11 Dec, his own sheet): Image and Item merge over every order of one SKU cluster
  * (running cloth clustered by fabric+direction+colour, cut pieces by SKU — the same key vpProductBoard uses), every
  * other column stays one row per order, Receive at the end. */
