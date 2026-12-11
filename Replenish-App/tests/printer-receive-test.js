@@ -30,7 +30,7 @@ const PARTS = [line(VO, 'const voLines ='), line(VO, 'const voParts ='), line(VP
   line(PR, 'let VPR_IX ='), cut(PR, 'vprDueIndex'), cut(PR, 'vprTargets'), cut(PR, 'vprOffer'), cut(PR, 'vprKeysPending'), cut(PR, 'vprReceiveLine'), cut(PR, 'vprSplit'), cut(PR, 'vprShareOut'),
   cut(PR, 'vprWholePieces'), cut(PR, 'vprRoundMetres'), line(PR, 'const vprOnlyGiven ='), cut(PR, 'vprRecvCell'), cut(PR, 'vprPendingAll'), cut(PR, 'vprReceiveFor'),
   line(VP, 'const VP_SHEET_COLS ='), line(VP, 'const VP_SHEET_NUM ='), line(VP, 'const VP_SHEET_EMPTY ='), cut(VP, 'vpSheetLines'), cut(VP, 'vpSheetCells'), cut(VP, 'vpOrderLabel'), cut(VP, 'vpTotalNote'), cut(VP, 'vpToReceiveCell'), line(VP, 'const vpToReceive ='), line(VP, 'const vpOnTheWay ='), cut(VP, 'vpSheetTable'), line(VP, 'const vpColour ='), cut(VP, 'vpPicSku'),
-  cut(PR, 'vprGroupKey'), cut(PR, 'vprGroupItems'), line(PR, 'const VPR_GRID_COLS ='), cut(PR, 'vprGridImgInner'), cut(PR, 'vprGridItemHtml'), cut(PR, 'vprSkuCluster'), line(PR, 'const VPR_SEEN ='), cut(PR, 'vprGridLine'), cut(PR, 'vprHeldOf'), cut(PR, 'vprComboOffer'), cut(PR, 'vprComboHtml'),
+  cut(PR, 'vprGroupKey'), cut(PR, 'vprGroupItems'), line(PR, 'const VPR_GRID_COLS ='), cut(PR, 'vprGridImgInner'), cut(PR, 'vprGridItemHtml'), cut(PR, 'vprSkuCluster'), line(PR, 'const VPR_SEEN ='), cut(PR, 'vprGridLine'), cut(PR, 'vprHeldOf'),
   cut(PR, 'vprSplitHint'), cut(PR, 'vprSheet'), cut(PR, 'vprReceive'), cut(PR, 'vprBarSync'), cut(PR, 'vprTabSync'), line(PR, 'const VPR_HIST ='), line(PR, 'const vprHistRows ='), cut(PR, 'vprHistTotals'), cut(PR, 'vprHistHtml'), (src => { const i = src.indexOf('const VP_DUE_ONLY ='); return src.slice(i, src.indexOf('\n};', i) + 3); })(VP), cut(VP, 'vpDueOnlyOk'), cut(VP, 'vpDueChip'), cut(VP, 'vpRejNote'), line(PR, 'const VPR_REJ_REASONS ='), line(PR, 'const VPR_REJ ='), cut(PR, 'vprReject'), line(PR, 'const vprRejLink ='), cut(PR, 'vprFabricOf'), cut(PR, 'vprHistRejects'), line(PR, 'const vprIsoOfDmy ='), line(PR, 'const vprSkuFabric ='), cut(PR, 'vprHistOld'), (src => { const i = src.indexOf('const vprHistAll ='); return src.slice(i, src.indexOf('\nfunction', i) + 1); })(PR), cut(PR, 'vprRejSeen'), line(PR, 'const vprHistId ='), (src => { const i = src.indexOf('const vprHistEditLink ='); return src.slice(i, src.indexOf('function vprHistEditForm', i)); })(PR), cut(PR, 'vprRejectReceived'), line(PR, 'const vprRejPending ='), (src => { const i = src.indexOf('const flowMixTxt ='); return src.slice(i, src.indexOf("'0'; };", i) + 7); })(FR)].join('\n');
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) { pass++; console.log('  PASS ' + n); } else { fail++; console.log('  FAIL ' + n + (d ? ' — ' + d : '')); } };
@@ -241,17 +241,17 @@ const L = { lineId: 'a', sku: 'X', qty: 4 };
     ok('pressed twice before the first save is back: one save, the second is told to wait', D.saves.length === 1 && !r1 && /Still saving/.test(r2), JSON.stringify([r1, r2, D.saves.length]));
     ok('a line gone from the screen is refused', /not on screen any more/.test(await at(o5).vprReceive('zz|0', 5)));
 
-    /* SAME SKU, TWO ORDERS (11 Dec, his own sheet): Image and Item merge (rowspan) over every order of one SKU cluster — the
-     * banner heading and the SKU sub-row are gone — and the FIFO combined-receive box (vprComboHtml) sits inside that merged
-     * Item cell once there is more than one order for it. */
+    /* SAME SKU, TWO ORDERS (11 Dec, his own sheet; FIFO combo box removed again 11 Dec — Ravi: "ye button yaha nahi hona
+     * chahiye"): Image and Item merge (rowspan) over every order of one SKU cluster — the banner heading and the SKU
+     * sub-row are gone, and nothing but the picture and what it is sits in that merged Item cell. */
     {
       const D16b = due('B2B-6__P16', 5, 5), D18b = due('B2B-6__P18', 3, 3);
       const o6 = { id: 'o6', vendorCode: 'P1', orderNo: 'VPO-20', orderType: 'running', orderDate: '01/12/2026', at: '2026-12-01', vSent: { k: mb(3) }, recv: {},
         lines: [{ lineId: 'a', sku: 'RBPSF9-H-82', fabricType: 'Sheeting 82', meters: 8, flowPart: 'B2B-6__P16|body+B2B-6__P18|body' }] };
       const sh2 = load({ rows: [o5d, o6], due: [D16, D18, D16b, D18b], me: { tabs: ['flchl'] }, vp: { viewAs: true }, master: {} }).vprSheet([o5d, o6], {});
       const tb2 = sh2.slice(sh2.indexOf('<tbody>'));
-      ok('two orders, one SKU: Image and Item merge into one rowspan="2" cell, with the FIFO combo box inside it, and two data rows follow',
-        (tb2.match(/<td rowspan="2"[^>]*>/g) || []).length === 2 && /data-vprcombobox="[^"]+,[^"]+"/.test(tb2) && /data-vprcombo="[^"]+,[^"]+"/.test(tb2)
+      ok('two orders, one SKU: Image and Item merge into one rowspan="2" cell, no combo box, and two data rows follow',
+        (tb2.match(/<td rowspan="2"[^>]*>/g) || []).length === 2 && !/data-vprcombo/.test(tb2)
         && (tb2.match(/<tr>/g) || []).length === 2, tb2.slice(0, 900));
     }
   }
