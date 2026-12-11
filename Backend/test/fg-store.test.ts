@@ -59,6 +59,21 @@ test('count in: the count must match; once only; marker and confirmation togethe
   await assert.rejects(countOrReturnTransfer('s@x.com', { requestId: rid(), op: 'count', id: 'NOPE', counted: 1 }, deps(db)), /gone/);
 });
 
+test('From QC, to accept (fgacc): may count in and send back, and nothing else in the store', async () => {
+  const acc = { replTabs: ['fgacc'] };
+  const db = fakeTxDb({ ...SENT, ...MASTER });
+  const a = await countOrReturnTransfer('s@x.com', { requestId: rid(), op: 'count', id: 'T1', counted: 12 }, deps(db, acc));
+  assert.deepEqual([a.qty, db.store['pt_fgiLedger/T1'].confirmed], [12, true]);
+  const back = fakeTxDb({ ...SENT, 'pt_pressInventory/p1': { ...PRESS['pt_pressInventory/p1'], transferredQty: 22 } });
+  assert.equal((await countOrReturnTransfer('s@x.com', { requestId: rid(), op: 'back', id: 'T1', remarks: 'wrong colour' }, deps(back, acc))).gaveBack, true);
+  // not send from press, not opening stock, and a vendor login with the box is still refused
+  await assert.rejects(transferToStore('s@x.com', { requestId: rid(), picks: [{ id: 'p1', qty: 5 }] }, deps(fakeTxDb(PRESS), acc)), new RegExp(FGI_NO_SEND.slice(0, 25)));
+  await assert.rejects(addOpeningStock('s@x.com', { requestId: rid(), lines: [{ sku: 'RPC165-2020', qty: 5 }] }, deps(db, acc)), new RegExp(FGI_NO_EDIT.slice(0, 25)));
+  await assert.rejects(countOrReturnTransfer('s@x.com', { requestId: rid(), op: 'count', id: 'T1', counted: 12 }, deps(fakeTxDb(SENT), { ...acc, vendor: true })), new RegExp(FGI_NO_EDIT.slice(0, 25)));
+  // another section is not the box
+  await assert.rejects(countOrReturnTransfer('s@x.com', { requestId: rid(), op: 'count', id: 'T1', counted: 12 }, deps(fakeTxDb(SENT), { replTabs: ['fgi'] })), new RegExp(FGI_NO_EDIT.slice(0, 25)));
+});
+
 test('send back: a reason is needed; the pieces go back to the press row; then it cannot be counted in', async () => {
   const db = fakeTxDb({ ...SENT, 'pt_pressInventory/p1': { ...PRESS['pt_pressInventory/p1'], transferredQty: 22 } });
   await assert.rejects(countOrReturnTransfer('s@x.com', { requestId: rid(), op: 'back', id: 'T1', remarks: ' ' }, deps(db)), /Say why/);

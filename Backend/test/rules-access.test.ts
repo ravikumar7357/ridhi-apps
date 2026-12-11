@@ -172,7 +172,11 @@ test('firestore tabs, perms and config', () => {
   assert.equal(canRead({ email: 'v@x.com' }, 'config/flags').ok, false);
   assert.equal(canRead({ email: 'w@x.com', fsPerms: { tabs: ['weekly'] } }, 'audit/weekly').ok, true);
   assert.equal(canRead({ email: 'w@x.com', fsPerms: { tabs: ['weekly'] } }, 'audit/RIDHI').ok, false);
-  assert.equal(canSave({ email: 'b@x.com', fsPerms: { tabs: ['bsr'] } }, 'bsrweeks/2026-W40', {}, null).ok, true);
+  assert.equal(canSave({ email: 'b@x.com', fsPerms: { tabs: ['bsr'] } }, 'bsrweeks/2026-W40', null, { a: 1 }).ok, true);
+  // a bsr week is created and updated, never deleted (firestore.rules names the methods; delete has no rule)
+  assert.equal(canSave({ email: 'b@x.com', fsPerms: { tabs: ['bsr'] } }, 'bsrweeks/2026-W40', { a: 1 }, { a: 2 }).ok, true);
+  assert.equal(canSave({ email: 'b@x.com', fsPerms: { tabs: ['bsr'] } }, 'bsrweeks/2026-W40', { a: 1 }, null).ok, false);
+  assert.equal(canSave({ email: 'n@x.com', fsPerms: { tabs: ['shop'] } }, 'bsrweeks/2026-W40', null, { a: 1 }).ok, false);
   assert.deepEqual(canRead(h, 'nothere/doc'), { ok: false, why: 'No rule allows this path.' });
   assert.equal(canRead(h, 'health').ok, false);
   assert.equal(canRead(h, 'health/RIDHI/sub').ok, false);

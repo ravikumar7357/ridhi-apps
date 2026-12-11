@@ -397,6 +397,11 @@ function creatorOp(f: Fs, ref: string, kind: WriteKind, old: unknown, nu: unknow
   if (!has(amazon, 'orderId')) return { ok: true, why: '' };
   return amazon['orderId'] !== '' ? { ok: false, why: WHY.creatorDelete } : { ok: true, why: '' };
 }
+/** bsrweeks: bsr may create and update a week; nobody may delete one. */
+function bsrWeekOp(f: Fs, _doc: string, kind: WriteKind): AccessAnswer {
+  if (!f.can('bsr')) return { ok: false, why: tabWhy('bsr') };
+  return kind === 'delete' ? { ok: false, why: 'A BSR week cannot be deleted.' } : { ok: true, why: '' };
+}
 function sameValue(a: unknown, b: unknown): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
@@ -464,8 +469,9 @@ export const FS_RULES: FsRule[] = [
   R('audit', 'skumeta', (f) => f.canReplTab('shopbkt'), undefined, 'replTab shopbkt (ERP SQL only)', '', tabWhy('shop'), tabWhy('shop'), { sqlOnly: true }),
   RW('audit', 'skuloc', anyTab('shop', 'adj', 'audit'), 'shop, adj or audit', tabWhy('shop')),
   RW('bsr', undefined, anyTab('bsr'), 'bsr', tabWhy('bsr')),
-  // "allow delete: if false" beside "allow write: if can('bsr')" adds nothing: Firestore ORs the two, so bsr may delete.
-  RW('bsrweeks', undefined, anyTab('bsr'), 'bsr (the "delete: false" line does not take delete away)', tabWhy('bsr')),
+  // firestore.rules now names the methods (read, create, update: can('bsr')); delete has no rule, so it is refused. (Before, "allow delete: if false"
+  // beside "allow write" took nothing away: Firestore ORs allow rules, so bsr could delete.) Live only once that rule is deployed.
+  R('bsrweeks', undefined, anyTab('bsr'), undefined, 'bsr', 'bsr (create, update); delete refused', tabWhy('bsr'), tabWhy('bsr'), { writeOp: bsrWeekOp }),
   R('config', 'replapi', (f) => f.canRepl, NEVER, 'canRepl', 'never', WHY.repl, WHY.never),
   R('config', 'api', (f) => f.canAny || f.canRepl, NEVER, 'canAny or canRepl', 'never', WHY.repl, WHY.never),
   R('repl', undefined,

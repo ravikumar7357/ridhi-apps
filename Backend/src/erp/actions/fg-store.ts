@@ -21,7 +21,7 @@ import { txKit, requestKey, valuesOf, CHANGED } from './tx-kit.ts';
 
 export const FGI_NO_EDIT = 'Only somebody with "Can edit finished goods" (or an admin) can change the store. Ask an admin to switch it on for your account.';
 export const FGI_NO_SEND = 'Only an admin can send finished pieces to the store.';
-export interface Perms { admin?: boolean; vendor?: boolean; fgiEdit?: boolean }
+export interface Perms { admin?: boolean; vendor?: boolean; fgiEdit?: boolean; replTabs?: string[] }
 export interface FgDeps {
   tx: <T>(work: (sql: Sql) => Promise<T>, asEmail: string) => Promise<T>;
   perms: (email: string) => Promise<Perms | null>;
@@ -53,10 +53,15 @@ export function fgStock(rows: any[], sku: string) {
 }
 const pressLeft = (r: any) => Math.max(0, (parseInt(r?.pieces, 10) || 0) - num(r?.transferredQty));
 
-async function allowed(email: string, d: AccessDeps, need: 'send' | 'edit') {
+/* need: 'send' = admin only; 'edit' = admin or "Can edit finished goods"; 'accept' = 'edit' OR the "From QC, to accept" box (fgacc), which is the
+ * person who counts in what passed QC (or sends it back) and does nothing else in the store — so ONLY count-in / send-back use 'accept'
+ * (decision 1 of the 9 Dec checklist, settled the way the page's own words say: Access box "From QC, to accept", core/auth.js). */
+async function allowed(email: string, d: AccessDeps, need: 'send' | 'edit' | 'accept') {
   const p = await d.perms(email);
   if (!p || p.vendor) throw new Error(need === 'send' ? FGI_NO_SEND : FGI_NO_EDIT);
-  if (need === 'send' ? p.admin !== true : !(p.admin === true || p.fgiEdit === true)) throw new Error(need === 'send' ? FGI_NO_SEND : FGI_NO_EDIT);
+  const edit = p.admin === true || p.fgiEdit === true;
+  const accept = edit || (Array.isArray(p.replTabs) && p.replTabs.includes('fgacc'));
+  if (need === 'send' ? p.admin !== true : !(need === 'accept' ? accept : edit)) throw new Error(need === 'send' ? FGI_NO_SEND : FGI_NO_EDIT);
 }
 type AccessDeps = Pick<FgDeps, 'perms'>;
 
@@ -125,7 +130,7 @@ export function checkCount(x: any): string {
 export async function countOrReturnTransfer(email: string, x: CountInput, d: FgDeps): Promise<{ ok: true; repeat: boolean; sku: string; qty: number; gaveBack?: boolean }> {
   const bad = checkCount(x);
   if (bad) throw new Error(bad);
-  await allowed(email, d, 'edit');
+  await allowed(email, d, 'accept');
   const nowIso = new Date(d.now()).toISOString(), key = requestKey(email, 'fg-count', x.requestId);
   return d.tx(async sql => {
     const t = txKit(sql);
