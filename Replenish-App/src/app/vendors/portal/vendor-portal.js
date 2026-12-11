@@ -778,10 +778,9 @@ function vpCustomSheet(rows, f) {
   return `<div class="card xlwrap" style="padding:0"><table class="xl"><thead><tr>${COLS.map(h => `<th${['Ordered', 'Sent by you', 'Received by Ridhi'].includes(h) ? ' class="num"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${out.join('')}</tbody></table></div>`;
 }
 
-/* THE ORDER SHEET (21 Nov, the sketch: Date, Image, Order Number, Item, Ordered, Sent by printer, Received, Due Date). One row a line, the
- * same eight columns for the office's Printer's view (vprSheet adds Receive) and the printer's own sign-in (vpOrderSheet adds Send now
- * and Your date), so both sides talk about the same figures. The oldest due date first; late lines red, due-soon yellow. */
-const VP_SHEET_COLS = ['Date', 'Image', 'Order Number', 'Item', 'Ordered', 'Sent by printer', 'To receive', 'Due Date'];
+/* THE ORDER SHEET: one row a line, oldest due date first, late lines red, due-soon yellow. Since 11 Dec the office's
+ * Printer's view (vprSheet, adds Receive) and the printer's own sign-in (vpOrderSheet, adds Send now and Your date)
+ * share the one grid (VPR_GRID_COLS, vprSkuCluster/vprGridLine in printer-receive.js) — same figures, same layout. */
 const VP_SHEET_NUM = ['Ordered', 'Sent by printer', 'To receive', 'Pending with you'];
 const VP_SHEET_EMPTY = '<div class="card" style="padding:34px;text-align:center;color:var(--muted)">No line to show.</div>';
 /** Every line of these orders that belongs on the tab on screen, oldest due date first. */
@@ -798,22 +797,6 @@ function vpSheetLines(rows, f) {
     return items.sort((a, b) => sentAt(a).localeCompare(sentAt(b)) || dueIso(a).localeCompare(dueIso(b)) || String(a.o.orderNo || a.o.id).localeCompare(String(b.o.orderNo || b.o.id)));
   }
   return items.sort((a, b) => dueIso(a).localeCompare(dueIso(b)) || String(a.o.orderNo || a.o.id).localeCompare(String(b.o.orderNo || b.o.id)));
-}
-/** The eight cells of the sketch for one line; note goes under the order number (where a save on that order is answered). */
-function vpSheetCells(o, l, note) {
-  const run = o.orderType === 'running', unit = run ? 'm' : 'pcs', due = voDueOf(o, l), ord = vpOrdOf(o, l), rc = vpRecvOf(l, o);
-  const what = run ? [l.fabricType, l.printDirection].filter(Boolean).join(' · ') : (l.articleSubtype || l.articleType || '');
-  const sub = [l.color, l.sku, run ? '' : l.size].filter(Boolean).join(' · ');
-  const pic = l.img ? ptImgCellSrc(l.sku, l.img) : (run ? vpRunPic(l, 38, true) : ptImgCell(l.sku));
-  const extra = vpVsApproved(vpVsOf(o, l));
-  return `<td style="font-size:12px;white-space:nowrap">${esc(o.orderDate || '') || '<span class="muted">—</span>'}</td>`
-    + pic
-    + `<td style="text-align:left;font-weight:700;font-size:12.5px">${vpOrderLabel(o, l)}${note || ''}${typeof pclLineHtml === 'function' ? pclLineHtml(o, l) : ''}</td>`
-    + `<td style="text-align:left;font-size:12.5px;line-height:1.35">${esc(what) || '<span class="muted">—</span>'}${sub ? `<div class="muted" style="font-size:11px">${esc(sub)}</div>` : ''}</td>`
-    + `<td class="num" style="font-weight:700">${nf(ord)} <span class="muted" style="font-weight:400;font-size:10px">${unit}</span>${extra > 0 ? `<div class="muted" style="font-size:10.5px;font-weight:400">incl. +${nf(extra)} approved</div>` : ''}${vpTotalNote(l, ord, unit)}</td>`
-    + (sent => `<td class="num">${nf(sent)}${sent > rc.qty + 0.01 && rc.qty > 0 ? `<div class="muted" style="font-size:10.5px;font-weight:400">${nf(vpOnTheWay(sent, rc.qty))} on the way</div>` : ''}</td>`)(vpSentKept(o, l))
-    + vpToReceiveCell(ord, rc, unit)
-    + `<td style="text-align:left;font-size:12px;white-space:nowrap">${voDueHtml(due, voWant(l))}</td>`;
 }
 /** THE WHOLE ORDER UNDER WHAT IS ORDERED SO FAR (Ravi, 25 Nov: "ordered ke 10 ke neeche 100 show ho meaning total order"): a line shown only for the fabric given so far
  * (rfdGate, flowVpGate) carries the full quantity as orderedTotal; the sheet says it under the figure, so 10 pcs reads "of 100 pcs total". */
@@ -845,18 +828,21 @@ const vpOnTheWay = (sent, received) => Math.round(Math.max(0, sent - received) *
 function vpSheetTable(cols, body) {
   return `<div class="card xlwrap" style="padding:0"><table class="xl"><thead><tr>${cols.map(h => `<th${VP_SHEET_NUM.includes(h) ? ' class="num"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
-/** The printer's own sign-in: the sheet, and on an open line their Send box and their date. Completed lines have nothing left to send. */
+/** The printer's own sign-in (11 Dec: "vendor portal ka view bhi mere view jesa chahiye" — the same grid as the
+ * office's Printer's View): the sheet, and on an open line their Send box and their date. Completed lines have
+ * nothing left to send. */
 function vpOrderSheet(rows, f) {
-  const items = vpSheetLines(rows, f), done = VP_PART === 'done', seen = new Set();
+  const items = vpSheetLines(rows, f), done = VP_PART === 'done';
   if (!items.length) return VP_SHEET_EMPTY;
-  const body = items.map(({ o, l, i, due }) => {
-    const unit = o.orderType === 'running' ? 'm' : 'pcs', first = !seen.has(o.id); seen.add(o.id);
-    const note = first ? `<div data-vpmsg="${esc(o.id)}" class="muted" style="font-size:11px;font-weight:400"></div>` : '';
-    return `<tr class="${vpDueClass(due)}">` + vpSheetCells(o, l, note)
-      + (done ? '' : vpCustSendCell(o, l, i, unit) + vpYourDateCell(o, l, i)) + '</tr>';
+  VPR_SEEN.clear();
+  const tail = done ? null : (o, l, i) => vpCustSendCell(o, l, i, o.orderType === 'running' ? 'm' : 'pcs') + vpYourDateCell(o, l, i);
+  const body = vprGroupItems(items).map(g => {
+    const bySku = new Map();
+    g.items.forEach(it => { const k = obUC(it.l.sku); if (!bySku.has(k)) bySku.set(k, []); bySku.get(k).push(it); });
+    return [...bySku.values()].map(skuItems => vprSkuCluster(skuItems, tail)).join('');
   }).join('');
   /* on the printer's own screen the "to receive" is what the printer still owes: Pending with you (Ravi, 25 Nov: "wo vendor ke liye pending order h") */
-  const cols = VP_SHEET_COLS.map(c => (c === 'To receive' ? 'Pending with you' : c));
+  const cols = VPR_GRID_COLS.map(c => (c === 'To receive' ? 'Pending with you' : c));
   vpPartPop(rows);
   return vpPartBox(rows) + vpSheetTable(cols.concat(done ? [] : ['Send now', 'Your date']), body);
 }
