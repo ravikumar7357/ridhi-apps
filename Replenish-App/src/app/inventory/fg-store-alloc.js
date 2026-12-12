@@ -292,11 +292,15 @@ function fgaBySku(wants) {
   });
   return [...out.values()];
 }
+const shootIssueExcessWhy = (w, excess) => (w.qty <= excess ? ''
+  : `${w.sku} has ${nf(excess)} piece(s) free for the photo shoot, not ${nf(w.qty)} (the rest is kept for orders). Ask for fewer.`);
 /** Why one SKU's issue cannot be made, or ''. */
 function fgaIssueShortWhy(w, hold, book) {
   const current = w.current === undefined ? fgiOf(w.sku).current : w.current;
   const shares = fgaShares(w.sku, current, hold, book), old = fgiFbaAgeWhy(hold);
-  if (w.shoot) return shootIssueWhy(w.sku, w.qty, shares.photo);   // pieces issued for the shoot come out of its own pieces only
+  /* Pieces issued for the shoot come out of its own set-aside pieces. With requests on (fg-shoot-requests.js) nothing is set aside, so
+   * they come out of the Excess pieces, and, as the shoot always did, an old copy of the website orders does not stop them. */
+  if (w.shoot) return (typeof shrOn === 'function' && shrOn()) ? shootIssueExcessWhy(w, shares.excess) : shootIssueWhy(w.sku, w.qty, shares.photo);
   const forOrders = [...w.orders].reduce((n, [orderNo, qty]) => n + Math.min(qty, fgaPendingOf(orderNo, w.sku, book, hold)), 0);
   const own = Math.min(forOrders, shares.custom), excess = old ? 0 : shares.excess;
   if (w.qty <= own + excess) return '';
@@ -342,7 +346,7 @@ function fgaWithDispatched(stock) {
   return new Map([...stock].map(([sku, b]) => [sku, Object.assign({}, b, { dispatched: sent.get(sku) || 0 })]));
 }
 /** Does the stock list hold this SKU? A count below nought is held too, so that it is seen. */
-const fgaListed = b => b.current !== 0 || b.dispatched > 0;
+const fgaListed = b => b.current !== 0 || b.dispatched > 0 || (typeof shrOutAlone === 'function' && shrOutAlone(b.sku));   // pieces all at the photo shoot (fg-shoot-requests.js) keep the SKU listed
 /** What the count above the list counts: SKUs in stock, and apart from them those listed only for FBA Packed pieces. */
 function fgaCountWords(rows) {
   const sentOnly = rows.filter(r => r.current === 0).length;
@@ -391,14 +395,17 @@ function fgaFigureButton(r, share, inner) {
   if (fgaOpensOrders(share, r.alloc[share])) return fgaOrdersButton(r.sku, inner);
   return fgaOpensNewDev(r, share) ? fgaNewDevButton(r.sku, share, inner) : '';
 }
+/** The figure a share column shows. The Photoshoot column shows the pieces out at the shoot when requests are on (fg-shoot-requests.js);
+ *  every other column, and Photoshoot with requests off, shows its share of the stock. */
+const fgaShown = (r, share) => (share === 'photo' && typeof shrOn === 'function' && shrOn() ? shrOutPcs(r.sku) : r.alloc[share]);
 function fgaCells(r) {
   const tone = r.current > 0 ? 'var(--accent)' : (r.current < 0 ? 'var(--bad)' : 'var(--muted)');
   return `<td class="num">${fgaNum(r.dispatched)}</td>`
     + `<td class="num" style="font-weight:700;color:${tone}">${nf(Math.max(0, r.current))}</td>`
-    + FGA_SHARES.map(([k]) => `<td class="num">${fgaFigureButton(r, k, nf(r.alloc[k])) || fgaNum(r.alloc[k])}</td>`).join('');
+    + FGA_SHARES.map(([k]) => `<td class="num">${fgaFigureButton(r, k, nf(fgaShown(r, k))) || fgaNum(fgaShown(r, k))}</td>`).join('');
 }
 const fgaCardFigs = r => `<span>FBA Packed <b>${nf(r.dispatched)}</b></span>` + FGA_SHARES.map(([k, label]) => {
-  const figure = `${label} <b>${nf(r.alloc[k])}</b>`;
+  const figure = `${label} <b>${nf(fgaShown(r, k))}</b>`;
   return fgaFigureButton(r, k, figure) || `<span>${figure}</span>`;
 }).join('');
 /** Is some of this stock kept from FBA, so a release would mean something? */
