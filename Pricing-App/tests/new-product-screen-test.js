@@ -3,7 +3,7 @@
  *   node tests/new-product-screen-test.js */
 const fs = require('fs'), path = require('path');
 const R = f => fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'research', f), 'utf8');
-const SRC = R('costing-maths.js') + '\n' + R('new-product.js');
+const SRC = R('costing-maths.js') + '\n' + R('new-product-compare.js') + '\n' + R('new-product.js');
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')); } };
@@ -23,6 +23,11 @@ function element(id) {
     listeners: {},
     addEventListener(ev, fn) { this.listeners[ev] = fn; },
     replaceChildren(...kids) { this.children = kids; },
+    // Compare copies parts of the page; here every box is found by its id anyway, so a copy holds nothing.
+    // `samples`: the boxes with a grey sample figure inside this part, which Compare's copy must not keep.
+    cloneNode() { return Object.assign(element(this.id), { samples: (this.samples || []).map(box => ({ ...box })) }); },
+    querySelectorAll(sel) { return sel === 'input[placeholder]' ? (this.samples || []).filter(box => 'placeholder' in box) : []; },
+    append(...kids) { this.children.push(...kids); },
   };
 }
 
@@ -42,7 +47,7 @@ function openScreen({ amazon, remembered } = {}) {
     syncCatSelect: () => {},
     fbaTierFor: () => ({ name: 'Large standard', fee: 5.06 }),
     localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
-    document: { createElement: tag => ({ tag, textContent: '' }) },
+    document: { createElement: tag => Object.assign(element(''), { tag }) },
     fetchUsdRate: async () => { throw new Error('the tests hand npLoadRate a pretend rate'); },
     console,
   };
@@ -104,14 +109,15 @@ const click = (screen, id) => screen.el(id).onclick();
   click(s, 'npModePrice');
   ok('the product cost box takes the selling price box\'s place',
     s.el('n_priceBox').classList.contains('hide') && !s.el('n_costBox').classList.contains('hide'));
-  ok('the old result goes', s.el('nResult').classList.contains('hide'));
+  ok('the Find my cost result does not show on Find my price', s.el('nResult').classList.contains('hide'));
+  fillBowl(s);
   click(s, 'npCurInr');
   s.el('n_cost').value = (0.6585 * FX).toFixed(2);
   await calculate(s);
   ok('the big box is titled Target selling price', s.el('nHeroLbl').textContent === 'Target selling price');
   ok('…and shows about ₹1,343 (= $14.99) in ₹', Math.abs(parseFloat(s.el('nHeroBig').textContent.slice(1)) - 14.99 * FX) < 1, s.el('nHeroBig').textContent);
   ok('the .99 listing price is in ₹ only', s.el('n_r_sugg').textContent.startsWith('₹') && !/\$/.test(s.el('n_r_sugg').textContent));
-  ok('the hidden price box gets the listing price, in ₹', s.el('n_price').value === (14.99 * FX).toFixed(2), s.el('n_price').value);
+  ok('the price found is not written into Find my cost\'s selling price box', s.el('n_price').value === '', s.el('n_price').value);
   s.el('n_cost').value = '';
   await calculate(s);
   ok('no product cost: a red message in the money chosen', s.el('nMsg').className === 'err' && /in ₹/.test(s.el('nMsg').textContent));
@@ -120,8 +126,8 @@ const click = (screen, id) => screen.el(id).onclick();
 
   console.log('== switching ₹ → $ → ₹ gives back what was typed ==');
   const t = openScreen({ remembered: 'inr' });
-  fillBowl(t);
   click(t, 'npModePrice');
+  fillBowl(t);
   t.el('n_cost').value = '250';
   click(t, 'npCurUsd');
   ok('₹250 shows as $2.79', t.el('n_cost').value === (250 / FX).toFixed(2), t.el('n_cost').value);
@@ -167,9 +173,9 @@ const click = (screen, id) => screen.el(id).onclick();
 
   console.log('== Find my price with a reference ASIN (pretend Amazon) ==');
   const a = openScreen({ remembered: 'usd', amazon: (asin, price) => ({ asin: 'B01DF3D6L8', fba: price > 0 ? 5.06 : 4.8, price: price > 0 ? price : 9.99 }) });
+  click(a, 'npModePrice');
   fillBowl(a);
   a.el('n_ref').value = 'B01DF3D6L8';
-  click(a, 'npModePrice');
   a.el('n_cost').value = '0.66';
   await calculate(a);
   ok('Amazon is asked at its live price, then again at the price found', a.asked.length === 2 && isNaN(a.asked[0]) && a.asked[1] > 14, a.asked);
@@ -178,9 +184,9 @@ const click = (screen, id) => screen.el(id).onclick();
   console.log('== switching over while Amazon is answering ==');
   let answer;
   const slow = openScreen({ remembered: 'usd', amazon: () => new Promise(resolve => { answer = resolve; }) });
+  click(slow, 'npModePrice');
   fillBowl(slow);
   slow.el('n_ref').value = 'B01DF3D6L8';
-  click(slow, 'npModePrice');
   slow.el('n_cost').value = '0.66';
   const waiting = calculate(slow);
   click(slow, 'npModeCost');
@@ -189,6 +195,143 @@ const click = (screen, id) => screen.el(id).onclick();
   answer({ asin: 'B01DF3D6L8', fba: 5.06, price: 14.99 });
   await waiting;
   ok('the price answer is not painted on Find my cost', slow.el('nResult').classList.contains('hide') && slow.el('nHeroLbl').textContent === '');
+
+  console.log('== each screen keeps its own figures ==');
+  const k = openScreen({ remembered: 'inr', amazon: () => ({ asin: 'B0TEST', title: 'Bowl', category: 'Serving Bowls',
+    fba: 5.06, price: 14.99, referral: 2.25, weight: 0.46, dims: { l: 6.3, w: 6.18, h: 2.87 } }) });
+  fillBowl(k);
+  k.el('n_margin').value = '20';
+  k.el('n_price').value = '2124.74';
+  k.el('n_ref').value = 'B0TEST';
+  await click(k, 'n_fetch');
+  await calculate(k);
+  const costHero = k.el('nHeroBig').textContent;
+  click(k, 'npModePrice');
+  ok('Find my price keeps the reference product: its ASIN, product and green line', k.el('n_ref').value === 'B0TEST'
+    && k.getRef() && k.getRef().asin === 'B0TEST' && !k.el('n_refInfo').classList.contains('hide') && k.el('n_refInfo').className === 'ok');
+  ok('…weight and size from the reference product', k.el('n_wt').value === '0.46' && k.el('n_l').value === '6.3'
+    && k.el('n_w').value === '6.18' && k.el('n_h').value === '2.87', [k.el('n_wt').value, k.el('n_l').value].join(' / '));
+  ok('…margin and %s from Settings', k.el('n_margin').value === 10 && k.el('n_tacos').value === '16');
+  ok('…and no result', k.el('nResult').classList.contains('hide'));
+  k.el('n_wt').value = '0.9';
+  k.el('n_h').value = '';
+  click(k, 'npModeCost');
+  click(k, 'npModePrice');
+  ok('a weight typed over is kept; only an emptied box takes the reference\'s again', k.el('n_wt').value === '0.9' && k.el('n_h').value === '2.87',
+    k.el('n_wt').value + ' / ' + k.el('n_h').value);
+  click(k, 'npModeCompare');
+  ok('Compare\'s halves fill empty weight and size from the reference product too', k.el('npcprice_n_wt').value === '0.9'
+    && k.el('npcprice_n_l').value === '6.3' && String(k.el('npccost_n_wt').value) === '0.46', ['npcprice_n_wt', 'npcprice_n_l', 'npccost_n_wt'].map(id => k.el(id).value).join(' / '));
+  click(k, 'npModePrice');
+  fillBowl(k);
+  k.el('n_margin').value = '30';
+  k.el('n_cost').value = '100';
+  click(k, 'npCurUsd');   // the money changes while Find my cost is put aside
+  click(k, 'npModeCost');
+  ok('Find my cost comes back as left: its ASIN and fetched product', k.el('n_ref').value === 'B0TEST' && k.getRef() && k.getRef().asin === 'B0TEST');
+  ok('…its margin, not the one typed on Find my price', k.el('n_margin').value === '20', k.el('n_margin').value);
+  ok('…its selling price, now in $', k.el('n_price').value === (2124.74 / FX).toFixed(2), k.el('n_price').value);
+  ok('…and its result, now in $', !k.el('nResult').classList.contains('hide') && k.el('nHeroBig').textContent.startsWith('$'), k.el('nHeroBig').textContent);
+  click(k, 'npCurInr');
+  ok('…which back in ₹ is the very same figure', k.el('nHeroBig').textContent === costHero && k.el('n_price').value === '2124.74', k.el('nHeroBig').textContent);
+  click(k, 'npModePrice');
+  ok('Find my price comes back with its own cost and margin', k.el('n_cost').value === (100).toFixed(2) && k.el('n_margin').value === '30', k.el('n_cost').value + ' / ' + k.el('n_margin').value);
+  ok('…and the same reference product', k.el('n_ref').value === 'B0TEST' && k.getRef().asin === 'B0TEST');
+
+  let details;
+  const late = openScreen({ remembered: 'usd', amazon: () => new Promise(resolve => { details = resolve; }) });
+  fillBowl(late);
+  late.el('n_ref').value = 'B0TEST';
+  const fetching = click(late, 'n_fetch');
+  click(late, 'npModePrice');
+  details({ asin: 'B0TEST', title: 'Bowl', fba: 5.06, price: 14.99, referral: 2.25, weight: 0.9 });
+  await fetching;
+  ok('a reference product Amazon sends after a switch shows on both screens', late.getRef() && late.getRef().asin === 'B0TEST');
+  ok('…but its weight is not put in the other screen\'s boxes', late.el('n_wt').value === '');
+  ok('…and Fetch details is ready again', late.el('n_fetch').disabled === false && late.el('n_fetch').textContent === 'Fetch details');
+
+  console.log('== Reset ==');
+  k.el('n_ret').value = '7';
+  click(k, 'nReset');
+  ok('empties Find my price: cost, weight and size', k.el('n_cost').value === '' && k.el('n_wt').value === '' && k.el('n_h').value === '');
+  ok('…puts margin and %s back to Settings', k.el('n_margin').value === 10 && k.el('n_ret').value === 3);
+  click(k, 'npModeCost');
+  ok('…empties the reference product, on both screens', k.el('n_ref').value === '' && k.getRef() === null && k.el('n_refInfo').classList.contains('hide'));
+  ok('…and leaves Find my cost\'s own figures and result as they were', k.el('n_price').value === '2124.74' && k.el('n_margin').value === '20'
+    && !k.el('nResult').classList.contains('hide'));
+  click(k, 'nReset');
+  ok('Reset on Find my cost empties its ASIN, price and result', k.el('n_ref').value === '' && k.getRef() === null
+    && k.el('n_price').value === '' && k.el('nResult').classList.contains('hide') && k.el('n_refInfo').classList.contains('hide'));
+
+  console.log('== Compare ==');
+  const c = openScreen({ remembered: 'usd' });
+  const left = id => c.el('npccost_' + id), right = id => c.el('npcprice_' + id);
+  c.el('npFormGrid').samples = [{ placeholder: '1.5', removeAttribute(name) { delete this[name]; } }];
+  fillBowl(c);
+  c.el('n_price').value = '14.99';
+  await calculate(c);
+  const costScreenHero = c.el('nHeroBig').textContent;
+  click(c, 'npModePrice');
+  fillBowl(c);
+  c.el('n_margin').value = '20';
+  c.el('n_cost').value = '0.66';
+  await calculate(c);
+  const priceScreenHero = c.el('nHeroBig').textContent;
+  click(c, 'npModeCompare');
+  ok('Compare hides the single screen and shows both halves', c.el('npForm').classList.contains('hide')
+    && !c.el('npCompare').classList.contains('hide') && c.el('nResult').classList.contains('hide'));
+  ok('…with Compare lit on the switch', c.el('npModeCompare').classList.contains('on') && !c.el('npModePrice').classList.contains('on'));
+  const leftForm = c.el('npccost_half').children[0].children[0];
+  ok('Compare\'s boxes have no grey sample figures; the main screen keeps them', leftForm.samples.length === 1
+    && !('placeholder' in leftForm.samples[0]) && c.el('npFormGrid').samples[0].placeholder === '1.5');
+  ok('…and the shared reference product locked while comparing', c.el('n_ref').disabled && c.el('n_fetch').disabled);
+  ok('the left half is Find my cost: its selling price, margin and weight', left('n_price').value === '14.99'
+    && left('n_margin').value === '10' && left('n_wt').value === '0.46' && left('n_costBox').classList.contains('hide'));
+  ok('…with its result', !left('nResult').classList.contains('hide') && left('nHeroBig').textContent === costScreenHero, left('nHeroBig').textContent);
+  ok('the right half is Find my price: its product cost and margin', right('n_cost').value === '0.66'
+    && right('n_margin').value === '20' && right('n_priceBox').classList.contains('hide'));
+  ok('…with its result', right('nHeroLbl').textContent === 'Target selling price' && right('nHeroBig').textContent === priceScreenHero);
+
+  left('n_margin').value = '25';
+  right('n_cost').value = '1';
+  await click(c, 'npcGo');
+  ok('Calculate both works out the left half again, at its new margin', left('n_r_mar').textContent === '(25%)' && left('nHeroBig').textContent === 'Not viable', left('nHeroBig').textContent);
+  ok('…and the right half', right('nHeroBig').textContent !== priceScreenHero && right('n_r_prod').textContent === '$1.00', right('n_r_prod').textContent);
+  ok('Calculate both is ready again', c.el('npcGo').disabled === false);
+
+  click(c, 'npCurInr');
+  ok('₹ | $ converts the halves\' money boxes', left('n_price').value === (14.99 * FX).toFixed(2) && right('n_cost').value === FX.toFixed(2), left('n_price').value);
+  ok('…and their results, but not their %', left('n_r_price').textContent.startsWith('₹') && right('nHeroBig').textContent.startsWith('₹')
+    && left('n_margin').value === '25', [left('nHeroBig').textContent, right('nHeroBig').textContent, left('n_margin').value].join(' / '));
+  click(c, 'npCurUsd');
+
+  click(c, 'npModeCost');
+  ok('leaving Compare: Find my cost is as it was, the copy did not change it', c.el('n_margin').value === '10'
+    && c.el('nHeroBig').textContent === costScreenHero && !c.el('n_ref').disabled);
+  click(c, 'npModeCompare');
+  ok('opening Compare again starts from the screens afresh', left('n_margin').value === '10' && right('n_cost').value === '0.66'
+    && left('nHeroBig').textContent === costScreenHero);
+
+  right('n_cost').value = '';
+  await click(c, 'npcGo');
+  ok('a missing box shows in red in its own half only', right('nMsg').className === 'err' && left('nMsg').className !== 'err'
+    && !left('nResult').classList.contains('hide'), right('nMsg').textContent);
+
+  let late2;
+  const w = openScreen({ remembered: 'usd', amazon: () => new Promise(resolve => { late2 = resolve; }) });
+  fillBowl(w);
+  w.el('n_ref').value = 'B0SLOW';
+  w.el('n_price').value = '14.99';
+  click(w, 'npModeCompare');
+  const both = click(w, 'npcGo');
+  ok('a half waiting on Amazon says so', w.el('npccost_nMsg').textContent === 'Asking Amazon for the fee…');
+  click(w, 'npModeCost');
+  late2({ asin: 'B0SLOW', fba: 5.06, price: 14.99 });
+  await new Promise(r => setTimeout(r, 0));
+  late2({ asin: 'B0SLOW', fba: 5.06, price: 14.99 });
+  await both;
+  ok('an answer that comes after Compare was left is dropped', w.el('npccost_nResult').classList.contains('hide')
+    && w.el('npccost_nHeroBig').textContent === '');
 
   console.log('== the reference product line ==');
   const r = openScreen({ remembered: 'inr', amazon: () => ({ asin: 'B0TEST', title: '<img src=x onerror=alert(1)>Bowl', category: 'Serving Bowls',

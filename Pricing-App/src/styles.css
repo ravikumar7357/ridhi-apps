@@ -1196,6 +1196,32 @@
      (Ravi, 12 Dec 2026). */
   .np-switches{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:8px}
   .np-rate{font-size:12px;margin-right:4px}
+  /* Compare: Find my cost and Find my price side by side, each half a copy of the form and the result card;
+     inside a half the result cards stack, and on a narrow screen the halves stack too. */
+  .np-compare{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+  .np-compare .grid{grid-template-columns:1fr}
+  @media(max-width:900px){.np-compare{grid-template-columns:1fr}}
+  /* Compact boxes (Ravi, 12 Dec): four to a row; shipping and duty, each with its % / per-unit choice, take two.
+     Every label gets two lines of room and section headings one, so both halves are the same height row by row. */
+  .np-compare .settings-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px}
+  .np-compare .settings-grid>div:has(>.row){grid-column:span 2}
+  #paneNew .np-compare .sec{margin:8px 0 0}
+  .np-compare .sec .re-plain{display:none}
+  #paneNew .np-compare label{font-size:12px;line-height:1.25;height:2.5em;overflow:hidden}
+  #paneNew .np-compare input,#paneNew .np-compare select{padding:6px 8px;font-size:13px;min-width:0}
+  .np-compare .settings-grid .row{flex-wrap:nowrap}
+  .np-compare .row>.re-fix-118{flex:0 0 92px}
+  /* Lined up across: the lines whose text differs between the halves (the note under the suggested price, the
+     line under the big figure, the message line) take the same room on both sides. */
+  .np-compare [id$="_n_r_suggNote"]{height:3em}
+  /* The note under the suggested price spans the whole row (room for the profit at the .99 price); it reads from
+     the left like the other labels, on New Product and in Compare. */
+  #paneNew td[id$="n_r_suggNote"]{text-align:left}
+  .np-compare [id$="_nHeroSub"]{height:3em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .np-compare [id$="_nMsg"]{height:4.5em;overflow:auto}
+  /* Calculate both stays in view at the foot of the screen while the halves scroll past. */
+  #npcBar{position:sticky;bottom:0;z-index:5;margin-top:12px;padding:10px 0;background:var(--bg);
+    border-top:1px solid var(--line)}
   #paneNew label{margin-bottom:4px}
   #paneNew input{padding:9px 12px}
   #paneNew select{padding:9px 34px 9px 12px}

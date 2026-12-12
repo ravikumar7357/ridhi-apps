@@ -481,6 +481,7 @@
             <span class="seg" role="group" aria-label="What Calculate works out">
               <button id="npModeCost" class="segbtn on" type="button">Find my cost</button>
               <button id="npModePrice" class="segbtn" type="button">Find my price</button>
+              <button id="npModeCompare" class="segbtn" type="button" title="Both side by side, on a copy">Compare</button>
             </span>
             <span class="seg" role="group" aria-label="Show costs in">
               <button id="npCurInr" class="segbtn on" type="button" title="Costs in rupees">₹</button>
@@ -489,7 +490,10 @@
           </div>
           <div id="n_refInfo" class="muted hide"></div>
         </div>
+      </div>
 
+      <div id="npForm">
+      <div id="npFormGrid" class="settings-grid">
         <div class="sec">The product</div>
         <div id="n_priceBox"><label>Target selling price <span id="n_priceCur" class="re-plain">$</span></label><input id="n_price" type="number" step="0.01" placeholder="34.99"></div>
         <div id="n_costBox" class="hide"><label>Product cost <span id="n_costCur" class="re-plain">₹</span></label><input id="n_cost" type="number" step="0.01" placeholder="60"></div>
@@ -525,7 +529,20 @@
       </div>
       <div class="row mt-16">
         <button id="nGo" class="re-flex-none">Calculate</button>
+        <button id="nReset" class="ghost re-flex-none" title="Empty this screen back to the Settings defaults">Reset</button>
         <span id="nMsg" class="muted"></span>
+      </div>
+      </div>
+    </div>
+
+    <div id="npCompare" class="hide">
+      <div class="np-compare">
+        <div id="npccost_half"><div class="ui-card-title mb-8">Find my cost</div></div>
+        <div id="npcprice_half"><div class="ui-card-title mb-8">Find my price</div></div>
+      </div>
+      <div id="npcBar" class="row gap-8">
+        <button id="npcGo" class="re-flex-none">Calculate both</button>
+        <span class="muted">A copy of both screens — changes here don't change Find my cost or Find my price.</span>
       </div>
     </div>
 
@@ -540,7 +557,7 @@
           <div class="card">
             <table>
               <tr><td>Suggested selling price</td><td id="n_r_sugg"></td></tr>
-              <tr class="sub"><td id="n_r_suggNote">your target, at a .99 price point</td><td></td></tr>
+              <tr class="sub"><td id="n_r_suggNote" colspan="2">your target, at a .99 price point</td></tr>
               <tr><td>Referral fees <span id="n_r_refpct" class="muted"></span></td><td id="n_r_ref"></td></tr>
               <tr><td>FBA fees <span id="n_r_tier" class="muted"></span></td><td id="n_r_fba"></td></tr>
               <tr class="total"><td>Product cost</td><td id="n_r_prod"></td></tr>

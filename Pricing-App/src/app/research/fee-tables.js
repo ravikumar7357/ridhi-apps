@@ -88,17 +88,18 @@ $('addTier').onclick = () =>
  * Keep the New-product category dropdown in step with the Settings table. When a reference product
  * has been fetched we prepend an "Auto" option carrying Amazon's OWN referral rate for it — derived
  * from the fee Amazon actually quoted, so it needs no category-name matching and can't go stale.
+ * `select` is the New Product screen's dropdown, or one in a half of Compare.
  */
-function syncCatSelect() {
-  const cur = $('n_cat').value;
+function syncCatSelect(select = $('n_cat')) {
+  const cur = select.value;
   const opts = readCats().map(cat => `<option value="${cat.pct}">${cat.name} — ${cat.pct}%</option>`);
   if (NREF && NREF.refPct != null) {
     opts.unshift(`<option value="${NREF.refPct}">🔄 Auto — ${NREF.category || 'reference ASIN'}`
       + ` · ${NREF.refPct.toFixed(1)}%</option>`);
   }
-  $('n_cat').innerHTML = opts.join('');
+  select.innerHTML = opts.join('');
   // keep what was selected when that option still exists
-  if (cur && [...$('n_cat').options].some(opt => opt.value === cur)) $('n_cat').value = cur;
+  if (cur && [...select.options].some(opt => opt.value === cur)) select.value = cur;
 }
 
 /**
