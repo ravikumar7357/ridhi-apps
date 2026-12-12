@@ -1,0 +1,12 @@
+# What make.js and the drivers write next to themselves. Never committed.
+index.html
+fix.json
+*.xlsm
+*.xlsx
+prof/
+prof-*/
+# screenshots, downloads and logs, when an out dir is put here
+out/
+out-*/
+*.png
+run-*.txt
