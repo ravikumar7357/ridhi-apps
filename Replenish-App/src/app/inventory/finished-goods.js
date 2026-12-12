@@ -341,6 +341,7 @@ function renderFgi() {
   if (view === 'alerts') return lstRenderAlerts();
   if (view === 'fbarep' && typeof fapOn === 'function' && fapOn()) return fapRender();
   if (view === 'corr') return fgiRenderCorr();
+  if (view === 'shoot' && typeof shrOn === 'function' && shrOn()) return shrRender();
   if (view === 'over') return fgiRenderOver();
   if (view === 'flow' && typeof flowFgRender === 'function') return flowFgRender();   // Production flow (preview): From QC — to accept
   fgiRenderStock(stock);
@@ -1079,6 +1080,7 @@ ptDebounce('fgQ', renderFgi);
 $('fgOpening').onclick = () => fgiOpeningOpen();
 $('fgExport').onclick = () => {
   const view = $('fgView').value;
+  if (view === 'shoot') return shrExport();
   if (view === 'stock') {
     const rows = FGI.shown || []; if (!rows.length) return;
     if (rows[0].alloc) return ptDownload('finished-goods-stock', [fgaExportHead(), ...rows.map(fgaExportRow)].map(line => line.map(csvCell).join(',')));

@@ -1,7 +1,7 @@
 /* ================= FINISHED GOODS: PHOTOSHOOT REQUESTS (Ravi, 11 Dec) =================
  * Ravi: photoshoot pieces stay at 0 until somebody asks for them. The photo shoot team (right fgshootreq, "Finished Goods — ask
- * for photoshoot pieces" on the ERP's Access page) asks for pieces from the Photoshoot card (the Photoshoot tab, or the Photoshoot
- * list button on the old page): it lists every SKU that can be shot, the pieces at the shoot now (Allotted), and a Request button on
+ * for photoshoot pieces" on the ERP's Access page) asks for pieces from the Photoshoot screen (the Photoshoot tab, or the Photoshoot
+ * choice of list on the old page): it lists every SKU that can be shot, the pieces at the shoot now (Allotted), and a Request button on
  * each row (Ravi, 12 Dec: asking happens only there). The request waits beside the SKU on the Stock page, whose line goes to the top
  * of the stock list, and on the Issue tab, where it is counted. Somebody who may enter stock (Can add stock entries, Can edit finished goods, or an admin) opens it and
  * approves it — the pieces are issued to the shoot at once — or rejects it with a reason the asker sees. Receive back returns
@@ -31,7 +31,7 @@ const SHR_FROM = 'Photo shoot';
 const SHR_SAVE_MS = 30 * 1000;
 const SHR_REJECTED_DAYS = 30;   // how long a rejected request stays on the list, so the asker sees why
 const SHR_DAY_MS = 24 * 60 * 60 * 1000;
-const SHR_LIST_MAX = 200;   // rows the card draws at once: 1,302 SKUs can be shot, so the search narrows the rest
+const SHR_LIST_MAX = 200;   // rows the screen draws at once: 1,302 SKUs can be shot, so the search narrows the rest
 const SHR_NO_ASK = 'Only the photo shoot team can ask for photoshoot pieces. Ask an admin to tick "Finished Goods — ask for photoshoot pieces" on the Access page.';
 
 function shrOn() {
@@ -215,8 +215,7 @@ function shrReturnRow(issue) {
 }
 
 /* ---- boxes ---- */
-/** The message goes under the page's own line and, while the pop-up is open, inside it too (it covers the page). */
-const shrSay = (text, bad) => [$('fgMsg'), $('shrNote')].forEach(el => { if (el) { el.className = bad ? 'err' : 'muted'; el.textContent = text; } });
+const shrSay = (text, bad) => { $('fgMsg').className = bad ? 'err' : 'muted'; $('fgMsg').textContent = text; };
 const shrWho = email => String(email || '').split('@')[0];
 const shrWhen = at => String(at || '').slice(0, 16).replace('T', ' ');
 
@@ -292,7 +291,7 @@ function shrPanelHtml(sku) {
   return `<h4>Photoshoot</h4>${waiting.concat(out).join('') || '<div class="muted">Nothing asked for or at the shoot.</div>'}`;
 }
 
-/** The Photoshoot card (12 Dec, Ravi: a card over the page, not a screen): every SKU that can be shot, the pieces at the shoot now
+/** The Photoshoot screen (12 Dec, Ravi): every SKU that can be shot, the pieces at the shoot now
  *  (Allotted) and what the photo shoot team has asked for. Asked and at-the-shoot SKUs come first, then the rest by SKU. One row
  *  per SKU, so the list, the search and Export all read the same rows. */
 function shrListRows() {
@@ -313,13 +312,12 @@ const shrArticleText = r => [fgtItemName(r.master), fgtItemWhat(r.master)].join(
 const shrStatusOf = r => (r.asked > 0 ? { text: `${nf(r.asked)} asked · waiting`, pill: 'pill-out' } : (r.why ? { text: 'rejected', pill: '' } : null));
 /** The rows the search box leaves in: it looks at the SKU and the article's name, brand, colour and size. */
 const shrSought = rows => {
-  const text = ($('shrQ').value || '').trim().toLowerCase();
+  const text = ($('fgQ').value || '').trim().toLowerCase();
   const words = r => [r.sku, r.master.subtype, r.master.articleType, r.master.brand, r.master.color, r.master.size].join(' ').toLowerCase();
   return rows.filter(r => !text || words(r).includes(text));
 };
 
 function shrRender() {
-  if (!shrListOpen()) return;
   const all = shrListRows(), found = shrSought(all), rows = found.slice(0, SHR_LIST_MAX), ask = shrCanAsk();
   const status = r => {
     const st = shrStatusOf(r);
@@ -333,21 +331,13 @@ function shrRender() {
     + `<td>${ask ? `<button class="ghost" data-shrask="${esc(r.sku)}" style="padding:2px 9px;font-size:12px">Request</button>` : ''}</td></tr>`;
   const head = '<thead><tr>' + ['SKU', 'Image', 'Article', 'Allotted', 'Status', ''].map((h, i) => `<th${i === 0 ? ' class="frz"' : (i === 3 ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead>';
   const none = all.length ? 'No SKU on the Photoshoot list matches the search.' : 'No SKU is on the Photoshoot list.';
-  $('shrTable').innerHTML = head + '<tbody>' + (rows.map(line).join('') || `<tr><td colspan="6" class="muted" style="padding:16px">${none}</td></tr>`) + '</tbody>';
+  $('fgTable').innerHTML = head + '<tbody>' + (rows.map(line).join('') || `<tr><td colspan="6" class="muted" style="padding:16px">${none}</td></tr>`) + '</tbody>';
+  FGI.shown = rows;
   const atShoot = all.reduce((n, r) => n + r.allotted, 0), waiting = shrAll().filter(q => q.status === 'pending').length;
-  $('shrInfo').textContent = `${nf(all.length)} SKU(s) can be shot · ${nf(atShoot)} piece(s) at the shoot · ${nf(waiting)} request(s) waiting`
-    + (found.length > rows.length ? ` · showing the first ${nf(rows.length)} of ${nf(found.length)}: search to find the others` : '');
+  shrSay(`${nf(all.length)} SKU(s) can be shot · ${nf(atShoot)} piece(s) at the shoot · ${nf(waiting)} request(s) waiting`
+    + (found.length > rows.length ? ` · showing the first ${nf(rows.length)} of ${nf(found.length)}: search to find the others` : ''));
   ptImgFill(rows.map(r => r.sku), false, ptImgPatch);
 }
-
-const shrListOpen = () => !!$('shrModal') && !$('shrModal').classList.contains('hide');
-function shrOpenList() {
-  if (!shrOn()) return;
-  $('shrNote').textContent = '';
-  $('shrModal').classList.remove('hide');
-  shrRender();
-}
-const shrCloseList = () => $('shrModal').classList.add('hide');
 
 /** Export: every SKU the search leaves in (not only the rows drawn), the same words as on screen. */
 function shrExport() {
@@ -381,16 +371,16 @@ function shrDrawIssueStrip(on) {
 /** On every redraw: the buttons, the list choice and the count follow the switch and the rights. */
 function shrSync() {
   const on = shrOn();
-  if ($('fgShootList')) $('fgShootList').classList.toggle('hide', !on);
-  if (!on && shrListOpen()) shrCloseList();
+  const opt = $('shrOpt');
+  if (opt) { opt.hidden = !on; opt.disabled = !on; }
+  if (!on && $('fgView').value === 'shoot') $('fgView').value = 'stock';
   ['fgShootAllot', 'fgShootIssue'].forEach(id => { if ($(id)) $(id).classList.toggle('hide', on); });
   const n = on && shrCanDecide() ? shrAll().filter(q => q.status === 'pending').length : 0;
   if ($('shrBadge')) { $('shrBadge').textContent = n ? String(n) : ''; $('shrBadge').classList.toggle('hide', !n); }
-  shrRender();   // an open pop-up follows every approve, reject and receive back
   shrDrawIssueStrip(on);
 }
 
-/** A press on a request, a Receive back or a Request button, in the card, the Issue tab's list or the article panel. */
+/** A press on a request, a Receive back or a Request button, on the Photoshoot screen, the Issue tab's list or the article panel. */
 function shrClick(e) {
   const hit = attr => { const b = e.target && e.target.closest ? e.target.closest(`[${attr}]`) : null; return b ? b.getAttribute(attr) : null; };
   const open = hit('data-shropen'); if (open) return shrOpenDecide(open);
@@ -398,10 +388,4 @@ function shrClick(e) {
   const ask = hit('data-shrask'); if (ask) return shrOpenAsk(ask);
 }
 
-['fgTable', 'fgtPanel', 'shrTable', 'shrIssueStrip'].forEach(id => { if ($(id) && $(id).addEventListener) $(id).addEventListener('click', shrClick); });
-if ($('fgShootList')) $('fgShootList').onclick = shrOpenList;
-if ($('shrBadge')) $('shrBadge').onclick = shrOpenList;
-if ($('shrClose')) $('shrClose').onclick = shrCloseList;
-if ($('shrExport')) $('shrExport').onclick = shrExport;
-if ($('shrQ')) $('shrQ').oninput = shrRender;
-if ($('shrRefresh')) $('shrRefresh').onclick = () => ptRefreshButton($('shrRefresh'), fgiRefresh);
+['fgTable', 'fgtPanel', 'shrIssueStrip'].forEach(id => { if ($(id) && $(id).addEventListener) $(id).addEventListener('click', shrClick); });

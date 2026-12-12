@@ -24,15 +24,15 @@ const FGT_TABS = [
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgEntry', 'fgShootIssue', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
   { key: 'send', label: 'Send to FBA', views: ['stock'], entry: 'FBA',
     controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgFbaList', 'fgEntry', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
-  { key: 'shoot', label: 'Photoshoot', views: [], badge: 'shrBadge', popup: () => shrOpenList(), controls: [] },
+  { key: 'shoot', label: 'Photoshoot', views: ['shoot'], controls: ['fgQ', 'fgExport', 'fgRefresh'] },
   { key: 'todo', label: 'To do', views: ['alerts', 'corr', 'fbarep', 'over'], controls: ['fgQ', 'fgLstRefresh', 'fgExport', 'fgRefresh'] },
   { key: 'history', label: 'History', views: ['ledger'],
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgKpis', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
 ];
 /** Every control a tab may keep or leave out. fgFilters stands for the Filters button (core/filter-by.js). */
-const FGT_CONTROLS = ['fgView', 'fgPendBadge', 'fgAlerts', 'fgKpis', 'fgShootList', ...new Set(FGT_TABS.flatMap(t => t.controls))];
+const FGT_CONTROLS = ['fgView', 'fgPendBadge', 'fgAlerts', 'fgKpis', ...new Set(FGT_TABS.flatMap(t => t.controls))];
 /** The old page's count badge of each view that has work waiting. */
-const FGT_BADGES = { flow: 'flFgBadge', pending: 'fgPendBadge', alerts: 'fgiLstBadge', corr: 'fgiCorrBadge', fbarep: 'fapBadge', over: 'fgiOverBadge' };
+const FGT_BADGES = { flow: 'flFgBadge', pending: 'fgPendBadge', alerts: 'fgiLstBadge', corr: 'fgiCorrBadge', shoot: 'shrBadge', fbarep: 'fapBadge', over: 'fgiOverBadge' };
 
 /** The tab on screen, the SKU whose panel is open, and where the brand box sits on the old page. */
 let FGTAB = { tab: 'stock', open: '', brandHome: null };
@@ -124,19 +124,19 @@ function fgtPlaceBrand(on) {
 const fgtBadgeText = id => { const el = $(id); return el && !el.classList.contains('hide') ? String(el.textContent).trim() : ''; };
 /** What a tab has waiting: its views' badges added up; "…" while one is still being counted; '' for nothing. */
 function fgtCount(tab) {
-  const texts = tab.views.map(v => FGT_BADGES[v]).concat(tab.badge || []).map(fgtBadgeText).filter(Boolean);
+  const texts = tab.views.map(v => fgtBadgeText(FGT_BADGES[v])).filter(Boolean);
   if (texts.includes('…')) return '…';
   const n = texts.reduce((sum, t) => sum + Number(t.replace(/,/g, '')), 0);
   return n ? nf(n) : '';
 }
 /** The views of a tab this screen offers now: "From QC" with the production flow only, repeat requests with their switch. */
 const fgtViewsOf = tab => tab.views.filter(v => (v !== 'flow' || (typeof FLOW_ON !== 'undefined' && FLOW_ON))
-  && (v !== 'fbarep' || (typeof fapOn === 'function' && fapOn())));
+  && (v !== 'fbarep' || (typeof fapOn === 'function' && fapOn())) && (v !== 'shoot' || (typeof shrOn === 'function' && shrOn())));
 const fgtViewName = view => $('fgView').querySelector(`option[value="${view}"]`).textContent;
 const fgtCountTag = count => (count ? ` <b class="fgt-count">${esc(count)}</b>` : '');
 
-/** The Photoshoot tab (photoshoot requests, fg-shoot-requests.js) is offered only with that switch on. It opens a pop-up over the
- *  page (12 Dec, Ravi) instead of a screen, so it never becomes the tab on show. */
+/** The Photoshoot tab (photoshoot requests, fg-shoot-requests.js) is offered only with that switch on. It is a screen like the other tabs
+ *  (12 Dec, Ravi: not a pop-up card). */
 const fgtTabOffered = t => t.key !== 'shoot' || (typeof shrOn === 'function' && shrOn());
 
 /** The tabs, and under them the choice of list for a tab that holds more than one. */
@@ -162,8 +162,6 @@ function fgtShowView(view) {
 }
 /** Open a tab, on its first list with something waiting. */
 function fgtOpenTab(key) {
-  const popup = FGT_TABS.find(t => t.key === key).popup;
-  if (popup) return popup();
   FGTAB = Object.assign({}, FGTAB, { tab: key, open: '' });
   const views = fgtViewsOf(fgtTab());
   fgtShowView(views.find(v => fgtBadgeText(FGT_BADGES[v])) || views[0]);
