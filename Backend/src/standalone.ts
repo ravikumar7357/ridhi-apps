@@ -81,6 +81,11 @@ import { makeAlerter, isHealthy } from './lib/alerts.ts';
 import { SupabaseDocSink, SupabaseDocSource } from './lib/doc-sink.ts';
 import { makeShopifyCacheJob, cacheMode } from './jobs/shopify-cache-job.ts';
 import { makeShopifySkuSalesJob, skuMode, SKU_COLL } from './jobs/shopify-sku-sales.ts';
+import { SupabaseInventoryStore } from './lib/inventory-store.ts';
+import { makeInvOrdersJob, invOrdersMode } from './jobs/inv-orders.ts';
+import { makeInvShipmentsJob, invMode } from './jobs/inv-shipments.ts';
+import { makeInvCatalogJob, catMode } from './jobs/inv-catalog.ts';
+import { makeInvStockJob, invStockMode } from './jobs/inv-stock.ts';
 import { META_COLL, DAYS_COLL } from './jobs/shopify-cache-rules.ts';
 
 const env = processEnv;
@@ -292,6 +297,34 @@ if ((cacheJobMode !== 'off' || skuJobMode !== 'off') && !timersOff) {
     timerList.push({ name: 'shopifyskusales', schedule: '30 2 * * *', tasks: () => [{ job: 'shopify-sku-sales' }] });   // 02:30 India time, both stores. A cron runs on QUEUE=durable only; the local queue logs it as skipped
   }
   log({ msg: 'Shopify jobs on', cache: cacheJobMode, skuSales: skuJobMode });
+}
+/* THE INVENTORY JOBS (E9, from Pricing-API InvSync.gs, writing the `inventory` tables): each is OFF unless its switch is 'dry' or 'write'.
+ * 'dry' reads Amazon, compares with what the tables hold and writes NOTHING; 'write' only with Umesh's yes. Each switched-on job brings
+ * its own timer (as the InvSync schedule: orders 6 h, shipments and stock 3 h, catalogue 06:00); a test server (TIMERS=off) runs none.
+ * The history load (inv-orders step 'hist') has no timer: it is started by hand as a task. Needs the `inventory` schema exposed. */
+const invModes = {
+  orders: invOrdersMode(env('INV_ORDERS_JOB')), shipments: invMode(env('INV_SHIPMENTS_JOB')),
+  catalog: catMode(env('INV_CATALOG_JOB')), stock: invStockMode(env('INV_STOCK_JOB')),
+};
+if (Object.values(invModes).some(m => m !== 'off') && !timersOff) {
+  const store = new SupabaseInventoryStore(new Db(SUPABASE_URL, env('SUPABASE_SERVICE_KEY'), 'inventory'));
+  if (invModes.orders !== 'off') {
+    jobs['inv-orders'] = makeInvOrdersJob({ mode: invModes.orders, store, log });
+    timerList.push({ name: 'invorders', schedule: 'every 6 hours', tasks: () => [{ job: 'inv-orders', args: { step: 'ord' } }] });
+  }
+  if (invModes.shipments !== 'off') {
+    jobs['inv-shipments'] = makeInvShipmentsJob({ mode: invModes.shipments, store, log });
+    timerList.push({ name: 'invshipments', schedule: 'every 3 hours', tasks: () => [{ job: 'inv-shipments' }] });
+  }
+  if (invModes.catalog !== 'off') {
+    jobs['inv-catalog'] = makeInvCatalogJob({ mode: invModes.catalog, store, log });
+    timerList.push({ name: 'invcatalog', schedule: '0 6 * * *', tasks: () => [{ job: 'inv-catalog' }] });   // 06:00 India time; a cron runs on QUEUE=durable only
+  }
+  if (invModes.stock !== 'off') {
+    jobs['inv-stock'] = makeInvStockJob({ mode: invModes.stock, store, log });
+    timerList.push({ name: 'invstock', schedule: 'every 3 hours', tasks: () => [{ job: 'inv-stock' }] });
+  }
+  log({ msg: 'Inventory jobs on', ...invModes });
 }
 const runOne = (t: Task) => runTask(t, { jobs, env, db, gateway });
 const qOpts = { concurrency: Number(env('QUEUE_CONCURRENCY')) || 2, log };
