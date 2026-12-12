@@ -345,16 +345,59 @@ const VP_DUE_ONLY = {
   soon: x => x.st === 'today' || x.st === 'soon',
   wait: x => x.st === 'wait',
   nodate: (x, l) => x.st !== 'wait' && !voProm(l),
+  /* voDueOf gives nothing for a line with nothing left, so every line it does give is still to be sent. */
+  left: () => true,
 };
 function vpDueOnlyOk(o, l) {
   const x = voDueOf(o, l), ok = VP_DUE_ONLY[VP.dueOnly];
   return !ok || !!(x && ok(x, l));
 }
-/** One figure of the strip as a button: it filters to its lines, and shows they are filtered. */
-function vpDueChip(kind, n, text, colour) {
+/* THE STRIP AS FIGURE BOXES (Ravi, 12 Dec: "it does not look good and nothing to view from here … also it is not actionable").
+ * The figures were already buttons, but drawn as plain text nobody thought to press. Each is now a box that looks pressable:
+ * pressing it shows only its lines (VP.dueOnly), and it carries its own Excel of those lines. Past the due date also carries a
+ * WhatsApp of the late list to the printer, in the office's Printer's view only; a printer has no one to send it to.
+ * Downloads and the WhatsApp link only read what is on screen, so nothing here can fail a save; a box with no lines is not drawn. */
+function vpFigBox(kind, n, big, label, tone) {
   if (!n && VP.dueOnly !== kind) return '';
   const on = VP.dueOnly === kind;
-  return `<span class="sep"></span><button type="button" data-vpdue="${kind}" class="${on ? '' : 'ghost'}" title="${on ? 'Show every line' : 'Show only these lines'}" style="width:auto;padding:2px 10px;font-size:12.5px;font-weight:700;${on ? '' : `color:${colour};border-color:transparent;background:transparent`}">${text}${on ? ' ✕' : ''}</button>`;
+  const wa = kind === 'late' && vpViewAll() ? `<a class="vpfig-act" href="${esc(vpLateWaUrl())}" target="_blank" rel="noopener" title="Send this late list to the printer on WhatsApp">WhatsApp</a>` : '';
+  return `<div class="vpfig vpfig-${tone}${on ? ' on' : ''}">`
+    + `<button type="button" data-vpdue="${kind}" title="${on ? 'Show every line' : 'Show only these lines'}"><b>${big}</b><span>${label}${on ? ' ✕' : ' ▸'}</span></button>`
+    + `<span class="vpfig-acts"><button type="button" class="vpfig-act" data-vpduexl="${kind}" title="Download these lines (Excel)">Excel</button>${wa}</span></div>`;
+}
+/** A box that only tells: the printer's name, how many orders are open, what has been sent. */
+const vpFigInfo = (big, label, tone) => `<div class="vpfig vpfig-${tone} vpfig-info"><b>${big}</b><span>${label}</span></div>`;
+/** The lines one box stands for, on the orders on screen and counted the way the strip counts them: [{ o, l, x }]. */
+function vpDueLines(kind) {
+  const fq = vpF(), ok = VP_DUE_ONLY[kind], out = [];
+  (VP.shown || []).forEach(o => voLines(o).forEach(l => {
+    if (!vpPartOk(o, l) || !vpQOk(o, l, fq, true)) return;   // voDueOf gives nothing for a cancelled line
+    const x = voDueOf(o, l);
+    if (x && ok(x, l)) out.push({ o, l, x });
+  }));
+  return out;
+}
+const VP_DUE_FILE = { late: 'past-due', soon: 'due-soon', wait: 'waiting-for-cloth', nodate: 'no-date', left: 'left-to-send' };
+/** One box's lines as an Excel file (the CSV every Download Excel on this app makes). */
+function vpDueExcel(kind) {
+  const lines = vpDueLines(kind);
+  if (!lines.length) return;   // a box with no lines is not drawn, so only a click from a stale screen lands here
+  const head = ['Order no', 'SKU', 'Fabric', 'Colour', 'Ordered', 'Back', 'Left', 'Unit', 'Due date', 'Days late', 'Printer date'];
+  const rows = lines.map(({ o, l, x }) => [o.orderNo || o.id, l.sku, l.fabricType, l.color, x.ord, x.back, x.left, x.unit,
+    x.due ? dShow(x.due) : '', x.days || '', voProm(l) ? dShow(voProm(l)) : '']);
+  ptDownload(VP_DUE_FILE[kind] + '-' + String(VP.code || 'all').replace(/[^\w-]+/g, ''), [head, ...rows].map(r => r.map(csvCell).join(',')));
+}
+/** The late list as a WhatsApp message, one line per order line, ending with what we ask for. */
+function vpLateWaText(lines) {
+  const NL = '\n';
+  return `${VP.name} — ${nf(lines.length)} line${lines.length === 1 ? '' : 's'} past the due date:` + NL
+    + lines.map(({ o, l, x }, i) => `${i + 1}. ${o.orderNo || o.id} · ${l.sku || ''} · ${nf(x.left)} ${x.unit} left · due ${dShow(x.due)} (${nf(x.days)} day${x.days === 1 ? '' : 's'} late)`).join(NL)
+    + NL + NL + 'Please send these, or give us a new date.';
+}
+/** wa.me on the printer's number from the vendor master; with no number WhatsApp asks whom to send it to. */
+function vpLateWaUrl() {
+  const v = voVendors().find(r => r && r.code === VP.code);
+  return 'https://wa.me/' + waNum(v && v.phone) + '?text=' + encodeURIComponent(vpLateWaText(vpDueLines('late')));
 }
 /** Does this order survive the order-level filters? */
 function vpOrderMatches(o, f) {
@@ -474,20 +517,18 @@ function renderVp() {
 
   /* One strip, not a card of four nineteen-pixel figures. Everything a printer needs to know about
    * where they stand, in the space the old heading alone used to take. */
-  const amt = (p, m) => [p ? nf(p) + ' pcs' : '', m ? nf(m) + ' m' : ''].filter(Boolean).join(' · ') || '—';
+  /* "0 pcs" rather than a dash (Ravi, 12 Dec): nothing sent yet is a figure, not a blank. */
+  const amt = (p, m) => [p ? nf(p) + ' pcs' : '', m ? nf(m) + ' m' : ''].filter(Boolean).join(' · ') || '0 pcs';
   /* CUSTOM ORDERS: Sent, Received, Waiting approval and History (Ravi, 16 Nov, the mockup), over every custom order line. */
-  if (VP.tab === 'shop') $('vpKpis').innerHTML = vpCustKpis(matched.filter(vpIsCustom), histOrders, histOn); else $('vpKpis').innerHTML = `<div class="vpbar">
-    <span><b>${esc(VP.name)}</b> <span class="muted">· ${esc(VP.code)}</span></span>
-    <span class="sep"></span>
-    <span><b>${nf(open)}</b> open<span class="muted">${done ? ' · ' + nf(done) + ' done' : ''} of ${nf(rows.length)}</span></span>
-    <span class="sep"></span>
-    <span class="muted">Sent</span> <span style="color:#166534;font-weight:700">${amt(tot.sentPcs, tot.sentM)}</span>
-    <span class="sep"></span>
-    <span class="muted">Left to send</span> <span style="color:var(--bad);font-weight:700">${amt(tot.owedPcs, tot.owedM)}</span>
-    ${tot.late || VP.dueOnly === 'late' ? vpDueChip('late', tot.late, nf(tot.late) + ' past the due date', 'var(--bad)') : '<span class="sep"></span><span style="color:#166534;font-weight:700">nothing past the due date</span>'}
-    ${vpDueChip('soon', tot.soon, `${nf(tot.soon)} due in the next ${VO_SOON} days`, '#b45309')}
-    ${vpDueChip('wait', tot.wait, nf(tot.wait) + ' waiting for cloth from us', '#92400e')}
-    ${vpViewAll() ? '' : vpDueChip('nodate', tot.noDate, nf(tot.noDate) + ' with no date from you', '#7f6000')}
+  if (VP.tab === 'shop') $('vpKpis').innerHTML = vpCustKpis(matched.filter(vpIsCustom), histOrders, histOn); else $('vpKpis').innerHTML = `<div class="vpbar vpfigs">
+    ${vpFigInfo(esc(VP.name), esc(VP.code), 'name')}
+    ${vpFigInfo(`${nf(open)} of ${nf(rows.length)}`, 'open' + (done ? ' · ' + nf(done) + ' done' : ''), 'plain')}
+    ${vpFigInfo(amt(tot.sentPcs, tot.sentM), 'sent', 'good')}
+    ${vpFigBox('left', tot.owedPcs + tot.owedM, amt(tot.owedPcs, tot.owedM), 'left to send', 'bad')}
+    ${tot.late || VP.dueOnly === 'late' ? vpFigBox('late', tot.late, nf(tot.late), 'past the due date', 'bad') : vpFigInfo('0', 'past the due date', 'good')}
+    ${vpFigBox('soon', tot.soon, nf(tot.soon), `due in the next ${VO_SOON} days`, 'warn')}
+    ${vpFigBox('wait', tot.wait, nf(tot.wait), 'waiting for cloth from us', 'warn')}
+    ${vpViewAll() ? '' : vpFigBox('nodate', tot.noDate, nf(tot.noDate), 'with no date from you', 'warn')}
     <span style="flex:1"></span>
     ${!doneTab && vpVsCan() ? `<button type="button" id="vpVsAll" style="width:auto;padding:4px 14px;font-size:12.5px" title="Type pcs/m into any Send now boxes below, then press this once to send all of them">Send all</button>` : ''}
     <span class="muted" style="font-size:11px">your orders only${VP.at ? ' · ' + esc(VP.at) : ''}</span>
@@ -1803,6 +1844,8 @@ if ($('vpKpis') && typeof $('vpKpis').addEventListener === 'function') $('vpKpis
   const h = e.target && e.target.closest && e.target.closest('[data-vphist]');
   if (h) { e.preventDefault(); VP.shopHist = !VP.shopHist; renderVp(); return; }
   if (e.target && e.target.closest && e.target.closest('#vpVsAll')) { e.preventDefault(); return vpVsAddAll(); }
+  const xl = e.target && e.target.closest && e.target.closest('[data-vpduexl]');
+  if (xl) { e.preventDefault(); return vpDueExcel(xl.dataset.vpduexl); }
   const b = e.target && e.target.closest && e.target.closest('[data-vpdue]'); if (!b) return;
   e.preventDefault(); VP.dueOnly = VP.dueOnly === b.dataset.vpdue ? '' : b.dataset.vpdue; renderVp();
 });
