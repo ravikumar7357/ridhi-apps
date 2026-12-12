@@ -7,8 +7,9 @@ const { fs, path, same, appFile, NOW, iso, row, store, check: ok, counts } = req
 const DAY = 24 * 3600000;
 const SRC = rel => (rel.startsWith('app/') ? appFile(rel.slice(4)) : fs.readFileSync(path.join(__dirname, '..', 'src', rel), 'utf8'));
 
-/* A request as the database hands it back: its fields in name order. */
-const stored = q => Object.fromEntries(Object.keys(q).sort().map(k => [k, q[k]]));
+/* A request as the database hands it back. Its field order is the database's own business (12 Dec: on the test site a request sorted by
+ * name was not found equal to the stored one), so the fixture keeps them in the reverse of name order. */
+const stored = q => Object.fromEntries(Object.keys(q).sort().reverse().map(k => [k, q[k]]));
 const request = (id, pcs, over) => stored(Object.assign({ id, sku: 'A', pcs, note: 'Winter shoot', by: 'shoot@test', at: iso(NOW - DAY), status: 'pending' }, over));
 const shootIssue = (id, qty, over) => row(id, 'ISSUE', qty, Object.assign({ forShoot: true, issuedFor: 'Meena', createdAt: iso(NOW - 2 * DAY) }, over));
 
