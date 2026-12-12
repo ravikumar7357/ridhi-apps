@@ -25,7 +25,7 @@ const LRK_DAY_CLOSES = 18;
 const LRK_IST_MS = 5.5 * 3600000;
 const LRK_DAY_MS = 86400000;
 const LRK_HOUR_MS = 3600000;
-const LRK = { jobs: null, busy: false, error: '', open: new Set() };
+const LRK = { jobs: null, busy: false, error: '', pick: '' };   // pick = the person whose working is open beside the board
 
 function lrkRender() {
   const failed = [LRK, LABP, LABPE].find(view => view.error);
@@ -33,8 +33,9 @@ function lrkRender() {
   if (LRK.jobs === null && !LRK.busy) lrkLoad();
   if (LABP.rows === null && !LABP.busy) labpLoad();
   if (LABPE.rows === null && !LABPE.busy) labpeLoad();
-  if (LRK.jobs === null || LABP.rows === null || LABPE.rows === null) return ptEmpty(LAB_BODY, 'Loading everybody\'s work…');
-  $(LAB_BODY).innerHTML = lrkTable(lrkPeople(lrkItems(LRK.jobs, LABP.rows, LABPE.rows)));
+  if (LRK.jobs === null || LABP.rows === null || LABPE.rows === null) return lbrBoardWait('Loading everybody\'s work…');
+  $('lbrBoard').innerHTML = lrkBoard(lrkPeople(lrkItems(LRK.jobs, LABP.rows, LABPE.rows)));
+  lbrGrowBars();
 }
 
 async function lrkLoad() {
@@ -196,55 +197,77 @@ function lrkPersonFigures(person) {
 
 /* ---- Screen ---- */
 
-function lrkTable(people) {
-  const cols = ['Department / person', 'Main work', 'Jobs / days', 'Pieces', 'Speed %', 'Quality %', 'Quantity %', 'Time %', 'Final %'];
-  const head = '<thead><tr>' + cols.map((h, i) => `<th${i < 2 ? (i === 0 ? ' class="frz"' : '') : ' class="num"'}>${h}</th>`).join('') + '</tr></thead><tbody>';
-  if (!people.length) return head + `<tr><td colspan="9" class="muted">No work between ${esc(LBR.from)} and ${esc(LBR.to)}.</td></tr></tbody>`;
-  return head + people.map(lrkPersonRows).join('') + `<tr><td colspan="9" class="muted" style="padding-top:12px">
-    Each % is against the ideal (best 25 %) for the same department, article and colour in these dates; never above 100.
-    Final = Speed 40 · Quality 30 · Quantity 20 · Time 10, over the parts the department has. "—" = not measured for this department.
-    Stitching speed = working hours per piece, 9 am–6 pm, Sundays off.</td></tr></tbody>`;
+/** Everybody on one board: a bar out of 100 each, best first, the working on a card beside it. */
+function lrkBoard(people) {
+  const rows = people.length ? people.map(lrkPersonRow).join('')
+    : `<div class="muted" style="padding:14px 0">No work between ${esc(lbrDayWords(LBR.from))} and ${esc(lbrDayWords(LBR.to))}.</div>`;
+  const picked = people.find(p => p.key === LRK.pick);
+  const board = `<div class="card">
+    <div class="lbr-bhead">${lbrLegend()}</div>
+    ${lbrBoardHead('Department \u00b7 person')}${rows}
+    <div class="lbr-note">Each % is against the ideal (best 25 %) for the same department, article and colour in these dates;
+      never above 100. Score = Speed 40 \u00b7 Quality 30 \u00b7 Quantity 20 \u00b7 Time 10, over the parts the department has, scaled
+      back to 100. Stitching speed is working hours per piece, 9 am\u20136 pm, Sundays off. Click a name: every article they
+      worked on, and how each part was marked, opens beside the board.</div>
+  </div>`;
+  return `<div class="lbr-folio"><span class="no">01 / Score board</span><h2>Everybody ranked</h2>
+      <span class="dates">${esc(lbrRangeText())}</span></div>
+    <div class="lbr-split"><div class="lbr-boardcol">${board}</div>${picked ? lrkPersonCard(picked) : ''}</div>`;
 }
 
-function lrkPct(v, bold) {
-  if (v === null || v === undefined) return '<td class="num muted">—</td>';
-  const colour = v >= 80 ? 'var(--good,#1a7f37)' : v < 50 ? 'var(--bad,#c62828)' : 'inherit';
-  return `<td class="num" style="color:${colour}${bold ? ';font-weight:700' : ''}">${nf(v)}</td>`;
+function lrkPersonRow(p, i) {
+  const what = [p.main ? p.main.product + ' \u00b7 ' + p.main.colour : '', nf(p.work) + ' jobs / days',
+    nf(Math.round(p.pieces)) + ' pcs'].filter(Boolean).join(' \u00b7 ');
+  return lbrBoardRow({ who: p.dept + ' \u00b7 ' + p.person, what, score: p.final, rank: p.final === null ? null : i + 1,
+    thin: p.final === null, on: LRK.pick === p.key, pick: `data-lrk="${esc(p.key)}"` });
 }
 
-function lrkPersonRows(p) {
-  const open = LRK.open.has(p.key);
-  const main = p.main ? esc(p.main.product) + ' · ' + esc(p.main.colour) : '';
-  const top = `<tr class="lrk-row" data-lrk="${esc(p.key)}" style="cursor:pointer">
-    <td class="frz">${open ? '▾' : '▸'} <span class="muted">${esc(p.dept)}</span> · <b>${esc(p.person)}</b></td>
-    <td>${main}</td><td class="num">${nf(p.work)}</td><td class="num">${nf(Math.round(p.pieces))}</td>
-    ${['speed', 'quality', 'quantity', 'time'].map(part => lrkPct(p.parts[part])).join('')}${p.final === null ? '<td class="num muted">data kam</td>' : lrkPct(p.final, true)}</tr>`;
-  return open ? top + p.groups.map(lrkGroupRow).join('') : top;
+/** How one person was marked: each part, then every article and colour behind it. */
+function lrkPersonCard(p) {
+  const part = (key) => {
+    const got = p.parts[key];
+    return `<div class="lbr-part"><span class="k">${LRK_PART_NAMES[key]}</span>
+      <span class="v">${got === null || got === undefined ? '<span class="lbr-what">not measured here</span>'
+        : '<b>' + nf(got) + '</b> % \u00b7 ' + LRK_WEIGHTS[key] + ' marks'}</span></div>`;
+  };
+  return `<aside class="lbr-side" role="dialog" aria-label="How ${esc(p.person)} was marked">
+    <div class="lbr-side-head"><div><h3>${esc(p.person)}</h3>
+      <p>${esc(p.dept)} \u00b7 ${nf(p.work)} jobs / days \u00b7 ${nf(Math.round(p.pieces))} pieces</p></div>
+      <span style="flex:1"></span><button type="button" class="x" data-lrk-close aria-label="Close">\u2715</button></div>
+    <div class="lbr-hero">${lbrRing(p.final)}<div>${lbrBandWord(p.final)}
+      <div class="lbr-what" style="margin-top:6px">${p.main ? esc(p.main.product) + ' \u00b7 ' + esc(p.main.colour) : ''}</div></div></div>
+    <div class="lbr-blk"><h4>How the score was worked out</h4>
+      ${Object.keys(LRK_WEIGHTS).map(part).join('')}
+      <div class="lbr-part sum"><span class="k">Score</span>
+        <span class="v">${p.final === null ? 'not enough data' : '<b>' + nf(p.final) + '</b> / 100'}</span></div></div>
+    <div class="lbr-blk"><h4>Every article they worked on</h4>${p.groups.map(lrkGroupLine).join('')}</div></aside>`;
 }
 
-function lrkGroupRow(g) {
-  const speed = LRK_SPEED[g.dept], fig = v => (v === null || v === undefined ? '—' : nf(Math.round(v * 10) / 10));
-  const extra = g.dept === 'Stitching' ? ` · clock ${fig(g.figures.clockPerPiece)} hrs/piece · ${fig(g.figures.daysPerJob)} days/job` : '';
-  const ideal = g.ideal ? `ideal ${fig(g.ideal.speed)}${g.ideal.basis === 'article' ? ' (article ideal)' : ''}` : 'data kam';
-  return `<tr style="font-size:.92em">
-    <td class="frz" style="padding-left:28px">${esc(g.product)} · ${esc(g.colour)}
-      <div class="muted">${fig(g.figures.speed)} ${esc(speed.unit)} · ${ideal}${extra}</div></td>
-    <td></td><td class="num">${nf(g.figures.work)}</td><td class="num">${nf(Math.round(g.figures.pieces))}</td>
-    ${['speed', 'quality', 'quantity', 'time'].map(part => lrkPct(g.parts[part])).join('')}${g.final === null ? '<td class="num muted">data kam</td>' : lrkPct(g.final, true)}</tr>`;
+/** One article and colour inside the card: what they did, the ideal it was measured against, and the parts. */
+function lrkGroupLine(g) {
+  const speed = LRK_SPEED[g.dept], fig = v => (v === null || v === undefined ? '\u2014' : nf(Math.round(v * 10) / 10));
+  const ideal = g.ideal ? `ideal ${fig(g.ideal.speed)}${g.ideal.basis === 'article' ? ' (article ideal)' : ''}` : 'not enough data';
+  const marks = Object.keys(LRK_WEIGHTS).filter(k => g.parts[k] !== null && g.parts[k] !== undefined)
+    .map(k => LRK_PART_NAMES[k] + ' ' + nf(g.parts[k]) + ' %').join(' \u00b7 ');
+  return `<div class="lbr-part"><span class="k">${esc(g.product)} \u00b7 ${esc(g.colour)}
+      <br><span class="lbr-what">${fig(g.figures.speed)} ${esc(speed.unit)} \u00b7 ${esc(ideal)}
+      \u00b7 ${nf(Math.round(g.figures.pieces))} pcs</span>${marks ? '<br><span class="lbr-what">' + marks + '</span>' : ''}</span>
+    <span class="v">${g.final === null ? '<span class="lbr-what">not enough data</span>' : '<b>' + nf(g.final) + '</b>'}</span></div>`;
 }
 
 function lrkShowError(reason) {
-  $(LAB_BODY).innerHTML = `<tbody><tr><td class="bad">Could not load L.M.S ranking: ${esc(reason)}
-    <button type="button" id="lrkRetry" style="margin-left:8px">Try again</button></td></tr></tbody>`;
+  $('lbrBoard').innerHTML = `<div class="card"><div class="err">Could not load the L.M.S ranking: ${esc(reason)}</div>
+    <button type="button" id="lrkRetry" style="margin-top:10px">Try again</button></div>`;
 }
 
 /** Click on the table while Ranking is open (passed on by reports/labour-page.js). */
 function lrkClick(e) {
   if (e.target.closest('#lrkRetry')) { [LRK, LABP, LABPE].forEach(v => { v.error = ''; }); LRK.jobs = null; LABP.rows = null; LABPE.rows = null; return lbrDraw(); }
-  const row = e.target.closest('tr.lrk-row');
+  if (e.target.closest('[data-lrk-close]')) { LRK.pick = ''; return lrkRender(); }
+  const row = e.target.closest('[data-lrk]');
   if (!row) return;
   const key = row.getAttribute('data-lrk');
-  if (LRK.open.has(key)) LRK.open.delete(key); else LRK.open.add(key);
+  LRK.pick = LRK.pick === key ? '' : key;
   lrkRender();
 }
 
