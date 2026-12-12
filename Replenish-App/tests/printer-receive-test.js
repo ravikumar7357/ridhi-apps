@@ -31,7 +31,7 @@ const PARTS = [line(VO, 'const voLines ='), line(VO, 'const voParts ='), line(VP
   cut(PR, 'vprWholePieces'), cut(PR, 'vprRoundMetres'), line(PR, 'const vprOnlyGiven ='), cut(PR, 'vprRecvCell'), cut(PR, 'vprPendingAll'), cut(PR, 'vprReceiveFor'),
   line(VP, 'const VP_SHEET_COLS ='), line(VP, 'const VP_SHEET_NUM ='), line(VP, 'const VP_SHEET_EMPTY ='), cut(VP, 'vpSheetLines'), cut(VP, 'vpSheetCells'), cut(VP, 'vpOrderLabel'), cut(VP, 'vpTotalNote'), cut(VP, 'vpToReceiveCell'), line(VP, 'const vpToReceive ='), line(VP, 'const vpOnTheWay ='), cut(VP, 'vpSheetTable'), line(VP, 'const vpColour ='), cut(VP, 'vpPicSku'),
   cut(PR, 'vprGroupKey'), cut(PR, 'vprGroupItems'), line(PR, 'const VPR_GRID_COLS ='), cut(PR, 'vprGridImgInner'), cut(PR, 'vprGridItemHtml'), cut(PR, 'vprSkuCluster'), line(PR, 'const VPR_SEEN ='), cut(PR, 'vprGridLine'), cut(PR, 'vprHeldOf'),
-  cut(PR, 'vprSplitHint'), cut(PR, 'vprSheet'), cut(PR, 'vprReceive'), cut(PR, 'vprBarSync'), cut(PR, 'vprTabSync'), line(PR, 'const VPR_HIST ='), line(PR, 'const vprHistRows ='), cut(PR, 'vprHistTotals'), cut(PR, 'vprHistHtml'), (src => { const i = src.indexOf('const VP_DUE_ONLY ='); return src.slice(i, src.indexOf('\n};', i) + 3); })(VP), cut(VP, 'vpDueOnlyOk'), cut(VP, 'vpDueChip'), cut(VP, 'vpRejNote'), line(PR, 'const VPR_REJ_REASONS ='), line(PR, 'const VPR_REJ ='), cut(PR, 'vprReject'), line(PR, 'const vprRejLink ='), cut(PR, 'vprFabricOf'), cut(PR, 'vprHistRejects'), line(PR, 'const vprIsoOfDmy ='), line(PR, 'const vprSkuFabric ='), cut(PR, 'vprHistOld'), (src => { const i = src.indexOf('const vprHistAll ='); return src.slice(i, src.indexOf('\nfunction', i) + 1); })(PR), cut(PR, 'vprRejSeen'), line(PR, 'const vprHistId ='), (src => { const i = src.indexOf('const vprHistEditLink ='); return src.slice(i, src.indexOf('function vprHistEditForm', i)); })(PR), cut(PR, 'vprRejectReceived'), line(PR, 'const vprRejPending ='), (src => { const i = src.indexOf('const flowMixTxt ='); return src.slice(i, src.indexOf("'0'; };", i) + 7); })(FR)].join('\n');
+  cut(PR, 'vprSplitHint'), cut(PR, 'vprSheet'), cut(PR, 'vprReceive'), cut(PR, 'vprBarSync'), cut(PR, 'vprTabSync'), line(PR, 'const VPR_HIST ='), line(PR, 'const vprHistRows ='), cut(PR, 'vprHistTotals'), cut(PR, 'vprHistHtml'), (src => { const i = src.indexOf('const VP_DUE_ONLY ='); return src.slice(i, src.indexOf('\n};', i) + 3); })(VP), cut(VP, 'vpDueOnlyOk'), cut(VP, 'vpFigBox'), line(VP, 'const vpFigInfo ='), cut(VP, 'vpDueLines'), cut(VP, 'vpRejNote'), line(PR, 'const VPR_REJ_REASONS ='), line(PR, 'const VPR_REJ ='), cut(PR, 'vprReject'), line(PR, 'const vprRejLink ='), cut(PR, 'vprFabricOf'), cut(PR, 'vprHistRejects'), line(PR, 'const vprIsoOfDmy ='), line(PR, 'const vprSkuFabric ='), cut(PR, 'vprHistOld'), (src => { const i = src.indexOf('const vprHistAll ='); return src.slice(i, src.indexOf('\nfunction', i) + 1); })(PR), cut(PR, 'vprRejSeen'), line(PR, 'const vprHistId ='), (src => { const i = src.indexOf('const vprHistEditLink ='); return src.slice(i, src.indexOf('function vprHistEditForm', i)); })(PR), cut(PR, 'vprRejectReceived'), line(PR, 'const vprRejPending ='), (src => { const i = src.indexOf('const flowMixTxt ='); return src.slice(i, src.indexOf("'0'; };", i) + 7); })(FR)].join('\n');
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) { pass++; console.log('  PASS ' + n); } else { fail++; console.log('  FAIL ' + n + (d ? ' — ' + d : '')); } };
 
@@ -50,14 +50,14 @@ function load(o) {
     flowMay: tab => !!(ctx.ME.admin || (ctx.ME.tabs || []).includes(tab)), cutSkuOf: sku => (o.master || {})[sku] || null,
     VP_PART: '', vpPartOk: () => true, vpQOk: () => true, vpLineOn: () => false, voLineMatches: () => true, voDueOf: (x, l) => l.dueX || null, voWant: () => '',
     vpDueClass: x => (x && x.st === 'late' ? 'vo-late' : ''), voDueHtml: x => (x ? x.due : '—'), vpIsShop: () => false, vpForOrders: l => ((l && l.forOrders) || []).map(x => x && x.orderNo).filter(Boolean),
-    ptImgCellSrc: () => '<td></td>', ptImgCell: () => '<td></td>', vpRunPic: () => '<td></td>', flowVoProgSync: () => syncs.push(1), $: id => els[id], reads: [], flowChIndex: () => o.chIx || {}, flowRecvRows: () => o.recvRows || [], vpHistRows: () => o.oldRows || [], patches: [], ptPatch: async p => { if (o.patchFails) throw new Error('offline'); ctx.patches.push(p); }, voProm: l => l.prom || '', VO_SOON: 3, flowDueDay: d => d,
+    ptImgCellSrc: () => '<td></td>', ptImgCell: () => '<td></td>', vpRunPic: () => '<td></td>', flowVoProgSync: () => syncs.push(1), $: id => els[id], reads: [], flowChIndex: () => o.chIx || {}, flowRecvRows: () => o.recvRows || [], vpHistRows: () => o.oldRows || [], patches: [], ptPatch: async p => { if (o.patchFails) throw new Error('offline'); ctx.patches.push(p); }, voProm: l => l.prom || '', vpViewAll: () => !!o.office, vpF: () => ({}), VO_SOON: 3, vpLateWaUrl: () => 'https://wa.me/91x?text=late', VO_SOON: 3, flowDueDay: d => d,
     ptImgInner: () => '', ptImgSrc: () => '', pclForLine: () => o.held || [], pclIsHeld: c => !!(c && c.held),
     flowEnsureData: () => { ctx.reads.push(1); return Promise.resolve(); },
     flowDueRecvSave: async (pk, got, opt) => { saves.push({ pk, got, opt }); flowDueRecvSaveSaid(); return o.saveErr || ''; },
   };
   function flowDueRecvSaveSaid() { ctx.flowDueRecvSave.said = 'Received from RBP-Bagru on RFD-1.'; }
   const names = Object.keys(ctx);
-  const A = new Function(...names, PARTS + '\nreturn { vprPendingAll, vprReceiveFor, vpVsSum, vpVsWait, vpVsApproved, vpOrdOf, vpVsSplit, vpVsAdd, vpLineIsHist, vpCustStatus, vpCustKpis, flowExtraAsks, flowExtraAnswer, vprSplit, vprOffer, vprRecvCell, vprSheet, vprReceive, vprBarSync, vprTabSync, vprEnsure, VPR, VPR_HIST, vprHistRows, vprHistTotals, vprHistHtml, vpDueOnlyOk, vpDueChip, vpSentKept, vprHistOld, flowMostOf, vpToReceiveCell, vpOnTheWay, vprRejectReceived, vprHistEditLink, vprReject, vpRejNote, vprRejSeen, vprRejPending, VPR_REJ };')(...names.map(k => ctx[k]));
+  const A = new Function(...names, PARTS + '\nreturn { vprPendingAll, vprReceiveFor, vpVsSum, vpVsWait, vpVsApproved, vpOrdOf, vpVsSplit, vpVsAdd, vpLineIsHist, vpCustStatus, vpCustKpis, flowExtraAsks, flowExtraAnswer, vprSplit, vprOffer, vprRecvCell, vprSheet, vprReceive, vprBarSync, vprTabSync, vprEnsure, VPR, VPR_HIST, vprHistRows, vprHistTotals, vprHistHtml, vpDueOnlyOk, vpFigBox, vpSentKept, vprHistOld, flowMostOf, vpToReceiveCell, vpOnTheWay, vprRejectReceived, vprHistEditLink, vprReject, vpRejNote, vprRejSeen, vprRejPending, VPR_REJ };')(...names.map(k => ctx[k]));
   return Object.assign(A, { patches: ctx.patches, puts, saves, said, syncs, els, ctx });
 }
 
@@ -111,8 +111,15 @@ const L = { lineId: 'a', sku: 'X', qty: 4 };
     const st = A.vpCustStatus({ orderType: 'cut', lines: [L], vSent: { k: b('a', 3), w: b('a', 2, { ask: true }) }, recv: { a: 1 } }, L);
     ok('status says it in words: waiting approval and on the way', /\+2 pcs waiting Ridhi's approval/.test(st) && /2 pcs on the way/.test(st), st);
     const k = A.vpCustKpis([{ orderType: 'cut', lines: [L], vSent: { k: b('a', 3), w: b('a', 2, { ask: true }) }, recv: { a: 1 } }], [full], false);
-    ok('the strip: Sent 3, Received 1, Waiting approval 2, History (1)', /Sent <b[^>]*>3 pcs/.test(k) && /Received <b[^>]*>1 pcs/.test(k) && /Waiting approval <b[^>]*>2 pcs/.test(k) && /History \(1\)/.test(k), k);
-    ok('…in History the button takes you back', /Back to my orders/.test(A.vpCustKpis([], [], true)));
+    ok('the strip: Sent 3, Received 1, Waiting approval 2, History 1 — as boxes', /<b>3 pcs<\/b><span>sent<\/span>/.test(k) && /<b>1 pcs<\/b><span>received by Ridhi/.test(k) && /<b>2 pcs<\/b><span>waiting approval/.test(k) && /data-vphist="1"[^>]*><b>1<\/b><span>in History/.test(k), k);
+    ok('…in History the box takes you back', /back to my orders ✕/.test(A.vpCustKpis([], [], true)));
+    /* 12 Dec: "its not on this page" — Custom orders gets the due-date boxes too */
+    const lateL = { lineId: 'z', qty: 5, dueX: { st: 'late', due: '2026-12-01', days: 11, left: 5 } };
+    const D = load({ vp: { shown: [{ id: 'c1', custom: true, lines: [lateL] }] } });
+    const dk = D.vpCustKpis([], [], false);
+    ok('Custom orders shows past the due date as a box that filters, with Excel', /data-vpdue="late"/.test(dk) && /<b>1<\/b><span>past the due date ▸/.test(dk) && /data-vpduexl="late"/.test(dk), dk);
+    ok('…and not in History, where every line is already in', !/data-vpdue=/.test(D.vpCustKpis([], [], true)));
+    ok('…nothing late reads "0 past the due date", not a blank', /<b>0<\/b><span>past the due date<\/span>/.test(A.vpCustKpis([], [], false)));
   }
 
   /* ---- the printer's view: Receive on the line (19 Nov, Design A) ---- */
@@ -302,12 +309,22 @@ const L = { lineId: 'a', sku: 'X', qty: 4 };
     ok('"with no date from you": lines with cloth and no date, not waiting ones', F.vpDueOnlyOk({}, ln('late')) && !F.vpDueOnlyOk({}, ln('late', '2026-11-30')) && !F.vpDueOnlyOk({}, ln('wait')));
     F.ctx.VP.dueOnly = '';
     ok('nothing pressed: every line', F.vpDueOnlyOk({}, ln(null)) && F.vpDueOnlyOk({}, ln('late')));
-    const chip = F.vpDueChip('late', 56, '56 past the due date', 'red');
-    ok('each figure is a button that filters', /data-vpdue="late"/.test(chip) && /Show only these lines/.test(chip));
-    F.ctx.VP.dueOnly = 'late';
-    ok('…pressed, it shows ✕ and brings every line back', /56 past the due date ✕/.test(F.vpDueChip('late', 56, '56 past the due date', 'red')) && /Show every line/.test(F.vpDueChip('late', 56, '56 past the due date', 'red')));
+    F.ctx.VP.dueOnly = 'left';
+    ok('"left to send": every line with something still to send', F.vpDueOnlyOk({}, ln('late')) && F.vpDueOnlyOk({}, ln('later')) && !F.vpDueOnlyOk({}, ln(null)));
     F.ctx.VP.dueOnly = '';
-    ok('a figure of 0 is not shown', F.vpDueChip('wait', 0, '0 waiting', 'red') === '');
+    /* 12 Dec: the figures were buttons drawn as plain text; now each is a box that looks pressable, with its own Excel. */
+    const box = F.vpFigBox('late', 56, '56', 'past the due date', 'bad');
+    ok('each figure is a box that filters', /class="vpfig vpfig-bad"/.test(box) && /data-vpdue="late"/.test(box) && /Show only these lines/.test(box) && /past the due date ▸/.test(box));
+    ok('…with its own Excel of those lines', /data-vpduexl="late"/.test(box));
+    ok('…and no WhatsApp on a printer\'s own screen', !/wa\.me/.test(box));
+    F.ctx.VP.dueOnly = 'late';
+    const onBox = F.vpFigBox('late', 56, '56', 'past the due date', 'bad');
+    ok('…pressed, it is marked and shows ✕ to bring every line back', /vpfig-bad on"/.test(onBox) && /past the due date ✕/.test(onBox) && /Show every line/.test(onBox));
+    F.ctx.VP.dueOnly = '';
+    ok('a figure of 0 is not shown', F.vpFigBox('wait', 0, '0', 'waiting', 'warn') === '');
+    const O = load({ office: true });
+    ok('in the office\'s Printer\'s view, past the due date carries a WhatsApp to the printer', /href="https:\/\/wa\.me\/91x\?text=late"/.test(O.vpFigBox('late', 3, '3', 'past the due date', 'bad')));
+    ok('…and only that box does', !/wa\.me/.test(O.vpFigBox('soon', 3, '3', 'due soon', 'warn')));
   }
 
   /* ---- Reject: bad goods turned away on receive (19 Nov) ---- */
