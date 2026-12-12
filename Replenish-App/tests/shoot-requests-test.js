@@ -201,7 +201,7 @@ const ledgerRow = (S, id) => S.writes.map(w => w['pt_fgiLedger/' + id]).filter(B
       rows: [row('O', 'OPENING', 10), shootIssue('I1', 1)] });
     L.run('shrRender()');
     const html = L.box('fgTable').innerHTML;
-    ok('the To do list holds the waiting request, the pieces at the shoot and the rejection with its reason',
+    ok('the Photoshoot list holds the waiting request, the pieces at the shoot and the rejection with its reason',
       /data-shropen="R1"/.test(html) && /data-shrback="I1"/.test(html) && /too late/.test(html), html.slice(0, 200));
     ok('…waiting first', html.indexOf('data-shropen="R1"') < html.indexOf('data-shrback="I1"') && html.indexOf('data-shrback="I1"') < html.indexOf('too late'));
     const old = shootStore({ requests: { R9: request('R9', 1, { status: 'rejected', rejectWhy: 'too late', decidedAt: iso(NOW - 40 * DAY) }) } });
@@ -257,7 +257,10 @@ const ledgerRow = (S, id) => S.writes.map(w => w['pt_fgiLedger/' + id]).filter(B
     const page = SRC('index.html');
     ok('the page has the toolbar button, the list choice and its count', /id="fgShootReq"/.test(page) && /value="shoot" id="shrOpt" hidden disabled/.test(page) && /id="shrBadge"[^>]*data-fgview="shoot"/.test(page));
     const tabs = SRC('app/inventory/fg-tabs.js');
-    ok('the Stock tab keeps the button and To do holds the list and its count', /key: 'stock'[^\n]*'fgShootReq'/.test(tabs) && /key: 'todo'[^\n]*'shoot'/.test(tabs) && /shoot: 'shrBadge'/.test(tabs));
+    ok('the Stock tab keeps the button', /key: 'stock'[^\n]*'fgShootReq'/.test(tabs));
+    ok('Photoshoot is a tab of its own with the list and its count, offered only with the switch on, and no longer under To do',
+      /key: 'shoot', label: 'Photoshoot', views: \['shoot'\]/.test(tabs) && /key: 'todo'[^\n]*views: \['alerts', 'corr', 'fbarep', 'over'\]/.test(tabs) && /shoot: 'shrBadge'/.test(tabs)
+      && /FGT_TABS\.filter\(fgtTabOffered\)/.test(tabs) && /t\.key !== 'shoot' \|\| \(typeof shrOn/.test(tabs) && /\['receive', 'shoot', 'todo'\]\.includes\(t\.key\)/.test(tabs));
     ok('the stock list\'s cells and card figures take the Photoshoot figure from the pieces at the shoot', /fgaShown\(r, k\)/.test(SRC('app/inventory/fg-store-alloc.js')) && /shrOutPcs\(r\.sku\)/.test(SRC('app/inventory/fg-store-alloc.js')));
     ok('the stock list keeps a SKU that is all at the shoot', /shrOutAlone\(b\.sku\)/.test(SRC('app/inventory/fg-store-alloc.js')));
     ok('the SKU cell and the article panel carry the request', /shrSkuTag\(r\.sku\)/.test(tabs) && /shrPanelHtml\(row\.sku\)/.test(tabs));
