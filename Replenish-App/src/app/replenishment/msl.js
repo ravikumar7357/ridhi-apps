@@ -39,7 +39,7 @@ function mslCell(r) {
   const days = d ? `<div class="seatag" title="MSL ÷ Avg/day">${d}</div>` : '';
   if (!mslCan()) return (m ? nf(m) : '<span class="muted">—</span>') + days;
   return `<input class="mslin" type="text" inputmode="numeric" autocomplete="off" data-sku="${esc(r.sku)}" value="${m || ''}" placeholder="—"`
-    + ` aria-label="MSL of ${esc(r.sku)}" title="Minimum stock of ${esc(r.sku)} at FBA, in units. Empty = no MSL.">` + days;
+    + ` aria-label="MSL of ${esc(r.sku)}" title="Minimum stock of ${esc(r.sku)} at FBA, in units. Empty = no MSL. Enter or Tab saves and goes to the next SKU.">` + days;
 }
 function mslGapCell(r) {
   const g = mslGap(r);
@@ -125,9 +125,18 @@ async function mslSaveOne(inp) {
   }
 }
 $('rTable').addEventListener('change', e => { const inp = e.target.closest('.mslin'); if (inp) mslSaveOne(inp); });
+/** Enter / Tab / ↓ go to the next row's MSL box, Shift+Tab / ↑ to the one above (the status button sits between two boxes, so a
+ *  plain Tab would stop there first). Leaving a box fires its change, which saves it. Escape puts the saved value back. */
+function mslStep(inp, by) {
+  const boxes = [...$('rTable').querySelectorAll('input.mslin')], i = boxes.indexOf(inp), next = boxes[i + by];
+  if (!next) { inp.blur(); return; }
+  next.focus(); next.select();
+}
 $('rTable').addEventListener('keydown', e => {
   const inp = e.target.closest('.mslin'); if (!inp) return;
-  if (e.key === 'Escape') { inp.value = mslOf({ sku: inp.dataset.sku }) || ''; inp.blur(); }
+  if (e.key === 'Escape') { inp.value = mslOf({ sku: inp.dataset.sku }) || ''; inp.blur(); return; }
+  if (e.key === 'Enter' || e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) { e.preventDefault(); mslStep(inp, 1); }
+  else if (e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey)) { e.preventDefault(); mslStep(inp, -1); }
 });
 
 /* ---------- Excel: download what is on screen, upload it back ---------- */

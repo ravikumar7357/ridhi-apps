@@ -42,7 +42,7 @@ function suite(MSRC, GSRC, quiet) {
     };
     vm.createContext(ctx);
     vm.runInContext(MSRC + '\n' + GSRC + '\n;this.__ = { mslTake, mslOf, mslGap, mslDefs, mslCell, mslGapCell, mslSeg, mslPlan, mslPlanHtml, mslSavePlan, mslSaveOne, mslXlRows, mslKnown, '
-      + 'rgTake, rgBuild, rgKey, rgListHtml, rgGridHtml, rgDecide, rgMasterBrand, RG, RG_GROUPS, setR: v => { R_MSL = v; }, getR: () => R_MSL };', ctx);
+      + 'mslStep, rgTake, rgBuild, rgKey, rgListHtml, rgGridHtml, rgDecide, rgMasterBrand, RG, RG_GROUPS, setR: v => { R_MSL = v; }, getR: () => R_MSL };', ctx);
     return Object.assign(ctx.__, { ctx, els, el, saved, said, dialogs, dlgMsg, renders: () => renders });
   }
   const row = (sku, ful, extra) => Object.assign({ sku, fulfillable: ful, avgSale: 10, brand: 'SP' }, extra);
@@ -108,6 +108,11 @@ function suite(MSRC, GSRC, quiet) {
       const C = load({ edit: false }); C.mslTake({ msl: { A: 10 } });
       await C.mslSaveOne({ dataset: { sku: 'A' }, value: '30', closest: () => null });
       ok('no right: nothing saved', C.saved.length === 0 && C.ctx.MSL.A === 10);
+      const D = load(), went = [];
+      const boxes = ['A', 'B', 'C'].map(s => ({ s, focus() { went.push('focus ' + s); }, select() {}, blur() { went.push('blur ' + s); } }));
+      D.el('rTable').querySelectorAll = () => boxes;
+      D.mslStep(boxes[0], 1); D.mslStep(boxes[2], -1); D.mslStep(boxes[2], 1);
+      ok('Enter / Tab go to the next SKU\'s box, Shift+Tab back; the last one just lets go', went.join() === 'focus B,focus B,blur C', went.join());
     });
 
     if (!quiet) console.log('— Excel out and in');
@@ -241,6 +246,8 @@ function suite(MSRC, GSRC, quiet) {
     ['msl', "if (!known.has(sku)) { it.kind = 'skip'; it.why = 'No such SKU in Replenishment'; }", "if (false) {}"],
     ['msl', "!/^\\d+(\\.0+)?$/.test(raw)", "!isFinite(n)"],
     ['msl', "if (prev && prev.now === it.now) return;", ''],
+    ['msl', "next = boxes[i + by];", "next = boxes[i + 1];"],
+    ['msl', "if (!next) { inp.blur(); return; }", "if (!next) return;"],
     ['msl', "prev.kind = 'skip'; prev.why = why; ", ''],
     ['msl', "else if (it.kind === 'remove') patch[it.sku] = null;", ''],
     ['msl', "i += MSL_CHUNK", "i += 100000"],
