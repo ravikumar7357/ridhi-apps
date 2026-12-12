@@ -47,6 +47,7 @@ from . import (
     behaviour,
     clarity,
     data,
+    homepage_attention,
     homepage_offers,
     homepage_read,
     homepage_signals,
@@ -268,7 +269,8 @@ def site_view(site: str, is_ours: bool, rows: list[dict[str, Any]]) -> dict[str,
         if newest.get("status") == "read"
         else None
     )
-    sections = list(newest.get("sections") or [])
+    # the links stay on the server ("Where our homepage visitors go" reads them from the rows)
+    sections = homepage_read.without_links(list(newest.get("sections") or []))
     diff = homepage_read.changes(earlier.get("sections") if earlier else None, sections)
     return {
         "site": site,
@@ -408,7 +410,10 @@ def read_week(
                     "url": got.url[:500],
                     "status": got.status,
                     "message": got.message[:500],
-                    "sections": got.sections,
+                    # only our own homepage keeps its links ("Where our homepage visitors go")
+                    "sections": (
+                        got.sections if site == ours else homepage_read.without_links(got.sections)
+                    ),
                     "read_at": datetime.now(UTC).isoformat(),
                     **extra,
                 }
@@ -528,8 +533,9 @@ def save_sites(brand: str, raw: Any, by: str) -> dict[str, Any]:
 
 def for_tab(brand: str) -> dict[str, Any]:
     """The Homepage ideas view: each site's newest sections with what changed and its signals,
-    the "They do it, we don't" count (`gaps`), our homepage's figures, the watched list and
-    `notes` for the Updates drawer. Never raises."""
+    the "They do it, we don't" count (`gaps`), our homepage's figures, which of our homepage's
+    parts send visitors onwards (`attention`), the watched list and `notes` for the Updates
+    drawer. Never raises."""
     watch = homepage_read.sites(brand)
     out: dict[str, Any] = {
         "brand": brand,
@@ -539,6 +545,7 @@ def for_tab(brand: str) -> dict[str, Any]:
         "figures": None,
         "figures_week": None,
         "gaps": None,
+        "attention": None,
         "notes": {},
     }
     b = config.brands.get(brand)
@@ -589,6 +596,14 @@ def for_tab(brand: str) -> dict[str, Any]:
     if idea:
         out["figures"] = idea[0].get("figures") or None
         out["figures_week"] = str(idea[0]["week_start"])
+    # "Where our homepage visitors go": our newest good read's links against GA4's next pages
+    good = next((r for r in by_site.get(ours, []) if r.get("status") == "read"), None)
+    ga4 = (out["figures"] or {}).get("ga4") or {}
+    out["attention"] = {
+        **homepage_attention.onward(good.get("sections") if good else None, ga4.get("next"), ours),
+        "clarity": attention.project_links(brand),
+        "home": clarity.web_address(b) if b else "",
+    }
     out["notes"] = notes(out["switched_on"], bool(rows), out["figures"], len(watch["sites"]))
     if watch["sites"] and rows and not out["gaps"]["read"]:
         out["notes"]["gaps"] = (
