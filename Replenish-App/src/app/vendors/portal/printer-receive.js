@@ -203,19 +203,21 @@ function vprGridItemHtml(l, run) {
   const tail = run ? (l.sku || '') : [l.sku, l.size].filter(Boolean).join(' · ');
   return [vpColour(l), what, tail].filter(Boolean).map(esc).join('<br>');
 }
-function vprSkuCluster(items, may) {
+/** `tail(o, l, i)` draws whatever sits after To receive — Receive on the office's screen, Send now + Your date on the
+ * printer's own (11 Dec: "vendor portal ka view bhi mere view jesa chahiye" — one grid, two different tails). */
+function vprSkuCluster(items, tail) {
   const first = items[0], run = first.o.orderType === 'running';
   const span = n => n > 1 ? ` rowspan="${n}"` : '';
   return items.map((x, k) => {
     const lead = k === 0 ? `<td${span(items.length)} style="text-align:center;vertical-align:middle">${vprGridImgInner(first.l, run)}</td>`
       + `<td${span(items.length)} style="text-align:center;vertical-align:middle;font-size:12px;line-height:1.4">${vprGridItemHtml(first.l, run)}</td>` : '';
-    return '<tr>' + lead + vprGridLine(x.o, x.l, x.i, x.due, may) + '</tr>';
+    return '<tr>' + lead + vprGridLine(x.o, x.l, x.i, x.due, tail) + '</tr>';
   }).join('');
 }
-/** One order's own cells, Order Date through Receive. The grouping (vprGroupItems) above still decides sort order; it
- * no longer draws anything of its own. */
+/** One order's own cells, Order Date through To receive, then whatever `tail` draws. The grouping (vprGroupItems)
+ * above still decides sort order; it no longer draws anything of its own. */
 const VPR_SEEN = new Set();
-function vprGridLine(o, l, i, due, may) {
+function vprGridLine(o, l, i, due, tail) {
   const run = o.orderType === 'running', unit = run ? 'm' : 'pcs', ord = vpOrdOf(o, l), rc = vpRecvOf(l, o);
   const first = !VPR_SEEN.has(o.id); VPR_SEEN.add(o.id);
   const editNote = first && vprOn() && !!ME.admin ? `<div style="margin-top:2px"><a href="#" data-vpeditorder="${esc(VP.code + '/' + o.id)}" style="font-size:11px">Edit order</a></div>` : '';
@@ -227,7 +229,7 @@ function vprGridLine(o, l, i, due, may) {
     + (extra => `<td class="num" style="font-weight:700">${nf(ord)} <span class="muted" style="font-weight:400;font-size:10px">${unit}</span>${extra > 0 ? `<div class="muted" style="font-size:10.5px;font-weight:400">incl. +${nf(extra)} approved</div>` : ''}${vpTotalNote(l, ord, unit)}</td>`)(vpVsApproved(vpVsOf(o, l)))
     + (sent => `<td class="num">${nf(sent)}${sent > rc.qty + 0.01 && rc.qty > 0 ? `<div class="muted" style="font-size:10.5px;font-weight:400">${nf(vpOnTheWay(sent, rc.qty))} on the way</div>` : ''}</td>`)(vpSentKept(o, l))
     + vpToReceiveCell(ord, rc, unit)
-    + (may ? vprRecvCell(o, l, o.id + '|' + i) : '');
+    + (tail ? tail(o, l, i) : '');
 }
 /** One grid for every tab (Ravi, 11 Dec, his own sheet): Image and Item merge over every order of one SKU cluster
  * (running cloth clustered by fabric+direction+colour, cut pieces by SKU — the same key vpProductBoard uses), every
@@ -236,10 +238,11 @@ function vprSheet(rows, f) {
   const may = vprMay(), items = vpSheetLines(rows, f);
   if (!items.length) return VP_SHEET_EMPTY;
   VPR_SEEN.clear();
+  const tail = may ? ((o, l, i) => vprRecvCell(o, l, o.id + '|' + i)) : null;
   const body = vprGroupItems(items).map(g => {
     const bySku = new Map();
     g.items.forEach(it => { const k = obUC(it.l.sku); if (!bySku.has(k)) bySku.set(k, []); bySku.get(k).push(it); });
-    return [...bySku.values()].map(skuItems => vprSkuCluster(skuItems, may)).join('');
+    return [...bySku.values()].map(skuItems => vprSkuCluster(skuItems, tail)).join('');
   }).join('');
   return (typeof vpPartBox === 'function' ? vpPartBox(rows) : '') + vpSheetTable(VPR_GRID_COLS.concat(may ? ['Receive'] : []), body);
 }
