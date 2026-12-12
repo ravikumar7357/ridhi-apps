@@ -279,7 +279,9 @@ onAuthStateChanged(auth, async user => {
     /* The Printer Ledger's three rights (3 Dec) are factory screens too. */
     'pled', 'pledadd', 'pledfix',
     /* Approving a change of printer on an RFD challan is a factory right too (Vishesh, 23 Nov). */
-    'flprn', 'flppccancel'];
+    'flprn', 'flppccancel',
+    /* Asking for photoshoot pieces in Finished Goods (Ravi, 11 Dec) is a factory right too. */
+    'fgshootreq'];
   const FACTORY_ONLY = ME.tabs.every(t => FACTORY_TABS.includes(t));
   /* DATA METER (Step 0): remember what kind of user this is, ask the Firestore flag config/flags.dataMeter in the
    * background and keep its answer for the NEXT page load. Never waits, never blocks sign-in; a missing document or a
