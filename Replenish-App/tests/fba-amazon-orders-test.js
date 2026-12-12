@@ -42,9 +42,10 @@ function load(o = {}) {
     fgiOf: sku => ({ current: (o.stock || {})[sku] || 0 }),
     fblvMakeOpen: async order => made.push(order),
     ptList: x => x, ptGet: async () => o.sales,
+    fblLists: () => o.fbl || {}, FBL_ALLOTTING: ['open', 'packed', 'shipping'],
   };
   vm.createContext(ctx);
-  vm.runInContext(SRC + '\n;this.__ = { FBAO, fbaoOrders, fbaoSkus, fbaoPct, fbaoHtml, fbaoRender, fbaoSkusOpen, fbaoMake, fbaoTabs };', ctx);
+  vm.runInContext(SRC + '\n;this.__ = { FBAO, fbaoOrders, fbaoSkus, fbaoPct, fbaoHtml, fbaoRender, fbaoSkusOpen, fbaoMake, fbaoTabs, fbaoStatus };', ctx);
   return Object.assign(ctx.__, { boxes, box, said, dialogs, made, ctx });
 }
 
@@ -124,12 +125,30 @@ console.log('— See SKUs and Make FBA list');
     A.fbaoSkusOpen('AMZ-03122026-02-SEA');
     const d = A.dialogs[0];
     ok('See SKUs: one row per SKU with ordered, ready, sent, pending', d && /<th scope="row">E<\/th><td class="num">100<\/td><td class="num">20<\/td><td class="num">30<\/td><td class="num"><b class="fbao-pend">70<\/b>/.test(d.html), d && d.html);
+    ok('See SKUs has a Status · shipment column, and says nothing is ticked by hand', /Status · shipment/.test(d.html) && /Nothing is ticked by hand/.test(d.html));
     await A.fbaoMake('AMZ-03122026-02-SEA');
     const m = A.made[0];
     ok('Make FBA list: only the SKUs with pieces in the store, on the order\'s lane, each at what the order still needs',
       m && m.orderNo === 'AMZ-03122026-02-SEA' && m.skus.join() === 'E' && m.lane === 'sea' && m.want.E === 70, JSON.stringify(m));
     await A.fbaoMake('AMZ-07122026-02-AIR');
     ok('…none in the store: no box, and it says so', A.made.length === 1 && /none of its SKUs has pieces/.test((A.said[0] || {}).t));
+  }
+
+  console.log('— the status of one SKU (12 Dec: how is "shipped to FBA" marked?)');
+  {
+    const fg = { 'AMZ-X|A': { store: 0, fba: 30, docs: [{ type: 'FBA', qty: 20, shipment: 'FBA15AAA', st: 'shipped' }, { type: 'FBA', qty: 10, shipment: 'FBA15BBB', st: 'shipped' }, { type: 'ISSUE', qty: 5 }] },
+      'AMZ-X|B': { store: 12, fba: 0 }, 'AMZ-X|C': { store: 8, fba: 0 }, 'AMZ-X|D': { store: 0, fba: 50, docs: [{ type: 'FBA', qty: 50, st: 'accepted' }] } };
+    const fbl = { L1: { orderNo: 'amz-x', status: 'packed', lines: { C: { sku: 'C', qty: 8 } } }, L2: { orderNo: 'AMZ-X', status: 'shipped', lines: { B: { sku: 'B', qty: 12 } } },
+      L3: { status: 'open', lines: { B: { sku: 'B', qty: 4 } } } };
+    const A = load({ sales: [], fg, fbl });
+    const st = (sku, ordered, sent) => A.fbaoStatus('AMZ-X', { sku, ordered, sent, pending: ordered - sent, ready: (fg['AMZ-X|' + sku] || {}).store || 0 });
+    const a = st('A', 100, 30);
+    ok('part sent: says so, with each shipment ID and its pieces (an ISSUE is not a shipment)', a.tone === 'part' && /70 to go/.test(a.text) && a.ships.join() === 'FBA15AAA · 20 pcs,FBA15BBB · 10 pcs', JSON.stringify(a));
+    ok('a SKU on an open FBA list made for this order says "On an FBA list"', st('C', 8, 0).tone === 'list' && /8 pcs/.test(st('C', 8, 0).text));
+    ok('…a shipped list, or a list for no order, does not count', st('B', 12, 0).tone === 'ready');
+    ok('nothing in the store and nothing sent: "Not in store yet"', st('E', 5, 0).tone === 'none' && /Not in store yet/.test(st('E', 5, 0).text));
+    const d = st('D', 50, 50);
+    ok('all sent: "Sent — complete"; a dispatch not yet shipped shows as with the FBA team', d.tone === 'done' && d.ships.join() === 'with the FBA team · 50 pcs', JSON.stringify(d));
   }
 
   console.log('— the list carries the order and ships against it first');
