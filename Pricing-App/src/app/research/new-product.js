@@ -220,16 +220,17 @@ function npShowAsked(box, mode) {
 /* ---------- each screen's own figures, and Reset ---------- */
 const NP_SHEET_BOXES = ['n_price', 'n_cost', 'n_margin', 'n_wt', 'n_l', 'n_w', 'n_h',
   'n_tacos', 'n_oh', 'n_sal', 'n_ret', 'n_ship', 'n_duty', 'n_pm'];
-// Everything on the main screen now: each box (money boxes as their exact $, so a ₹ | $ change meanwhile is no
-// matter), the freight modes, the category, the result and the message. Not the reference product: it is shared.
-function npTakeSheet() {
-  const money = npMoneyBoxes();
+// Everything on a screen now (the main one, or a Compare half with its own result): each box (money boxes as
+// their exact $, so a ₹ | $ change meanwhile is no matter), the freight modes, the category, the result and the
+// message. Not the reference product: it is shared.
+function npTakeSheet(box = $, last = NP_LAST) {
+  const money = npMoneyBoxes(box);
   const boxes = {};
   NP_SHEET_BOXES.forEach(id => {
-    boxes[id] = money.includes($(id)) ? { usd: npBoxUsd($(id)) } : { value: $(id).value };
+    boxes[id] = money.includes(box(id)) ? { usd: npBoxUsd(box(id)) } : { value: box(id).value };
   });
-  return { boxes, shipMode: $('n_shipMode').value, dutyMode: $('n_dutyMode').value, cat: $('n_cat').value,
-    last: NP_LAST, msg: $('nMsg').textContent, msgClass: $('nMsg').className };
+  return { boxes, shipMode: box('n_shipMode').value, dutyMode: box('n_dutyMode').value, cat: box('n_cat').value,
+    last, msg: box('nMsg').textContent, msgClass: box('nMsg').className };
 }
 // Put figures into a screen (the main one, or a half of Compare) as they were taken, with their result; fresh
 // (as Reset) when there are none yet.

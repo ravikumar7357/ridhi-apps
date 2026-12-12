@@ -1219,9 +1219,10 @@
   #paneNew td[id$="n_r_suggNote"]{text-align:left}
   .np-compare [id$="_nHeroSub"]{height:3em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .np-compare [id$="_nMsg"]{height:4.5em;overflow:auto}
-  /* Calculate both stays in view at the foot of the screen while the halves scroll past. */
+  /* Calculate both stays in view at the foot of the screen while the halves scroll past, at the right end: the
+     test copy's orange TEST LINK label sits fixed at the bottom-left and covered it there (Ravi, 12 Dec). */
   #npcBar{position:sticky;bottom:0;z-index:5;margin-top:12px;padding:10px 0;background:var(--bg);
-    border-top:1px solid var(--line)}
+    border-top:1px solid var(--line);justify-content:flex-end}
   #paneNew label{margin-bottom:4px}
   #paneNew input{padding:9px 12px}
   #paneNew select{padding:9px 34px 9px 12px}

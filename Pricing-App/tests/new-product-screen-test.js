@@ -3,7 +3,11 @@
  *   node tests/new-product-screen-test.js */
 const fs = require('fs'), path = require('path');
 const R = f => fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'research', f), 'utf8');
-const SRC = R('costing-maths.js') + '\n' + R('new-product-compare.js') + '\n' + R('new-product.js');
+// The download writes its Excel file with Listing content's zip and XML helpers (that file's part 6).
+const LISTING = fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'listing', 'listing-content.js'), 'utf8');
+const XLSX_HELPERS = LISTING.slice(LISTING.indexOf('/* ====', LISTING.indexOf(' * 5. EXCEL IN')) + 1).replace(/^[^]*?\* 6\. XLSX/, '/* 6. XLSX');
+const SRC = R('costing-maths.js') + '\n' + R('new-product-compare.js') + '\n' + R('new-product.js') + '\n' + XLSX_HELPERS
+  + '\n' + R('new-product-download.js');
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')); } };
@@ -37,6 +41,7 @@ function openScreen({ amazon, remembered } = {}) {
   const el = id => els[id] || (els[id] = element(id));
   const store = remembered ? { 'sellora.newProduct.currency': remembered } : {};
   const asked = [];
+  const files = [];   // what the download handed the browser
   const ctx = {
     $: el,
     SET: { profit: 10, salary: 10, return: 3, ship: 5, duty: 15, tacos: 16, oh: 10, pm: 1.25 },
@@ -47,12 +52,14 @@ function openScreen({ amazon, remembered } = {}) {
     syncCatSelect: () => {},
     fbaTierFor: () => ({ name: 'Large standard', fee: 5.06 }),
     localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
-    document: { createElement: tag => Object.assign(element(''), { tag }) },
+    document: { createElement: tag => Object.assign(element(''), { tag, click() { files.push(this); } }) },
+    URL: { createObjectURL: blob => { files.blob = blob; return 'blob:excel'; }, revokeObjectURL: () => {} },
+    alert: text => { files.alert = text; },
     fetchUsdRate: async () => { throw new Error('the tests hand npLoadRate a pretend rate'); },
     console,
   };
-  const api = new Function(...Object.keys(ctx), SRC + '\n;return { getMode: () => NP_MODE, getRef: () => NREF, npLoadRate };')(...Object.values(ctx));
-  return Object.assign(api, { el, store, asked });
+  const api = new Function(...Object.keys(ctx), SRC + '\n;return { getMode: () => NP_MODE, getRef: () => NREF, npLoadRate, npDownloadTabs, npTabRows };')(...Object.values(ctx));
+  return Object.assign(api, { el, store, asked, files });
 }
 // The serving bowl Ravi costed: 10% profit, Settings defaults, shipping 5% of product cost, a 0.46 lb box.
 function fillBowl(screen) {
@@ -333,6 +340,46 @@ const click = (screen, id) => screen.el(id).onclick();
   ok('an answer that comes after Compare was left is dropped', w.el('npccost_nResult').classList.contains('hide')
     && w.el('npccost_nHeroBig').textContent === '');
 
+  console.log('== Download Excel ==');
+  left('n_margin').value = '25';
+  right('n_cost').value = '1';
+  right('n_price').value = '9.99';   // a figure left in the box Find my price does not ask for (hidden)
+  await click(c, 'npcGo');
+  await click(c, 'npcDownload');
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  ok('Download in Compare hands the browser one Excel file, named with today\'s date',
+    c.files.length === 1 && c.files[0].download === `New Product - no reference - ${day}.xlsx`, c.files[0] && c.files[0].download);
+  const book = new TextDecoder().decode(await c.files.blob.arrayBuffer());
+  ok('…with three sheets: Find my cost, Find my price, Compare', /<sheet name="Find my cost" sheetId="1"/.test(book)
+    && /<sheet name="Find my price" sheetId="2"/.test(book) && /<sheet name="Compare" sheetId="3"/.test(book));
+  ok('…and figures go in as numbers Excel can add up', /<c r="B\d+"><v>14\.99<\/v><\/c>/.test(book));
+  const sheets = c.npDownloadTabs().map(tab => ({ name: tab.name, rows: c.npTabRows(tab.sides) }));
+  const lines = (sheet, label) => sheets.find(one => one.name === sheet).rows.filter(row => row[0] === label);
+  ok('the Find my cost sheet is that screen: 10% margin, its selling price, its result',
+    lines('Find my cost', 'Target profit margin %')[0][1] === 10 && lines('Find my cost', 'Target selling price ($)')[0][1] === 14.99
+    && lines('Find my cost', 'Product cost ($)')[1][1] === 0.66, JSON.stringify(lines('Find my cost', 'Product cost ($)')));
+  ok('the Find my price sheet is that screen: 20% margin, its product cost',
+    lines('Find my price', 'Target profit margin %')[0][1] === 20 && lines('Find my price', 'Product cost ($)')[0][1] === 0.66);
+  ok('the Compare sheet holds what Compare shows: both halves side by side, with the changes made there',
+    JSON.stringify(lines('Compare', '')[0]) === '["","Find my cost","Find my price"]'
+    && JSON.stringify(lines('Compare', 'Target profit margin %')[0]) === '["Target profit margin %",25,20]');
+  ok('…the box a screen does not ask for stays empty, even with a figure left in it, so the rows line up',
+    JSON.stringify(lines('Compare', 'Target selling price ($)')[0]) === '["Target selling price ($)",14.99,""]'
+    && JSON.stringify(lines('Compare', 'Product cost ($)')[0]) === '["Product cost ($)","",1]');
+  ok('…and the result says Not viable where the screen does', lines('Compare', 'Product cost ($)')[1][1] === 'Not viable'
+    && lines('Compare', 'Product cost ($)')[1][2] === 1, JSON.stringify(lines('Compare', 'Product cost ($)')[1]));
+  ok('every row of the Compare sheet has a label and both halves', sheets[2].rows.every(row => row.length === 1 || row.length === 3));
+
+  const blank = openScreen({ remembered: 'usd' });
+  blank.el('n_tacos').value = '18';
+  const blankSheets = blank.npDownloadTabs().map(tab => ({ name: tab.name, rows: blank.npTabRows(tab.sides) }));
+  const resultLine = sheet => sheet.rows[sheet.rows.findIndex(row => row[0] === 'Result') + 1];
+  ok('a screen not calculated lists its boxes with "Not calculated"', resultLine(blankSheets[0])[1] === 'Not calculated'
+    && blankSheets[0].rows.find(row => row[0] === 'Target TACOS %')[1] === 18, JSON.stringify(blankSheets[0].rows.find(row => row[0] === 'Target TACOS %')));
+  ok('a screen never opened says so', resultLine(blankSheets[1])[1] === 'Not opened yet');
+  ok('Compare not opened yet shows the two screens, as opening it would', JSON.stringify(blankSheets[2].rows[0]) === '["","Find my cost","Find my price"]'
+    && JSON.stringify(resultLine(blankSheets[2]).slice(1)) === '["Not calculated","Not opened yet"]');
+
   console.log('== the reference product line ==');
   const r = openScreen({ remembered: 'inr', amazon: () => ({ asin: 'B0TEST', title: '<img src=x onerror=alert(1)>Bowl', category: 'Serving Bowls',
     fba: 5.06, price: 14.99, referral: 2.25, weight: 0.46, dims: { l: 6.3, w: 6.18, h: 2.87 } }) });
@@ -349,6 +396,20 @@ const click = (screen, id) => screen.el(id).onclick();
   r.el('n_price').value = '19.99';
   r.el('n_price').listeners.input();
   ok('a new price typed warns the fees were quoted at another price', r.el('n_refInfo').className === 'warn');
+  click(r, 'npCurInr');
+  await click(r, 'nDownload');
+  const refBook = new TextDecoder().decode(await r.files.blob.arrayBuffer());
+  ok('the download is named after the reference ASIN', r.files[0].download.startsWith('New Product - B0TEST - '), r.files[0].download);
+  ok('Amazon\'s title goes into the Excel file as text, never as markup', refBook.includes('&lt;img src=x onerror=alert(1)&gt;Bowl')
+    && !refBook.includes('<img'));
+  const refRows = r.npTabRows(r.npDownloadTabs()[0].sides);
+  r.el('n_cat').value = '15.010006671114077';   // the Auto category: Amazon's exact referral %
+  ok('the category\'s referral % goes in to 2 decimals', r.npTabRows(r.npDownloadTabs()[0].sides)
+    .find(row => row[0] === 'Referral % (category chosen)')[1] === 15.01);
+  ok('in ₹ the reference product\'s FBA fee is in ₹', JSON.stringify(refRows.find(row => row[0] === 'FBA fee (₹)'))
+    === JSON.stringify(['FBA fee (₹)', Math.round(5.06 * FX * 100) / 100]), JSON.stringify(refRows.find(row => row[0] === 'FBA fee (₹)')));
+  ok('…and the money line names the rate', refRows.find(row => row[0] === 'Money in')[1] === '₹ (at $1 = ₹' + FX.toFixed(2) + ')',
+    refRows.find(row => row[0] === 'Money in')[1]);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
