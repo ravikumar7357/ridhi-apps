@@ -40,7 +40,7 @@ const ffTest = () => typeof sqIsTest === 'function' && sqIsTest();
 // sizeWord: (5 Dec 2026) the template's Size word chosen for each typed size, by the size in lower case ({ '15x16': 'Medium' }) — ffSwOf
 // startSku: (9 Dec 2026) the "Starting SKU" box — Apply gives the child rows it, then +1 each (ffSeqApply)
 // bkOn / blocks / bkSeq / bkOpen / bkKept: (11 Dec 2026) Colour + size blocks — colour-blocks.js (off = every colour × every size)
-const ffBlank = () => ({ colours: '', sizes: '', prefix: '', design: '', pattern: FF_PATTERN, parentPattern: FF_PARENT_PATTERN, parentSku: '', skus: '', startSku: '', b2bPct: '', price: {}, qty: '', exempt: false, fulfil: '', fills: {}, bySize: {}, sizeWord: {}, over: {}, imp: null, impParent: {}, bkOn: false, blocks: [], bkSeq: 0, bkOpen: 0, bkKept: {}, bkSeen: [], bkLabels: {}, bkShare: 0, bkNote: '', savedAt: 0 });
+const ffBlank = () => ({ colours: '', sizes: '', prefix: '', design: '', pattern: FF_PATTERN, parentPattern: FF_PARENT_PATTERN, parentSku: '', skus: '', startSku: '', b2bPct: '', price: {}, qty: '', exempt: false, fulfil: '', fills: {}, bySize: {}, sizeWord: {}, over: {}, imp: null, impParent: {}, bkOn: false, blocks: [], bkSeq: 0, bkOpen: 0, bkKept: {}, bkSeen: [], bkLabels: {}, bkShare: 0, bkNote: '', ttlOk: [], savedAt: 0 });
 // The bulk state, the SAME object every time (missing keys filled in place — a held reference never goes stale).
 const ffS = () => { if (!CL.ff) CL.ff = ffBlank(); const b = ffBlank(); Object.keys(b).forEach(k => { if (CL.ff[k] == null) CL.ff[k] = b[k]; }); return CL.ff; };
 const ffPt = () => String(CL.pt || '').toUpperCase();
@@ -1000,7 +1000,10 @@ function ffContent(row) {
       const fixed = [];
       const sw = v => {
         let t = String(v || '');
-        [[CL.size, row.size], [CL.colour, row.colour]].forEach(([a, b]) => { if (a && b && a !== b) { const re = new RegExp(`(^|[^\\p{L}\\p{N}])${ffRx(a)}(?=$|[^\\p{L}\\p{N}])`, 'giu'); if (re.test(t)) { t = t.replace(re, (m, p) => p + b); fixed.push(`${a} → ${b}`); } } });
+        // (12 Dec 2026, 2nd) a size found however the text spaces it ("19.7 x 14.6 x 6.7" for 19.7x14.6x6.7) and written the text's way
+        const sx = (a, i) => (i === 0 ? ffRx(a).replace(/\s*[x×]\s*/g, '\\s*[x×]\\s*') : ffRx(a));
+        const likeIt = (m, b) => (/\d\s+[x×]\s+\d/.test(m) ? String(b).replace(/\s*([x×])\s*/g, ' $1 ') : b);
+        [[CL.size, row.size], [CL.colour, row.colour]].forEach(([a, b], i) => { if (a && b && a !== b) { const re = new RegExp(`(^|[^\\p{L}\\p{N}])${sx(a, i)}(?=$|[^\\p{L}\\p{N}])`, 'giu'); if (re.test(t)) { t = t.replace(re, (m, p) => p + (i === 0 ? likeIt(m, b) : b)); fixed.push(`${a} → ${b}`); } } });
         return t;
       };
       base = { title: sw(base.title), bullets: base.bullets.map(sw), desc: sw(base.desc), kw: sw(base.kw), hl: sw(base.hl), fixed: [...new Set(fixed)], left: [] };
@@ -1037,18 +1040,20 @@ function ffContent(row) {
       // (4 Dec 2026, format) a type whose listings / template use no shape (a tote bag): no shape word in any row's title
       let shapeOk = true;
       try { shapeOk = typeof cpyFmtFor !== 'function' || cpyFmtFor({ pt: CL.pt }).shapeOk; } catch (e) { shapeOk = true; }
-      try { const sh = cpyTitleShape(base.title, row.size, { shape: ffRowOval(row), ok: shapeOk ? undefined : false }); if (sh.text !== base.title) base = Object.assign({}, base, { title: sh.text, fixed: [...new Set((base.fixed || []).concat(sh.fixed))] }); } catch (e) { /* as it is */ }
+      // (12 Dec 2026, 2nd) the title's parts follow the model's: a model whose title names no shape → never one added (text-model.js)
+      const mp = typeof tmParts === 'function' && typeof tmModel === 'function' ? tmParts(tmModel()) : null;
+      try { const sh = cpyTitleShape(base.title, row.size, { shape: ffRowOval(row), ok: shapeOk ? undefined : false, add: mp && !mp.shape ? false : undefined }); if (sh.text !== base.title) base = Object.assign({}, base, { title: sh.text, fixed: [...new Set((base.fixed || []).concat(sh.fixed))] }); } catch (e) { /* as it is */ }
     }
     // its seating follows its own size when the family's format is followed (family-format.js)
     if (typeof fySeatRow === 'function') { try { base = fySeatRow(base, row); } catch (e) { /* as it is */ } }
     // (5 Dec 2026) a row's own set size in its title ("Set of 6" for a size typed "18x18 Set of 6")
     if (!row.parent && typeof cqRowSetN === 'function') { const sn = cqRowSetN(row); if (sn > 1 && /\b(?:set|pack)\s+of\s+\d+\b/i.test(base.title)) base = Object.assign({}, base, { title: base.title.replace(/\b(set|pack)\s+of\s+\d+\b/i, (m, w) => `${w} of ${sn}`) }); }
     // (5 Dec 2026) a row's title over 75 (a longer colour / size than the first row's): shortened our way (create-quality.js cqShortenTitle)
-    if (!row.parent && typeof cqShortenTitle === 'function' && String(base.title || '').length > 75) { const sh = cqShortenTitle(base.title); if (sh.text !== base.title) base = Object.assign({}, base, { title: sh.text, fixed: [...new Set((base.fixed || []).concat(sh.fixed))] }); }
+    if (!row.parent && typeof cqShortenTitle === 'function' && String(base.title || '').length > 75) { const sh = cqShortenTitle(base.title, typeof TM_MAX === 'number' ? TM_MAX : 74); if (sh.text !== base.title) base = Object.assign({}, base, { title: sh.text, fixed: [...new Set((base.fixed || []).concat(sh.fixed))] }); }
     // (5 Dec 2026) every product type: a row's title under 60 → 60–75 in our format with true words (listing-copy.js cpyTitleRowLong)
     if (!row.parent && typeof cpyTitleRowLong === 'function') { const t2 = cpyTitleRowLong(base.title, row, base.hl); if (t2 && t2 !== base.title) base = Object.assign({}, base, { title: t2, hl: base.hl && typeof cpyHlStrip === 'function' ? cpyHlStrip(base.hl, t2) : base.hl, fixed: [...new Set((base.fixed || []).concat([`made longer: ${String(base.title).length} → ${t2.length} characters`]))] }); }
     // (3 Dec 2026) its search keywords follow its OWN shape: never another shape's words, its own shape's synonyms in (listing-copy.js)
-    if (!row.parent && row.shape && ffTextile() && typeof cpyKwShape === 'function') { try { base = Object.assign({}, base, { kw: cpyKwShape(base.kw, row.shape, base.title) }); } catch (e) { /* as it is */ } }
+    if (!row.parent && row.shape && ffTextile() && typeof cpyKwShape === 'function') { try { base = Object.assign({}, base, { kw: cpyKwShape(base.kw, row.shape, base.title, undefined, { model: !!(CL.ai && CL.ai.kw && CL.ai.kw.by === 'model' && CL.ai.kw.used) }) }); } catch (e) { /* as it is */ } }
     // (5 Dec 2026, print method) a row made another way than the rest (step 3): its text says its own method
     if (!row.parent && typeof pmRowText === 'function') { try { base = pmRowText(base, row); } catch (e) { /* as it is; Check rows says so */ } }
     // (11 Dec 2026, 2nd) only what we sell: a size list → this row's colour's sizes, a sentence naming another colour / size we do not sell
@@ -2264,7 +2269,14 @@ function ffCheck() {
     let cx = null;
     // each row is a NEW listing (its own colour and size): judged with no old title, so the safety check does not ask it to keep the chosen one's
     try { cx = clCtx(); cx = Object.assign({}, cx, { now: Object.assign({}, cx.now, { title: '' }) }); } catch (e) { cx = null; }
-    if (cx) rows.filter(r => !r.parent && String(ffContent(r).title || '').trim() && !(r.imp && typeof sfWrite === 'function' && !sfWrite(r, 'title'))).forEach(r => { try { aiCheck(cx, 'title', ffContent(r).title).fails.filter(f => ffTextile() || !/block print|hand block|title keyword missing/i.test(f)).filter(f => !(typeof pmRuleFail === 'function' && pmRuleFail(f, pmRowM(r)))).forEach(f => W(r, 'Title', 'House style: ' + f)); } catch (e) { /* not judged */ } });
+    if (cx) rows.filter(r => !r.parent && String(ffContent(r).title || '').trim() && !(r.imp && typeof sfWrite === 'function' && !sfWrite(r, 'title'))).forEach(r => { try { aiCheck(cx, 'title', ffContent(r).title).fails.filter(f => ffTextile() || !/block print|hand block|title keyword missing/i.test(f)).filter(f => !(typeof pmRuleFail === 'function' && pmRuleFail(f, pmRowM(r)))).filter(f => !(/characters, over 75$/.test(f) && String(ffContent(r).title || '').trim().length > 75)).forEach(f => { const a = ffSafeAct(r, f, cx); if (a !== false) W(r, 'Title', 'House style: ' + ((a && a.msg) || f), a && a.act); }); } catch (e) { /* not judged */ } });
+    // (12 Dec 2026, 2nd) THE HARD LIMIT: a title over 75 is never left — red, with one-click choices of what to drop (text-model.js)
+    rows.filter(r => !r.parent && !(r.imp && typeof sfWrite === 'function' && !sfWrite(r, 'title'))).forEach(r => {
+      const t = String(ffContent(r).title || '').replace(/\s+/g, ' ').trim();
+      if (t.length <= 75) return;
+      const ch = typeof tmDropChoices === 'function' ? tmDropChoices(t, r) : [];
+      errs.push({ key: r.key, sku: r.sku, col: 'Title', msg: `Title over 75 (${t.length} characters) — choose what to drop: "${t}"`, act: { ttl: { key: r.key, ch } } });
+    });
   }
   // the family's format (family-format.js): another heading / order, a missing heading, another child's colour or size — warnings
   if (typeof fyRowCheck === 'function') rows.forEach(r => { const f = fyRowCheck(r, rows); if (f) { f.msgs.forEach(m => W(r, 'Family', 'Family format: ' + m)); f.leaks.filter(m => !(typeof rxCovers === 'function' && rxCovers(r, m))).forEach(m => W(r, 'Family', "Another child's fact: " + m)); (f.wrong || []).forEach(m => W(r, 'Family', 'Wrong product: ' + m)); } });
@@ -2339,7 +2351,52 @@ function ffActHtml(x) {
     + (a.drop && (a.drop.s || []).length ? ` <button type="button" class="ghost im-b" data-ff="drop" data-ff-keys="${keys}" data-ff-f="${ffEsc(a.drop.f)}" data-ff-i="${a.drop.i}" data-ff-s="${ffEsc(JSON.stringify(a.drop.s))}">Take it out</button>` : '')
     + (a.season ? ` <button type="button" class="ghost im-b" data-ff="seasonfix" data-ff-keys="${keys}" data-ff-f="${ffEsc(a.season)}">Fix</button>` : '')
     + (a.pm && typeof pmActHtml === 'function' ? pmActHtml(a.pm, keys) : '')
-    + (a.sku ? ` <button type="button" class="ghost im-b" data-ff="usesku" data-ff-k="${ffEsc(a.sku.key)}" data-ff-v="${ffEsc(a.sku.v)}">Use ${ffEsc(a.sku.v)}</button>` : '');
+    + (a.sku ? ` <button type="button" class="ghost im-b" data-ff="usesku" data-ff-k="${ffEsc(a.sku.key)}" data-ff-v="${ffEsc(a.sku.v)}">Use ${ffEsc(a.sku.v)}</button>` : '')
+    // (12 Dec 2026, 2nd) a title over 75: each choice puts that title in the row; the safety check: put the words back / leave them out
+    + (a.ttl ? (a.ttl.ch || []).map(c => ` <button type="button" class="ghost im-b" data-ff="ttlset" data-ff-k="${ffEsc(a.ttl.key)}" data-ff-v="${ffEsc(c.t)}" title="${ffEsc(c.t)} (${c.t.length})">${ffEsc(c.label)} (→ ${c.t.length})</button>`).join('')
+      + (a.ttl.ch && a.ttl.ch.length ? '' : ' <span class="muted">— type a shorter title in the row (Edit)</span>') : '')
+    + (a.lose ? (a.lose.back ? ` <button type="button" class="ghost im-b" data-ff="ttlback" data-ff-keys="${keys}" data-ff-w="${ffEsc(JSON.stringify(a.lose.words))}">Put ${a.lose.words.map(w => `“${ffEsc(w)}”`).join(' ')} back</button>` : '')
+      + ` <button type="button" class="ghost im-b" data-ff="ttlok" data-ff-w="${ffEsc(JSON.stringify(a.lose.words))}">Leave ${a.lose.words.length > 1 ? 'them' : 'it'} out</button>` : '');
+}
+/** (12 Dec 2026, 2nd) "Blocked by the safety check — it would lose "X"" on a row: the listing's colour / size / shape words a row of another
+ *  colour or size says its own way are no loss (never said); what is left is never without a fix — [Put “X” back] when it fits (74 at most,
+ *  never a part the model's title does not have) and [Leave it out] (the words OK'd for this listing). → null (another fail), false (no
+ *  warning), or { msg, act } */
+function ffSafeAct(r, f, cx) {
+  const B = typeof LR_BLOCKED === 'string' ? LR_BLOCKED : 'Blocked by the safety check';
+  if (!String(f).startsWith(B)) return null;
+  const old = String((cx && cx.row && cx.row.title) || CL.title || CL.srcTitle || '');
+  const ow = old.split(/\s+/).map(w => w.replace(/[^\p{L}\p{N}%.]/gu, '')).filter(Boolean);
+  const cased = w => ow.find(x => x.toLowerCase() === w.toLowerCase()) || w;
+  const toks = s => String(s || '').toLowerCase().split(/[^\p{L}\p{N}.]+/u).filter(Boolean);
+  const mine = new Set(toks(r.colour).concat(toks(r.size), toks(r.shape)));
+  const swapped = new Set();
+  if (r.colour && CL.colour && r.colour.toLowerCase() !== String(CL.colour).toLowerCase()) toks(CL.colour).forEach(w => swapped.add(w));
+  if (r.size && CL.size && r.size !== CL.size) { toks(CL.size).forEach(w => swapped.add(w)); (String(CL.size).match(/\d+(?:\.\d+)?/g) || []).forEach(w => swapped.add(w)); ['square', 'rectangle', 'rectangular', 'oblong', 'round', 'oval', 'inch', 'inches', 'in', 'cm'].forEach(w => swapped.add(w)); }
+  const words = [...String(f).matchAll(/"([^"]+)"/g)].map(m => m[1]).filter(w => !(swapped.has(w.toLowerCase()) && !mine.has(w.toLowerCase())));
+  const ok = new Set((ffS().ttlOk || []).map(w => String(w).toLowerCase()));
+  const left = words.filter(w => !ok.has(w.toLowerCase())).map(cased);
+  if (!left.length) return false;
+  const back = ffPutBack(String(ffContent(r).title || ''), left, old, r);
+  return { msg: `${B} — it would lose ${left.map(w => `"${w}"`).join(', ')}`, act: { lose: { words: left, back: back ? 1 : 0 } } };
+}
+// the words put back where the old title had them (after the word before them), never over 74 and never a shape / size the model has none of
+function ffPutBack(title, words, old, r) {
+  let t = String(title || '').replace(/\s+/g, ' ').trim();
+  const P = typeof tmParts === 'function' && typeof tmModel === 'function' ? tmParts(tmModel()) : null;
+  const ow = String(old || '').split(/\s+/);
+  for (const w of words) {
+    if (P && !P.shape && /^(?:square|rectangle|rectangular|oblong|round|oval)$/i.test(w)) return '';
+    if (P && !P.size && /\d/.test(w)) return '';
+    const i = ow.findIndex(x => x.replace(/[^\p{L}\p{N}%]/gu, '').toLowerCase() === w.toLowerCase());
+    const prev = i > 0 ? ow[i - 1] : '', next = i >= 0 && i < ow.length - 1 ? ow[i + 1] : '';
+    const ws = t.split(' '), low = ws.map(x => x.toLowerCase());
+    const at = prev ? low.indexOf(prev.toLowerCase()) : -1, nx = next ? low.indexOf(next.toLowerCase()) : -1;
+    if (at >= 0) ws.splice(at + 1, 0, w); else if (nx >= 0) ws.splice(nx, 0, w); else ws.push(w);
+    t = ws.join(' ');
+  }
+  void r;
+  return t.length <= (typeof TM_MAX === 'number' ? TM_MAX : 74) ? t : '';
 }
 function ffWarnFix(act, d) {
   const s = ffS(), rows = ffRows();
@@ -2356,6 +2413,25 @@ function ffWarnFix(act, d) {
     if (f === 'bullets') o.bullets = (c.bullets || []).map((b, j) => (act === 'seasonfix' || j === i ? fix(b) : b)).filter(Boolean);
     else o[f] = fix(c[f]);
   });
+  FF.memo.k = ''; FF.cmemo.clear(); ffDraftSoon();
+}
+function ffTitleAct(act, d) {
+  const s = ffS();
+  let ws = [];
+  try { ws = JSON.parse(d.ffW || '[]'); } catch (e) { ws = []; }
+  if (act === 'ttlok') s.ttlOk = [...new Set((s.ttlOk || []).concat(ws))];
+  else if (act === 'ttlset') { const k = d.ffK; if (k && d.ffV) s.over[k] = Object.assign({}, s.over[k], { title: d.ffV }); }
+  else {
+    let ks = [];
+    try { ks = JSON.parse(d.ffKeys || '[]'); } catch (e) { ks = [d.ffKeys]; }
+    const old = (() => { try { const c = clCtx(); return (c && c.row && c.row.title) || CL.title || CL.srcTitle || ''; } catch (e) { return CL.title || CL.srcTitle || ''; } })();
+    (Array.isArray(ks) ? ks : [ks]).filter(Boolean).forEach(k => {
+      const r = ffRows().find(x => x.key === k);
+      if (!r) return;
+      const t = ffPutBack(String(ffContent(r).title || ''), ws, old, r);
+      if (t) s.over[k] = Object.assign({}, s.over[k], { title: t });
+    });
+  }
   FF.memo.k = ''; FF.cmemo.clear(); ffDraftSoon();
 }
 /** An imported row's own checks (stock-import.js): the file's flags (never fixed silently), Full Update on a listing Amazon has, a title
@@ -2815,6 +2891,8 @@ function ffClick(el) {
   if (act === 'drop' || act === 'seasonfix') { ffWarnFix(act, el.dataset); ffCheck(); return ffRedraw(); }
   if ((act === 'pmfix' || act === 'pmdrop') && typeof pmRowFix === 'function') { pmRowFix(act, el.dataset); ffCheck(); return ffRedraw(); }
   if (act === 'check') { ffCheck(); return ffRedraw(); }
+  // (12 Dec 2026, 2nd) the title choices (over 75 → the chosen title; the safety check's words put back, or left out on purpose)
+  if (act === 'ttlset' || act === 'ttlback' || act === 'ttlok') { ffTitleAct(act, el.dataset); ffCheck(); return ffRedraw(); }
   if (act === 'dl') return ffDownload('xlsx');
   if (act === 'dltxt') return ffDownload('txt');
   if (act === 'close') { FF.sel = ''; return ffRedraw(); }

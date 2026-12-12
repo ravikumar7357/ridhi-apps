@@ -284,11 +284,15 @@ async function fyPrepare() {
   const heads = fyFamHeads(sk);
   const info = { model: md.sku, by: 'rules', note: '', fixedHeads: [] };
   CL.fyFell = '';
-  const aiFam = typeof aiOn === 'function' && aiOn() && typeof aiHas === 'function' && aiHas('follow_family');
+  // (12 Dec 2026, 2nd) DITTO: a model that follows our rules (text-model.js tmPick) → its own bullets, description, search terms and Item
+  // Highlights, only our values swapped — never rewritten (by our writing or the AI); none follows them → our rules' writing, as before
+  const copy = (!!(sk.tm && !sk.tm.none) || !!sk.picked) && !(typeof tmThin === 'function' && tmThin(md));
+  const aiFam = !copy && typeof aiOn === 'function' && aiOn() && typeof aiHas === 'function' && aiHas('follow_family');
   // the rules' text (always: the fallback, and what a rejected AI answer is replaced by)
-  await clAiWrite({ prep: true, rules: true });
+  await clAiWrite({ prep: true, rules: true, ditto: copy });
   const rules = JSON.parse(JSON.stringify(CL.ai || {}));
-  if (aiFam) {
+  if (copy) info.by = 'model';
+  else if (aiFam) {
     CL.busy = 'prep';
     const r = await fyAiAsk(sk, heads);
     if (r.ok) { info.by = 'ai'; if (CL.fyFell) info.note = CL.fyFell; }
@@ -770,7 +774,8 @@ function fyGroupOf(pt) {
   return '';
 }
 // the sentences of a text (each keeps its own end: . ! ? ;)
-const fySentences = s => String(s || '').match(/[^.!?;]+(?:[.!?;]+|$)/g) || [];
+// (12 Dec 2026, 2nd) a point between two digits (19.7 x 14.6 x 6.7) is no sentence's end
+const fySentences = s => String(s || '').match(/(?:[^.!?;]|(?<=\d)\.(?=\d))+(?:[.!?;]+|$)/g) || [];
 // one of the product named in words ("3 children describe a pillow cover")
 const FY_ONE = { tablecloths: 'a tablecloth', napkins: 'a napkin', placemats: 'a placemat', 'table runners': 'a table runner', coasters: 'a coaster', 'kitchen towels': 'a kitchen towel',
   aprons: 'an apron', 'pillow covers': 'a pillow cover', 'duvet covers': 'a duvet cover', quilts: 'a quilt', curtains: 'a curtain', bags: 'a bag', kaftans: 'a kaftan' };

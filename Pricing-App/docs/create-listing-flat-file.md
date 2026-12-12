@@ -586,3 +586,51 @@ else the account; none chosen: the template in use's account. The card says "Cat
 tablecloth listings", is read again for another brand, and Manufacturer comes from the brand (CPC → Cotton Print Club, Ridhi → Ridhi).
 
 Tests: `tests/create-ditto-test.js` (45); real typing in headless Chrome (15 checks). Nothing is sent to Amazon; no backend change.
+
+## The hard title rule + every child's text = the model's own (12 Dec 2026, 2nd, `src/app/listing/text-model.js`)
+
+**The model** is the family's model sibling (Follow the family) or the copied SKU / ASIN. It is judged by our rules except lengths
+(`tmHard`): a length is fitted in each child, so it is never a reason not to copy. A model with too little text (fewer than 3 bullets,
+or bullets of a few words — `tmThin`) or another product type's word is not copied.
+
+**Title parts follow the model only (`tmModel`, `tmParts`, `tmTitleParts`).** Shape only if the model's title has a shape, size only if
+it has a size, colour only if it has a colour, in the model's order. A part the model's title does not have is never added (the shape
+the size says is not put in — `cpyTitleShape(…, { add: false })`) and is taken out if something put it there.
+
+**Never over 75 (`TM_MAX` = 74).**
+- Over 75: cut to 74 or less. The least important words go first, from the end; a phrase ("Hand Block Print", "100% Cotton") goes whole.
+  Never cut: the brand, the product, a "Set of N", or a part the model has (colour, shape, size, unit).
+- Then shorter in the model's style: "Inch" → "In" only when the model writes "In".
+- Still over 75: a red error in Check rows, "Title over 75 (N characters) — choose what to drop", with up to 4 one-click choices that
+  each give 74 or less (`tmDropChoices`, e.g. "Drop “Rectangle” (→ 70)"; never the product). It blocks the download until chosen.
+- Under 60: true words (how it is made, its material, its design) after the colour, up to 74. `cqShortenTitle`, `cpyTitleRowLong` and
+  the Step 1 title also stop at 74.
+
+**"Blocked by the safety check" always comes with a fix (`ffSafeAct`).**
+- A row of another colour or size than Step 1 no longer "would lose" Step 1's colour, size or shape words: those are swapped, not lost.
+- What is left gets [Put “X” back] (where the old title had it, when it fits in 74 and is not a part the model lacks — `ffPutBack`)
+  and [Leave it out] (the words OK'd for this listing, `ffS().ttlOk`).
+
+**Bullets, description, Item Highlights and search terms = the model's own text.**
+- Prepare copies them (`clAiWrite({ ditto })`, `fyPrepare`, `tmDittoSrc`) with only our values swapped (colour, size, shape, pack): the
+  same words, order, headings and paragraphs. A field the model has none of is written by our rules.
+- With a model to copy, Prepare does not ask the AI. "✨ Ask the AI" still asks it on its own button.
+- The cards say "Copied from the model RTC…'s own text — only our colour, size and shape swapped".
+- A size is found however the text spaces it, and is written the model's way ("15.7 x 11.8 x 5.9" → "19.7 x 14.6 x 6.7").
+- A decimal point is not a sentence end (`fySentences`), so "19.7 x 14.6" is never split.
+- The model's search terms get no shape words added where they name none.
+- Sentences are added only where the model's own text is under our lengths (bullets 300, description 800, Item Highlights 100). Each
+  one added is listed on the row: "Fixed for this row: description: 166 → 834 characters with true sentences — added: “…” “…”"
+  (`base.added`).
+
+Tests: `tests/create-ditto-test.js` section 7 (79 checks in all):
+- tablecloth, rug, cushion: word for word;
+- basket: "Strawberry Pink" 19.7x14.6x6.7, 82 → 73;
+- a model without shape;
+- 82 → 74 and 52 → 60–74;
+- a short description, with its added sentences listed;
+- "Inch" → "In" only after a model with "In";
+- the over-75 choices;
+- the safety check with its fixes.
+
+`tests/create-prepare-test.js`: Prepare copies the model; the AI questions are asked with the ✨ button.

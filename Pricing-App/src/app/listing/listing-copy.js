@@ -675,7 +675,7 @@ function cpyKw(f, W, o) {
  *  "rectangular" on a Round row), its own shape's words the title does not say in (Round: circle circular; Rectangle: rectangular
  *  oblong — Square: "square" is in its title already), each once, within the byte limit (the last words go first). */
 const CPY_KW_SHAPE = { rectangle: ['rectangular', 'oblong'], round: ['circle', 'circular'], square: [], oval: [] };
-function cpyKwShape(kw, shape, title, max) {
+function cpyKwShape(kw, shape, title, max, o) {
   const keyOf = w => (typeof aiShapeKey === 'function' ? aiShapeKey(w) : '');
   const key = keyOf(shape);
   if (!key) return String(kw || '');
@@ -692,6 +692,8 @@ function cpyKwShape(kw, shape, title, max) {
   });
   // its own shape's words only while they fit (the person's own words are never cut here — Check rows says when they are too long)
   const add = [];
+  // (12 Dec 2026, 2nd) the model's own search terms (copied): its shape words become ours — none added where it names none
+  if (o && o.model && at < 0) return words.join(' ');
   (CPY_KW_SHAPE[key] || []).filter(w => !inTitle.has(w) && !seen.has(w)).forEach(w => { if (cpyBytes(words.concat(add, [w]).join(' ')) <= max) add.push(w); });
   words.splice(at < 0 ? words.length : Math.min(at, words.length), 0, ...add);
   return words.join(' ');
@@ -779,7 +781,8 @@ function cpyTitleRowLong(title, row, hl) {
   const t = cpyLine(title);
   let lim = {};
   try { lim = typeof ttLimits === 'function' ? ttLimits() || {} : {}; } catch (e) { lim = {}; }
-  const min = lim.min || 60, max = lim.max || 75;
+  // (12 Dec 2026, 2nd) never over 75: a title we grow ends at 74 or less (text-model.js TM_MAX)
+  const min = lim.min || 60, max = Math.min(lim.max || 75, typeof TM_MAX === 'number' ? TM_MAX : 74);
   if (!t || t.length >= min || !row) return t;
   const cl = typeof CL !== 'undefined' && CL ? CL : {}, wb = cl.wb || {};
   const f = cpyFacts({ pt: cl.pt, product: wb.product || (typeof cnProductOf === 'function' ? cnProductOf(cl.pt) : ''), colour: row.colour, size: row.size, material: wb.material || (cl.fields || {}).material || '',

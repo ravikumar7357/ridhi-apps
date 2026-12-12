@@ -98,7 +98,8 @@ async function setup(o) {
   const document = { addEventListener() {}, querySelectorAll: () => [], querySelector: () => null, createElement: () => ({ click() {} }), activeElement: null,
     getElementById: id => (boxOf(pane().innerHTML, id) ? { scrollTop: 0, set outerHTML(v) { const h = pane().innerHTML, b = boxOf(h, id); pane().innerHTML = h.slice(0, b[0]) + v + h.slice(b[1]); } } : null) };
   // o.post: the backend's answer to a POST (imPost); o.ba: its answer to any other GET; o.window: the page's window (the test site's flag)
-  C = load({ lm: true, ws: true, sp: true, ai: true, pr: true, cl: true, le: true, wizard: true, post: o.post, window: o.window, files: o.files,
+  // o.fa: + Fix all / Title Fix (title-fix.js ttCheck — the title safety check the page runs)
+  C = load({ lm: true, ws: true, sp: true, ai: true, pr: true, cl: true, le: true, wizard: true, fa: !!o.fa, post: o.post, window: o.window, files: o.files,
     baCall: async q => { if (q.cache) return { ok: true, name: q.cache, data: JSON.parse(JSON.stringify(tabs[q.cache])) }; if (q.lfix === 'schema') return { ok: true, productType: q.pt, attrs: {} }; return o.ba ? o.ba(q) : {}; },
     setDoc: async (ref, v) => { store[ref.path] = JSON.parse(JSON.stringify(v)); }, getDoc: async ref => ({ exists: () => !!store[ref.path], data: () => JSON.parse(JSON.stringify(store[ref.path])) }),
     ctx: { document, fetch: o.fetch || (async () => ({ text: async () => '{"ok":false}' })), API: { url: 'https://backend.test/exec', key: 'k' }, sessionStorage: { getItem: () => null, setItem() {} }, ME: { email: 'vee@example.com' },

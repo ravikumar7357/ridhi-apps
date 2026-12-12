@@ -648,12 +648,15 @@ function clFix(field, text, c, F) {
     if (field === 'title' && typeof aiTitleAutoFix === 'function') {
       const af = aiTitleAutoFix(s.text, F, c); s.text = af.text; s.fixed = af.fixed;
       // (3 Dec 2026) never an under-60 title shown: made longer in our format with true words (listing-copy.js cpyTitleLong)
-      const lim = typeof ttLimits === 'function' ? ttLimits(c && c.cfg) || {} : {}, min = lim.min || 60, max = lim.max || 75;
+      // (12 Dec 2026, 2nd) never over 75: grown to 74 at most (text-model.js TM_MAX)
+      const lim = typeof ttLimits === 'function' ? ttLimits(c && c.cfg) || {} : {}, min = lim.min || 60, max = Math.min(lim.max || 75, typeof TM_MAX === 'number' ? TM_MAX : 74);
       if (s.text.length < min && typeof cpyTitleLong === 'function' && typeof cpyCtxClone === 'function') {
         try { const t2 = cpyTitleLong(s.text, cpyCtxClone(c, F).f, { min, max, src: CL.srcTitle || '' }); if (t2 !== s.text) { const a2 = aiTitleAutoFix(t2, F, c); s.fixed = s.fixed.concat([`made longer: ${s.text.length} → ${a2.text.length} characters (${min}–${max})`]); s.text = a2.text; } } catch (e) { /* as it is */ }
       }
       // (4 Dec 2026) the shape word the new size says — also when the title is a family / model SKU's of another shape (listing-copy.js)
-      if (typeof cpyTitleShape === 'function' && (typeof cnTextile !== 'function' || cnTextile(CL.pt))) { const sh = cpyTitleShape(s.text, (F && F.fmt) || CL.size); s.text = sh.text; s.fixed = s.fixed.concat(sh.fixed); }
+      // (12 Dec 2026, 2nd) …never added when the model's title names no shape (text-model.js)
+      const mp = typeof tmParts === 'function' && typeof tmModel === 'function' ? tmParts(tmModel()) : null;
+      if (typeof cpyTitleShape === 'function' && (typeof cnTextile !== 'function' || cnTextile(CL.pt))) { const sh = cpyTitleShape(s.text, (F && F.fmt) || CL.size, mp && !mp.shape ? { add: false } : undefined); s.text = sh.text; s.fixed = s.fixed.concat(sh.fixed); }
       // (4 Dec 2026, format) the Reference ASIN's / our listings' title order and separators; no shape word where the type uses none
       // (the family's own title when Follow the family is on)
       if (typeof cpyFmtFor === 'function' && !(typeof fyActive === 'function' && fyActive())) {
@@ -661,6 +664,8 @@ function clFix(field, text, c, F) {
         if (fm.from !== 'default') { const tf = cpyTitleFmt(s.text, fm, F); s.text = tf.text; s.fixed = s.fixed.concat(tf.fixed); }
       }
     }
+    // (12 Dec 2026, 2nd) THE HARD TITLE RULE: only the model's parts, never over 75 (74 when cut or grown) — text-model.js tmTitleFit
+    if (field === 'title' && typeof tmTitleFit === 'function' && s.text) { const tf = tmTitleFit(s.text, { colour: CL.colour, size: CL.size }); if (tf.text !== s.text) { s.text = tf.text; s.fixed = s.fixed.concat(tf.fixed); } }
     else if ((field === 'bullets' || field === 'desc') && typeof aiTextSwap === 'function') { const sw = aiTextSwap(s.text, F); s.text = sw.value; s.fixed = sw.fixed; s.left = sw.left; }
     else if (field === 'kw' && typeof aiKwClean === 'function') {
       // search terms: corrected against the CURRENT ones (the clone's, new colour / size / shape in): phrases whole, the important words may
@@ -678,7 +683,8 @@ function clFix(field, text, c, F) {
 async function clAiWrite(o) {
   o = o || {};
   // o.rules: our rules only, no AI question (Follow the family's own text — family-format.js)
-  const ai = !o.rules && typeof aiAsk === 'function' && typeof aiOn === 'function' && aiOn();
+  // o.ditto (12 Dec 2026, 2nd): the model's own text (the copied SKU / ASIN, or the family's model) — only our values swapped; no AI rewrite
+  const ai = !o.rules && !o.ditto && typeof aiAsk === 'function' && typeof aiOn === 'function' && aiOn();
   if ((!ai && !o.prep) || !CL.src) return null;
   CL.busy = o.prep ? 'prep' : 'ai';
   clDraw();
@@ -723,10 +729,12 @@ async function clAiWrite(o) {
       CL.ai[field] = Object.assign(clFix(field, text, c, F), { style: r.style || null, cost: r.costUsd, by: 'ai' });
     } else if (o.prep) {
       // Prepare listing without the AI (not set up, or it failed): our rules' writing (the title: the clone's own, fixed by the same rules)
-      const mine = cw && field !== 'title' && (field === 'bullets' ? cw.bullets.length : String(cw[field] || '').trim());
+      // (12 Dec 2026, 2nd) DITTO: the model's own text of the field (only our values swapped); our writing only where the model has none
+      const own = o.ditto && field !== 'title' && (field === 'bullets' ? CL.bullets.some(b => String(b || '').trim()) : !!String(CL[field] || '').trim());
+      const mine = !own && cw && field !== 'title' && (field === 'bullets' ? cw.bullets.length : String(cw[field] || '').trim());
       const fx = !mine ? clFix(field, clNowOf(field, field === 'kw' ? F : null), c, F)
         : field === 'kw' ? clKwRules(c, cw.kw, F) : clFix(field, cw[field], c, F);
-      CL.ai[field] = Object.assign(fx, { by: 'rules', written: !!mine, why: r && r.reason ? r.reason : '' });
+      CL.ai[field] = Object.assign(fx, { by: own ? 'model' : 'rules', written: !!mine, why: r && r.reason ? r.reason : '' });
     } else CL.ai[field] = { err: (r && r.reason) || 'AI not set up yet' };
   }
   // (4 Dec 2026) the AI's bullets with other headings than the brand + category style (no family followed): our rules' bullets, said why
@@ -740,8 +748,14 @@ async function clAiWrite(o) {
     else if (got.length !== cwx.heads.length) CL.ai.bullets = Object.assign(clFix('bullets', cw.bullets, c, F), { by: 'rules', written: true,
       why: `✨ The AI's bullets were not used: ${got.length} bullets — ${what} has ${cwx.heads.length} (written by our rules).` });
   }
-  // Item Highlights: our rules' (Use all puts it in the box; never the title again)
-  if (cw && cw.hl) CL.ai.hl = { text: cw.hl, by: 'rules', written: true, fixed: [], left: [] };
+  // Item Highlights: our rules' (Use all puts it in the box; never the title again) — (12 Dec 2026, 2nd) DITTO: the model's own, only our
+  // values swapped (a family's: family-format.js fyPrepare), when it has them and they do not repeat the title
+  const h0 = o.ditto && !(typeof fyActive === 'function' && fyActive()) ? String((CL.fields || {}).title_differentiation || '').trim() : '';
+  let hm = '';
+  if (h0) { try { hm = typeof aiTextSwap === 'function' && F ? aiTextSwap(h0, F, 'Item Highlights').value : h0; } catch (e) { hm = h0; } }
+  if (hm && typeof cpyHlRepeats === 'function' && cpyHlRepeats(hm, (CL.ai.title && CL.ai.title.text) || CL.title).length) hm = '';
+  if (hm) CL.ai.hl = { text: hm, by: 'model', fixed: [], left: [] };
+  else if (cw && cw.hl) CL.ai.hl = { text: cw.hl, by: 'rules', written: true, fixed: [], left: [] };
   CL.busy = '';
   clDraw();
   return CL.ai;
@@ -809,7 +823,8 @@ async function clPrepare() {
   // a family with children: written in the family's format, from its model sibling (family-format.js)
   const fam = typeof fyActive === 'function' && fyActive();
   // (2 Dec 2026) the spinner never stays: anything that fails on the way still ends the busy state, with the reason said
-  try { if (fam) await fyPrepare(); else await clAiWrite({ prep: true }); }
+  // (12 Dec 2026, 2nd) the copied SKU / ASIN that follows our rules: its own text copied, only our values swapped (text-model.js tmDittoSrc)
+  try { if (fam) await fyPrepare(); else await clAiWrite({ prep: true, ditto: typeof tmDittoSrc === 'function' && tmDittoSrc() }); }
   catch (e) { CL.busy = ''; CL.msg = 'Could not prepare the text: ' + String((e && e.message) || e).slice(0, 200); clDraw(); return null; }
   // (5 Dec 2026, print method) every prepared text says only how THIS product is made (print-method.js) — the family's too
   try { if (typeof pmFixCl === 'function') pmFixCl(); } catch (e) { /* Check rows says what is left */ }
@@ -820,8 +835,10 @@ async function clPrepare() {
   // (2 Dec 2026) why our rules wrote it, when the AI was meant to: the backend does not list the task yet, or the AI did not answer in 25 s
   const why = CL.aiNote && !(fam && CL.fy && CL.fy.by === 'ai') ? (CL.aiNote === CL_AI_LATE ? `${CL_AI_LATE} — using our rules` : `Prepared by our rules (${CL.aiNote})`) : '';
   CL.msg = fam && CL.fy && why ? `${why}, in the family's format (model ${CL.fy.model}): ${n} of 4 texts — the same headings and order; only the colour, size and shape are this child's. Use each one, or Use all.`
+    : fam && CL.fy && CL.fy.by === 'model' ? `Prepared from the model ${CL.fy.model}: ${n} of 4 texts — its own words, headings and order; only the colour, size and shape are this child's (a sentence added only where it is short of our length, listed). Use each one, or Use all.`
     : fam && CL.fy ? `Prepared in the family's format (model ${CL.fy.model}${CL.fy.by === 'ai' && !CL.fy.note ? ', ✨ AI' : ', our rules'}): ${n} of 4 texts — the same headings and order; only the colour, size and shape are this child's. Use each one, or Use all.`
     : why ? `${why}: ${n} of 4 texts. Use each one, or Use all.`
+        : Object.values(CL.ai).some(s => s && s.by === 'model') ? `Prepared from ${CL.src}'s own text: ${n} of 4 texts — its words and order; only the colour, size and shape are this child's. Use each one, or Use all.`
         : `Prepared: ${n} of 4 texts suggested${Object.values(CL.ai).some(s => s && s.by === 'rules') ? ' (from the clone, fixed by our rules — the AI is not set up)' : ''}. Use each one, or Use all.`;
   CL.busy = '';
   clDraftSoon();
@@ -881,7 +898,8 @@ function clAiHtml(field) {
   if (s.err) return `<div class="ai-quiet">✨ ${clEsc(s.err)}</div>`;
   const chk = clAiCheck(field);
   const text = Array.isArray(s.text) ? s.text.map((b, i) => `${i + 1}. ${b}`).join('\n') : s.text;
-  const line = s.by === 'rules' ? (s.written ? `Written by our rules from the new child's facts and our proven words${field === 'bullets' ? ` — in ${CL.fy ? "the family's" : CL.src + "'s"} bullet format` : ''}` : `From ${CL.src}'s own text, fixed by our rules`) + (s.why ? ' — the AI: ' + s.why : '')
+  const line = s.by === 'model' ? `Copied from the model ${(CL.fy && CL.fy.model) || CL.src}'s own text — only our colour, size and shape swapped`
+    : s.by === 'rules' ? (s.written ? `Written by our rules from the new child's facts and our proven words${field === 'bullets' ? ` — in ${CL.fy ? "the family's" : CL.src + "'s"} bullet format` : ''}` : `From ${CL.src}'s own text, fixed by our rules`) + (s.why ? ' — the AI: ' + s.why : '')
     : typeof aiStyleLine === 'function' ? aiStyleLine({ reply: { style: s.style } }) : '';
   // (3 Dec 2026) the quality score and why it is better (listing-copy.js)
   const cx = field !== 'title' && typeof cpyScoreHtml === 'function' ? clCpyCtx() : null;
@@ -894,7 +912,7 @@ function clAiHtml(field) {
   if (fixTo && typeof pmBad === 'function' && pmBad(fixTo, pmNow()).length) fixTo = '';          // never a change to another method's words
   const still = !chk ? '' : chk.pass ? '<div class="tt-chk">✓ Passes every rule we check</div>'
     : `<div class="tt-chk is-bad">${clPrio(chk.fails, field)} ${clEsc(typeof aiStillText === 'function' ? aiStillText(chk.fails, fixTo) : 'Still wrong by house style: ' + chk.fails.join(' · '))}</div>`;
-  const head = s.by === 'rules' ? '✨ Prepared suggestion' : '✨ AI suggestion';
+  const head = s.by === 'rules' || s.by === 'model' ? '✨ Prepared suggestion' : '✨ AI suggestion';
   return `<div class="ai-card cl-ai" data-cl-ai="${field}"><div class="ai-h"><b>${head}</b>${s.used ? ' <span class="muted">· in the box</span>' : ''}</div><div class="tt-new ai-txt">${clEsc(text)}</div>${fixedLine}${diff}${still}${score}`
     + `<div class="ai-a"><button type="button" class="sp-main" data-cl="aiuse" data-cl-f="${field}">Use it</button><span class="muted ai-hint">Fills the box — the checks follow it.</span></div><div class="ai-foot muted">${clEsc(line)}</div></div>`;
 }
