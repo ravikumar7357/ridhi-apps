@@ -226,6 +226,24 @@
     font-size:12.5px;padding:8px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px}
   #paneVend .vpbar b{font-size:15px;font-weight:700}
   #paneVend .vpbar .sep{width:1px;height:20px;background:var(--line)}
+  /* THE PRINTER'S FIGURE BOXES (Ravi, 12 Dec): one row, office style; colour on the number only, and the boxes that
+     can be pressed look pressable (border, hover, ▸). Kept low so the first order line stays above the fold. */
+  #paneVend .vpfigs{gap:8px;padding:8px}
+  #paneVend .vpfig{display:flex;flex-direction:column;justify-content:center;min-width:96px;padding:6px 12px;
+    border:1px solid var(--line);border-radius:8px;background:var(--card)}
+  #paneVend .vpfig b{font-size:17px;line-height:1.2}
+  #paneVend .vpfig span{font-size:11.5px;color:var(--muted)}
+  #paneVend .vpfig-name{border-color:transparent;padding-left:4px}
+  #paneVend .vpfig-name b{font-size:15px}
+  #paneVend .vpfig-good b{color:#166534}
+  #paneVend .vpfig-bad b{color:var(--bad)}
+  #paneVend .vpfig-warn b{color:#b45309}
+  #paneVend .vpfig > button{all:unset;cursor:pointer;display:flex;flex-direction:column}
+  #paneVend .vpfig:not(.vpfig-info):hover{border-color:var(--muted);background:var(--hover)}
+  #paneVend .vpfig.on{border:2px solid currentColor;padding:5px 11px}
+  #paneVend .vpfig-acts{display:flex;gap:10px;margin-top:3px}
+  #paneVend .vpfig .vpfig-act{all:unset;cursor:pointer;font-size:11px;color:var(--muted);text-decoration:underline}
+  #paneVend .vpfig .vpfig-act:hover{color:var(--ink)}
   .muted{color:var(--muted)}
   /* A BAR DOWN THE SIDE, not a slab of colour. The fill is lighter and the edge carries the weight,
      which is what lets a long notice stay readable — and the notices on this app do get long. */
