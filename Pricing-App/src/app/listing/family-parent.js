@@ -316,7 +316,8 @@ async function fpEnsure() {
       const r = await baCall({ lfix: 'get', brand: p.brand, sku: x.sku });
       if (r && r.ok && r.attributes) {
         const A = r.attributes, z = ffLine(ffValOf(((A.size || [])[0]) || '')) || x.label;
-        st.set(p.brand + '|' + x.sku, { at: Date.now(), z: z ? bkZKey(z) : x.z, label: z || x.label, m: fpMeasOf(A) });
+        // (12 Dec 2026, 3rd) + a few words of its offer (Shipping Template, Skip Offer …): the family's value (template-words.js)
+        st.set(p.brand + '|' + x.sku, { at: Date.now(), z: z ? bkZKey(z) : x.z, label: z || x.label, m: fpMeasOf(A), w: typeof tpwKeep === 'function' ? tpwKeep(A) : undefined });
         n++;
       } else fail++;
     } catch (e) { fail++; }

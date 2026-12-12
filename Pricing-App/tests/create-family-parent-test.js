@@ -6,7 +6,8 @@
  *   2. The family's measurements: its children of the sizes being made read from Amazon (?lfix=get, read only) when step 3 opens; per size
  *      (60x90 = 90x60) the value most children have — "from the family: 7 of 10 (60x60)"; a tie or no child of that size: asked, the
  *      family's values shown; units only as the template's words; a typed value wins.
- *   3. No "-" right after the prefix in every SKU Sellora makes; a SKU typed the old way: "Use RTC149-6060?" (never changed by itself);
+ *   3. (12 Dec 2026, 3rd) an existing family keeps its own SKU form (RTC-148-6060 under RTC-148-P, sku-pattern.js); a NEW family: no "-"
+ *      right after the prefix in every SKU Sellora makes, a SKU typed the old way: "Use RTC149-6060?" (never changed by itself);
  *      RTC-148-6090 = RTC148-6090 for every clash check, both brands; nothing is sent to Amazon.
  *   node tests/create-family-parent-test.js */
 const { setup } = require('./stock-import-test.js');
@@ -126,43 +127,66 @@ const ITEMS = {
   ok('the tie answered by typing: 25.5', cellOf(row('Marigold', '60x90'), PW) === '25.5', cellOf(row('Marigold', '60x90'), PW));
   ok('a second visit to step 3 reads nothing again (kept in this browser)', (page(), await wait(30), asked.slice(before).filter(q => q.lfix === 'get').length === 14));
 
-  console.log('== 3. THE SKU RULE: no "-" after the prefix ==');
+  console.log('== 3. THE SKU RULE: an existing family keeps its own form (12 Dec 2026, 3rd) ==');
+  const P3 = C.skpPattern();
+  ok('the family RTC-148-P writes prefix-colour-size with dashes (RTC-200-6060 …): pattern RTC-{colour code}-{size}', P3 && P3.kind === 'cs' && C.skpLabel(P3) === 'RTC-{colour code}-{size}', P3 && C.skpLabel(P3));
+  ok('automatic SKUs in the family\'s own form: RTC-148-6060 … RTC-149-60150', JSON.stringify(kids().map(r => r.sku)) === JSON.stringify(['RTC-148-6060', 'RTC-148-6090', 'RTC-148-60150', 'RTC-149-6060', 'RTC-149-6090', 'RTC-149-60150']), kids().map(r => r.sku));
+  h = page();
+  ok('…said above the SKUs: "Family pattern: RTC-{colour code}-{size} (e.g. …; N of N children) → new: …"', /Family pattern: RTC-\{colour code\}-\{size\} \(e\.g\. RTC-\d+-\d+; \d+ of \d+ children\) → new: RTC-148-6060, RTC-148-6090 … RTC-149-60150/.test(strip(h)), strip(h).match(/Family pattern[^]{0,160}/));
+  ok('clash: RTC-148-6090 = the CPC listing RTC-148-6090 (other brand) → taken', row('Marigold', '60x90').taken && C.ffTaken('RTC148-6090') && C.ffTaken('rtc-148-6090'), row('Marigold', '60x90'));
+  C.ffCheck();
+  ok('…Check rows: "RTC-148-6090 is already a listing of ours"', C.getFF().checked.errs.some(e => e.msg === 'RTC-148-6090 is already a listing of ours'), C.getFF().checked.errs.filter(e => e.col === 'SKU'));
+  s().startSku = 'RTC-148-001'; C.getFF().memo.k = '';
+  h = page();
+  ok('Starting SKU RTC-148-001 in the family: its own form (RTC-148-001 … RTC-148-006), no "Use RTC148-001?"', /New SKUs: RTC-148-001, RTC-148-002 … RTC-148-006/.test(strip(h)) && !/data-ff-k="start"/.test(h), strip(h).match(/New SKUs[^)]*\)/));
+  s().startSku = '';
+  {
+    const sk = row('Saffron', '60x60').key;
+    C.ffSkuTyped(sk, 'RTC-149-6060');
+    const ty = row('Saffron', '60x60');
+    ok('typed RTC-149-6060 in the family: kept, nothing offered (the family writes it so)', ty.sku === 'RTC-149-6060' && !ty.newForm, ty);
+    C.ffCheck();
+    ok('…no "-" warning', !C.getFF().checked.warns.some(x => x.col === 'SKU' && /RTC-149-6060/.test(x.msg)));
+    C.ffSkuTyped(row('Saffron', '60x90').key, 'RTC148-6060');
+    ok('RTC148-6060 typed for Saffron · 60x90 = Marigold · 60x60\'s RTC-148-6060: one SKU, a duplicate', row('Saffron', '60x90').dup && row('Marigold', '60x60').dup, [row('Saffron', '60x90'), row('Marigold', '60x60')].map(r => [r.sku, r.dup]));
+    C.ffSkuTyped(row('Saffron', '60x90').key, ''); C.ffSkuTyped(sk, '');
+  }
+
+  console.log('== a new family: no "-" after the prefix in every SKU Sellora makes ==');
+  typeParent('');
+  ok('no family any more: no pattern line', !C.skpPattern() && !/data-ff-skp/.test(page()));
   ok('automatic SKUs: RTC148-6060, RTC149-60150 …', JSON.stringify(kids().map(r => r.sku)) === JSON.stringify(['RTC148-6060', 'RTC148-6090', 'RTC148-60150', 'RTC149-6060', 'RTC149-6090', 'RTC149-60150']), kids().map(r => r.sku));
   ok('the four examples: RTC-148-6090 → RTC148-6090 · RTC-305-6R → RTC305-6R · CPC-1691 → CPC1691 · CPC-909-17295 → CPC909-17295',
     C.ffSkuNew('RTC-148-6090') === 'RTC148-6090' && C.ffSkuNew('RTC-305-6R') === 'RTC305-6R' && C.ffSkuNew('CPC-1691') === 'CPC1691' && C.ffSkuNew('CPC-909-17295') === 'CPC909-17295');
   ok('round sizes: Marigold 90 Round → RTC148-6R', C.ffAutoSku('RTC', { colour: 'Marigold', code: '148' }, '90 Round') === 'RTC148-6R', C.ffAutoSku('RTC', { colour: 'Marigold', code: '148' }, '90 Round'));
   ok('no colour code: a CPC sequence from CPC-1691 → CPC1691, CPC1692, CPC1693', JSON.stringify(C.ffSeq('CPC-1691', 3)) === JSON.stringify(['CPC1691', 'CPC1692', 'CPC1693']), C.ffSeq('CPC-1691', 3));
-  ok('a pattern ({PREFIX}-{COLOR_CODE}-{L}{B}) for CPC: CPC909-17295', C.ffSku('{PREFIX}-{COLOR_CODE}-{L}{B}', { prefix: 'CPC', colour: 'Sage', code: '909', size: '172x95' }) === 'CPC909-17295' || C.ffSku('{PREFIX}-{COLOR_CODE}-{L}{B}', { prefix: 'CPC', colour: 'Sage = 909', size: '172x95' }).startsWith('CPC'), C.ffSku('{PREFIX}-{COLOR_CODE}-{L}{B}', { prefix: 'CPC', colour: 'Sage', code: '909', size: '172x95' }));
+  ok('a pattern ({PREFIX}-{COLOR_CODE}-{L}{B}) for CPC: CPC909-17295', C.ffSku('{PREFIX}-{COLOR_CODE}-{L}{B}', { prefix: 'CPC', colour: 'Sage', code: '909', size: '172x95' }) === 'CPC909-17295' || C.ffSku('{PREFIX}-{COLOR_CODE}-{L}{B}', { prefix: 'CPC', colour: 'Sage = 909', size: '172x95' }).startsWith('CPC'));
   ok('a parent named by its design keeps its dash: RTCMARIGOLD-P', C.ffSkuNew('RTCMARIGOLD-P') === 'RTCMARIGOLD-P');
-  ok('clash: RTC148-6090 = the CPC listing RTC-148-6090 (other brand) → taken', row('Marigold', '60x90').taken && C.ffTaken('RTC148-6090') && C.ffTaken('rtc-148-6090'), row('Marigold', '60x90'));
+  ok('clash: RTC148-6090 = the CPC listing RTC-148-6090 (other brand) → taken', row('Marigold', '60x90').taken, row('Marigold', '60x90'));
   C.ffCheck();
   ok('…Check rows: "RTC148-6090 is already a listing of ours"', C.getFF().checked.errs.some(e => e.msg === 'RTC148-6090 is already a listing of ours'), C.getFF().checked.errs.filter(e => e.col === 'SKU'));
-  // Starting SKU typed the old way: the sequence in the new form + "Use RTC148-001?"
   s().startSku = 'RTC-148-001'; C.getFF().memo.k = '';
   h = page();
   ok('Starting SKU RTC-148-001: the preview in the new form (RTC148-001 … RTC148-006) and "Use RTC148-001?"', /New SKUs: RTC148-001, RTC148-002 … RTC148-006/.test(strip(h)) && /data-ff="usesku" data-ff-k="start" data-ff-v="RTC148-001">Use RTC148-001\?/.test(h), strip(h).match(/New SKUs[^)]*\)/));
   await C.ffClick({ dataset: { ff: 'usesku', ffK: 'start', ffV: 'RTC148-001' } });
   ok('…one click: the box holds RTC148-001', s().startSku === 'RTC148-001');
   s().startSku = '';
-  // a SKU typed by hand in the old form: kept as typed, offered the new one
-  const sk = row('Saffron', '60x60').key;
-  C.ffSkuTyped(sk, 'RTC-149-6060');
-  const typed = row('Saffron', '60x60');
-  ok('typed RTC-149-6060: kept exactly as typed (never changed by itself)', typed.sku === 'RTC-149-6060' && typed.newForm === 'RTC149-6060', typed);
-  h = page();
-  ok('…the rows list offers "Use RTC149-6060?"', /RTC-149-6060<\/span>[^]*?data-ff="usesku" data-ff-k="saffron\|60x60" data-ff-v="RTC149-6060">Use RTC149-6060\?/.test(h));
-  C.ffCheck();
-  const w = C.getFF().checked.warns.find(x => x.col === 'SKU' && /RTC-149-6060/.test(x.msg));
-  ok('…Check rows warns: "RTC-149-6060: our SKUs have no "-" after the prefix — use RTC149-6060?" with a one-click fix', w && /our SKUs have no "-" after the prefix — use RTC149-6060\?/.test(w.msg) && w.act && w.act.sku.v === 'RTC149-6060', w);
-  await C.ffClick({ dataset: { ff: 'usesku', ffK: sk, ffV: 'RTC149-6060' } });
-  ok('…one click: RTC149-6060', row('Saffron', '60x60').sku === 'RTC149-6060' && !row('Saffron', '60x60').newForm, row('Saffron', '60x60'));
-  // the same SKU in both forms in one file
-  C.ffSkuTyped(row('Saffron', '60x90').key, 'RTC-148-6060');
-  ok('RTC-148-6060 typed for Saffron · 60x90 = Marigold · 60x60\'s RTC148-6060: a duplicate', row('Saffron', '60x90').dup && row('Marigold', '60x60').dup, [row('Saffron', '60x90'), row('Marigold', '60x60')].map(r => [r.sku, r.dup]));
-  C.ffSkuTyped(row('Saffron', '60x90').key, '');
+  {
+    const sk = row('Saffron', '60x60').key;
+    C.ffSkuTyped(sk, 'RTC-149-6060');
+    const ty = row('Saffron', '60x60');
+    ok('typed RTC-149-6060: kept exactly as typed (never changed by itself)', ty.sku === 'RTC-149-6060' && ty.newForm === 'RTC149-6060', ty);
+    h = page();
+    ok('…the rows list offers "Use RTC149-6060?"', /RTC-149-6060<\/span>[^]*?data-ff="usesku" data-ff-k="saffron\|60x60" data-ff-v="RTC149-6060">Use RTC149-6060\?/.test(h));
+    C.ffCheck();
+    const w = C.getFF().checked.warns.find(x => x.col === 'SKU' && /RTC-149-6060/.test(x.msg));
+    ok('…Check rows warns: "RTC-149-6060: our SKUs have no "-" after the prefix — use RTC149-6060?" with a one-click fix', w && /our SKUs have no "-" after the prefix — use RTC149-6060\?/.test(w.msg) && w.act && w.act.sku.v === 'RTC149-6060', w);
+    await C.ffClick({ dataset: { ff: 'usesku', ffK: sk, ffV: 'RTC149-6060' } });
+    ok('…one click: RTC149-6060', row('Saffron', '60x60').sku === 'RTC149-6060' && !row('Saffron', '60x60').newForm, row('Saffron', '60x60'));
+    C.ffSkuTyped(sk, '');
+  }
 
   console.log('== a new family: the parent SKU offered, never filled by itself ==');
-  typeParent('');
   ok('no parent in the box: a parent row (6 new SKUs make a family), its SKU empty', rows()[0].parent && rows()[0].sku === '', rows()[0]);
   s().design = '';
   C.cwWb().design = 'Marigold'; C.getFF().memo.k = '';

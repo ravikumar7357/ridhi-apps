@@ -442,7 +442,11 @@ const clFromFamily = name => !String((CL.fields || {})[name] || '').trim() && !C
 const clTaken = sku => !!sku && typeof ffTaken === 'function' ? ffTaken(sku) : !!sku && (['SP', 'CPC'].some(b => ((typeof HEALTH !== 'undefined' && HEALTH[b] && HEALTH[b].rows) || []).some(r => r.sku === sku)) || (typeof lmGet === 'function' && !!lmGet(sku)));
 /** → { sku, why, taken } or null. */
 function clSkuSuggest() {
-  if (!CL.src || CL.cloned !== CL.src || !CL.colour || !CL.size) return null;
+  if (!CL.src || CL.cloned !== CL.src) return null;
+  // (12 Dec 2026, 3rd) a family that numbers its SKUs (R-TBG-508): the next free number, its own form (sku-pattern.js)
+  const skp = typeof skpPattern === 'function' ? skpPattern() : null;
+  if (skp && skp.kind === 'run') { const sku = skpRunner(skp, new Set())(); if (sku) return { sku, why: `the family's pattern: ${skpLabel(skp)} (last ${skp.lastSku})`, taken: clTaken(sku) }; }
+  if (!CL.colour || !CL.size) return null;
   const F = clF();
   const src = String(CL.src);
   // the clone's size: its size attribute, else the size its title names
@@ -460,7 +464,7 @@ function clSkuSuggest() {
       // (2 Dec 2026) a round size: our code for it (60 → 4R …), the diameter never twice
       const code = F.round && typeof ffRoundCode === 'function' ? ffRoundCode(F.nums[0]) : n.join('');
       // (11 Dec 2026, 3rd) a new SKU: no "-" after the prefix (RTC-211-6090's family → RTC211-…)
-      const made = src.slice(0, m.index + m[1].length) + code + src.slice(m.index + m[0].length), sku = typeof ffSkuNew === 'function' ? ffSkuNew(made) : made;
+      const made = src.slice(0, m.index + m[1].length) + code + src.slice(m.index + m[0].length), sku = typeof ffSkuNew === 'function' && !(skp && typeof skpInFamily === 'function' && skpInFamily()) ? ffSkuNew(made) : made;
       if (made !== src) return { sku, why: `the family's pattern: ${src} is ${CL.srcSize}`, taken: clTaken(sku) };
     }
   }

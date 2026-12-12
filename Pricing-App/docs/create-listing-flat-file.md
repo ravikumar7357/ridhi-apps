@@ -634,3 +634,58 @@ Tests: `tests/create-ditto-test.js` section 7 (79 checks in all):
 - the safety check with its fixes.
 
 `tests/create-prepare-test.js`: Prepare copies the model; the AI questions are asked with the ✨ button.
+
+## Copied values in the template's words + every red error has a box + the family's SKU pattern (12 Dec 2026, 3rd, `src/app/listing/template-words.js`, `src/app/listing/sku-pattern.js`)
+
+**Copied values are written in the template's own words (`tpwWord`, `tpwOwn`).** An Existing listing copied with "Read every
+attribute" holds Amazon's internal form (`CL.attrs`). Every copied column now goes through one converter before it reaches a cell:
+- true / false → the template's own Yes / No words (Skip Offer `false` → No; Batteries required, gift message / wrap the same);
+- an enum → the template's label (ffPick: label, or the code in brackets);
+- a unit → the template's unit word ("pounds" → Pounds);
+- a country code → its name (IN → India);
+- anything else that is in the template's list, or a column without a list, is kept as it is.
+
+**Amazon's internal ids are never copied (`tpwIsId`).** Shipping Template (merchant_shipping_group) and the other shipping-group columns:
+a UUID, a long hex string or a value like "legacy-template-id" is Amazon's own id, never one of the template's values.
+- The family's value is used when most of the family (at least 2, strictly ahead) has one of the template's values:
+  "from the family: 4 of 6" (`tpwFamily`; family-parent.js keeps those words per child, `tpwKeep`).
+- Else the choice made last time for this brand and product type: "as chosen last time" (`tpwPickOf`). It can be changed; the new
+  choice is remembered (`tpwChosen`). Kept in localStorage `sellora.tpw.picks` and the shared document `history/tplwords`
+  (`{ kind, picks, by, at }`; not written by the test site).
+- Else it is asked in "Fill for all rows" with the template's list: "The copied listing has “legacy-template-id” — Amazon's own id,
+  not one of these: choose one (remembered for Ridhi tote bags)".
+
+**A copied value not in the template's list** goes to "Fill for all rows" with the list and a "Use “closest”" button
+("Copied “X” is not in Amazon's list — choose one"). Until chosen, Check rows has a red error: "Shipping Template (US): the copied
+listing's "legacy-template-id" is Amazon's own id, not one of the template's values — choose one in "Fill for all rows"".
+
+**Every red error has a box to fix it (`ffBoxOf`, `ffGoBox`, `ffNoBox`).** Each red error in Check rows says where its box is and has a
+"Go to the box" button: the box in "Fill for all rows" (opened from "Filled automatically" when it is there), the row, the SKUs, prices,
+UPCs, the parent, Step 2, the pictures or the table. Skip Offer and Shipping Template now have a box when they are red or copied wrongly
+(`ffOddVal`; older templates get the column too, `ffExtraCols`). `ffNoBox()` lists any red error without a box: the tests check it is
+empty.
+
+**New SKUs continue the family's own pattern (`skpDetect`, `skpPattern`).** Only for an Existing listing in an existing family. The
+pattern is read from the children's SKUs (the live family and the colour/size blocks):
+- a running number ("R-TBG-508": the same stem, numbers ≥ 60% of the children) → the highest + 1, same width, in row order, skipping
+  every number already used by either brand (`skpRunner`, `ffTaken`);
+- prefix + colour code + size ("RTC-148-6060": ≥ 60% end in their own size code) → the family's form, its dashes kept (`skpCsSku`);
+- no clear pattern → our automatic SKUs, and the line says so.
+
+It is shown above the SKUs: "Family pattern: R-TBG-### (last R-TBG-508; 6 of 6 children) → new: R-TBG-509, R-TBG-511 … R-TBG-515".
+A typed SKU or a Starting SKU still wins. In an existing family the family's form is kept (R-TBG-509 keeps its dash; no "Use …?"
+offer). The "no “-” after the prefix" rule is for new families and new listings only. Step 2's SKU suggestion follows the same
+pattern.
+
+No backend change; nothing is sent to Amazon.
+
+Tests:
+- `tests/create-template-words-test.js` (79 checks):
+  - Skip Offer false → No; legacy-template-id → the family's value, the remembered choice, or asked;
+  - five more boolean / enum / unit / country columns;
+  - every red error has a box, and the negative check;
+  - R-TBG-508 → R-TBG-509 …, with a gap (numbers used by CPC and Ridhi skipped);
+  - a colour-size family (CPC tablecloth), a rug with no pattern, both brands;
+  - a new listing: no pattern.
+- `tests/create-family-parent-test.js` section 3: an existing family keeps its own form (RTC-148-6060); the new-form checks run for a
+  new family.
