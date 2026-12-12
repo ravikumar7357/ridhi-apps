@@ -199,6 +199,24 @@ export interface PrinterAllocationDeps {
   cache: Pick<RegistersCache, 'refresh' | 'data' | 'complete'>;
   now?: () => number;
   maxAgeMs?: number;
+  /** Optional: the colour groups worked out by the server (printer-allocation-groups.ts), used only when the question sends none.
+   *  Without it the old behaviour stays: no groups sent = capacity only. */
+  groups?: () => Promise<PaGroupIn[]>;
+}
+
+/** Shape check of groups the server worked out (not typed by a person, so the page-sized limits of checkQuery do not apply). */
+export function checkProvidedGroups(g: unknown): string {
+  if (!Array.isArray(g)) return 'the groups are not a list';
+  if (g.length > MAX_GROUPS) return `too many groups (${g.length}, most ${MAX_GROUPS})`;
+  const seen = new Set<string>();
+  for (const x of g) {
+    if (!isObj(x) || typeof x.name !== 'string' || !x.name.trim() || seen.has(x.name)) return 'a group has no name, or a name used twice';
+    seen.add(x.name);
+    if (typeof x.toMake !== 'number' || !Number.isFinite(x.toMake) || x.toMake < 0 || x.toMake > MAX_PCS) return `group ${x.name}: toMake is not a number from 0 to ${MAX_PCS}`;
+    const text = (l: unknown) => Array.isArray(l) && l.every(s => typeof s === 'string');
+    if (!text(x.now) || !text(x.designs)) return `group ${x.name}: now/designs must be lists of text`;
+  }
+  return '';
 }
 
 export class PrinterAllocationService {
@@ -234,9 +252,24 @@ export class PrinterAllocationService {
       const chk = checkQuery(raw);
       if ('error' in chk) return { ok: false, error: chk.error };
       const cur = await this.current();
-      const ans = buildPrinterAllocation(cur.regs, chk.q, new Date((this.d.now || Date.now)()));
-      if (!ans.ok) return ans;
-      return { ...ans, at: new Date(cur.at).toISOString(), stale: cur.stale || undefined };
+      let q = chk.q, groupsFrom: 'query' | 'server' | 'none' = q.groups.length ? 'query' : 'none', groupsError: string | undefined;
+      if (!q.groups.length && this.d.groups) {      // the page sent none: the server works them out; if it cannot, capacity only and say why
+        try {
+          const g = await this.d.groups();
+          const bad = checkProvidedGroups(g);
+          if (bad) throw new Error(bad);
+          q = { ...q, groups: g }; groupsFrom = 'server';
+        } catch (e: any) { groupsError = String(e?.message || e).slice(0, 200); }
+      }
+      const ans = buildPrinterAllocation(cur.regs, q, new Date((this.d.now || Date.now)()));
+      if (!ans.ok) {
+        if (groupsFrom !== 'server') return ans;
+        // the server's own groups made a broken or too large answer: fall back to capacity only rather than refuse the whole question
+        const cap = buildPrinterAllocation(cur.regs, { ...q, groups: [] }, new Date((this.d.now || Date.now)()));
+        if (!cap.ok) return cap;
+        return { ...cap, at: new Date(cur.at).toISOString(), stale: cur.stale || undefined, groupsFrom: 'none', groupsError: ans.error };
+      }
+      return { ...ans, at: new Date(cur.at).toISOString(), stale: cur.stale || undefined, groupsFrom, groupsError };
     } catch (e: any) {
       return { ok: false, error: String(e?.message || e).slice(0, 300) };
     }

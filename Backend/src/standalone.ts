@@ -33,8 +33,12 @@ import { rulesFromDb } from './erp/door.ts';
 import { accessModeOf, contextOf } from './erp/access-gate.ts';
 import { canRead } from './erp/rules-biz/access.ts';
 import { PayoutsService, payoutsPaths } from './erp/reads/payouts.ts';
+import { PayoutListsService, payoutListsPaths } from './erp/reads/payout-lists.ts';
+import { RfdCoverService, rfdCoverPaths } from './erp/reads/rfd-cover.ts';
+import { rfdCoverProviders, rfdFeedPaths } from './erp/reads/rfd-cover-feed.ts';
 import { ScreenListsService } from './erp/reads/screen-lists.ts';
 import { PrinterAllocationService, printerAllocationPaths } from './erp/reads/printer-allocation.ts';
+import { PrinterGroupsService, printerAllocationGroupPaths } from './erp/reads/printer-allocation-groups.ts';
 import { SAVE_ROUTES } from './saves/index.ts';
 import { JOBS } from './jobs/index.ts';
 import { TIMERS } from './jobs/timers.ts';
@@ -108,8 +112,9 @@ const READS = {
   'sales-orders':    { on: env('READ_SALES_ORDERS') === 'on',      paths: salesOrdersSources },
   reserve:           { on: env('READ_RESERVE') === 'on',           paths: reserveSources },
   ppc:               { on: env('READ_PPC') === 'on',               paths: ppcSources },   // the PPC board (ppc-one.js)
-  payouts:           { on: env('READ_PAYOUTS') === 'on',           paths: payoutsPaths },   // 12 Dec: Finance & HR payout lines (rules-biz/payout-rate); money, so rights-checked below
-  'printer-allocation': { on: env('READ_PRINTER_ALLOCATION') === 'on', paths: printerAllocationPaths },   // 12 Dec: Printer Allocation capacity (rules-biz/printer-capacity)
+  'rfd-cover':       { on: env('READ_RFD_COVER') === 'on',         paths: [...new Set([...rfdCoverPaths, ...rfdFeedPaths, ...flowSources])] },   // 12 Dec: Demand "RFD fabric out"; its lines come from the flow read
+  payouts:           { on: env('READ_PAYOUTS') === 'on',           paths: [...new Set([...payoutsPaths, ...payoutListsPaths])] },   // 12 Dec: Finance & HR payout lines (rules-biz/payout-rate); money, so rights-checked below
+  'printer-allocation': { on: env('READ_PRINTER_ALLOCATION') === 'on', paths: [...new Set([...printerAllocationPaths, ...printerAllocationGroupPaths])] },   // 12 Dec: Printer Allocation capacity (rules-biz/printer-capacity)
 };
 /* ERP SERVER SAVES' PAGE LOOKUPS (9 Dec, step 2): ERP_ACTION_PAGES=on gives the door the page's own checks (Job Work issue, Finished
  * Goods entry, FBA lists) so those saves can run. Off (the default) = nothing changes: those saves refuse in plain words, as now. */
@@ -165,17 +170,23 @@ if (readDeps) {
   if (READS['sales-orders'].on) screenReads['sales-orders'] = new SalesOrdersService(readDeps);
   if (READS.reserve.on) screenReads.reserve = new ReserveService(readDeps);
   if (READS.ppc.on) screenReads.ppc = new PpcBoardService(readDeps);
+  if (READS['rfd-cover'].on) {
+    const flowForCover = new FlowReadService(readDeps);
+    screenReads['rfd-cover'] = new RfdCoverService({ cache: readDeps.cache, ...rfdCoverProviders(readDeps.cache, { flowLines: () => flowForCover.current() }) });
+  }
   if (READS.payouts.on) {
     // payout money: the person must be allowed (by the access rules) to read every register the payout uses, else it is refused
-    const pay = new PayoutsService({ cache: readDeps.cache });
-    screenReads.payouts = { async query(raw: unknown, who?: string) {
-      const ctx = who ? await contextOf(who, erpRulesDeps) : null;
-      if (!ctx) return { ok: false, error: 'Your access could not be checked just now.' };
-      if (payoutsPaths.some(p => !canRead(ctx, p).ok)) return { ok: false, error: 'Finance and HR payouts are not open to you.' };
-      return pay.query(raw);
-    } };
+    const guarded = (paths: readonly string[], svc: { query(raw: unknown): Promise<{ ok: boolean; [k: string]: unknown }> }) => ({
+      async query(raw: unknown, who?: string) {
+        const ctx = who ? await contextOf(who, erpRulesDeps) : null;
+        if (!ctx) return { ok: false, error: 'Your access could not be checked just now.' };
+        if (paths.some(p => !canRead(ctx, p).ok)) return { ok: false, error: 'Finance and HR payouts are not open to you.' };
+        return svc.query(raw);
+      } });
+    screenReads.payouts = guarded(payoutsPaths, new PayoutsService({ cache: readDeps.cache }));
+    screenReads['payout-lists'] = guarded(payoutListsPaths, new PayoutListsService({ cache: readDeps.cache }));
   }
-  if (READS['printer-allocation'].on) screenReads['printer-allocation'] = new PrinterAllocationService({ cache: readDeps.cache });
+  if (READS['printer-allocation'].on) screenReads['printer-allocation'] = new PrinterAllocationService({ cache: readDeps.cache, groups: new PrinterGroupsService({ cache: readDeps.cache, page: readDeps.page, storage: readDeps.storage }).provide });
 }
 if (alertsMode !== 'off' && pgdb && erpCache) {
   jobs['order-alerts'] = makeOrderAlertsJob({
@@ -233,6 +244,9 @@ await startServer({
     unverified: env('EMAIL_VERIFIED') === 'refuse' ? 'refuse' : 'log',
     // EMAIL_VERIFIED_ALLOW = comma list of domains (e.g. thefabricrush.com,vendors-tfr.app: PIN-login made-up addresses) let through, unlogged
     allowDomains: parseAllowDomains(env('EMAIL_VERIFIED_ALLOW')),
+    // ERP_REQUIRE_VERIFIED=on: an email Firebase has not verified is not let in at all (off by default)
+    requireVerified: env('ERP_REQUIRE_VERIFIED') === 'on',
+    onRefusedUnverified: e => log({ signIn: 'turned away: this email is not verified with Firebase', who: e }),
     onUnverified: (e, i) => { const k = e.toLowerCase(), n = Date.now(); if ((unverifiedSeen.get(k) || 0) < n - 3_600_000) { unverifiedSeen.set(k, n); log({ signIn: 'email not verified', who: e, mode: i.mode, wouldRefuse: i.wouldRefuse }); } },
   }),
   erpRules: erpRulesDeps,

@@ -19,12 +19,14 @@ export const MAX_FABRICS = 1000;         // fabrics in one answer: a bigger set 
 const MAX_ROWS = 200_000;                // lines taken in at all
 
 /** The registers this read needs in the cache. (The lines' own registers are the flow read's: reads/flow.ts flowSources.) */
-export const rfdCoverPaths: string[] = ['pt_flowChallans', 'pt_flowDemand', 'pt_fabInvLedger', 'pt_gdTest'];
+export const rfdCoverPaths: string[] = ['pt_flowChallans', 'pt_flowDemand', 'pt_fabInvLedger', 'pt_gdTest', 'pt_rfdDecisions'];
 
 /** What flowRfdStock takes from the Greige Desk and the old ledger, per fabric (keys are fabric names, any case). */
 export interface StockFeed {
   /** The Greige Desk was read. false: no stock is known and every figure says so. */
   deskRead: boolean;
+  /** Why the stock is not known, in words (only meaningful when deskRead is false). */
+  note?: string;
   deskShelf?: Record<string, number>;                         // GD.rfdShelf(name)
   openedDay?: Record<string, string>;                         // GD.rfdOpened(name), ISO day
   ledgerMoves?: Record<string, { date: string; metres: number }[]>;   // old-ledger RFD moves, signed
@@ -73,7 +75,7 @@ export interface LineOut { key: string; orderNo: string; orderDate: string; sku:
 export interface FabricOut { name: string; stock: number; known: boolean; held: number; need: number; lines: number; free: number; short: number }
 export interface CoverInput { rows: unknown; challans: unknown; demand: unknown; stock: unknown }
 export type CoverAnswer =
-  | { ok: true; stockKnown: boolean; skipped: number; totals: { fabrics: number; lines: number; shortLines: number; shortMetres: number };
+  | { ok: true; stockKnown: boolean; stockNote?: string; skipped: number; totals: { fabrics: number; lines: number; shortLines: number; shortMetres: number };
       fabrics: FabricOut[]; total: number; offset: number; lines: LineOut[] }
   | { ok: false; error: string };
 
@@ -138,7 +140,7 @@ export function buildRfdCover(input: CoverInput, q: RfdQuery): CoverAnswer {
     for (const l of lines) for (const n of [l.need, l.avail, l.short]) if (!Number.isFinite(n)) return { ok: false, error: `The cover for line ${l.key} did not come out as numbers, so it is not shown.` };
 
     const shortLines = lines.filter(l => !l.ready);
-    return { ok: true, stockKnown: st.deskRead, skipped,
+    return { ok: true, stockKnown: st.deskRead, stockNote: st.deskRead ? undefined : (typeof st.note === 'string' ? st.note.slice(0, 300) : undefined), skipped,
       totals: { fabrics: fabrics.length, lines: lines.length, shortLines: shortLines.length, shortMetres: R2(shortLines.reduce((a, l) => a + l.short, 0)) },
       fabrics, total: lines.length, offset: q.offset, lines: lines.slice(q.offset, q.offset + q.limit) };
   } catch (e: any) {

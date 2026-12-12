@@ -227,6 +227,30 @@ test('shopbkt counts only in the ERP SQL mirror', () => {
   assert.equal(canRead({ ...b, fsVariant: 'erp-sql' }, 'replslim/RIDHI').ok, false);   // shop-data-only in SQL
 });
 
+// The shopbkt right is exactly the production-bucket scope in core.fs_can (and in the dev branch's firestore.rules): the order notes
+// (read and write), the imported orders, the SKU notes (read only) and the Shopify cache / stock reads. Nothing else opens, nothing is written elsewhere.
+test('shopbkt in the ERP SQL mirror opens only the production-bucket paths', () => {
+  const s: AccessCtx = { email: 'b@x.com', fsPerms: { repl: true, replTabs: ['shopbkt'] }, fsVariant: 'erp-sql' };
+  const doc = { a: 1 };
+  assert.equal(canSave(s, 'audit/shoporders', doc, doc).ok, true);
+  assert.equal(canRead(s, 'shop/imported').ok, true);
+  assert.equal(canSave(s, 'shop/imported', doc, doc).ok, false);
+  assert.equal(canRead(s, 'shopimp/X').ok, true);
+  assert.equal(canSave(s, 'shopimp/X', doc, doc).ok, false);
+  assert.equal(canRead(s, 'audit/skumeta').ok, true);
+  assert.equal(canSave(s, 'audit/skumeta', doc, doc).ok, false);
+  assert.equal(canRead(s, 'shopify_cache/X').ok, true);
+  assert.equal(canRead(s, 'stock/RIDHI').ok, true);
+  assert.equal(canSave(s, 'stock/RIDHI', doc, doc).ok, false);
+  for (const p of ['audit/skuloc', 'audit/costs', 'age/X', 'prod/orders', 'prodorders/X', 'sarows/X']) {
+    assert.equal(canRead(s, p).ok, false, p);
+    assert.equal(canSave(s, p, doc, doc).ok, false, p);
+  }
+  // the same account on firestore.rules as the main branch deploys it: none of it opens (the mismatch the roadmap names)
+  const f: AccessCtx = { ...s, fsVariant: 'firestore' };
+  for (const p of ['audit/shoporders', 'shop/imported', 'shopimp/X', 'audit/skumeta', 'shopify_cache/X', 'stock/RIDHI']) assert.equal(canRead(f, p).ok, false, p);
+});
+
 // ── BAD INPUT ──────────────────────────────────────────────────────────────────────────────────────
 
 test('bad input is refused safely', () => {
