@@ -962,7 +962,6 @@
             <option value="pending" id="fgPendOpt">Waiting to be counted in</option>
             <option value="alerts">Needs listing on Amazon</option>
             <option value="corr">Correction requests</option>
-            <option value="shoot" id="shrOpt" hidden disabled>Photoshoot requests</option>
             <option value="over">Received more than ordered</option>
             <option value="ledger">Every movement</option>
           </select>
@@ -1007,7 +1006,7 @@
           <!-- Receive / Issue from Excel taken off (Ravi, 2026-09-29: "excel se remove kro bas excel me export kar pay"). -->
           <button id="fgOpening" class="ghost">Opening stock</button>
           <button id="fgShootIssue" class="ghost" title="Give pieces kept for the photo shoot to the person who takes them">Issue to photoshoot</button>
-          <button id="fgShootReq" class="ghost hide" title="Ask the store for pieces for the photo shoot, one SKU per line">Photoshoot request</button>
+          <button id="fgShootList" class="ghost hide" title="The SKUs that can be shot, the pieces at the shoot now, and a Request button for each">Photoshoot list</button>
           <button id="fgShootAllot" class="ghost" title="Keep fewer pieces of a SKU for the photo shoot than its cap, or none">Allot to photoshoot</button>
           <button id="fgShoot" class="ghost" title="The SKUs kept for the photo shoot and how many pieces each (admin)">Photoshoot list</button>
           <button id="fgExport" class="ghost">Export</button>
@@ -1020,12 +1019,13 @@
           <button type="button" id="fgiLstBadge" class="navbadge hide" data-fgview="alerts" data-what="not on Amazon" title="SKUs received into Finished Goods that Amazon does not list — open the list"></button>
           <button type="button" id="fgiCorrBadge" class="navbadge hide" data-fgview="corr" data-what="to approve" title="Correction requests waiting for approval — open them" style="background:#b45309"></button>
           <button type="button" id="fapBadge" class="navbadge hide" data-fgview="fbarep" data-what="repeat FBA" title="Repeat FBA requests — open them" style="background:#0369a1"></button>
-          <button type="button" id="shrBadge" class="navbadge hide" data-fgview="shoot" data-what="photoshoot" title="Photoshoot requests waiting for approval — open them"></button>
+          <button type="button" id="shrBadge" class="navbadge hide" data-what="photoshoot" title="Photoshoot requests waiting for approval — open them"></button>
           <button type="button" id="fgiOverBadge" class="navbadge hide" data-fgview="over" data-what="over order" title="Receipts with more pieces than the order, not yet reviewed — open them" style="background:#7c3aed"></button>
         </div>
         <div id="fgMsg" class="muted" style="margin-top:8px;font-size:12.5px"></div>
         <div id="fgKpis" class="kpis" style="margin-top:10px"></div>
         <div id="fgtTiles" class="fgt-tiles hide"></div>
+        <div id="shrIssueStrip" class="hide" style="margin-top:10px;font-size:13px"></div>
       </div>
       <div class="fgt-split">
         <div class="card xlwrap" style="margin-top:12px"><table class="xl" id="fgTable"></table></div>
@@ -2439,6 +2439,22 @@
 <!-- ============ The shared edit dialog ============
      Every register's Edit opens here. Written once so the admin-only box, the delete confirmation
      and the save/failure handling cannot drift apart between screens. -->
+<div id="shrModal" class="modal hide" role="dialog" aria-labelledby="shrTitle">
+  <div class="modalbox" style="width:min(1100px,100%)">
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+      <div id="shrTitle" style="font-weight:700;font-size:16px">Photoshoot: SKUs that can be shot</div>
+      <button id="shrClose" class="ghost" style="flex:none" aria-label="Close the photoshoot list">Close</button>
+    </div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <input id="shrQ" placeholder="Search SKU / article / colour / size" aria-label="Search the photoshoot list" style="flex:1 1 200px;min-width:0">
+      <button id="shrExport" class="ghost" style="flex:none">Export</button>
+      <button id="shrRefresh" class="ghost" style="flex:none" title="Read the stock again: shows what other computers have saved">Refresh</button>
+    </div>
+    <div id="shrInfo" class="muted" style="font-size:12px;margin:8px 0 2px"></div>
+    <div id="shrNote" class="muted" style="font-size:12.5px;min-height:18px"></div>
+    <div class="card xlwrap" style="max-height:58vh;margin-top:6px"><table class="xl" id="shrTable"></table></div>
+  </div>
+</div>
 <div id="ptDlg" class="hide ptmodal">
   <div class="ptmodal-box" id="ptDlgBox">
     <div class="ptmodal-head">

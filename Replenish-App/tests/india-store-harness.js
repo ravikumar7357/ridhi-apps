@@ -48,7 +48,7 @@ function store(o) {
   const at = p => p.split('/').slice(1).reduce((v, k) => (v == null ? v : v[k]), db);
   const set = (p, v) => { const seg = p.split('/').slice(1); let n = db; seg.slice(0, -1).forEach(k => { n = n[k] = n[k] || {}; }); n[seg[seg.length - 1]] = v; };
   const copy = v => (v === undefined || v === null ? null : JSON.parse(JSON.stringify(v)));
-  const box = id => boxes[id] || (boxes[id] = { value: '', textContent: '', innerHTML: '', className: '', checked: false, dataset: {}, classList: { toggle: nothing, add: nothing, remove: nothing } });
+  const box = id => boxes[id] || (boxes[id] = { value: '', textContent: '', innerHTML: '', className: '', checked: false, dataset: {}, classList: { toggle: nothing, add: nothing, remove: nothing, contains: () => true } });   // contains: true = every pop-up starts shut
   const saved = { 'storeAlloc': o.ls === undefined ? '1' : o.ls, 'shopHold': o.hold === undefined ? '1' : o.hold };
   const ledger = o.rows || [row('O', 'OPENING', 20)];
   const lines = o.lines || [ordLine('B2B-1', 4)];
