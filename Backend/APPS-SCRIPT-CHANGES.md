@@ -1,0 +1,24 @@
+# Apps Script → backend: what changes in Apps Script (E9)
+
+Written 12 Dec 2026. Apps Script is deployed only from the office PC, by Umesh. Nothing here is deployed.
+Every backend job below is OFF by default (`off | dry | write`). Order for each: dry → compare → Umesh's yes for write →
+switch the Apps Script piece off → keep it 2 weeks → delete.
+
+| Apps Script piece | Backend job / route (built, tested, off) | Change to make in Apps Script (office PC) | Before that |
+|---|---|---|---|
+| ShopifyCache.gs | job `shopify-cache`, `SHOPIFY_CACHE_JOB` | Run `shopCacheRemove()` (removes the 5-minute trigger) once `write` is on and dry showed 0 "content differs" | Four Shopify settings on the server; screens must read the ERP-data copy of `shopify_cache` |
+| ShopifySkuSales.gs / `shopSku` phase in Nightly.gs | job `shopify-sku-sales`, `SHOPIFY_SKU_JOB` | Switch off the nightly `shopSku` phase | New `core.fs_can` rule for `shop_sku_cache`; point Replenish `shopify-stock.js` reads (`?cache=shopSku`) at it |
+| ReplSnap.gs (`repl` step of InvSync) | job `repl-snap`, `REPL_SNAP_JOB` | Remove `repl` from `invStepsFor_` in InvSync.gs | Needs an inputs provider until InvSync itself is ported; both writers write the same documents, so switch at one chosen moment |
+| InvSync.gs (inventory, shipments, orders, catalog) | NOT built yet | Retire last, after the Inventory app reads Supabase | Next piece to build |
+| SkuPictures.gs (`imgsku`, `piclinks`) | routes in `src/routes/sku-pictures.ts` | Delete `skuImages_` / `pictureLinks_` and their routes from Code.gs after 2 quiet weeks | Gateway `owner:catalog` = backend; Catalog tab rows need a source; run `tools/parity.ts` |
+| OrderAudits.gs | job `order-audits`, `ORDER_AUDITS_JOB` | None (it only ran by hand); drop the editor functions after 2 weeks | Orders rows and `daily`/`weekly` caches need real sources (they are Sheets today); `core.fs_can` rule for `orderAudits` if a page reads it |
+| Mcf.gs / McfTrack.gs | NOT built (money, customers; last) | Later | Test orders first |
+| MailPo.gs | NOT built | Later | Needs a mail service: state ₹/month and get a yes first |
+| CreatorOrders.gs | NOT touched (owner's order) | None | — |
+| SbMirror.gs, SupaJob.gs | retire last | Delete once nothing calls them | After all pieces above are live |
+| FriBooks.gs | kept | None for now | Retires when Sellora reads Supabase directly |
+
+## Still open, not Apps Script
+- Timers: each timer is a Cloud Scheduler job (about ₹9 a month beyond three free). Not added; needs Umesh's yes with the amount.
+- Two document writers exist (`src/lib/doc-sink.ts`, `src/jobs/doc-sink.ts`); merge into one before wiring.
+- Firestore rules (`shopbkt`, `bsrweeks`) deploy from the office PC.
