@@ -44,7 +44,7 @@ const click = (C, d) => C.cwClick({ dataset: d, disabled: false });
   ok('the box is in the SKUs step (Parent SKU), no parent pattern box any more', /data-ff-in="parentSku" value="CPCMG-PARENT"/.test(html()) && !/data-ff-in="parentPattern"/.test(html()));
 
   console.log('== 2 · Child SKUs: made by themselves ({PREFIX}-{COLOR_CODE}-{SMALL}{BIG}), a typed one wins ==');
-  ok('nothing typed → every child gets its automatic SKU: CPC-043-12R, CPC-043-6090 … (the parent never in them)', kids().map(r => r.sku).join() === 'CPC-043-12R,CPC-043-6090,CPC-040-12R,CPC-040-6090' && kids().every(r => r.auto && !r.sku.includes('CPCMG')), kids().map(r => r.sku));
+  ok('nothing typed → every child gets its automatic SKU: CPC043-12R, CPC043-6090 … (the parent never in them)', kids().map(r => r.sku).join() === 'CPC043-12R,CPC043-6090,CPC040-12R,CPC040-6090' && kids().every(r => r.auto && !r.sku.includes('CPCMG')), kids().map(r => r.sku));
   chk = C.ffCheck();
   ok('…Check rows: no SKU error, never "is in the file more than once"', !chk.errs.some(e => e.col === 'SKU'), chk.errs.filter(e => e.col === 'SKU').map(e => e.msg).slice(0, 4).join(' | '));
   const order = kids().map(r => r.colour + ' ' + r.size);
@@ -52,7 +52,7 @@ const click = (C, d) => C.cwClick({ dataset: d, disabled: false });
   ok('typed, one per line → row N gets line N (the rows\' order: ' + order.join(', ') + ')', kids().map(r => r.sku).join() === 'AV-132,AV-9060,RB-132,RB-9060' && kids().every(r => !r.auto), kids().map(r => r.sku));
   ok('the SKU is the file\'s SKU', kids().every(r => cellOf(r, /^contribution_sku/) === r.sku));
   C.ffInput({ dataset: { ffIn: 'skus' }, value: 'X1\tAutumn 132\r\nX2\t\r\n\r\nX4\n', type: 'textarea' });
-  ok('a list pasted from a spreadsheet (tabs, Windows line ends; a blank line → that row stays automatic)', kids().map(r => r.sku).join() === 'X1,X2,CPC-040-12R,X4' && kids()[2].auto, kids().map(r => r.sku));
+  ok('a list pasted from a spreadsheet (tabs, Windows line ends; a blank line → that row stays automatic)', kids().map(r => r.sku).join() === 'X1,X2,CPC040-12R,X4' && kids()[2].auto, kids().map(r => r.sku));
   C.ffInput({ dataset: { ffIn: 'skus' }, value: 'A1\nA2\nA3\nA4\nA5\nA6', type: 'textarea' });
   chk = C.ffCheck();
   ok('more SKUs than rows → a warning: the last 2 are not used', chk.warns.some(w => /6 child SKUs typed for 4 rows — the last 2 are not used/.test(w.msg)), chk.warns.map(w => w.msg).join(' | '));

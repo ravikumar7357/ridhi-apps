@@ -169,6 +169,9 @@ function fySkeleton(kids, pick) {
   const gl = [...groups.values()].sort((a, b) => b.rows.length - a.rows.length || b.heads.filter(Boolean).length - a.heads.filter(Boolean).length || b.n - a.n);
   let model = pick ? rows.find(r => r.m.sku === pick) : null;
   const picked = !!model;
+  // (12 Dec 2026) the copied SKU when it follows our rules, else the sibling that follows them all — and why (text-model.js tmPick)
+  let tm = null;
+  if (!model && typeof tmPick === 'function') { try { const p = tmPick(rows, gl); if (p) { tm = p.why; model = p.model; } } catch (e) { tm = null; } }
   if (!model) {
     // the default model: the majority group — a child of it with no other product's words first, then the copied SKU, then the fullest text
     const g0 = gl[0], clean = g0.rows.filter(r => !r.wrong.length), pool = clean.length ? clean : g0.rows;
@@ -176,7 +179,7 @@ function fySkeleton(kids, pick) {
   }
   const group = gl.find(g => g.rows.includes(model));
   const same = k => rows.filter(r => r[k] === model[k]).length;
-  return { n: rows.length, rows, groups: gl, model, group, picked, heads: model.heads.slice(), title: { tpl: model.title, same: same('title') },
+  return { n: rows.length, rows, groups: gl, model, group, picked, tm, heads: model.heads.slice(), title: { tpl: model.title, same: same('title') },
     desc: { tpl: model.desc, same: same('desc'), paras: fyParas(model.m.d).map(p => fyGeneral(p, model.f)) },
     bullets: model.bl.map(b => { const h = fyHead(b); return { head: h ? h.raw : '', body: fyGeneral(h ? h.body : b, model.f) }; }),
     hl: fyGeneral(fyHlOf(model.m), model.f), kw: fyGeneral(model.m.kw, model.f) };
@@ -281,11 +284,15 @@ async function fyPrepare() {
   const heads = fyFamHeads(sk);
   const info = { model: md.sku, by: 'rules', note: '', fixedHeads: [] };
   CL.fyFell = '';
-  const aiFam = typeof aiOn === 'function' && aiOn() && typeof aiHas === 'function' && aiHas('follow_family');
+  // (12 Dec 2026, 2nd) DITTO: a model that follows our rules (text-model.js tmPick) → its own bullets, description, search terms and Item
+  // Highlights, only our values swapped — never rewritten (by our writing or the AI); none follows them → our rules' writing, as before
+  const copy = (!!(sk.tm && !sk.tm.none) || !!sk.picked) && !(typeof tmThin === 'function' && tmThin(md));
+  const aiFam = !copy && typeof aiOn === 'function' && aiOn() && typeof aiHas === 'function' && aiHas('follow_family');
   // the rules' text (always: the fallback, and what a rejected AI answer is replaced by)
-  await clAiWrite({ prep: true, rules: true });
+  await clAiWrite({ prep: true, rules: true, ditto: copy });
   const rules = JSON.parse(JSON.stringify(CL.ai || {}));
-  if (aiFam) {
+  if (copy) info.by = 'model';
+  else if (aiFam) {
     CL.busy = 'prep';
     const r = await fyAiAsk(sk, heads);
     if (r.ok) { info.by = 'ai'; if (CL.fyFell) info.note = CL.fyFell; }
@@ -347,7 +354,13 @@ async function fyPrepare() {
   // the AI's when it passed the checks); without it, the model's with the facts swapped
   const hl0 = fyHlOf(md);
   CL.fyHl = '';
-  if (CL.ai && CL.ai.hl && CL.ai.hl.text) CL.fyHl = CL.ai.hl.text;
+  // (12 Dec 2026) DITTO: the model's own Item Highlights first — its parts in its order, only our values swapped (text-model.js); the
+  // writing's (below) when the model has none or its copy would repeat the title
+  let ditto = '';
+  if (hl0) { try { const F = typeof clF === 'function' ? clF() : null; ditto = F && typeof aiTextSwap === 'function' ? aiTextSwap(hl0, F, 'Item Highlights').value : hl0; } catch (e) { ditto = hl0; } }
+  if (ditto && typeof cpyHlRepeats === 'function' && cpyHlRepeats(ditto, (CL.ai && CL.ai.title && CL.ai.title.text) || CL.title).length) ditto = '';
+  if (ditto && CL.ai) { CL.fyHl = ditto; CL.ai.hl = { text: ditto, by: 'model', fixed: [], left: [] }; }
+  else if (CL.ai && CL.ai.hl && CL.ai.hl.text) CL.fyHl = CL.ai.hl.text;
   else if (CL.ai && rules.hl && rules.hl.text) { CL.ai.hl = rules.hl; CL.fyHl = rules.hl.text; }
   else if (hl0) { try { const F = typeof clF === 'function' ? clF() : null; CL.fyHl = F && typeof aiTextSwap === 'function' ? aiTextSwap(hl0, F, 'Item Highlights').value : hl0; } catch (e) { CL.fyHl = hl0; } }
   // (4 Dec 2026) Item Highlights never repeat a word of the title: the model's own (the last fallback) is not used when it does
@@ -599,7 +612,7 @@ function fyCardHtml() {
   const newWrong = mine.length ? `<div class="fy-wrong" data-fy-wrong-new><b>In the new child</b>${mine.map(w => `<div class="ff-warn">⚠ ${fyEsc(w.msg)} <small class="muted">"${fyEsc(w.sentence.length > 110 ? w.sentence.slice(0, 110) + '…' : w.sentence)}" → "${fyEsc(fyRulesSentence(w.f === 'bullets' ? (fyHead(fyBl(fyNewText().bullets)[w.i]) || {}).key : ''))}"</small> ${fyReplBtn(w)}</div>`).join('')}</div>` : '';
   const cmp = sk.rows.length ? `<details class="fy-cmpbox" data-fy-cmp><summary>Compare with siblings</summary>${fyCompareTable(fyStep2Cols(sk))}</details>` : '';
   return `<div class="cw-card fy-card" data-fy-card>${head}${sw}`
-    + busy + sum + srcOdd + opts + skel + heads + fam + newWrong + note + (fySeatPt() ? fySeatsHtml() : '') + cmp + '</div>';
+    + busy + sum + (typeof tmWhyHtml === 'function' ? tmWhyHtml() : '') + srcOdd + opts + skel + heads + fam + newWrong + note + (fySeatPt() ? fySeatsHtml() : '') + cmp + '</div>';
 }
 // step 2's compare: the new child's prepared (or chosen) text next to the model and one more sibling
 function fyStep2Cols(sk) {
@@ -761,7 +774,8 @@ function fyGroupOf(pt) {
   return '';
 }
 // the sentences of a text (each keeps its own end: . ! ? ;)
-const fySentences = s => String(s || '').match(/[^.!?;]+(?:[.!?;]+|$)/g) || [];
+// (12 Dec 2026, 2nd) a point between two digits (19.7 x 14.6 x 6.7) is no sentence's end
+const fySentences = s => String(s || '').match(/(?:[^.!?;]|(?<=\d)\.(?=\d))+(?:[.!?;]+|$)/g) || [];
 // one of the product named in words ("3 children describe a pillow cover")
 const FY_ONE = { tablecloths: 'a tablecloth', napkins: 'a napkin', placemats: 'a placemat', 'table runners': 'a table runner', coasters: 'a coaster', 'kitchen towels': 'a kitchen towel',
   aprons: 'an apron', 'pillow covers': 'a pillow cover', 'duvet covers': 'a duvet cover', quilts: 'a quilt', curtains: 'a curtain', bags: 'a bag', kaftans: 'a kaftan' };

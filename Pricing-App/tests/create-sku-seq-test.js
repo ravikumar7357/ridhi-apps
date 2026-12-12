@@ -37,7 +37,7 @@ const rule = sel => { const m = CSS.match(new RegExp('(?:^|[\\s}])' + sel.replac
   ok('140x60, 120x80, 60x60 (no round size): no "Round sizes" box, the help says nothing of round sizes', !/data-ff-roundrow/.test(h) && !/Round sizes code/.test(h) && kids().length === 6, kids().length);
   sizes('140x60\n90 Round');
   h = html();
-  ok('…a round size added (90 Round): the "Round sizes" box is there, the help explains it', /data-ff-roundrow/.test(h) && /Round sizes code: 90 Round → RTC-305-6R/.test(h));
+  ok('…a round size added (90 Round): the "Round sizes" box is there, the help explains it', /data-ff-roundrow/.test(h) && /Round sizes code: 90 Round → RTC305-6R/.test(h));
   sizes('140x60\n120x80\n60x60');
   ok('…taken out again: the box goes', !/data-ff-roundrow/.test(html()));
 
@@ -52,36 +52,36 @@ const rule = sel => { const m = CSS.match(new RegExp('(?:^|[\\s}])' + sel.replac
 
   console.log('== 2 · the sequence: the number keeps its width ==');
   const seq = (a, n) => C.ffSeq(a, n).join(' ');
-  ok('CPC-DH-003 → CPC-DH-003 CPC-DH-004 CPC-DH-005', seq('CPC-DH-003', 3) === 'CPC-DH-003 CPC-DH-004 CPC-DH-005', seq('CPC-DH-003', 3));
-  ok('RTC-099 → RTC-099 RTC-100 RTC-101 (grows past 099)', seq('RTC-099', 3) === 'RTC-099 RTC-100 RTC-101', seq('RTC-099', 3));
-  ok('RTC-0999 → RTC-0999 RTC-1000 · RTC-9 → RTC-9 RTC-10', seq('RTC-0999', 2) === 'RTC-0999 RTC-1000' && seq('RTC-9', 2) === 'RTC-9 RTC-10', [seq('RTC-0999', 2), seq('RTC-9', 2)]);
-  ok('the LAST number counts, the end kept: CPC-003-A → CPC-004-A · CPC043-5R → CPC043-6R', seq('CPC-003-A', 2) === 'CPC-003-A CPC-004-A' && seq('CPC043-5R', 2) === 'CPC043-5R CPC043-6R', [seq('CPC-003-A', 2), seq('CPC043-5R', 2)]);
-  ok('a long number stays exact (BigInt): 0000000000000000099 → …100', seq('X-0000000000000000099', 2) === 'X-0000000000000000099 X-0000000000000000100');
+  ok('CPC-DH-003 → CPCDH-003 CPCDH-004 CPCDH-005 (no "-" after the prefix)', seq('CPC-DH-003', 3) === 'CPCDH-003 CPCDH-004 CPCDH-005', seq('CPC-DH-003', 3));
+  ok('RTC-099 → RTC099 RTC100 RTC101 (grows past 099)', seq('RTC-099', 3) === 'RTC099 RTC100 RTC101', seq('RTC-099', 3));
+  ok('RTC-0999 → RTC0999 RTC1000 · RTC-9 → RTC9 RTC10', seq('RTC-0999', 2) === 'RTC0999 RTC1000' && seq('RTC-9', 2) === 'RTC9 RTC10', [seq('RTC-0999', 2), seq('RTC-9', 2)]);
+  ok('the LAST number counts, the end kept: CPC-003-A → CPC003-A CPC004-A · CPC043-5R → CPC043-6R', seq('CPC-003-A', 2) === 'CPC003-A CPC004-A' && seq('CPC043-5R', 2) === 'CPC043-5R CPC043-6R', [seq('CPC-003-A', 2), seq('CPC043-5R', 2)]);
+  ok('a long number stays exact (BigInt): 0000000000000000099 → …100', seq('X-0000000000000000099', 2) === 'X0000000000000000099 X0000000000000000100');
   ok('no number at the end → nothing ("Type a SKU that ends in a number")', seq('NONUMBER', 3) === '' && /ends in a number/.test(C.ffSeqPreview('NONUMBER', 0).bad));
 
   console.log('== 2 · Starting SKU + Apply ==');
   ok('nothing typed: Apply greyed out, no preview line', /data-ff="seqapply" disabled/.test(html()) && !/data-ff-seqprev/.test(html()));
   C.ffInput({ dataset: { ffIn: 'startSku' }, value: 'ABC', type: 'text' });
   h = html();
-  ok('"ABC": "Type a SKU that ends in a number" under the box, Apply still greyed out', /data-ff-seqbad>Type a SKU that ends in a number, e\.g\. CPC-DH-003/.test(h) && /data-ff="seqapply" disabled/.test(h));
+  ok('"ABC": "Type a SKU that ends in a number" under the box, Apply still greyed out', /data-ff-seqbad>Type a SKU that ends in a number, e\.g\. CPCDH-003/.test(h) && /data-ff="seqapply" disabled/.test(h));
   const before = skus().join(' ');
   C.ffInput({ dataset: { ffIn: 'startSku' }, value: 'RTC-DH-003', type: 'text' });
   h = html();
-  ok('"RTC-DH-003": the preview BEFORE anything changes — "New SKUs: RTC-DH-003, RTC-DH-004 … RTC-DH-008 (6 rows)"; Apply ready', /data-ff-seqprev>New SKUs: <span class="ui-mono">RTC-DH-003, RTC-DH-004 … RTC-DH-008<\/span> \(6 rows\)/.test(h) && /class="sp-main" data-ff="seqapply" style/.test(h) && skus().join(' ') === before, strip((h.match(/data-ff-startsku[\s\S]*?<\/div>/) || [''])[0]));
+  ok('"RTCDH-003": the preview BEFORE anything changes — "New SKUs: RTCDH-003, RTCDH-004 … RTCDH-008 (6 rows)"; Apply ready', /data-ff-seqprev>New SKUs: <span class="ui-mono">RTCDH-003, RTCDH-004 … RTCDH-008<\/span> \(6 rows\)/.test(h) && /class="sp-main" data-ff="seqapply" style/.test(h) && skus().join(' ') === before, strip((h.match(/data-ff-startsku[\s\S]*?<\/div>/) || [''])[0]));
   ok('…no clash line (none of ours, none in the file)', !/data-ff-seqclash/.test(h));
   await ffClick({ ff: 'seqapply' });
-  ok('Apply → the rows in their order: RTC-DH-003 … RTC-DH-008, typed (not "auto")', skus().join(' ') === 'RTC-DH-003 RTC-DH-004 RTC-DH-005 RTC-DH-006 RTC-DH-007 RTC-DH-008' && kids().every(r => !r.auto), skus().join(' '));
-  ok('…written in "Your own SKUs" (one place for each SKU) and said in a line', C.ffSkuLines(s.skus).join(' ') === skus().join(' ') && /6 SKUs set: RTC-DH-003 … RTC-DH-008/.test(C.getFF().msg || ''), [s.skus, C.getFF().msg]);
+  ok('Apply → the rows in their order: RTCDH-003 … RTCDH-008, typed (not "auto")', skus().join(' ') === 'RTCDH-003 RTCDH-004 RTCDH-005 RTCDH-006 RTCDH-007 RTCDH-008' && kids().every(r => !r.auto), skus().join(' '));
+  ok('…written in "Your own SKUs" (one place for each SKU) and said in a line', C.ffSkuLines(s.skus).join(' ') === skus().join(' ') && /6 SKUs set: RTCDH-003 … RTCDH-008/.test(C.getFF().msg || ''), [s.skus, C.getFF().msg]);
   ok('…Check rows: no SKU error', !C.ffCheck().errs.some(e => e.col === 'SKU'), C.ffCheck().errs.filter(e => e.col === 'SKU').map(e => e.msg).join(' | '));
   ok('…the parent SKU untouched (never part of the sequence)', C.ffRows().find(r => r.parent).sku === 'RTC-MARIGOLD');
 
   console.log('== 2 · a SKU typed by hand → "Continue this sequence for the rows below" ==');
   C.ffInput({ dataset: { ffCell: kids()[2].key, ffF: 'sku' }, value: 'RTC-DH-050' });
   h = html();
-  ok('row 3 typed RTC-DH-050 → the offer above the rows: "Continue this sequence for the 3 rows below" with the new SKUs first', /data-ff-seqoffer>Row 3 is now <b class="ui-mono">RTC-DH-050<\/b>\. <button[^>]*data-ff="seqcont"[^>]*>Continue this sequence for the 3 rows below<\/button>/.test(h) && /data-ff-seqoffer>[\s\S]*?New SKUs: <span class="ui-mono">RTC-DH-051, RTC-DH-052, RTC-DH-053<\/span> \(3 rows\)/.test(h), strip((h.match(/data-ff-seqoffer[\s\S]*?<\/div>/) || [''])[0]));
-  ok('…nothing changed until the click', skus().join(' ') === 'RTC-DH-003 RTC-DH-004 RTC-DH-050 RTC-DH-006 RTC-DH-007 RTC-DH-008', skus().join(' '));
+  ok('row 3 typed RTC-DH-050 → the offer above the rows: "Continue this sequence for the 3 rows below" with the new SKUs first', /data-ff-seqoffer>Row 3 is now <b class="ui-mono">RTC-DH-050<\/b>\. <button[^>]*data-ff="seqcont"[^>]*>Continue this sequence for the 3 rows below<\/button>/.test(h) && /data-ff-seqoffer>[\s\S]*?New SKUs: <span class="ui-mono">RTCDH-051, RTCDH-052, RTCDH-053<\/span> \(3 rows\)/.test(h), strip((h.match(/data-ff-seqoffer[\s\S]*?<\/div>/) || [''])[0]));
+  ok('…nothing changed until the click', skus().join(' ') === 'RTCDH-003 RTCDH-004 RTC-DH-050 RTCDH-006 RTCDH-007 RTCDH-008', skus().join(' '));
   await ffClick({ ff: 'seqcont' });
-  ok('Continue → the rows below: RTC-DH-051 … 053; the rows above kept (003, 004)', skus().join(' ') === 'RTC-DH-003 RTC-DH-004 RTC-DH-050 RTC-DH-051 RTC-DH-052 RTC-DH-053', skus().join(' '));
+  ok('Continue → the rows below: RTCDH-051 … 053; the rows above kept (003, 004)', skus().join(' ') === 'RTCDH-003 RTCDH-004 RTC-DH-050 RTCDH-051 RTCDH-052 RTCDH-053', skus().join(' '));
   ok('…the offer goes', !/data-ff-seqoffer/.test(html()));
   C.ffInput({ dataset: { ffCell: kids()[1].key, ffF: 'sku' }, value: 'RTC-DH-200' });
   ok('another typed → offered again; "No thanks" → gone, nothing changed', /data-ff-seqoffer/.test(html()) && (ffClick({ ff: 'seqno' }), !/data-ff-seqoffer/.test(html())) && skus()[2] === 'RTC-DH-050', skus().join(' '));
@@ -102,12 +102,12 @@ const rule = sel => { const m = CSS.match(new RegExp('(?:^|[\\s}])' + sel.replac
   ffClick({ ff: 'seqno' });
   C.ffInput({ dataset: { ffCell: kids()[2].key, ffF: 'sku' }, value: 'RTC-DH-002' });
   const q = C.ffSeqPreview('RTC-DH-003', 3);
-  ok('…a SKU another row of the file keeps: "already in the file" (rows 4–6 from RTC-DH-003 while row 1 is RTC-DH-004)', q.clash.length === 1 && q.clash[0].sku === 'RTC-DH-004' && q.clash[0].why === 'already in the file', JSON.stringify(q.clash));
+  ok('…a SKU another row of the file keeps: "already in the file" (rows 4–6 from RTC-DH-003 while row 1 is RTC-DH-004 — one SKU with RTCDH-004)', q.clash.length === 1 && q.clash[0].sku === 'RTCDH-004' && q.clash[0].why === 'already in the file', JSON.stringify(q.clash));
   h = html();
-  ok('…shown in the offer after the hand edit, before the click', /data-ff-seqoffer>Row 3 is now[\s\S]*?data-ff-seqclash>✕ RTC-DH-004 is already in the file — change the Starting SKU/.test(h), strip((h.match(/data-ff-seqoffer[\s\S]*?<\/div>/) || [''])[0]));
+  ok('…shown in the offer after the hand edit, before the click', /data-ff-seqoffer>Row 3 is now[\s\S]*?data-ff-seqclash>✕ RTCDH-004 is already in the file — change the Starting SKU/.test(h), strip((h.match(/data-ff-seqoffer[\s\S]*?<\/div>/) || [''])[0]));
   await ffClick({ ff: 'seqcont' });
   const chk = C.ffCheck();
-  ok('applied anyway → Check rows: "RTC-DH-004 is in the file more than once" on both rows (the checks kept)', chk.errs.filter(e => e.col === 'SKU' && /RTC-DH-004 is in the file more than once/.test(e.msg)).length === 2, chk.errs.filter(e => e.col === 'SKU').map(e => e.msg).join(' | '));
+  ok('applied anyway → Check rows: RTC-DH-004 (typed) and RTCDH-004 (the sequence) are one SKU — "… is in the file more than once" on both rows', chk.errs.filter(e => e.col === 'SKU' && /^RTC-?DH-004 is in the file more than once/.test(e.msg)).length === 2, chk.errs.filter(e => e.col === 'SKU').map(e => e.msg).join(' | '));
   const dl = await C.ffDownload('xlsx');
   ok('…the download is blocked until it is fixed ("errors to fix first")', dl === null && /to fix first/.test(C.getFF().msg || ''), C.getFF().msg);
   s.startSku = 'CPC043-5R';

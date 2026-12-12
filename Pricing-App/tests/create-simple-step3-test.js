@@ -33,7 +33,7 @@ const part = (h, re) => (h.match(re) || [''])[0];
   const draw = () => (C.clDraw(), C.el('clPane').innerHTML);
   let h = draw();
   const rows = C.ffRows(), kids = rows.filter(r => !r.parent);
-  ok('a parent and 4 children, the children\'s SKUs automatic', rows.some(r => r.parent) && kids.length === 4 && kids.every(r => r.auto && /^CPC-04[03]-/.test(r.sku)), rows.map(r => r.sku).join(' '));
+  ok('a parent and 4 children, the children\'s SKUs automatic', rows.some(r => r.parent) && kids.length === 4 && kids.every(r => r.auto && /^CPC04[03]-/.test(r.sku)), rows.map(r => r.sku).join(' '));
 
   console.log('== 1 · SKUs: Parent SKU + the rows on screen; the rest folded ==');
   const skuStep = part(h, /<div class="cn-sh">SKUs<\/div>[\s\S]*?<\/details><\/div>/);
@@ -45,7 +45,7 @@ const part = (h, re) => (h.match(re) || [''])[0];
     && !/data-ff-in="(prefix|round|skus)"/.test(shown), adv.slice(0, 200));
   ok('…folded (closed) while every child has its SKU', /<details class="ff-adv" data-ff-open="adv">/.test(adv));
   C.ffInput({ dataset: { ffIn: 'prefix' }, value: 'CPX', type: 'text' });
-  ok('the Prefix box still works from inside the fold (CPX → CPX-043-…)', C.ffRows().filter(r => !r.parent).every(r => /^CPX-04[03]-/.test(r.sku)), C.ffRows().map(r => r.sku).join(' '));
+  ok('the Prefix box still works from inside the fold (CPX → CPX043-…)', C.ffRows().filter(r => !r.parent).every(r => /^CPX04[03]-/.test(r.sku)), C.ffRows().map(r => r.sku).join(' '));
   C.ffInput({ dataset: { ffIn: 'prefix' }, value: 'CPC', type: 'text' });
 
   console.log('== 2 · Fill for all rows: only what needs the person ==');

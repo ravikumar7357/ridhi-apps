@@ -31,7 +31,7 @@ const THEMES = { valid: ['COLOR/SIZE', 'COLOR', 'SIZE', 'COLOR/ITEM_LENGTH/SIZE'
   await click(C, { cw: 'next' });
   ok('step 3 reached', C.getCL().step === 3, C.getCL().step);
   Object.assign(s(), { exempt: true, fulfil: 'FBA', parentSku: 'RTC-BLOCKS-P' });
-  const all = ['Black|60x60|RTC-101-6060', 'Black|60x90|RTC-101-6090', 'Black|60x120|RTC-101-60120', 'White|60x60|RTC-102-6060', 'White|60x90|RTC-102-6090', 'White|60x120|RTC-102-60120', 'Green|60x60|RTC-103-6060', 'Green|60x90|RTC-103-6090', 'Green|60x120|RTC-103-60120'];
+  const all = ['Black|60x60|RTC101-6060', 'Black|60x90|RTC101-6090', 'Black|60x120|RTC101-60120', 'White|60x60|RTC102-6060', 'White|60x90|RTC102-6090', 'White|60x120|RTC102-60120', 'Green|60x60|RTC103-6060', 'Green|60x90|RTC103-6090', 'Green|60x120|RTC103-60120'];
   ok('switch off (the default): 3 colours × 3 sizes = 9 rows, colour by colour, automatic SKUs', JSON.stringify(sum()) === JSON.stringify(all), sum());
   ok('…the parent first, nothing skipped (a new listing has no family)', C.ffRows()[0].parent && C.bkSkipped().length === 0 && C.bkFamily().size === 0);
   ok('…the theme: both vary → COLOR/SIZE', C.ffTheme(THEMES) === 'COLOR/SIZE', C.ffTheme(THEMES));
@@ -67,12 +67,12 @@ const THEMES = { valid: ['COLOR/SIZE', 'COLOR', 'SIZE', 'COLOR/ITEM_LENGTH/SIZE'
   const b3 = ids()[2];
   ok('+ Add block again: block 3 = Green (the 3rd colour)', JSON.stringify(s().blocks[2].colours) === '["green"]');
   bk(C, { bk: 'z', bkI: b3, bkK: '60x90' }); bk(C, { bk: 'z', bkI: b3, bkK: '60x120' });
-  const want6 = ['Black|60x60|RTC-101-6060', 'Black|60x90|RTC-101-6090', 'Black|60x120|RTC-101-60120', 'White|60x60|RTC-102-6060', 'Green|60x90|RTC-103-6090', 'Green|60x120|RTC-103-60120'];
+  const want6 = ['Black|60x60|RTC101-6060', 'Black|60x90|RTC101-6090', 'Black|60x120|RTC101-60120', 'White|60x60|RTC102-6060', 'Green|60x90|RTC103-6090', 'Green|60x120|RTC103-60120'];
   ok('3 blocks = 6 rows, in block order, the right SKUs', JSON.stringify(sum()) === JSON.stringify(want6), sum());
   ok('…the parent row first (a family of 6), each child knows its block', C.ffRows()[0].parent && kids().map(r => r.block).join('') === '000122', kids().map(r => r.block));
   ok('…the theme: both colour and size vary → COLOR/SIZE', C.ffTheme(THEMES) === 'COLOR/SIZE');
   h = step2();
-  ok('…block 3 open, its rows under it: "Green · 60x90 Inch → RTC-103-6090 auto"', /<ol class="bk-rows" data-bk-rows><li>Green · 60x90 Inch → <span class="ui-mono">RTC-103-6090<\/span> <small class="muted">auto<\/small><\/li><li>Green · 60x120 Inch → /.test(h), (h.match(/data-bk-rows>[^]{0,300}/) || [''])[0]);
+  ok('…block 3 open, its rows under it: "Green · 60x90 Inch → RTC103-6090 auto"', /<ol class="bk-rows" data-bk-rows><li>Green · 60x90 Inch → <span class="ui-mono">RTC103-6090<\/span> <small class="muted">auto<\/small><\/li><li>Green · 60x120 Inch → /.test(h), (h.match(/data-bk-rows>[^]{0,300}/) || [''])[0]);
   ok('…"6 rows from 3 blocks", nothing "not in a block"', /6 rows from 3 blocks/.test(strip(h)) && !/Not in a block yet/.test(h), strip(h).slice(-400));
   ok('+ Add block when every colour has a block: no new block, the button off, "Every colour has a block"', C.bkAdd() === false && s().blocks.length === 3 && /data-bk-allused>Every colour has a block/.test(h) && /data-bk="add"[^>]*disabled/.test(h), (h.match(/bk-foot[^]{0,500}/) || [''])[0]);
   bk(C, { bk: 'add' });
@@ -113,7 +113,7 @@ const THEMES = { valid: ['COLOR/SIZE', 'COLOR', 'SIZE', 'COLOR/ITEM_LENGTH/SIZE'
   C.bkToggle(b1, 'c', 'white');
   ok('…White (in block 2) cannot join block 1', JSON.stringify(s().blocks[0].colours) === '["black"]');
   bk(C, { bk: 'c', bkI: b1, bkK: 'navy' });
-  ok('Navy shares block 1\'s sizes: Black × 3 + Navy × 3, colour by colour → 9 rows', kids().length === 9 && JSON.stringify(sum().slice(3, 6)) === JSON.stringify(['Navy|60x60|RTC-201-6060', 'Navy|60x90|RTC-201-6090', 'Navy|60x120|RTC-201-60120']), sum());
+  ok('Navy shares block 1\'s sizes: Black × 3 + Navy × 3, colour by colour → 9 rows', kids().length === 9 && JSON.stringify(sum().slice(3, 6)) === JSON.stringify(['Navy|60x60|RTC201-6060', 'Navy|60x90|RTC201-6090', 'Navy|60x120|RTC201-60120']), sum());
   h = step2();
   ok('…a shared colour has its own ✕; "+ Add block" now says every colour has a block', new RegExp(`class="bk-colx" data-bk="c" data-bk-i="${b1}" data-bk-k="navy"`).test(h) && /data-bk-allused>Every colour has a block/.test(h), (h.match(/data-bk-colours>[^]{0,500}/) || [''])[0]);
   bk(C, { bk: 'c', bkI: b1, bkK: 'navy' });
@@ -142,18 +142,18 @@ const THEMES = { valid: ['COLOR/SIZE', 'COLOR', 'SIZE', 'COLOR/ITEM_LENGTH/SIZE'
 
   console.log('== Starting SKU across blocks; typed SKUs follow their colour + size ==');
   const got = C.ffSeqApply('RTC-DH-001', 0);
-  ok('Starting SKU RTC-DH-001 + Apply: the 6 block rows get 001 … 006 in block order', JSON.stringify(kids().map(r => r.sku)) === JSON.stringify(['RTC-DH-001', 'RTC-DH-002', 'RTC-DH-003', 'RTC-DH-004', 'RTC-DH-005', 'RTC-DH-006']) && got.length === 6, kids().map(r => r.sku));
+  ok('Starting SKU RTC-DH-001 + Apply (made in the new form, RTCDH-…): the 6 block rows get 001 … 006 in block order', JSON.stringify(kids().map(r => r.sku)) === JSON.stringify(['RTCDH-001', 'RTCDH-002', 'RTCDH-003', 'RTCDH-004', 'RTCDH-005', 'RTCDH-006']) && got.length === 6, kids().map(r => r.sku));
   bk(C, { bk: 'up', bkI: b3 });
-  ok('↑ moves Green above White: the rows reorder, every SKU stays with its colour + size', JSON.stringify(sum()) === JSON.stringify(['Black|60x60|RTC-DH-001', 'Black|60x90|RTC-DH-002', 'Black|60x120|RTC-DH-003', 'Green|60x90|RTC-DH-005', 'Green|60x120|RTC-DH-006', 'White|60x60|RTC-DH-004']), sum());
+  ok('↑ moves Green above White: the rows reorder, every SKU stays with its colour + size', JSON.stringify(sum()) === JSON.stringify(['Black|60x60|RTCDH-001', 'Black|60x90|RTCDH-002', 'Black|60x120|RTCDH-003', 'Green|60x90|RTCDH-005', 'Green|60x120|RTCDH-006', 'White|60x60|RTCDH-004']), sum());
   bk(C, { bk: 'z', bkI: b1, bkK: '60x90' });
-  ok('a size taken off block 1: its row goes, the others keep their SKUs', JSON.stringify(sum()) === JSON.stringify(['Black|60x60|RTC-DH-001', 'Black|60x120|RTC-DH-003', 'Green|60x90|RTC-DH-005', 'Green|60x120|RTC-DH-006', 'White|60x60|RTC-DH-004']), sum());
+  ok('a size taken off block 1: its row goes, the others keep their SKUs', JSON.stringify(sum()) === JSON.stringify(['Black|60x60|RTCDH-001', 'Black|60x120|RTCDH-003', 'Green|60x90|RTCDH-005', 'Green|60x120|RTCDH-006', 'White|60x60|RTCDH-004']), sum());
   bk(C, { bk: 'z', bkI: b1, bkK: '60x90' });
-  ok('…put back: Black · 60x90 comes back with its own SKU (RTC-DH-002)', kids().find(r => r.colour === 'Black' && r.size === '60x90').sku === 'RTC-DH-002', sum());
+  ok('…put back: Black · 60x90 comes back with its own SKU (RTCDH-002)', kids().find(r => r.colour === 'Black' && r.size === '60x90').sku === 'RTCDH-002', sum());
   bk(C, { bk: 'down', bkI: b3 });
   bk(C, { bk: 'mode', bkV: 'all' });
-  ok('switch back to All combinations: 9 rows, the typed SKUs on their own colour + size, the new pairs automatic', kids().length === 9 && kids().find(r => r.colour === 'White' && r.size === '60x60').sku === 'RTC-DH-004' && kids().find(r => r.colour === 'Green' && r.size === '60x60').sku === 'RTC-103-6060', sum());
+  ok('switch back to All combinations: 9 rows, the typed SKUs on their own colour + size, the new pairs automatic', kids().length === 9 && kids().find(r => r.colour === 'White' && r.size === '60x60').sku === 'RTCDH-004' && kids().find(r => r.colour === 'Green' && r.size === '60x60').sku === 'RTC103-6060', sum());
   bk(C, { bk: 'mode', bkV: 'blocks' });
-  ok('…and blocks again: the same 3 blocks, the same 6 rows and SKUs', s().blocks.length === 3 && JSON.stringify(kids().map(r => r.sku)) === JSON.stringify(['RTC-DH-001', 'RTC-DH-002', 'RTC-DH-003', 'RTC-DH-004', 'RTC-DH-005', 'RTC-DH-006']), sum());
+  ok('…and blocks again: the same 3 blocks, the same 6 rows and SKUs', s().blocks.length === 3 && JSON.stringify(kids().map(r => r.sku)) === JSON.stringify(['RTCDH-001', 'RTCDH-002', 'RTCDH-003', 'RTCDH-004', 'RTCDH-005', 'RTCDH-006']), sum());
 
   console.log('== clashes: our SKUs (both brands), another block ==');
   s().skus = ''; s().startSku = ''; C.getFF().memo.k = '';
@@ -161,9 +161,9 @@ const THEMES = { valid: ['COLOR/SIZE', 'COLOR', 'SIZE', 'COLOR/ITEM_LENGTH/SIZE'
   C.HEALTH.CPC.rows.push({ brand: 'CPC', sku: 'RTC-102-6060', asin: 'B0CLASH002', parent: 'B0Y', qty: 1, status: 'Active', content: {} });
   h = step2();
   bk(C, { bk: 'open', bkI: b3 }); h = step2();
-  ok('Green · 60x90 → RTC-103-6090 is a Ridhi listing: red in its block', /Green · 60x90 Inch → <span class="ui-mono">RTC-103-6090<\/span> <small class="muted">auto<\/small> <span class="err" data-bk-clash>✕ already a listing of ours/.test(h), (h.match(/data-bk-rows>[^]{0,500}/) || [''])[0]);
+  ok('Green · 60x90 → RTC103-6090 = the Ridhi listing RTC-103-6090 (one SKU): red in its block', /Green · 60x90 Inch → <span class="ui-mono">RTC103-6090<\/span> <small class="muted">auto<\/small> <span class="err" data-bk-clash>✕ already a listing of ours/.test(h), (h.match(/data-bk-rows>[^]{0,500}/) || [''])[0]);
   bk(C, { bk: 'open', bkI: b2 }); h = step2();
-  ok('White · 60x60 → RTC-102-6060 is a CPC listing (the other brand): red too', /White · 60x60 Inch → <span class="ui-mono">RTC-102-6060<\/span>[^<]*<small class="muted">auto<\/small> <span class="err" data-bk-clash>✕ already a listing of ours/.test(h));
+  ok('White · 60x60 → RTC102-6060 = the CPC listing RTC-102-6060 (the other brand): red too', /White · 60x60 Inch → <span class="ui-mono">RTC102-6060<\/span>[^<]*<small class="muted">auto<\/small> <span class="err" data-bk-clash>✕ already a listing of ours/.test(h));
   ok('…the closed blocks carry ⚠', (h.match(/title="Something to look at in this block">⚠/g) || []).length >= 2);
   C.HEALTH.SP.rows.pop(); C.HEALTH.CPC.rows.pop();
   // a SKU typed for White 60x60 = Black 60x60's → both red, each naming the other's block
@@ -194,7 +194,7 @@ const THEMES = { valid: ['COLOR/SIZE', 'COLOR', 'SIZE', 'COLOR/ITEM_LENGTH/SIZE'
   E.cwSync();
   const fam = E.bkFamily();
   ok('the family: both children Sellora holds (the copied SKU and its sibling)', fam.size === 2 && [...fam.values()].map(m => m.sku).sort().join(' ') === 'CPC031-6R CPC043-6R', [...fam.values()]);
-  ok('All combinations: 3 × 2 = 6 pairs, the 2 the family has skipped → 4 rows', JSON.stringify(eSum()) === JSON.stringify(['Autumn Vine|60 Round|CPC-043-4R', 'Sage Garden|60 Round|CPC-031-4R', 'Rose|90 Round|CPC-050-6R', 'Rose|60 Round|CPC-050-4R']), eSum());
+  ok('All combinations: 3 × 2 = 6 pairs, the 2 the family has skipped → 4 rows', JSON.stringify(eSum()) === JSON.stringify(['Autumn Vine|60 Round|CPC043-4R', 'Sage Garden|60 Round|CPC031-4R', 'Rose|90 Round|CPC050-6R', 'Rose|60 Round|CPC050-4R']), eSum());
   ok('…skipped: Autumn Vine · 90 Round (CPC043-6R), Sage Garden · 90 Round (CPC031-6R)', E.bkSkipped().map(x => x.m.sku).join(' ') === 'CPC043-6R CPC031-6R', E.bkSkipped());
   E.clDraw(); h = E.el('clPane').innerHTML;
   ok('step 2: "Already in the family (2)" read only, and the skipped pairs greyed', /data-bk-fam open><summary>Already in the family \(2\)/.test(h) && /Autumn Vine · 90 Inch Round → <span class="ui-mono">CPC043-6R/.test(h) && /data-bk-skip>Skipped — already in the family: <span>Autumn Vine · 90 Inch Round <span class="ui-mono">\(CPC043-6R\)/.test(h), strip(h).slice(0, 2000));
@@ -206,7 +206,7 @@ const THEMES = { valid: ['COLOR/SIZE', 'COLOR', 'SIZE', 'COLOR/ITEM_LENGTH/SIZE'
   const e1 = E.ffS().blocks[0].id;
   ok('blocks: block 1 = Autumn Vine (the first colour), no size ticked (2 sizes typed)', JSON.stringify(E.ffS().blocks[0].colours) === '["autumn vine"]' && !E.ffS().blocks[0].sizes.length && eKids().length === 0, E.ffS().blocks);
   E.bkToggle(e1, 'z', E.bkZKey('90 Round')); E.bkToggle(e1, 'z', E.bkZKey('60 Round'));
-  ok('…both sizes clicked → 90 Round is the family\'s (skipped), 60 Round is new → 1 row', JSON.stringify(eSum()) === JSON.stringify(['Autumn Vine|60 Round|CPC-043-4R']), eSum());
+  ok('…both sizes clicked → 90 Round is the family\'s (skipped), 60 Round is new → 1 row', JSON.stringify(eSum()) === JSON.stringify(['Autumn Vine|60 Round|CPC043-4R']), eSum());
   E.clDraw(); h = E.el('clPane').innerHTML;
   ok('…under block 1: "Autumn Vine · 90 Inch Round → already in the family (CPC043-6R) — skipped", greyed', /<li class="is-fam" data-bk-famrow>Autumn Vine · 90 Inch Round → already in the family <span class="ui-mono">\(CPC043-6R\)<\/span> — skipped/.test(h), (h.match(/data-bk-rows>[^]{0,600}/) || [''])[0]);
   ok('…its one line says why: "Autumn Vine · 90 Inch Round, 60 Inch Round · 1 row · 1 already in the family"', /data-bk-sum>Autumn Vine · 90 Inch Round, 60 Inch Round · 1 row · 1 already in the family</.test(h), (h.match(/data-bk-sum>[^<]*/) || [''])[0]);
@@ -214,7 +214,7 @@ const THEMES = { valid: ['COLOR/SIZE', 'COLOR', 'SIZE', 'COLOR/ITEM_LENGTH/SIZE'
   E.bkToggle(e2, 'z', E.bkZKey('90 Round'));
   E.bkAdd(); const e3 = E.ffS().blocks[2].id;
   E.bkToggle(e3, 'z', E.bkZKey('90 Round')); E.bkToggle(e3, 'z', E.bkZKey('60 Round'));
-  ok('Sage Garden × 90 Round (the family\'s) = no row; Rose × 2 = 2 rows → 3 rows, only new pairs', JSON.stringify(eSum()) === JSON.stringify(['Autumn Vine|60 Round|CPC-043-4R', 'Rose|90 Round|CPC-050-6R', 'Rose|60 Round|CPC-050-4R']), eSum());
+  ok('Sage Garden × 90 Round (the family\'s) = no row; Rose × 2 = 2 rows → 3 rows, only new pairs', JSON.stringify(eSum()) === JSON.stringify(['Autumn Vine|60 Round|CPC043-4R', 'Rose|90 Round|CPC050-6R', 'Rose|60 Round|CPC050-4R']), eSum());
   ok('…skipped: 2 (Autumn Vine 90, Sage Garden 90); no page error', E.bkSkipped().length === 2 && !E.errors.length, [E.bkSkipped().length, E.errors]);
   // the family has every pair typed → nothing to make: said, never a row made twice
   E.bkToggle(e1, 'z', E.bkZKey('60 Round')); E.bkDel(e3);

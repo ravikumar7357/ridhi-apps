@@ -2,7 +2,7 @@
  *   1 SIZE WORDS: a template whose Size column only allows words (TOTE_BAG: Large, Medium, One Size, Small, X-Large, X-Small, XX-Large,
  *     XXX-Large) never gets the typed measurement there. Step 2 asks "Size word for Amazon" beside each typed size (One Size by itself when
  *     only one size is typed, else asked); the measurement goes into the dimension columns (15x16 → width 15, height 16, length 16, Inches —
- *     as our tote bags write 15"W x 16"H) and Size Display Name; the title / bullets / description keep "15x16 Inch", the SKU RCTB-305-1516.
+ *     as our tote bags write 15"W x 16"H) and Size Display Name; the title / bullets / description keep "15x16 Inch", the SKU RCTB305-1516.
  *     Check rows: no Size error once a word is chosen; an error when none is, or two sizes share one.
  *   2 "Bullet 2 talks about pillow covers" on a TOTE BAG: the sentence was our own zipper tote bags' bullet 2 ("Secure Zipper Closure for
  *     Safety – …"), copied from the family — the wrong-product list counted "zipper" as a pillow cover's word for every type. A zipper is a
@@ -97,7 +97,7 @@ const sizeErrs = chk => chk.errs.filter(e => /^size\[/.test(e.col) || /^Size\b/.
     ok('…Item Length / Width / Height (item_dimensions) the same, with units', a(DIM('width.value')) === '15' && a(DIM('height.value')) === '16' && a(DIM('length.value')) === '16' && a(DIM('width.unit')) === 'Inches' && a(DIM('length.unit')) === 'Inches');
     ok('…16x16 → 16 / 16 / 16', b(LWH('width.value')) === '16' && b(LWH('height.value')) === '16' && b(DIM('width.value')) === '16');
     ok('Size Display Name = the size as typed ("15x16 Inch") — Amazon shows it', a(DISPLAY) === '15x16 Inch' && b(DISPLAY) === '16x16 Inch', [a(DISPLAY), b(DISPLAY)].join(','));
-    ok('the SKU codes keep the typed size: RCTB-305-1516, RCTB-305-1616', rows.map(r => r.sku).join(',') === 'RCTB-305-1516,RCTB-305-1616', rows.map(r => r.sku).join(','));
+    ok('the SKU codes keep the typed size: RCTB305-1516, RCTB305-1616', rows.map(r => r.sku).join(',') === 'RCTB305-1516,RCTB305-1616', rows.map(r => r.sku).join(','));
     const c1 = C.ffContent(rows[0]);
     ok('the title and the text keep the size as typed (15x16 Inch / 15x16 inches)', /15x16 Inch/.test(c1.title) && /15x16 inches/.test(c1.bullets.join(' ')) && !/\b(Medium|Large)\b/.test(c1.title), c1.title);
     chk = C.ffCheck();

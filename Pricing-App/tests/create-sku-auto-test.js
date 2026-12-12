@@ -32,26 +32,26 @@ const click = (C, d) => C.cwClick({ dataset: d, disabled: false });
   }
 
   console.log('== {PREFIX}-{COLOR_CODE}-{SMALL}{BIG} ==');
-  ok('RTC + "Amber Gold = 305" + 140x60 → RTC-305-60140', sku('Amber Gold', '140x60') === 'RTC-305-60140', sku('Amber Gold', '140x60'));
-  ok('120x80 → RTC-305-80120 · 60x60 → RTC-305-6060 (smaller number first, no x)', sku('Amber Gold', '120x80') === 'RTC-305-80120' && sku('Amber Gold', '60x60') === 'RTC-305-6060', [sku('Amber Gold', '120x80'), sku('Amber Gold', '60x60')]);
-  ok('round: 90 Round → RTC-305-6R, 120 Round → RTC-305-120 (the Round sizes codes)', sku('Amber Gold', '90 Round') === 'RTC-305-6R' && sku('Amber Gold', '120 Round') === 'RTC-305-120', [sku('Amber Gold', '90 Round'), sku('Amber Gold', '120 Round')]);
-  ok('the second colour its own code: RTC-306-60140', sku('Indigo', '140x60') === 'RTC-306-60140');
+  ok('RTC + "Amber Gold = 305" + 140x60 → RTC305-60140', sku('Amber Gold', '140x60') === 'RTC305-60140', sku('Amber Gold', '140x60'));
+  ok('120x80 → RTC305-80120 · 60x60 → RTC305-6060 (smaller number first, no x)', sku('Amber Gold', '120x80') === 'RTC305-80120' && sku('Amber Gold', '60x60') === 'RTC305-6060', [sku('Amber Gold', '120x80'), sku('Amber Gold', '60x60')]);
+  ok('round: 90 Round → RTC305-6R, 120 Round → RTC305-120 (the Round sizes codes)', sku('Amber Gold', '90 Round') === 'RTC305-6R' && sku('Amber Gold', '120 Round') === 'RTC305-120', [sku('Amber Gold', '90 Round'), sku('Amber Gold', '120 Round')]);
+  ok('the second colour its own code: RTC306-60140', sku('Indigo', '140x60') === 'RTC306-60140');
   ok('every child marked "auto"', kids().every(r => r.auto));
   let h = html();
   ok('…"auto" next to each in the rows table and in the SKUs list', (h.match(/class="muted ff-auto">auto</g) || []).length >= 10, (h.match(/class="muted ff-auto">auto</g) || []).length);
   C.ffInput({ dataset: { ffIn: 'round' }, value: '90=9R', type: 'text' });
-  ok('the Round sizes box changed (90=9R) → RTC-305-9R', sku('Amber Gold', '90 Round') === 'RTC-305-9R', sku('Amber Gold', '90 Round'));
+  ok('the Round sizes box changed (90=9R) → RTC305-9R', sku('Amber Gold', '90 Round') === 'RTC305-9R', sku('Amber Gold', '90 Round'));
   C.ffInput({ dataset: { ffIn: 'round' }, value: '', type: 'text' });
   C.ffInput({ dataset: { ffIn: 'prefix' }, value: 'RTX', type: 'text' });
-  ok('the Prefix changed (RTX) → RTX-305-60140', sku('Amber Gold', '140x60') === 'RTX-305-60140', sku('Amber Gold', '140x60'));
+  ok('the Prefix changed (RTX) → RTX305-60140', sku('Amber Gold', '140x60') === 'RTX305-60140', sku('Amber Gold', '140x60'));
   C.ffInput({ dataset: { ffIn: 'prefix' }, value: '', type: 'text' });
-  ok('…emptied → the default again (RTC)', sku('Amber Gold', '140x60') === 'RTC-305-60140');
+  ok('…emptied → the default again (RTC)', sku('Amber Gold', '140x60') === 'RTC305-60140');
 
   console.log('== the parent SKU: only asked, never inside a child\'s ==');
   ok('nothing typed → the parent has none (asked), never "-P"', par().sku === '' && C.ffCheck().errs.some(e => e.key === 'parent' && /^No parent SKU/.test(e.msg)));
   C.ffInput({ dataset: { ffIn: 'parentSku' }, value: 'RTC-ALL', type: 'text' });
   ok('typed "RTC-ALL" → the parent row exactly', par().sku === 'RTC-ALL');
-  ok('…"RTC-ALL" never appears in a child SKU (nor "-P")', kids().every(r => !r.sku.includes('RTC-ALL') && !/-P$/.test(r.sku)) && sku('Amber Gold', '140x60') === 'RTC-305-60140', kids().map(r => r.sku).join(' '));
+  ok('…"RTC-ALL" never appears in a child SKU (nor "-P")', kids().every(r => !r.sku.includes('RTC-ALL') && !/-P$/.test(r.sku)) && sku('Amber Gold', '140x60') === 'RTC305-60140', kids().map(r => r.sku).join(' '));
   ok('…it is the children\'s parent in the file', (() => { const tpl = C.getFF().tpl.TABLECLOTH, j = tpl.cols.findIndex(c => /^child_parent_sku_relationship.*parent_sku$/.test(c.name)); return kids().every(r => C.ffCells(r, tpl, {}, par().sku)[j] === 'RTC-ALL'); })());
 
   console.log('== a typed SKU wins for its row; the others stay automatic ==');
@@ -65,7 +65,7 @@ const click = (C, d) => C.cwClick({ dataset: d, disabled: false });
   console.log('== every SKU checked: duplicates in the file, our SKUs (both brands) ==');
   Object.assign(C.cwWb(), { colours: 'Amber Gold = 305\nIndigo = 305' }); C.cwSync(); C.getFF().memo.k = '';
   let chk = C.ffCheck();
-  ok('two colours with the same code → the same SKUs: red, "in the file more than once"', kids().filter(r => r.dup).length === 10 && chk.errs.some(e => /RTC-305-60140 is in the file more than once/.test(e.msg)), kids().filter(r => r.dup).length);
+  ok('two colours with the same code → the same SKUs: red, "in the file more than once"', kids().filter(r => r.dup).length === 10 && chk.errs.some(e => /RTC305-60140 is in the file more than once/.test(e.msg)), kids().filter(r => r.dup).length);
   Object.assign(C.cwWb(), { colours: 'Amber Gold = 305\nIndigo = 306' }); C.cwSync(); C.getFF().memo.k = '';
   C.ffInput({ dataset: { ffCell: kids()[0].key, ffF: 'sku' }, value: 'CPC043-6R' });
   chk = C.ffCheck();
@@ -89,7 +89,7 @@ const click = (C, d) => C.cwClick({ dataset: d, disabled: false });
   ok('…a SKU typed for such a row is used (no longer red)', kids().find(r => r.key === rb[0].key).sku === 'RB-TYPED' && !kids().find(r => r.key === rb[0].key).noCode);
   C.ffInput({ dataset: { ffIn: 'skus' }, value: '', type: 'textarea' });          // the typed one out again
   Object.assign(C.cwWb(), { colours: 'Amber Gold = 305\nRustic Brown = 040' }); C.cwSync(); C.getFF().memo.k = '';
-  ok('code added (Rustic Brown = 040) → RTC-040-60140', sku('Rustic Brown', '140x60') === 'RTC-040-60140' && !kids().some(r => r.noCode), sku('Rustic Brown', '140x60'));
+  ok('code added (Rustic Brown = 040) → RTC040-60140', sku('Rustic Brown', '140x60') === 'RTC040-60140' && !kids().some(r => r.noCode), sku('Rustic Brown', '140x60'));
 
   console.log('== only the SKU: the text keeps the size as written ==');
   const r140 = kids().find(r => r.colour === 'Amber Gold' && r.size === '140x60');

@@ -675,7 +675,7 @@ function cpyKw(f, W, o) {
  *  "rectangular" on a Round row), its own shape's words the title does not say in (Round: circle circular; Rectangle: rectangular
  *  oblong — Square: "square" is in its title already), each once, within the byte limit (the last words go first). */
 const CPY_KW_SHAPE = { rectangle: ['rectangular', 'oblong'], round: ['circle', 'circular'], square: [], oval: [] };
-function cpyKwShape(kw, shape, title, max) {
+function cpyKwShape(kw, shape, title, max, o) {
   const keyOf = w => (typeof aiShapeKey === 'function' ? aiShapeKey(w) : '');
   const key = keyOf(shape);
   if (!key) return String(kw || '');
@@ -692,6 +692,8 @@ function cpyKwShape(kw, shape, title, max) {
   });
   // its own shape's words only while they fit (the person's own words are never cut here — Check rows says when they are too long)
   const add = [];
+  // (12 Dec 2026, 2nd) the model's own search terms (copied): its shape words become ours — none added where it names none
+  if (o && o.model && at < 0) return words.join(' ');
   (CPY_KW_SHAPE[key] || []).filter(w => !inTitle.has(w) && !seen.has(w)).forEach(w => { if (cpyBytes(words.concat(add, [w]).join(' ')) <= max) add.push(w); });
   words.splice(at < 0 ? words.length : Math.min(at, words.length), 0, ...add);
   return words.join(' ');
@@ -779,7 +781,8 @@ function cpyTitleRowLong(title, row, hl) {
   const t = cpyLine(title);
   let lim = {};
   try { lim = typeof ttLimits === 'function' ? ttLimits() || {} : {}; } catch (e) { lim = {}; }
-  const min = lim.min || 60, max = lim.max || 75;
+  // (12 Dec 2026, 2nd) never over 75: a title we grow ends at 74 or less (text-model.js TM_MAX)
+  const min = lim.min || 60, max = Math.min(lim.max || 75, typeof TM_MAX === 'number' ? TM_MAX : 74);
   if (!t || t.length >= min || !row) return t;
   const cl = typeof CL !== 'undefined' && CL ? CL : {}, wb = cl.wb || {};
   const f = cpyFacts({ pt: cl.pt, product: wb.product || (typeof cnProductOf === 'function' ? cnProductOf(cl.pt) : ''), colour: row.colour, size: row.size, material: wb.material || (cl.fields || {}).material || '',
@@ -817,8 +820,10 @@ function cpyCheck(field, value, ctx) {
     if (rep.length) add(`repeats title words: ${rep.join(', ')}`);
     cpyUntrue(t, f).forEach(add);
     // (3 Dec 2026, 2nd) ONE generic keyword phrase: no separators or bullets, no colour, size, seats, brand or gift line
-    if (/[|•·]/.test(t)) add('one phrase — no "|" separators');
-    if (/\d/.test(t)) add('names a size or a number');
+    // (12 Dec 2026) …unless the model every child copies writes them so (its own Item Highlights: separators, a size) — text-model.js
+    const hf = typeof tmHlFmt === 'function' ? tmHlFmt() : null;
+    if (/[|•·]/.test(t) && !(hf && hf.sep)) add('one phrase — no "|" separators');
+    if (/\d/.test(t) && !(hf && hf.num)) add('names a size or a number');
     if (/\bseats?\b|\bseater|\bpeople\b/i.test(t)) add('names the seating');
     if (/\bgifts?\b/i.test(t)) add('a gift line — keep it generic');
     cpyVocHits(t, ctx.voc).filter(h => h.sev === 'err').forEach(h => add(`another product type's word: "${h.said}" (${h.shape ? 'a shape word' : h.of + "'s"})`));
@@ -1742,6 +1747,8 @@ async function cpyRefUse(input) {
   }
   hit = cpyRefChild(hit);
   Object.assign(R, { asin: hit.asin || (hit.m && String(hit.m.asin || '').toUpperCase()) || '', sku: hit.sku, acct: hit.acct, via: hit.via || '', m: cpyRefTake(hit.m || {}), live: false, err: '' });
+  // (12 Dec 2026) a model that breaks our rules: its family's sibling that follows them all, said which (text-model.js tmRefPick)
+  if (typeof tmRefPick === 'function') { try { tmRefPick(R, hit); } catch (e) { /* the listing given */ } }
   R.what = (typeof cnProductOf === 'function' ? cnProductOf(R.m.pt) : R.m.pt).toLowerCase();
   if (!R.m.bl.length) R.err = `${R.asin || R.sku} has no bullet points in our listing cache — pick a listing with its text.`;
   R.busy = false;

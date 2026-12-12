@@ -98,7 +98,10 @@ const set = async (C, re, v) => { const c = colOf(C, re); if (v == null) delete 
     const tpl = C.getFF().tpl.TABLECLOTH;
     C.getCL().desc = 'Short description.'; C.getCL().bullets = ['One.', 'Two.', 'Three.', '', '']; C.getCL().kw = 'tablecloth '.repeat(30).trim(); C.ffChanged(); await wait(10);
     const chk = C.ffCheck(), msgs = [...new Set(chk.errs.concat(chk.warns).map(x => x.msg))];
-    ok('3 bullets → "Listing Rules: 3 bullet points — 5 or more"; a short description → "… 200 or more" (warnings)', msgs.includes('Listing Rules: 3 bullet points — 5 or more') && msgs.some(m => /^Listing Rules: description 18 characters — 200 or more$/.test(m)), msgs.join(' | '));
+    ok('3 bullets → "Listing Rules: 3 bullet points — 5 or more" (a warning)', msgs.includes('Listing Rules: 3 bullet points — 5 or more'), msgs.join(' | '));
+    // (12 Dec 2026) a short description: every row's own is made up to 800+ with our true sentences (text-model.js) — no "200 or more" left
+    const kidsD = C.ffRows().filter(r => !r.parent).map(r => C.ffContent(r));
+    ok('a short description (18 characters) → every row\'s own 800+ with true sentences, said in its "fixed" list; no "200 or more" warning', kidsD.length && kidsD.every(c => c.desc.length >= 800 && c.desc.startsWith('Short description.') && (c.fixed || []).some(f => /^description: 18 → \d+ characters/.test(f))) && !msgs.some(m => /description 18 characters/.test(m)), kidsD.map(c => c.desc.length));
     ok('search terms over 250 bytes → an error "Search terms 329 bytes — Amazon\'s limit is 250"', chk.errs.some(x => /^Search terms \d+ bytes — Amazon's limit is 250$/.test(x.msg)));
     ok('a new listing (no ASIN): "Main image needed — add it in the Image Manager once the listing exists" — said, not blocking', chk.warns.some(x => /^Main image needed/.test(x.msg)));
     C.clDraw();

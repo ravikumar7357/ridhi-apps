@@ -101,7 +101,7 @@ function jfBuild() {
   if (!tpl.cols.some(c => /#\d/.test(c.name))) return { error: "Sending needs Amazon's newer template (field codes like item_name[…]#1.value) — this one can only be downloaded." };
   const rows = ffRows();
   if (!rows.length) return { error: 'No rows yet.' };
-  const plain = ffAttrPlain(), parentSku = rows[0] && rows[0].parent ? rows[0].sku : '';
+  const plain = ffAttrPlain(), parentSku = typeof ffParentOf === 'function' ? ffParentOf(rows) : rows[0] && rows[0].parent ? rows[0].sku : '';
   let out = rows.map(r => jfRow(r, tpl, ffCells(r, tpl, plain, parentSku))).filter(r => Object.keys(r.attributes).length);
   if (JF.only && JF.only.size) out = out.filter(r => JF.only.has(r.sku));                 // a resend: only the rows Amazon did not accept
   return { productType: String(tpl.pt || ffPt()).toUpperCase(), rows: out, way: out.length > JF_ITEMS_MAX ? 'feed' : 'items' };

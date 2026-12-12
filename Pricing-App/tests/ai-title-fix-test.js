@@ -148,9 +148,10 @@ const GOOD_BULLETS = B5;
     ok('the AI copied the old title → old colour, shape and size replaced', L.ai.title.text === 'Ridhi Natural Spring Hand Block Print Square Tablecloth 54x54 Inch' && L.ai.title.fixed.join(' · ') === 'Indigo Garden → Natural Spring · Rectangle → Square · 80x120 Inch → 54x54 Inch' && C.clAiCheck('title').pass, L.ai.title.text + ' :: ' + L.ai.title.fixed.join(' · '));
     AIR.answer.title = () => ({ title: 'Ridhi Hand Block Print Tablecloth for Dining Table' });
     L = await cloneWrite(C, 'TC-1', 'TC-9', 'Natural Spring', '54x54');
-    ok('colour, shape and size missing → put back in the family\'s places', L.ai.title.text === 'Ridhi Natural Spring Hand Block Print Square Tablecloth 54x54 Inch for Dining Table'
-      && ['Added shape: Square', 'Added size: 54x54 Inch', 'Added colour: Natural Spring'].every(x => L.ai.title.fixed.includes(x)), L.ai.title.text + ' :: ' + L.ai.title.fixed.join(' · '));
-    AIR.answer.title = () => ({ title: 'Ridhi Natural Spring Hand Block Print Square Tablecloth 54x54 Inch Pottery Barn Style' });
+    // (12 Dec 2026, 2nd) never over 75: the 83 characters cut to 74 or less — "for Dining Table" goes whole (never a dangling "for")
+    ok('colour, shape and size missing → put back in the family\'s places (then 83 → 74 or less: "for Dining Table" out)', L.ai.title.text === 'Ridhi Natural Spring Hand Block Print Square Tablecloth 54x54 Inch'
+      && ['Added shape: Square', 'Added size: 54x54 Inch', 'Added colour: Natural Spring'].every(x => L.ai.title.fixed.includes(x)) && L.ai.title.fixed.some(x => /^title: 83 → 66 characters/.test(x)), L.ai.title.text + ' :: ' + L.ai.title.fixed.join(' · '));
+    AIR.answer.title = () => ({ title: 'Ridhi Natural Spring Block Print Pottery Barn Tablecloth 54x54 Inch' });      // + Square: 74, not cut
     L = await cloneWrite(C, 'TC-1', 'TC-9', 'Natural Spring', '54x54');
     const chk = C.clAiCheck('title');
     ok('something Sellora cannot fix (another brand\'s name) → the AI title shown with "Still wrong by house style: …", Use it still enabled', !chk.pass && chk.fails.some(f => /Pottery Barn/.test(f)) && /Still wrong by house style: [^<]*Pottery Barn/.test(titleCard(html(C))) && /data-cl="aiuse" data-cl-f="title">Use it/.test(titleCard(html(C))), chk.fails.join(' | '));
