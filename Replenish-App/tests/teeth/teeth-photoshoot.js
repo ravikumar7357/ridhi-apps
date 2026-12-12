@@ -41,7 +41,7 @@ const breaks = {
   'the shoot pieces are not given out first': [A, "const photo = take(typeof shootPcs === 'function' ? shootPcs(sku) : 0);", 'const photo = 0;'],
   'the shoot is served after Custom': [A, "const photo = take(typeof shootPcs === 'function' ? shootPcs(sku) : 0);   // kept for the photo shoot (fg-photoshoot.js); 0 with its switch off\n  const custom = take((book.ordered[shpHoldKey(sku)] || 0) + fgaHeldNow(sku, hold, book));",
     "const custom = take((book.ordered[shpHoldKey(sku)] || 0) + fgaHeldNow(sku, hold, book));\n  const photo = take(typeof shootPcs === 'function' ? shootPcs(sku) : 0);"],
-  'a shoot issue is held to the order rules': [A, 'if (w.shoot) return shootIssueWhy(w.sku, w.qty, shares.photo);', ''],
+  'a shoot issue is held to the order rules': [A, "if (w.shoot) return (typeof shrOn === 'function' && shrOn()) ? shootIssueExcessWhy(w, shares.excess) : shootIssueWhy(w.sku, w.qty, shares.photo);", ''],
   'the shoot flag is lost when rows are merged': [A, 'had.shoot = had.shoot || w.shoot === true;', ''],
   'a shoot issue may take more than is kept': [P, 'if (qty <= kept) return \'\';', "return '';"],
   'the form does not mark the row': [V, '    fields.forShoot = true;\n', ''],

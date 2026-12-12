@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 224 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 225 files of src/ joined into one page.
      The real, grouped source: Replenish-App/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, replenishment, masters, production, vendors, orders, shopify, flow, dashboard, people-pay, inventory, reports, shared, meera
@@ -3900,6 +3900,7 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
             <option value="pending" id="fgPendOpt">Waiting to be counted in</option>
             <option value="alerts">Needs listing on Amazon</option>
             <option value="corr">Correction requests</option>
+            <option value="shoot" id="shrOpt" hidden disabled>Photoshoot</option>
             <option value="over">Received more than ordered</option>
             <option value="ledger">Every movement</option>
           </select>
@@ -3944,7 +3945,7 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
           <!-- Receive / Issue from Excel taken off (Ravi, 2026-09-29: "excel se remove kro bas excel me export kar pay"). -->
           <button id="fgOpening" class="ghost">Opening stock</button>
           <button id="fgShootIssue" class="ghost" title="Give pieces kept for the photo shoot to the person who takes them">Issue to photoshoot</button>
-          <button id="fgShootAllot" class="ghost" title="Keep fewer pieces of a SKU for the photo shoot than its cap, or none">Allot to photoshoot</button>
+                    <button id="fgShootAllot" class="ghost" title="Keep fewer pieces of a SKU for the photo shoot than its cap, or none">Allot to photoshoot</button>
           <button id="fgShoot" class="ghost" title="The SKUs kept for the photo shoot and how many pieces each (admin)">Photoshoot list</button>
           <button id="fgExport" class="ghost">Export</button>
           <button id="fgRefresh" class="ghost" title="Read the stock again: shows what other computers have saved">Refresh</button>
@@ -3956,11 +3957,13 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
           <button type="button" id="fgiLstBadge" class="navbadge hide" data-fgview="alerts" data-what="not on Amazon" title="SKUs received into Finished Goods that Amazon does not list — open the list"></button>
           <button type="button" id="fgiCorrBadge" class="navbadge hide" data-fgview="corr" data-what="to approve" title="Correction requests waiting for approval — open them" style="background:#b45309"></button>
           <button type="button" id="fapBadge" class="navbadge hide" data-fgview="fbarep" data-what="repeat FBA" title="Repeat FBA requests — open them" style="background:#0369a1"></button>
+          <button type="button" id="shrBadge" class="navbadge hide" data-fgview="shoot" data-what="photoshoot" title="Photoshoot requests waiting for approval — open them"></button>
           <button type="button" id="fgiOverBadge" class="navbadge hide" data-fgview="over" data-what="over order" title="Receipts with more pieces than the order, not yet reviewed — open them" style="background:#7c3aed"></button>
         </div>
         <div id="fgMsg" class="muted" style="margin-top:8px;font-size:12.5px"></div>
         <div id="fgKpis" class="kpis" style="margin-top:10px"></div>
         <div id="fgtTiles" class="fgt-tiles hide"></div>
+        <div id="shrIssueStrip" class="hide" style="margin-top:10px;font-size:13px"></div>
       </div>
       <div class="fgt-split">
         <div class="card xlwrap" style="margin-top:12px"><table class="xl" id="fgTable"></table></div>
@@ -6455,6 +6458,8 @@ const REPL_TABS = ['repl', 'article', 'target', 'top', 'shopify', 'pack',
   'flprn',
   /* Cancel an order that is still waiting for a plan, from PPC's lot history (Ravi, 10 Dec): a right, not a screen. */
   'flppccancel',
+  /* Ask for photoshoot pieces in Finished Goods (Ravi, 11 Dec): a right, not a screen. */
+  'fgshootreq',
   /* Greige Desk (2026-10-13; real since 15 Oct): open it, see the fabric ledger, add to / correct it, approve shrinkage over 5%. */
   'gdesk', 'gdled', 'gdledit', 'gdappr', 'gdcut', 'gdpo', 'gdpoappr',
   /* Printer Ledger (Ravi, 3 Dec): see it, add an entry, return / adjust / void. */
@@ -6744,7 +6749,9 @@ onAuthStateChanged(auth, async user => {
     /* The Printer Ledger's three rights (3 Dec) are factory screens too. */
     'pled', 'pledadd', 'pledfix',
     /* Approving a change of printer on an RFD challan is a factory right too (Vishesh, 23 Nov). */
-    'flprn', 'flppccancel'];
+    'flprn', 'flppccancel',
+    /* Asking for photoshoot pieces in Finished Goods (Ravi, 11 Dec) is a factory right too. */
+    'fgshootreq'];
   const FACTORY_ONLY = ME.tabs.every(t => FACTORY_TABS.includes(t));
   /* DATA METER (Step 0): remember what kind of user this is, ask the Firestore flag config/flags.dataMeter in the
    * background and keep its answer for the NEXT page load. Never waits, never blocks sign-in; a missing document or a
@@ -66440,10 +66447,11 @@ function renderFgi() {
   /* FROM QC — TO ACCEPT ONLY (core/auth.js, ME.fgAccOnly): the one list this account works, without the store's other views. */
   if (ME.fgAccOnly) {
     $('fgView').value = 'flow'; $('fgKpis').innerHTML = '';
-    ['fgView', 'fgPendBadge', 'fgiLstBadge', 'fgiCorrBadge', 'fgiOverBadge', 'fapBadge'].forEach(id => { const b = $(id); if (b && b.classList) b.classList.add('hide'); });
+    ['fgView', 'fgPendBadge', 'fgiLstBadge', 'fgiCorrBadge', 'fgiOverBadge', 'fapBadge', 'shrBadge'].forEach(id => { const b = $(id); if (b && b.classList) b.classList.add('hide'); });
   }
 
   if (typeof fapOfferView === 'function') { fapOfferView(); fapDrawBadge(); }
+  if (typeof shrSync === 'function') shrSync();
   if (typeof fgaTrimViews === 'function') fgaTrimViews();
   const view = $('fgView').value;
   if (typeof fgtSync === 'function') fgtSync(stock);
@@ -66459,7 +66467,7 @@ function renderFgi() {
   $('fgZeroWrap').classList.toggle('hide', view !== 'stock' || (typeof fgaOn === 'function' && fgaOn()));
   if ($('fgaView')) $('fgaView').classList.toggle('hide', view !== 'stock' || !(typeof fgaOn === 'function' && fgaOn()));
   $('fgEntry').classList.toggle('hide', !fgiCanEntry());
-  ['fgiLstBadge', 'fgiCorrBadge', 'fgiOverBadge', 'flFgBadge', 'fapBadge'].forEach(id => { const b = $(id); if (b && b.dataset) b.classList.toggle('on', b.dataset.fgview === $('fgView').value); });
+  ['fgiLstBadge', 'fgiCorrBadge', 'fgiOverBadge', 'flFgBadge', 'fapBadge', 'shrBadge'].forEach(id => { const b = $(id); if (b && b.dataset) b.classList.toggle('on', b.dataset.fgview === $('fgView').value); });
   ['fgRecvXl', 'fgIssXl'].forEach(id => { if ($(id)) $(id).classList.toggle('hide', !fgiCanEntry()); });
   /* FBA lists (28 Nov): stock goes to FBA by a list, packed on FBA Dispatch, so the two scanners leave this screen. */
   const scanners = fgiCanEntry() && !(typeof fblOn === 'function' && fblOn());
@@ -66475,6 +66483,7 @@ function renderFgi() {
   if (view === 'alerts') return lstRenderAlerts();
   if (view === 'fbarep' && typeof fapOn === 'function' && fapOn()) return fapRender();
   if (view === 'corr') return fgiRenderCorr();
+  if (view === 'shoot' && typeof shrOn === 'function' && shrOn()) return shrRender();
   if (view === 'over') return fgiRenderOver();
   if (view === 'flow' && typeof flowFgRender === 'function') return flowFgRender();   // Production flow (preview): From QC — to accept
   fgiRenderStock(stock);
@@ -66625,7 +66634,8 @@ function fgiRenderStock(stock) {
     .filter(r => !fTag || (fTag === '_none' ? !r.remark : r.remark === fTag))
     .filter(r => !$('fgAmz').value || lstOf(r.sku).st === $('fgAmz').value)
     .filter(r => !q || fgiMatches(r, q))
-    .sort((a, b) => b.current - a.current || a.sku.localeCompare(b.sku));
+    /* A SKU with a photoshoot request waiting comes first, so the store sees it (Ravi, 11 Dec). */
+    .sort((a, b) => (typeof shrAskedFirst === 'function' ? shrAskedFirst(a, b) : 0) || b.current - a.current || a.sku.localeCompare(b.sku));
   const rows = alloc ? fgaListRows(listed) : listed;
   FGI.shown = rows;
   const sought = alloc ? fgaSearchNote($('fgQ').value, rows, records) : '';
@@ -67185,6 +67195,7 @@ ptDebounce('fgQ', renderFgi);
 $('fgOpening').onclick = () => fgiOpeningOpen();
 $('fgExport').onclick = () => {
   const view = $('fgView').value;
+  if (view === 'shoot') return shrExport();
   if (view === 'stock') {
     const rows = FGI.shown || []; if (!rows.length) return;
     if (rows[0].alloc) return ptDownload('finished-goods-stock', [fgaExportHead(), ...rows.map(fgaExportRow)].map(line => line.map(csvCell).join(',')));
@@ -75929,11 +75940,15 @@ function fgaBySku(wants) {
   });
   return [...out.values()];
 }
+const shootIssueExcessWhy = (w, excess) => (w.qty <= excess ? ''
+  : `${w.sku} has ${nf(excess)} piece(s) free for the photo shoot, not ${nf(w.qty)} (the rest is kept for orders). Ask for fewer.`);
 /** Why one SKU's issue cannot be made, or ''. */
 function fgaIssueShortWhy(w, hold, book) {
   const current = w.current === undefined ? fgiOf(w.sku).current : w.current;
   const shares = fgaShares(w.sku, current, hold, book), old = fgiFbaAgeWhy(hold);
-  if (w.shoot) return shootIssueWhy(w.sku, w.qty, shares.photo);   // pieces issued for the shoot come out of its own pieces only
+  /* Pieces issued for the shoot come out of its own set-aside pieces. With requests on (fg-shoot-requests.js) nothing is set aside, so
+   * they come out of the Excess pieces, and, as the shoot always did, an old copy of the website orders does not stop them. */
+  if (w.shoot) return (typeof shrOn === 'function' && shrOn()) ? shootIssueExcessWhy(w, shares.excess) : shootIssueWhy(w.sku, w.qty, shares.photo);
   const forOrders = [...w.orders].reduce((n, [orderNo, qty]) => n + Math.min(qty, fgaPendingOf(orderNo, w.sku, book, hold)), 0);
   const own = Math.min(forOrders, shares.custom), excess = old ? 0 : shares.excess;
   if (w.qty <= own + excess) return '';
@@ -75979,7 +75994,7 @@ function fgaWithDispatched(stock) {
   return new Map([...stock].map(([sku, b]) => [sku, Object.assign({}, b, { dispatched: sent.get(sku) || 0 })]));
 }
 /** Does the stock list hold this SKU? A count below nought is held too, so that it is seen. */
-const fgaListed = b => b.current !== 0 || b.dispatched > 0;
+const fgaListed = b => b.current !== 0 || b.dispatched > 0 || (typeof shrOutAlone === 'function' && shrOutAlone(b.sku));   // pieces all at the photo shoot (fg-shoot-requests.js) keep the SKU listed
 /** What the count above the list counts: SKUs in stock, and apart from them those listed only for FBA Packed pieces. */
 function fgaCountWords(rows) {
   const sentOnly = rows.filter(r => r.current === 0).length;
@@ -76028,14 +76043,17 @@ function fgaFigureButton(r, share, inner) {
   if (fgaOpensOrders(share, r.alloc[share])) return fgaOrdersButton(r.sku, inner);
   return fgaOpensNewDev(r, share) ? fgaNewDevButton(r.sku, share, inner) : '';
 }
+/** The figure a share column shows. The Photoshoot column shows the pieces out at the shoot when requests are on (fg-shoot-requests.js);
+ *  every other column, and Photoshoot with requests off, shows its share of the stock. */
+const fgaShown = (r, share) => (share === 'photo' && typeof shrOn === 'function' && shrOn() ? shrOutPcs(r.sku) : r.alloc[share]);
 function fgaCells(r) {
   const tone = r.current > 0 ? 'var(--accent)' : (r.current < 0 ? 'var(--bad)' : 'var(--muted)');
   return `<td class="num">${fgaNum(r.dispatched)}</td>`
     + `<td class="num" style="font-weight:700;color:${tone}">${nf(Math.max(0, r.current))}</td>`
-    + FGA_SHARES.map(([k]) => `<td class="num">${fgaFigureButton(r, k, nf(r.alloc[k])) || fgaNum(r.alloc[k])}</td>`).join('');
+    + FGA_SHARES.map(([k]) => `<td class="num">${fgaFigureButton(r, k, nf(fgaShown(r, k))) || fgaNum(fgaShown(r, k))}</td>`).join('');
 }
 const fgaCardFigs = r => `<span>FBA Packed <b>${nf(r.dispatched)}</b></span>` + FGA_SHARES.map(([k, label]) => {
-  const figure = `${label} <b>${nf(r.alloc[k])}</b>`;
+  const figure = `${label} <b>${nf(fgaShown(r, k))}</b>`;
   return fgaFigureButton(r, k, figure) || `<span>${figure}</span>`;
 }).join('');
 /** Is some of this stock kept from FBA, so a release would mean something? */
@@ -77576,6 +77594,8 @@ const SHOOT_FIXED_SKUS = {
  *                counted from the day the allotment began: staff's allotment day, else the day the list was loaded or the SKU added.
  *
  *   Issuing    the Issue to photoshoot button on the Issue tab: SKU, pieces (no more than are kept), taken by, purpose.
+ *   Requests   with switch shootReq on (fg-shoot-requests.js, Ravi 11 Dec) none of the above: a SKU keeps only the pieces asked for
+ *              and not yet decided, and approving a request is the issue. The list above stays as the cap.
  *
  * WHEN SOMETHING GOES WRONG:
  *   loud, to the user — a list, an allotment or an issue that cannot be saved (nothing changes); an allotment above the cap, or for a SKU
@@ -77662,6 +77682,7 @@ function shootAutoSince(key, node, master) {
  *  shoot since the allotment began. 0 with the switch off. */
 function shootPcs(sku) {
   if (!shootOn()) return 0;
+  if (typeof shrOn === 'function' && shrOn()) return 0;   // with requests on (fg-shoot-requests.js) nothing is set aside: the Photoshoot column shows the pieces out at the shoot
   const key = shpHoldKey(sku), node = shootListNode(), master = fgiMaster(sku);
   const cap = shootCap(key, node, master, Date.now()), allot = ((FGI.set || {})._photoshootAllot || {})[key];
   const target = allot ? Math.min(fgiNum(allot.pcs), cap) : cap;
@@ -77817,6 +77838,398 @@ async function shootIssueSave(v) {
 if ($('fgShoot')) $('fgShoot').onclick = shootOpenList;
 if ($('fgShootIssue')) $('fgShootIssue').onclick = shootOpenIssue;
 if ($('fgShootAllot')) $('fgShootAllot').onclick = shootOpenAllot;
+/* ============================== FILE: src/app/inventory/fg-shoot-requests.js ============================== */
+/* ================= FINISHED GOODS: PHOTOSHOOT REQUESTS (Ravi, 11 Dec) =================
+ * Ravi: photoshoot pieces stay at 0 until somebody asks for them. The photo shoot team (right fgshootreq, "Finished Goods — ask
+ * for photoshoot pieces" on the ERP's Access page) asks for pieces from the Photoshoot screen (the Photoshoot tab, or the Photoshoot
+ * choice of list on the old page): it lists every SKU that can be shot, the pieces at the shoot now (Allotted), and a Request button on
+ * each row (Ravi, 12 Dec: asking happens only there). The request waits beside the SKU on the Stock page, whose line goes to the top
+ * of the stock list, and on the Issue tab, where it is counted. Somebody who may enter stock (Can add stock entries, Can edit finished goods, or an admin) opens it and
+ * approves it — the pieces are issued to the shoot at once — or rejects it with a reason the asker sees. Receive back returns
+ * every piece that went to the shoot; the stock list's Photoshoot column shows the pieces out there until then (In Stock does not
+ * count them, they have left the store); back in the store they are shared out again in the usual order (Custom, FBA, Excess).
+ *
+ * With this switch on, nothing is set aside from stock any more (shootPcs, fg-photoshoot.js; Ravi, 12 Dec: the Photoshoot column
+ * is the pieces at the shoot): the automatic allotment, Allot to photoshoot and Issue to photoshoot step aside. The Photoshoot list stays as the cap: a SKU
+ * may have at most its cap asked for or at the shoot, and a SKU not on the list cannot be asked for.
+ *   pt_fgiSettings/_shootReqs/<id> = { id, sku, pcs, note, by, at, status: pending | approved | rejected,
+ *                                      decidedBy, decidedAt, takenBy, issueId, rejectWhy }
+ *   Approving writes the shoot ISSUE row (forShoot, shootReq: the request's id). Receive back writes a RECEIVE row
+ *   (receivedFrom 'Photo shoot', shootReturnOf: the issue's id) whose id is made from the issue's, so pressing it twice writes once.
+ *   Pieces issued to the shoot before this switch came on can be received back the same way.
+ *
+ * WHEN SOMETHING GOES WRONG:
+ *   loud, to the user — a request, a decision or a receive back that cannot be saved (nothing changes); a request above the cap or
+ *   for a SKU off the list; approving with too little stock, or when another PC took the pieces first (fg-issue-guard.js); a
+ *   request somebody else decided first; pieces already received back.
+ *   quiet, with a console line — the switch (storage blocked: off).
+ *
+ * BEHIND SWITCH shootReq, which needs shootHold on. On by itself on the test website; elsewhere off unless localStorage
+ * shootReq = '1' (test website → Ravi's PC → everybody). The way back is '0': the automatic allotment returns. */
+const SHR_PATH = 'pt_fgiSettings/_shootReqs';
+const SHR_RIGHT = 'fgshootreq';
+const SHR_FROM = 'Photo shoot';
+const SHR_SAVE_MS = 30 * 1000;
+const SHR_REJECTED_DAYS = 30;   // how long a rejected request stays on the list, so the asker sees why
+const SHR_DAY_MS = 24 * 60 * 60 * 1000;
+const SHR_LIST_MAX = 200;   // rows the screen draws at once: 1,302 SKUs can be shot, so the search narrows the rest
+const SHR_NO_ASK = 'Only the photo shoot team can ask for photoshoot pieces. Ask an admin to tick "Finished Goods — ask for photoshoot pieces" on the Access page.';
+
+function shrOn() {
+  if (typeof shootOn !== 'function' || !shootOn()) return false;
+  try { const v = localStorage.getItem('shootReq'); if (v === '1') return true; if (v === '0') return false; }
+  catch (e) { console.warn('Photoshoot requests: this browser blocks saved settings, so the switch stays off.'); return false; }
+  return shpOnTestSite();
+}
+
+const shrCanAsk = () => !spIsVendor() && !!(ME.admin || (ME.tabs || []).includes(SHR_RIGHT));
+const shrCanDecide = () => fgiCanEntry();
+
+/* ---- the requests and the pieces at the shoot ---- */
+const shrAll = () => Object.values((FGI.set || {})._shootReqs || {}).filter(q => q && q.id);
+const shrById = id => shrAll().find(q => q.id === id) || null;
+const shrSameSku = (a, b) => shpHoldKey(a) === shpHoldKey(b);
+/** A SKU's requests still waiting for a decision, oldest first. None with the switch off. */
+function shrPendingOf(sku) {
+  if (!shrOn()) return [];
+  return shrAll().filter(q => q.status === 'pending' && shrSameSku(q.sku, sku)).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+/** The pieces a SKU keeps in its Photoshoot column: what is asked for and not yet decided. */
+const shrAskedPcs = sku => shrPendingOf(sku).reduce((n, q) => n + fgiNum(q.pcs), 0);
+/** For the stock list's order: a SKU with a request waiting comes first. */
+const shrAskedFirst = (a, b) => (shrPendingOf(b.sku).length > 0) - (shrPendingOf(a.sku).length > 0);
+
+/** The shoot issues whose pieces have not come back yet, and how many pieces each SKU has out. The stock list asks for every SKU on
+ *  every redraw, so the ledger is read once per copy of it (a reload or a new row makes a new array) and not once per SKU. */
+let SHR_OUT = { rows: null, list: [], by: new Map() };
+function shrOutNow() {
+  const rows = FGI.rows || [];
+  if (SHR_OUT.rows === rows) return SHR_OUT;
+  const back = new Set(rows.filter(r => r && r.txnType === 'RECEIVE' && r.shootReturnOf).map(r => r.shootReturnOf));
+  const list = rows.filter(r => r && r.txnType === 'ISSUE' && r.forShoot === true && !back.has(fgiRowId(r)));
+  const by = new Map();
+  list.forEach(r => by.set(shpHoldKey(r.sku), (by.get(shpHoldKey(r.sku)) || 0) + fgiNum(r.qty)));
+  SHR_OUT = { rows, list, by };
+  return SHR_OUT;
+}
+const shrAtShoot = () => shrOutNow().list;
+const shrOutPcs = sku => shrOutNow().by.get(shpHoldKey(sku)) || 0;
+
+/* ---- asking ---- */
+/** Why this many pieces of a SKU cannot be asked for, or ''. */
+function shrAskWhy(sku, pcs) {
+  if (!sku || !fgiMaster(sku).sku) return `${sku || 'That SKU'} is not in the Master Database.`;
+  if (!(pcs >= 1)) return `${sku}: ${FGIG_PIECES_WHY}`;
+  const cap = shootCap(shpHoldKey(sku), shootListNode(), fgiMaster(sku), Date.now());
+  if (cap <= 0) return `${sku} is not on the Photoshoot list, so it cannot be asked for. Ask an admin to add it to the list.`;
+  const taken = shrAskedPcs(sku) + shrOutPcs(sku), room = Math.max(0, cap - taken);
+  if (pcs <= room) return '';
+  return `${sku} may have at most ${nf(cap)} piece(s) for the photo shoot. ${nf(taken)} are already asked for or at the shoot, `
+    + `so ${nf(room)} more can be asked for, not ${nf(pcs)}.`;
+}
+
+/** Save one request per SKU. asks: [{ sku, pcs }] — a SKU written twice is one request for both counts. '' when saved. */
+async function shrAskSave(asks, note) {
+  if (!shrCanAsk()) return SHR_NO_ASK;
+  const bySku = shrMergeAsks(asks);
+  if (!bySku.length) return 'Put in at least one SKU and how many pieces.';
+  const refused = bySku.map(a => shrAskWhy(a.sku, a.pcs)).find(Boolean);
+  if (refused) return refused;
+  const at = new Date().toISOString(), said = String(note || '').trim();
+  const recs = bySku.map(a => ({ id: fgiNewId('SHR'), sku: a.sku, pcs: a.pcs, note: said, by: ME.email, at, status: 'pending' }));
+  try { await ptPatch(Object.fromEntries(recs.map(q => [SHR_PATH + '/' + q.id, q])), { timeoutMs: SHR_SAVE_MS }); }
+  catch (e) { console.warn('Photoshoot request: save failed for ' + bySku.map(a => a.sku).join(', ') + ' —', e); return 'The request could not be saved. Nothing was asked for. Try again.'; }
+  shrKeep(recs);
+  renderFgi();
+  shrSay(`${nf(recs.length)} photoshoot request(s) sent: ${recs.map(q => nf(q.pcs) + ' × ' + q.sku).join(', ')}.`);
+  return '';
+}
+function shrMergeAsks(asks) {
+  const by = new Map();
+  (asks || []).forEach(a => {
+    const sku = obUC(a.sku); if (!sku) return;
+    const had = by.get(shpHoldKey(sku)) || { sku, pcs: 0 };
+    had.pcs += a.pcs;
+    by.set(shpHoldKey(sku), had);
+  });
+  return [...by.values()];
+}
+/** Keep saved requests on screen without reading the settings again. */
+function shrKeep(recs) {
+  const next = Object.assign({}, (FGI.set || {})._shootReqs);
+  recs.forEach(q => { next[q.id] = q; });
+  FGI.set = Object.assign({}, FGI.set, { _shootReqs: next });
+}
+
+/* ---- deciding ---- */
+/** Approve: the pieces asked for are issued to the shoot at once. takenBy: who takes them. '' when done. */
+async function shrApprove(id, takenBy) {
+  if (!shrCanDecide()) return FGI_NO_ENTRY;
+  const q = shrById(id);
+  if (!q || q.status !== 'pending') return 'This request has already been decided. Refresh the screen to see it.';
+  const who = String(takenBy || '').trim();
+  if (!who) return 'Say who takes the pieces — an issue with nobody on it cannot be traced.';
+  const unread = await fgiStockReread(); if (unread) return unread;
+  const short = fgiOutCheck(q.sku, fgiNum(q.pcs), 'ISSUE'); if (short) return short;
+  const refused = fgaIssueRefusal([{ sku: q.sku, qty: fgiNum(q.pcs), orders: [], shoot: true }]); if (refused) return refused;
+  const rec = shrIssueRow(q, who);
+  const next = Object.assign({}, q, { status: 'approved', decidedBy: ME.email, decidedAt: rec.createdAt, takenBy: who, issueId: rec._id });
+  const claimed = await shrClaim(q, next); if (claimed) return claimed;
+  /* The request is claimed in the database, but this screen keeps it waiting until the issue stands: the issue guard judges the
+   * Photoshoot column with these pieces still in it. */
+  let lost;
+  try { lost = await fgigIssue(rec, fgigRowSaves(rec, () => ptPut('pt_fgiLedger/' + rec._id, rec))); }
+  catch (e) { console.warn('Photoshoot request ' + q.id + ': the issue of ' + q.sku + ' could not be saved —', e); lost = 'The pieces could not be issued. Nothing was changed.'; }
+  if (lost) return lost + await shrUnclaim(q, next);
+  FGI.rows = (FGI.rows || []).concat(rec);
+  shrKeep([next]);
+  renderFgi();
+  shrSay(`${nf(rec.qty)} piece(s) of ${q.sku} issued to ${who} for the photo shoot.`);
+  return '';
+}
+function shrIssueRow(q, who) {
+  const d = new Date(), out = fgiOutOrderCheck({ sku: q.sku, qty: q.pcs, type: 'ISSUE', order: '__shoot' });
+  return { _id: fgiNewId('ISS'), txnType: 'ISSUE', sku: obUC(q.sku), qty: fgiNum(q.pcs), date: shrLedgerDay(d), reason: q.note || 'Photoshoot request',
+    ...out.fields, forShoot: true, shootReq: q.id, issuedFor: who, remarks: '', createdAt: d.toISOString(), createdBy: ME.email };
+}
+const shrLedgerDay = d => [d.getDate(), d.getMonth() + 1].map(n => String(n).padStart(2, '0')).join('/') + '/' + d.getFullYear();
+
+/** Reject, with the reason the asker will see. '' when done. */
+async function shrReject(id, why) {
+  if (!shrCanDecide()) return FGI_NO_ENTRY;
+  const q = shrById(id);
+  if (!q || q.status !== 'pending') return 'This request has already been decided. Refresh the screen to see it.';
+  const reason = String(why || '').trim();
+  if (!reason) return 'Say why the request is rejected — the person who asked will see it.';
+  const next = Object.assign({}, q, { status: 'rejected', decidedBy: ME.email, decidedAt: new Date().toISOString(), rejectWhy: reason });
+  const claimed = await shrClaim(q, next); if (claimed) return claimed;
+  shrKeep([next]);
+  renderFgi();
+  shrSay(`The photoshoot request for ${q.sku} was rejected.`);
+  return '';
+}
+
+/** Change a waiting request only if nobody decided it since this screen read it (two approvers, one request). '' when changed. */
+async function shrClaim(q, next) {
+  let said;
+  try { said = await shrCasFresh(SHR_PATH + '/' + q.id, q, next); }
+  catch (e) { console.warn('Photoshoot request ' + q.id + ': the decision could not be saved —', e); return 'The decision could not be saved. Nothing was changed. Try again.'; }
+  return said ? 'Somebody else decided this request first. Refresh the screen to see what they did.' : '';
+}
+/** The check-and-write compares the stored record with the one it is given as text, and the database may hand a record back with its
+ *  fields in any order (12 Dec: on the test site every approval said "Somebody else decided this first"). So the record is read
+ *  again from the database and that copy is what is given; if it no longer says what this screen holds, somebody else decided first. */
+async function shrCasFresh(path, seen, next) {
+  const fresh = await ptGetFresh(path);
+  if (!fresh || !ptSame(fresh, seen)) return 'changed';
+  return ptCas(path, fresh, next);
+}
+/** Put a claimed request back to waiting after its issue failed. '' when back; else what an admin has to do. */
+async function shrUnclaim(q, claimed) {
+  try { await ptPatch({ [SHR_PATH + '/' + q.id]: q }, { timeoutMs: SHR_SAVE_MS }); return ' The request still waits.'; }
+  catch (e) {
+    console.warn('Photoshoot request ' + q.id + ': could not be put back to waiting —', e);
+    shrKeep([claimed]);
+    return ' The request shows as approved but no pieces went out: ask an admin to check it.';
+  }
+}
+
+/* ---- receiving back ---- */
+/** Every piece of one shoot issue comes back into the store. '' when done. */
+async function shrReceiveBack(issueId) {
+  if (!shrCanDecide()) return FGI_NO_ENTRY;
+  const unread = await fgiStockReread(); if (unread) return unread;
+  const issue = shrAtShoot().find(r => fgiRowId(r) === issueId);
+  if (!issue) return 'These pieces are already back in the store, or the issue was removed. Refresh the screen to see it.';
+  const rec = shrReturnRow(issue);
+  try { await ptPut('pt_fgiLedger/' + rec._id, rec); }
+  catch (e) { console.warn('Photoshoot: receiving back ' + issueId + ' failed —', e); return 'The pieces could not be received back. Nothing was changed. Try again.'; }
+  FGI.rows = (FGI.rows || []).concat(rec);
+  renderFgi();
+  shrSay(`${nf(rec.qty)} piece(s) of ${rec.sku} are back in the store from the photo shoot.`);
+  return '';
+}
+function shrReturnRow(issue) {
+  const d = new Date();
+  return { _id: 'RCP-' + fgiRowId(issue), txnType: 'RECEIVE', sku: obUC(issue.sku), qty: fgiNum(issue.qty), date: shrLedgerDay(d),
+    receivedFrom: SHR_FROM, shootReturnOf: fgiRowId(issue), remarks: 'Back from the photo shoot', createdAt: d.toISOString(), createdBy: ME.email };
+}
+
+/* ---- boxes ---- */
+const shrSay = (text, bad) => { $('fgMsg').className = bad ? 'err' : 'muted'; $('fgMsg').textContent = text; };
+const shrWho = email => String(email || '').split('@')[0];
+const shrWhen = at => String(at || '').slice(0, 16).replace('T', ' ');
+
+/** The Photoshoot request box: one SKU (from its article panel), or several pasted as "SKU, pieces" lines (from the toolbar). */
+function shrOpenAsk(sku) {
+  if (!shrCanAsk()) return shrSay(SHR_NO_ASK, true);
+  const one = obUC(sku);
+  ptOpenDialog({
+    title: 'Photoshoot request',
+    note: 'Ask for pieces for the photo shoot. Store staff approve and hand them out; you see here if they say no, and why. '
+      + 'A SKU may have at most its Photoshoot list cap asked for or at the shoot.',
+    fields: [{ key: 'sku', label: 'SKU', value: one, readonly: true }, { key: 'pcs', label: 'Pieces', type: 'number', min: 1, step: 1, value: '1' },
+      { key: 'note', label: 'Which shoot (optional)', span: true }],
+    saveLabel: 'Send the request',
+    onSave: v => shrAskSave([{ sku: one, pcs: fgigPieces(v.pcs) }], v.note),
+  });
+}
+
+/** The approver's box for one waiting request: Approve hands the pieces out, Reject needs a reason. */
+function shrOpenDecide(id) {
+  const q = shrById(id);
+  if (!q || q.status !== 'pending') return shrSay('This request has already been decided. Refresh the screen to see it.', true);
+  if (!shrCanDecide()) return shrSay(FGI_NO_ENTRY, true);
+  const cap = shootCap(shpHoldKey(q.sku), shootListNode(), fgiMaster(q.sku), Date.now());
+  ptOpenDialog({
+    title: 'Photoshoot request · ' + q.sku,
+    note: `${shrWho(q.by)} asked for ${nf(q.pcs)} piece(s) on ${shrWhen(q.at)}${q.note ? ' for ' + q.note : ''}. `
+      + `In stock now ${nf(Math.max(0, fgiOf(q.sku).current))} · at the shoot already ${nf(shrOutPcs(q.sku))} · photoshoot cap ${nf(cap)}. `
+      + 'Approve issues the pieces to the shoot at once. To reject, write why — the person who asked will see it.',
+    fields: [{ key: 'who', label: 'Taken by', value: shrWho(q.by) }, { key: 'why', label: 'Reason, only if you reject', span: true }],
+    saveLabel: `Approve and hand out ${nf(q.pcs)}`,
+    onSave: v => shrApprove(q.id, v.who),
+    alt: { label: 'Reject', run: v => shrReject(q.id, v.why) },
+  });
+}
+
+/** Ask before receiving pieces back: it is stock, so the count is shown first. */
+function shrOpenBack(issueId) {
+  const issue = shrAtShoot().find(r => fgiRowId(r) === issueId);
+  if (!issue) return shrSay('These pieces are already back in the store. Refresh the screen to see it.', true);
+  if (!shrCanDecide()) return shrSay(FGI_NO_ENTRY, true);
+  ptOpenDialog({
+    title: 'Receive back from the photo shoot',
+    note: `${nf(fgiNum(issue.qty))} piece(s) of ${obUC(issue.sku)} went to ${issue.issuedFor || 'the shoot'} on ${shrWhen(issue.createdAt)}. `
+      + 'All of them come back into the store, and are shared out again: Custom first, then FBA, then Excess.',
+    saveLabel: `Receive back ${nf(fgiNum(issue.qty))}`,
+    onSave: () => shrReceiveBack(issueId),
+  });
+}
+
+/* ---- on the screen ---- */
+/** A SKU whose last pieces are all at the shoot has none in the store, and still belongs in the list. */
+const shrOutAlone = sku => shrOn() && shrOutPcs(sku) > 0;
+
+/** The mark beside a SKU with a request waiting: approvers open it, everybody else reads it. '' when nothing waits. */
+function shrSkuTag(sku) {
+  const waiting = shrPendingOf(sku);
+  if (!waiting.length) return '';
+  const pcs = waiting.reduce((n, q) => n + fgiNum(q.pcs), 0), text = `Photoshoot: ${nf(pcs)} asked`;
+  const title = waiting.map(q => `${nf(q.pcs)} by ${shrWho(q.by)}${q.note ? ' for ' + q.note : ''}`).join(' · ');
+  return shrCanDecide()
+    ? ` <button type="button" class="pill pill-low" data-shropen="${esc(waiting[0].id)}" title="${esc(title)} — open it">${text}</button>`
+    : ` <span class="pill pill-low" title="${esc(title)}">${text}</span>`;
+}
+
+/** The article panel's Photoshoot part: what waits and what is at the shoot, with Open and Receive back for those who decide. '' with the switch off. */
+function shrPanelHtml(sku) {
+  if (!shrOn()) return '';
+  const waiting = shrPendingOf(sku).map(q => `<div>${nf(q.pcs)} asked by ${esc(shrWho(q.by))}${q.note ? ' for ' + esc(q.note) : ''} `
+    + (shrCanDecide() ? `<button type="button" class="ghost" data-shropen="${esc(q.id)}">Open</button>` : '<span class="muted">waiting</span>') + '</div>');
+  const out = shrAtShoot().filter(r => shrSameSku(r.sku, sku)).map(r => `<div>${nf(fgiNum(r.qty))} at the shoot with ${esc(r.issuedFor || '')} `
+    + (shrCanDecide() ? `<button type="button" class="ghost" data-shrback="${esc(fgiRowId(r))}">Receive back</button>` : '') + '</div>');
+  return `<h4>Photoshoot</h4>${waiting.concat(out).join('') || '<div class="muted">Nothing asked for or at the shoot.</div>'}`;
+}
+
+/** The Photoshoot screen (12 Dec, Ravi): every SKU that can be shot, the pieces at the shoot now
+ *  (Allotted) and what the photo shoot team has asked for. Asked and at-the-shoot SKUs come first, then the rest by SKU. One row
+ *  per SKU, so the list, the search and Export all read the same rows. */
+function shrListRows() {
+  const node = shootListNode(), now = Date.now(), cutoff = now - SHR_REJECTED_DAYS * SHR_DAY_MS;
+  const rejections = new Map();
+  shrAll().filter(q => q.status === 'rejected' && Date.parse(q.decidedAt) >= cutoff)
+    .sort((a, b) => String(a.decidedAt).localeCompare(String(b.decidedAt))).forEach(q => rejections.set(shpHoldKey(q.sku), q));
+  const rows = [...mdbIndex().values()].filter(m => shootCap(shpHoldKey(m.sku), node, m, now) > 0).map(m => {
+    const refused = rejections.get(shpHoldKey(m.sku));
+    return { sku: m.sku, master: m, allotted: shrOutPcs(m.sku), asked: shrAskedPcs(m.sku),
+      why: refused ? `${refused.rejectWhy || ''} — ${shrWho(refused.decidedBy)}` : '' };
+  });
+  const busy = r => (r.allotted > 0 || r.asked > 0 || r.why !== '') ? 0 : 1;
+  return rows.sort((a, b) => busy(a) - busy(b) || String(a.sku).localeCompare(String(b.sku)));
+}
+const shrArticleText = r => [fgtItemName(r.master), fgtItemWhat(r.master)].join(' ');
+/** What the Status cell says: waiting pieces, else the latest rejection and its reason, else nothing. */
+const shrStatusOf = r => (r.asked > 0 ? { text: `${nf(r.asked)} asked · waiting`, pill: 'pill-out' } : (r.why ? { text: 'rejected', pill: '' } : null));
+/** The rows the search box leaves in: it looks at the SKU and the article's name, brand, colour and size. */
+const shrSought = rows => {
+  const text = ($('fgQ').value || '').trim().toLowerCase();
+  const words = r => [r.sku, r.master.subtype, r.master.articleType, r.master.brand, r.master.color, r.master.size].join(' ').toLowerCase();
+  return rows.filter(r => !text || words(r).includes(text));
+};
+
+function shrRender() {
+  const all = shrListRows(), found = shrSought(all), rows = found.slice(0, SHR_LIST_MAX), ask = shrCanAsk();
+  const status = r => {
+    const st = shrStatusOf(r);
+    if (!st) return '';
+    return `<span class="pill ${st.pill}">${esc(st.text)}</span>` + (st.pill ? '' : `<div class="muted" style="font-size:11px;white-space:normal">${esc(r.why)}</div>`);
+  };
+  const line = r => '<tr>'
+    + `<td class="frz" style="font-family:ui-monospace,monospace;text-align:left">${esc(obUC(r.sku))}</td>` + ptImgCell(r.sku)
+    + `<td style="text-align:left">${fgtItemName(r.master)}<span class="muted"> ${fgtItemWhat(r.master)}</span></td>`
+    + `<td class="num">${nf(r.allotted)}</td><td>${status(r)}</td>`
+    + `<td>${ask ? `<button class="ghost" data-shrask="${esc(r.sku)}" style="padding:2px 9px;font-size:12px">Request</button>` : ''}</td></tr>`;
+  const head = '<thead><tr>' + ['SKU', 'Image', 'Article', 'Allotted', 'Status', ''].map((h, i) => `<th${i === 0 ? ' class="frz"' : (i === 3 ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead>';
+  const none = all.length ? 'No SKU on the Photoshoot list matches the search.' : 'No SKU is on the Photoshoot list.';
+  $('fgTable').innerHTML = head + '<tbody>' + (rows.map(line).join('') || `<tr><td colspan="6" class="muted" style="padding:16px">${none}</td></tr>`) + '</tbody>';
+  FGI.shown = rows;
+  const atShoot = all.reduce((n, r) => n + r.allotted, 0), waiting = shrAll().filter(q => q.status === 'pending').length;
+  shrSay(`${nf(all.length)} SKU(s) can be shot · ${nf(atShoot)} piece(s) at the shoot · ${nf(waiting)} request(s) waiting`
+    + (found.length > rows.length ? ` · showing the first ${nf(rows.length)} of ${nf(found.length)}: search to find the others` : ''));
+  ptImgFill(rows.map(r => r.sku), false, ptImgPatch);
+}
+
+/** Export: every SKU the search leaves in (not only the rows drawn), the same words as on screen. */
+function shrExport() {
+  const rows = shrSought(shrListRows()); if (!rows.length) return;
+  ptDownload('photoshoot-list', [['SKU', 'Article', 'Allotted', 'Asked, waiting', 'Rejected because']]
+    .concat(rows.map(r => [r.sku, `${r.master.subtype || r.master.articleType || ''} ${[r.master.brand, r.master.color, r.master.size].filter(Boolean).join(' · ')}`.trim(),
+      r.allotted, r.asked, r.why])).map(line => line.map(csvCell).join(',')));
+}
+
+/** The Issue tab's list for the people who decide (Ravi, 12 Dec): the requests waiting and the pieces at the shoot, with Open and
+ *  Receive back. Hidden when there is nothing, on other tabs, and for the photo shoot team, who only ask. */
+function shrIssueStripHtml() {
+  if (!shrCanDecide()) return '';
+  const waiting = shrAll().filter(q => q.status === 'pending').sort((a, b) => String(a.at).localeCompare(String(b.at)))
+    .map(q => `<div>${nf(fgiNum(q.pcs))} × <b>${esc(obUC(q.sku))}</b> asked by ${esc(shrWho(q.by))}${q.note ? ' for ' + esc(q.note) : ''} `
+      + `<button type="button" class="ghost" data-shropen="${esc(q.id)}">Open</button></div>`);
+  const out = shrAtShoot().map(r => `<div>${nf(fgiNum(r.qty))} × <b>${esc(obUC(r.sku))}</b> at the shoot with ${esc(r.issuedFor || '')} `
+    + `<button type="button" class="ghost" data-shrback="${esc(fgiRowId(r))}">Receive back</button></div>`);
+  if (!waiting.length && !out.length) return '';
+  const part = (title, lines) => (lines.length ? `<h4>${title}</h4>${lines.join('')}` : '');
+  return part('Photoshoot requests waiting', waiting) + part('Pieces at the shoot', out);
+}
+function shrDrawIssueStrip(on) {
+  const box = $('shrIssueStrip'); if (!box) return;
+  const here = on && typeof fgtShown === 'function' && fgtShown() && FGTAB.tab === 'issue';
+  const html = here ? shrIssueStripHtml() : '';
+  box.innerHTML = html;
+  box.classList.toggle('hide', !html);
+}
+
+/** On every redraw: the buttons, the list choice and the count follow the switch and the rights. */
+function shrSync() {
+  const on = shrOn();
+  const opt = $('shrOpt');
+  if (opt) { opt.hidden = !on; opt.disabled = !on; }
+  if (!on && $('fgView').value === 'shoot') $('fgView').value = 'stock';
+  ['fgShootAllot', 'fgShootIssue'].forEach(id => { if ($(id)) $(id).classList.toggle('hide', on); });
+  const n = on && shrCanDecide() ? shrAll().filter(q => q.status === 'pending').length : 0;
+  if ($('shrBadge')) { $('shrBadge').textContent = n ? String(n) : ''; $('shrBadge').classList.toggle('hide', !n); }
+  shrDrawIssueStrip(on);
+}
+
+/** A press on a request, a Receive back or a Request button, on the Photoshoot screen, the Issue tab's list or the article panel. */
+function shrClick(e) {
+  const hit = attr => { const b = e.target && e.target.closest ? e.target.closest(`[${attr}]`) : null; return b ? b.getAttribute(attr) : null; };
+  const open = hit('data-shropen'); if (open) return shrOpenDecide(open);
+  const back = hit('data-shrback'); if (back) return shrOpenBack(back);
+  const ask = hit('data-shrask'); if (ask) return shrOpenAsk(ask);
+}
+
+['fgTable', 'fgtPanel', 'shrIssueStrip'].forEach(id => { if ($(id) && $(id).addEventListener) $(id).addEventListener('click', shrClick); });
 /* ============================== FILE: src/app/inventory/fg-custom-issue.js ============================== */
 /* ================= FINISHED GOODS: ISSUE A CUSTOM ORDER FROM THE PIECES KEPT FOR IT =================
  * Ravi, 2 Dec: "if the product is available in the finished goods and alloted for the custom product it can be issued from there
@@ -79687,6 +80100,7 @@ const FGT_TABS = [
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgEntry', 'fgShootIssue', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
   { key: 'send', label: 'Send to FBA', views: ['stock'], entry: 'FBA',
     controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgFbaList', 'fgEntry', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
+  { key: 'shoot', label: 'Photoshoot', views: ['shoot'], controls: ['fgQ', 'fgExport', 'fgRefresh'] },
   { key: 'todo', label: 'To do', views: ['alerts', 'corr', 'fbarep', 'over'], controls: ['fgQ', 'fgLstRefresh', 'fgExport', 'fgRefresh'] },
   { key: 'history', label: 'History', views: ['ledger'],
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgKpis', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
@@ -79694,7 +80108,7 @@ const FGT_TABS = [
 /** Every control a tab may keep or leave out. fgFilters stands for the Filters button (core/filter-by.js). */
 const FGT_CONTROLS = ['fgView', 'fgPendBadge', 'fgAlerts', 'fgKpis', ...new Set(FGT_TABS.flatMap(t => t.controls))];
 /** The old page's count badge of each view that has work waiting. */
-const FGT_BADGES = { flow: 'flFgBadge', pending: 'fgPendBadge', alerts: 'fgiLstBadge', corr: 'fgiCorrBadge', fbarep: 'fapBadge', over: 'fgiOverBadge' };
+const FGT_BADGES = { flow: 'flFgBadge', pending: 'fgPendBadge', alerts: 'fgiLstBadge', corr: 'fgiCorrBadge', shoot: 'shrBadge', fbarep: 'fapBadge', over: 'fgiOverBadge' };
 
 /** The tab on screen, the SKU whose panel is open, and where the brand box sits on the old page. */
 let FGTAB = { tab: 'stock', open: '', brandHome: null };
@@ -79793,17 +80207,21 @@ function fgtCount(tab) {
 }
 /** The views of a tab this screen offers now: "From QC" with the production flow only, repeat requests with their switch. */
 const fgtViewsOf = tab => tab.views.filter(v => (v !== 'flow' || (typeof FLOW_ON !== 'undefined' && FLOW_ON))
-  && (v !== 'fbarep' || (typeof fapOn === 'function' && fapOn())));
+  && (v !== 'fbarep' || (typeof fapOn === 'function' && fapOn())) && (v !== 'shoot' || (typeof shrOn === 'function' && shrOn())));
 const fgtViewName = view => $('fgView').querySelector(`option[value="${view}"]`).textContent;
 const fgtCountTag = count => (count ? ` <b class="fgt-count">${esc(count)}</b>` : '');
+
+/** The Photoshoot tab (photoshoot requests, fg-shoot-requests.js) is offered only with that switch on. It is a screen like the other tabs
+ *  (12 Dec, Ravi: not a pop-up card). */
+const fgtTabOffered = t => t.key !== 'shoot' || (typeof shrOn === 'function' && shrOn());
 
 /** The tabs, and under them the choice of list for a tab that holds more than one. */
 function fgtDrawBar() {
   const bar = $('fgtBar'), choice = $('fgtViews'); if (!bar || !choice) return;
   const on = fgtShown();
   bar.classList.toggle('hide', !on);
-  bar.innerHTML = on ? FGT_TABS.map(t => `<button type="button" role="tab" aria-selected="${t.key === FGTAB.tab}" class="fgt-tab${t.key === FGTAB.tab ? ' on' : ''}" data-fgttab="${t.key}">`
-    + `${t.label}${['receive', 'todo'].includes(t.key) ? fgtCountTag(fgtCount(t)) : ''}</button>`).join('') : '';
+  bar.innerHTML = on ? FGT_TABS.filter(fgtTabOffered).map(t => `<button type="button" role="tab" aria-selected="${t.key === FGTAB.tab}" class="fgt-tab${t.key === FGTAB.tab ? ' on' : ''}" data-fgttab="${t.key}">`
+    + `${t.label}${['receive', 'shoot', 'todo'].includes(t.key) ? fgtCountTag(fgtCount(t)) : ''}</button>`).join('') : '';
   const views = on ? fgtViewsOf(fgtTab()) : [];
   choice.classList.toggle('hide', views.length < 2);
   choice.innerHTML = views.length < 2 ? '' : views.map(v => `<button type="button" class="ghost${v === $('fgView').value ? ' on' : ''}" aria-pressed="${v === $('fgView').value}" data-fgtview="${v}">`
@@ -79859,7 +80277,7 @@ function fgtDrawList(rows, sought) {
 function fgtRow(r) {
   const open = `data-fgtopen="${esc(r.sku)}" title="Open this article"`;
   return `<tr${r.sku === FGTAB.open ? ' class="fgt-sel"' : ''}>`
-    + `<td class="frz" style="text-align:left"><button type="button" class="ghost fgt-sku" ${open}>${esc(r.sku)}</button></td>`
+    + `<td class="frz" style="text-align:left"><button type="button" class="ghost fgt-sku" ${open}>${esc(r.sku)}</button>${typeof shrSkuTag === 'function' ? shrSkuTag(r.sku) : ''}</td>`
     + ptImgCell(r.sku)
     + `<td style="text-align:left"><button type="button" class="fgt-art" ${open}>${fgtItemName(r)}<span class="muted">${fgtItemWhat(r)}</span></button></td>`
     + fgaCells(r) + '</tr>';
@@ -79917,6 +80335,7 @@ function fgtPanelHtml(row) {
     + `<div class="fgt-p-figs"><span>In Stock <b>${nf(Math.max(0, row.current))}</b></span>${fgaCardFigs(row)}</div>`
     + `<h4>Orders counted against it</h4>${fgtOrdersHtml(row.sku)}`
     + `<h4>Recent movements</h4>${fgtMovesHtml(row.sku)}`
+    + (typeof shrPanelHtml === 'function' ? shrPanelHtml(row.sku) : '')
     + `<h4>Tag and re-order level</h4>${fgtTagHtml(row.sku)}`
     + `<div class="fgt-p-acts">${fgtActionsHtml(row)}</div>`;
 }
@@ -103760,7 +104179,7 @@ const ACX_SIDE = 'erp';
  * admin-access.js FACTORY_SECTIONS — change one, change both. */
 const FACTORY_SECTIONS = ['pmdb', 'mst', 'pbase', 'pcut', 'ppress', 'qc', 'qcalt', 'qcret', 'ord', 'so', 'vord', 'vreq', 'rfd', 'att',
   'hr', 'vend', 'vlog', 'cx', 'palloc', 'fgi', 'fgacc', 'fba', 'fab', 'acc', 'rep', 'pa', 'ka', 'shpacc', 'vpview',
-  'flppc', 'fldem', 'flacc', 'flchl', 'flcut', 'flraw', 'flwip', 'flprn', 'flppccancel', 'gdesk', 'gdled', 'gdledit', 'gdappr', 'gdcut', 'gdpo', 'gdpoappr', 'pled', 'pledadd', 'pledfix'];
+  'flppc', 'fldem', 'flacc', 'flchl', 'flcut', 'flraw', 'flwip', 'flprn', 'flppccancel', 'fgshootreq', 'gdesk', 'gdled', 'gdledit', 'gdappr', 'gdcut', 'gdpo', 'gdpoappr', 'pled', 'pledadd', 'pledfix'];
 
 /* ---- the production database's own copy of the rights: pt_perms/<email, dots as commas> = { admin, r: {right: true}, t: {tab: true} }.
  * The same shape Sellora's rights-mirror.js writes and Pricing-App/rules/rules-tool.js compares against. */
@@ -104660,7 +105079,7 @@ const ERP_GROUPS = [
   { name: 'Orders', items: [['so', 'Sales Orders'], ['ord', 'Order Console — every order'], ['shpacc', 'Order Console — Shipping to accept'], ['cx', 'Customer orders']] },
   { name: 'Production flow', items: [['flppc', 'PPC and PPC completed'], ['fldem', 'Demand: RFD fabric out'], ['flacc', 'Demand: accessories'], ['flchl', 'Printed fabric in · history'], ['flcut', 'To cut'], ['flraw', 'Raw cutting in store'], ['flwip', 'WIP with karigars'], ['flprn', 'Approve a change of printer on an RFD challan'], ['flppccancel', 'PPC: cancel an order that is still To plan (the person who made it is told)']] },
   { name: 'Making', items: [['pcut', 'Cutting Data'], ['pbase', 'Job Work Register'], ['ppress', 'Press Inventory'], ['qc', 'Quality Control — checks'], ['qcalt', 'QC — issue for alteration'], ['qcret', 'QC — receive back']] },
-  { name: 'Finished & dispatch', items: [['fgi', 'Finished Goods'], ['fgacc', 'Finished Goods — From QC, to accept'], ['fba', 'FBA Dispatch']] },
+  { name: 'Finished & dispatch', items: [['fgi', 'Finished Goods'], ['fgacc', 'Finished Goods — From QC, to accept'], ['fgshootreq', 'Finished Goods — ask for photoshoot pieces'], ['fba', 'FBA Dispatch']] },
   { name: 'Materials', items: [['fab', 'Store Desk'], ['acc', 'Accessories'], ['gdesk', 'Greige Desk — open'], ['gdled', 'Greige Desk — fabric ledger'], ['gdledit', 'Greige Desk — correct ledger'], ['gdappr', 'Greige Desk — approve shrinkage >5%'], ['gdcut', 'Approve cutting to size (production head, accounts head)'], ['gdpo', 'Greige Desk — close, cancel, reopen POs (accounts)'], ['gdpoappr', 'Greige Desk — approve the store’s close request (accounts head)'], ['pled', 'Printer Ledger — see it, Excel'], ['pledadd', 'Printer Ledger — add an entry'], ['pledfix', 'Printer Ledger — return, correct, void (accounts head)']] },
   { name: 'Setup', items: [['pmdb', 'Master Database'], ['mst', 'Masters']] },
   { name: 'Vendors & printers', items: [['vreq', 'Vendor Order Requests'], ['vord', 'Vendor Orders'], ['rfd', 'RFD Requirements'], ['vend', 'Vendor Portal'], ['vlog', 'History'], ['palloc', 'Printer Allocation'], ['vpview', "Printer's portal (view only)"]] },
@@ -110864,7 +111283,7 @@ function frWire(cards, bulk, ticked) {
 /* ROLES (admins) — the ready-made roles (roles.js, made from R-one's own access): each one's screens and permissions,
  * in the menu's words. "View as" shows this page as that role. */
 const FR_TAB_NAMES = { flppc: 'PPC', fldem: 'Demand', flacc: 'Accessories (flow)', flchl: 'Challans', flcut: 'To cut', flraw: 'Raw cutting',
-  flwip: 'WIP', flprn: 'Approve printer change', flppccancel: 'PPC cancel order', gdesk: 'Greige Desk', gdled: 'Greige ledger', gdledit: 'Greige corrections', gdappr: 'Greige approvals', gdcut: 'Cut-to-size approvals', gdpo: 'Greige PO close', gdpoappr: 'Greige close approvals', pled: 'Printer Ledger', pledadd: 'Printer Ledger entries', pledfix: 'Printer Ledger corrections',
+  flwip: 'WIP', flprn: 'Approve printer change', flppccancel: 'PPC cancel order', fgshootreq: 'Photoshoot requests', gdesk: 'Greige Desk', gdled: 'Greige ledger', gdledit: 'Greige corrections', gdappr: 'Greige approvals', gdcut: 'Cut-to-size approvals', gdpo: 'Greige PO close', gdpoappr: 'Greige close approvals', pled: 'Printer Ledger', pledadd: 'Printer Ledger entries', pledfix: 'Printer Ledger corrections',
   qcalt: 'QC — alteration out', qcret: 'QC — alteration back', vend: 'Vendor portal', mst: 'Masters', shopret: 'Shopify returns', shopbkt: 'Shopify production bucket' };
 function frRoles() {
   const menu = Object.fromEntries(frScreens().map(s => [s.tab, s.name]));

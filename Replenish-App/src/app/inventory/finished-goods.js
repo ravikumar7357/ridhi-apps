@@ -305,10 +305,11 @@ function renderFgi() {
   /* FROM QC — TO ACCEPT ONLY (core/auth.js, ME.fgAccOnly): the one list this account works, without the store's other views. */
   if (ME.fgAccOnly) {
     $('fgView').value = 'flow'; $('fgKpis').innerHTML = '';
-    ['fgView', 'fgPendBadge', 'fgiLstBadge', 'fgiCorrBadge', 'fgiOverBadge', 'fapBadge'].forEach(id => { const b = $(id); if (b && b.classList) b.classList.add('hide'); });
+    ['fgView', 'fgPendBadge', 'fgiLstBadge', 'fgiCorrBadge', 'fgiOverBadge', 'fapBadge', 'shrBadge'].forEach(id => { const b = $(id); if (b && b.classList) b.classList.add('hide'); });
   }
 
   if (typeof fapOfferView === 'function') { fapOfferView(); fapDrawBadge(); }
+  if (typeof shrSync === 'function') shrSync();
   if (typeof fgaTrimViews === 'function') fgaTrimViews();
   const view = $('fgView').value;
   if (typeof fgtSync === 'function') fgtSync(stock);
@@ -324,7 +325,7 @@ function renderFgi() {
   $('fgZeroWrap').classList.toggle('hide', view !== 'stock' || (typeof fgaOn === 'function' && fgaOn()));
   if ($('fgaView')) $('fgaView').classList.toggle('hide', view !== 'stock' || !(typeof fgaOn === 'function' && fgaOn()));
   $('fgEntry').classList.toggle('hide', !fgiCanEntry());
-  ['fgiLstBadge', 'fgiCorrBadge', 'fgiOverBadge', 'flFgBadge', 'fapBadge'].forEach(id => { const b = $(id); if (b && b.dataset) b.classList.toggle('on', b.dataset.fgview === $('fgView').value); });
+  ['fgiLstBadge', 'fgiCorrBadge', 'fgiOverBadge', 'flFgBadge', 'fapBadge', 'shrBadge'].forEach(id => { const b = $(id); if (b && b.dataset) b.classList.toggle('on', b.dataset.fgview === $('fgView').value); });
   ['fgRecvXl', 'fgIssXl'].forEach(id => { if ($(id)) $(id).classList.toggle('hide', !fgiCanEntry()); });
   /* FBA lists (28 Nov): stock goes to FBA by a list, packed on FBA Dispatch, so the two scanners leave this screen. */
   const scanners = fgiCanEntry() && !(typeof fblOn === 'function' && fblOn());
@@ -340,6 +341,7 @@ function renderFgi() {
   if (view === 'alerts') return lstRenderAlerts();
   if (view === 'fbarep' && typeof fapOn === 'function' && fapOn()) return fapRender();
   if (view === 'corr') return fgiRenderCorr();
+  if (view === 'shoot' && typeof shrOn === 'function' && shrOn()) return shrRender();
   if (view === 'over') return fgiRenderOver();
   if (view === 'flow' && typeof flowFgRender === 'function') return flowFgRender();   // Production flow (preview): From QC — to accept
   fgiRenderStock(stock);
@@ -490,7 +492,8 @@ function fgiRenderStock(stock) {
     .filter(r => !fTag || (fTag === '_none' ? !r.remark : r.remark === fTag))
     .filter(r => !$('fgAmz').value || lstOf(r.sku).st === $('fgAmz').value)
     .filter(r => !q || fgiMatches(r, q))
-    .sort((a, b) => b.current - a.current || a.sku.localeCompare(b.sku));
+    /* A SKU with a photoshoot request waiting comes first, so the store sees it (Ravi, 11 Dec). */
+    .sort((a, b) => (typeof shrAskedFirst === 'function' ? shrAskedFirst(a, b) : 0) || b.current - a.current || a.sku.localeCompare(b.sku));
   const rows = alloc ? fgaListRows(listed) : listed;
   FGI.shown = rows;
   const sought = alloc ? fgaSearchNote($('fgQ').value, rows, records) : '';
@@ -1050,6 +1053,7 @@ ptDebounce('fgQ', renderFgi);
 $('fgOpening').onclick = () => fgiOpeningOpen();
 $('fgExport').onclick = () => {
   const view = $('fgView').value;
+  if (view === 'shoot') return shrExport();
   if (view === 'stock') {
     const rows = FGI.shown || []; if (!rows.length) return;
     if (rows[0].alloc) return ptDownload('finished-goods-stock', [fgaExportHead(), ...rows.map(fgaExportRow)].map(line => line.map(csvCell).join(',')));
