@@ -213,7 +213,8 @@ function shrReturnRow(issue) {
 }
 
 /* ---- boxes ---- */
-const shrSay = (text, bad) => { $('fgMsg').className = bad ? 'err' : 'muted'; $('fgMsg').textContent = text; };
+/** The message goes under the page's own line and, while the pop-up is open, inside it too (it covers the page). */
+const shrSay = (text, bad) => [$('fgMsg'), $('shrNote')].forEach(el => { if (el) { el.className = bad ? 'err' : 'muted'; el.textContent = text; } });
 const shrWho = email => String(email || '').split('@')[0];
 const shrWhen = at => String(at || '').slice(0, 16).replace('T', ' ');
 
@@ -300,46 +301,80 @@ function shrPanelHtml(sku) {
   return `<h4>Photoshoot</h4>${waiting.concat(out).join('') || '<div class="muted">Nothing asked for or at the shoot.</div>'}${ask}`;
 }
 
-/** To do → Photoshoot requests: waiting first, then pieces at the shoot, then recent rejections. */
-function shrRender() {
+/** The Photoshoot pop-up (12 Dec, Ravi: a card over the page, not a screen of its own): waiting requests first, then pieces at the
+ *  shoot, then recent rejections. One row per entry, so the list, the search and Export all read the same rows. */
+function shrListRows() {
   const cutoff = Date.now() - SHR_REJECTED_DAYS * SHR_DAY_MS;
   const waiting = shrAll().filter(q => q.status === 'pending').sort((a, b) => String(a.at).localeCompare(String(b.at)));
   const rejected = shrAll().filter(q => q.status === 'rejected' && Date.parse(q.decidedAt) >= cutoff)
     .sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)));
   const out = shrAtShoot().sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
-  const decide = shrCanDecide();
-  const line = (when, sku, pcs, who, what, status, button) => '<tr>'
-    + `<td class="frz">${esc(shrWhen(when))}</td><td style="font-family:ui-monospace,monospace;text-align:left">${esc(obUC(sku))}</td>`
-    + ptImgCell(sku) + `<td class="num">${nf(fgiNum(pcs))}</td><td>${esc(who)}</td>`
-    + `<td style="text-align:left;white-space:normal;max-width:260px">${esc(what)}</td><td>${status}</td><td>${button}</td></tr>`;
-  const rows = waiting.map(q => line(q.at, q.sku, q.pcs, shrWho(q.by), q.note || '', '<span class="pill pill-out">waiting</span>',
-    decide ? `<button class="ghost" data-shropen="${esc(q.id)}" style="padding:2px 9px;font-size:12px">Open</button>` : ''))
-    .concat(out.map(r => line(r.createdAt, r.sku, r.qty, r.issuedFor || '', r.reason || '', '<span class="pill pill-low">at the shoot</span>',
-      decide ? `<button class="ghost" data-shrback="${esc(fgiRowId(r))}" style="padding:2px 9px;font-size:12px">Receive back</button>` : '')))
-    .concat(rejected.map(q => line(q.at, q.sku, q.pcs, shrWho(q.by), q.note || '',
-      `<span class="pill">rejected</span><div class="muted" style="font-size:11px;white-space:normal">${esc(q.rejectWhy || '')} — ${esc(shrWho(q.decidedBy))}</div>`, '')));
+  return waiting.map(q => ({ kind: 'waiting', id: q.id, when: q.at, sku: q.sku, pcs: q.pcs, who: shrWho(q.by), what: q.note || '', why: '' }))
+    .concat(out.map(r => ({ kind: 'out', id: fgiRowId(r), when: r.createdAt, sku: r.sku, pcs: r.qty, who: r.issuedFor || '', what: r.reason || '', why: '' })))
+    .concat(rejected.map(q => ({ kind: 'rejected', id: q.id, when: q.at, sku: q.sku, pcs: q.pcs, who: shrWho(q.by), what: q.note || '',
+      why: `${q.rejectWhy || ''} — ${shrWho(q.decidedBy)}` })));
+}
+const shrKindName = { waiting: 'waiting', out: 'at the shoot', rejected: 'rejected' };
+/** The rows the search box leaves in: it looks at the SKU, who asked or took, and the reason. */
+const shrSought = rows => {
+  const text = ($('shrQ').value || '').trim().toLowerCase();
+  return rows.filter(r => !text || [r.sku, r.who, r.what, r.why].some(v => String(v).toLowerCase().includes(text)));
+};
+
+function shrRender() {
+  if (!shrListOpen()) return;
+  const all = shrListRows(), rows = shrSought(all), decide = shrCanDecide();
+  const button = r => {
+    if (!decide) return '';
+    if (r.kind === 'waiting') return `<button class="ghost" data-shropen="${esc(r.id)}" style="padding:2px 9px;font-size:12px">Open</button>`;
+    return r.kind === 'out' ? `<button class="ghost" data-shrback="${esc(r.id)}" style="padding:2px 9px;font-size:12px">Receive back</button>` : '';
+  };
+  const status = r => (r.kind === 'rejected'
+    ? `<span class="pill">rejected</span><div class="muted" style="font-size:11px;white-space:normal">${esc(r.why)}</div>`
+    : `<span class="pill ${r.kind === 'waiting' ? 'pill-out' : 'pill-low'}">${shrKindName[r.kind]}</span>`);
+  const line = r => '<tr>'
+    + `<td class="frz">${esc(shrWhen(r.when))}</td><td style="font-family:ui-monospace,monospace;text-align:left">${esc(obUC(r.sku))}</td>`
+    + ptImgCell(r.sku) + `<td class="num">${nf(fgiNum(r.pcs))}</td><td>${esc(r.who)}</td>`
+    + `<td style="text-align:left;white-space:normal;max-width:260px">${esc(r.what)}</td><td>${status(r)}</td><td>${button(r)}</td></tr>`;
   const head = '<thead><tr>' + ['When', 'SKU', 'Image', 'Pieces', 'Asked by / taken by', 'For', 'Status', '']
     .map((h, i) => `<th${i === 0 ? ' class="frz"' : (i === 3 ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead>';
-  $('fgTable').innerHTML = head + '<tbody>' + (rows.join('')
-    || '<tr><td colspan="8" class="muted" style="padding:16px">No photoshoot request is waiting and no pieces are at the shoot.</td></tr>') + '</tbody>';
-  FGI.shown = waiting.concat(out, rejected);
-  shrSay(`${nf(waiting.length)} request(s) waiting · ${nf(out.reduce((n, r) => n + fgiNum(r.qty), 0))} piece(s) at the shoot`
-    + ` · rejected requests stay here for ${SHR_REJECTED_DAYS} days`);
-  ptImgFill(FGI.shown.map(r => r.sku), false, ptImgPatch);
+  const none = all.length ? 'No photoshoot entry matches the search.' : 'No photoshoot request is waiting and no pieces are at the shoot.';
+  $('shrTable').innerHTML = head + '<tbody>' + (rows.map(line).join('') || `<tr><td colspan="8" class="muted" style="padding:16px">${none}</td></tr>`) + '</tbody>';
+  const waiting = all.filter(r => r.kind === 'waiting').length;
+  const atShoot = all.filter(r => r.kind === 'out').reduce((n, r) => n + fgiNum(r.pcs), 0);
+  $('shrInfo').textContent = `${nf(waiting)} request(s) waiting · ${nf(atShoot)} piece(s) at the shoot · rejected requests stay here for ${SHR_REJECTED_DAYS} days`;
+  ptImgFill(rows.map(r => r.sku), false, ptImgPatch);
+}
+
+const shrListOpen = () => !!$('shrModal') && !$('shrModal').classList.contains('hide');
+function shrOpenList() {
+  if (!shrOn()) return;
+  $('shrNote').textContent = '';
+  $('shrModal').classList.remove('hide');
+  shrRender();
+}
+const shrCloseList = () => $('shrModal').classList.add('hide');
+
+/** Export: the rows the list shows now (search applied), the same words as on screen. */
+function shrExport() {
+  const rows = shrSought(shrListRows()); if (!rows.length) return;
+  ptDownload('photoshoot-requests', [['When', 'SKU', 'Pieces', 'Asked by / taken by', 'For', 'Status', 'Rejected because']]
+    .concat(rows.map(r => [shrWhen(r.when), r.sku, fgiNum(r.pcs), r.who, r.what, shrKindName[r.kind], r.why])).map(line => line.map(csvCell).join(',')));
 }
 
 /** On every redraw: the buttons, the list choice and the count follow the switch and the rights. */
 function shrSync() {
-  const on = shrOn(), opt = $('shrOpt');
-  if (opt) { opt.hidden = !on; opt.disabled = !on; }
-  if (!on && $('fgView').value === 'shoot') $('fgView').value = 'stock';
+  const on = shrOn();
+  if ($('fgShootList')) $('fgShootList').classList.toggle('hide', !on);
+  if (!on && shrListOpen()) shrCloseList();
   if ($('fgShootReq')) $('fgShootReq').classList.toggle('hide', !(on && shrCanAsk()));
   ['fgShootAllot', 'fgShootIssue'].forEach(id => { if ($(id)) $(id).classList.toggle('hide', on); });
   const n = on && shrCanDecide() ? shrAll().filter(q => q.status === 'pending').length : 0;
   if ($('shrBadge')) { $('shrBadge').textContent = n ? String(n) : ''; $('shrBadge').classList.toggle('hide', !n); }
+  shrRender();   // an open pop-up follows every approve, reject and receive back
 }
 
-/** A press on a request, a Receive back or a request button, in the list or the article panel. */
+/** A press on a request, a Receive back or a request button, in the pop-up list or the article panel. */
 function shrClick(e) {
   const hit = attr => { const b = e.target && e.target.closest ? e.target.closest(`[${attr}]`) : null; return b ? b.getAttribute(attr) : null; };
   const open = hit('data-shropen'); if (open) return shrOpenDecide(open);
@@ -348,4 +383,10 @@ function shrClick(e) {
 }
 
 if ($('fgShootReq')) $('fgShootReq').onclick = () => shrOpenAsk('');
-['fgTable', 'fgtPanel'].forEach(id => { if ($(id) && $(id).addEventListener) $(id).addEventListener('click', shrClick); });
+['fgTable', 'fgtPanel', 'shrTable'].forEach(id => { if ($(id) && $(id).addEventListener) $(id).addEventListener('click', shrClick); });
+if ($('fgShootList')) $('fgShootList').onclick = shrOpenList;
+if ($('shrBadge')) $('shrBadge').onclick = shrOpenList;
+if ($('shrClose')) $('shrClose').onclick = shrCloseList;
+if ($('shrExport')) $('shrExport').onclick = shrExport;
+if ($('shrQ')) $('shrQ').oninput = shrRender;
+if ($('shrRefresh')) $('shrRefresh').onclick = () => ptRefreshButton($('shrRefresh'), fgiRefresh);
