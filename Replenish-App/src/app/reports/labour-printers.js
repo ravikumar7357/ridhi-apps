@@ -14,13 +14,6 @@
 const LABP_LEVELS = ['printer', 'kind', 'fabric', 'colour'];
 const LABP = { rows: null, busy: false, error: '', open: new Set() };
 
-function labpRender() {
-  if (LABP.busy) return ptEmpty(LAB_BODY, 'Loading printer deliveries…');
-  if (LABP.error) return labpShowError();
-  if (LABP.rows === null) { labpLoad(); return ptEmpty(LAB_BODY, 'Loading printer deliveries…'); }
-  $(LAB_BODY).innerHTML = labpTable(LABP.rows);
-}
-
 async function labpLoad() {
   LABP.busy = true; LABP.error = '';
   const asked = labRangeKey();
@@ -74,58 +67,4 @@ function labpGroup(rows, field) {
   const groups = new Map();
   rows.forEach(r => { if (!groups.has(r[field])) groups.set(r[field], []); groups.get(r[field]).push(r); });
   return [...groups].sort((a, b) => b[1].length - a[1].length);
-}
-
-function labpTable(rows) {
-  const head = '<thead><tr>' + ['Printer / running-cut / fabric / colour', 'Deliveries', 'Qty (pcs or m)', 'Days to deliver', 'Ideal', 'Late %', 'Taken in %', 'Days to take in']
-    .map((h, i) => `<th${i === 0 ? ' class="frz"' : ' class="num"'}>${h}</th>`).join('') + '</tr></thead><tbody>';
-  if (!rows.length) return head + `<tr><td colspan="8" class="muted">No printer deliveries on deliveries between ${esc(LBR.from)} and ${esc(LBR.to)}.</td></tr></tbody>`;
-  return head + labpLevelRows(rows, 0, '') + '</tbody>' + labpReceivers(rows);
-}
-
-/** One level of the tree; an opened row shows the next level under it. */
-function labpLevelRows(rows, depth, parentKey) {
-  const field = LABP_LEVELS[depth];
-  return labpGroup(rows, field).map(([name, list]) => {
-    const key = parentKey + '|' + name;
-    const last = depth === LABP_LEVELS.length - 1;
-    const open = !last && LABP.open.has(key);
-    const f = labpFigures(list), fig = v => (v === null ? '—' : nf(v));
-    const mark = last ? '' : (open ? '▾ ' : '▸ ');
-    return `<tr${last ? '' : ` class="labp-row" data-labp="${esc(key)}" style="cursor:pointer${depth === 0 ? ';font-weight:700' : ''}"`}>
-      <td class="frz" style="padding-left:${8 + depth * 18}px">${mark}${esc(name)}</td>
-      <td class="num">${nf(f.deliveries)}</td><td class="num">${nf(Math.round(f.qty))}</td>
-      <td class="num" style="font-weight:700">${fig(f.usual)}</td><td class="num">${fig(f.ideal)}</td>
-      <td class="num"${f.latePct > 50 ? ' style="color:var(--bad)"' : ''}>${fig(f.latePct)}</td>
-      <td class="num">${fig(f.takenPct)}</td><td class="num">${fig(f.daysToTake)}</td></tr>`
-      + (open ? labpLevelRows(list, depth + 1, key) : '');
-  }).join('');
-}
-
-/** Who on our side takes the printers' goods in, and how quickly. */
-function labpReceivers(rows) {
-  const taken = rows.filter(r => r.acceptedOn && r.receiver);
-  if (!taken.length) return '';
-  return '<tbody><tr><td colspan="8" style="font-weight:700;padding-top:14px">Taken in by (our side)</td></tr>'
-    + labpGroup(taken, 'receiver').map(([who, list]) => {
-      const f = labpFigures(list);
-      return `<tr><td class="frz" style="padding-left:26px">${esc(who)}</td><td class="num">${nf(f.deliveries)}</td>
-        <td class="num">${nf(Math.round(list.reduce((s, r) => s + (r.accepted || 0), 0)))}</td><td colspan="4"></td>
-        <td class="num">${f.daysToTake === null ? '—' : nf(f.daysToTake)}</td></tr>`;
-    }).join('') + '</tbody>';
-}
-
-function labpShowError() {
-  $(LAB_BODY).innerHTML = `<tbody><tr><td class="bad">Could not load Labour · printers: ${esc(LABP.error)}
-    <button type="button" id="labpRetry" style="margin-left:8px">Try again</button></td></tr></tbody>`;
-}
-
-/** Click on the table while the printer view is showing (passed on by reports/labour-page.js). */
-function labpClick(e) {
-  if (e.target.closest('#labpRetry')) { LABP.error = ''; LABP.rows = null; return labpRender(); }
-  const row = e.target.closest('tr.labp-row');
-  if (!row) return;
-  const key = row.getAttribute('data-labp');
-  if (LABP.open.has(key)) LABP.open.delete(key); else LABP.open.add(key);
-  labpRender();
 }
