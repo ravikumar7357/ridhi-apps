@@ -47,7 +47,7 @@ async function page(pt, wb, o) {
 const DATA = /^Red in Excel|^Required|^Conditionally required|^No price|^UPC|^Fulfilment|^Size: choose the size word/;
 async function flow(pt, wb, o) {
   const C = await page(pt, wb, o);
-  await C.cnGenerate();
+  await C.cnGenerate({ ai: true });
   const g = C.cnS().gen;
   await C.cnUse();
   await C.cwClick({ dataset: { cw: 'next' }, disabled: false });
@@ -177,13 +177,15 @@ const badIn = (C, list, m) => list.map(([w, t]) => [w, C.pmBad(t, m, { kw: /kw$/
     Object.assign(C.cwWb(), { colours: 'Rose', sizes: '60x60' }); C.cwSync();
     await C.clPrepare();
     const a = C.getCL().ai;
-    ok('Prepare before the answer: no method words in the prepared texts (the copied "Hand Block Print" is not assumed)', !C.pmHits([a.title.text, a.bullets.text.join(' '), a.desc.text, a.hl ? a.hl.text : '', a.kw.text].join(' ')).some(x => C.PM_KINDS.includes(x.k)), a.title.text);
+    // (13 Dec 2026) the ditto: the Copy-from SKU's title word for word — how it is made is OUR value only once answered
+    ok('Prepare before the answer: the Copy-from SKU\'s title word for word — its "Hand Block Print" stays (Step 2 asks; nothing assumed for us)', /Hand Block Print/.test(a.title.text) && a.title.by === 'model', a.title.text);
     C.pmSet('digital');
     const t = C.getCL().ai.title.text;
     ok('Yes for another method (Digital print): the prepared title follows it at once', !/block/i.test(t), t);
     await C.clPrepare();
     const a2 = C.getCL().ai, j2 = [a2.title.text, a2.bullets.text.join(' '), a2.desc.text, a2.hl ? a2.hl.text : '', a2.kw.text].join(' ');
-    ok('Prepare again: the copied hand block text rewritten — "Digital Print" in the title, no block / handmade / artisan anywhere', /Digital Print/.test(a2.title.text) && !/block|handmade|handcraft|artisan|wooden/i.test(j2), a2.title.text + ' :: ' + (j2.match(/.{30}(?:block|handmade|handcraft|artisan|wooden).{30}/i) || [''])[0]);
+    const pmLeft = C.pmRowProblems({ key: 'x', over: {} }, { title: a2.title.text, bullets: a2.bullets.text, desc: a2.desc.text, hl: a2.hl ? a2.hl.text : '', kw: a2.kw.text });
+    ok('Prepare again (Digital print answered): "Digital Print" in the title (our value, like the colour) — the copied sentences are not rewritten: each one with another method\'s words is shown with "Change to digital print" / "Take it out"', /Digital Print/.test(a2.title.text) && !/block/i.test(a2.title.text) && a2.bullets.by === 'model' && pmLeft.every(p => p.f !== 'title') && (!pmLeft.length || /Change to digital print/.test(C.pmActHtml(pmLeft[0], 'x'))), a2.title.text + ' :: ' + pmLeft.map(p => p.msg).join(' | '));
     // the family's children disagree → said, never chosen
     const kids = [{ sku: 'A', t: 'Ridhi Red Hand Block Print Tablecloth' }, { sku: 'B', t: 'Ridhi Blue Embroidered Tablecloth' }, { sku: 'C', t: 'Ridhi Rose Hand Block Print Tablecloth' }];
     ok('a listing naming two methods: no suggestion of one (pmListingKind: Hand block + Embroidered)', C.pmListingKind({ t: 'Ridhi Red Tablecloth', bl: ['Hand block printed and embroidered by hand.'] }).k === '');

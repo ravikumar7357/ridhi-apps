@@ -102,16 +102,21 @@ const allText = c => [c.title, ...(c.bullets || []), c.desc, c.hl, c.kw].join(' 
   console.log('== checks per row (Check rows, "Text") ==');
   fresh(); C.ffCheck();
   let warns = C.getFF().checked.warns.filter(w => w.col === 'Text');
-  ok('every row\'s text passes every check: no "Text" warning', warns.length === 0, warns);
+  // (13 Dec 2026) never cut by itself: a bullet over 450 (the size list made bullet 1 longer) → "Shorten" in Check rows, one click for every row
+  ok('a bullet over 450 is never cut by itself: "Lengths: bullet 1 (N) not 300–450 characters" with [Shorten]', warns.length > 0 && warns.every(w => /^Lengths: bullet 1 \(\d+\) not 300–450 characters$/.test(w.msg) && w.act && w.act.fit && w.act.fit.some(a => a.k === 'bshort')), warns.map(w => w.sku + ': ' + w.msg));
+  C.ffClick({ dataset: { ff: 'fit', ffV: 'bshort' } });
+  fresh(); C.ffCheck();
+  warns = C.getFF().checked.warns.filter(w => w.col === 'Text');
+  ok('…[Shorten] clicked → every row\'s text passes every check: no "Text" warning', warns.length === 0 && kids().every(r => C.ffContent(r).bullets[0].length <= 450), warns);
   L.getStep = null; L.step = 3; C.clDraw(); let h = C.el('clPane').innerHTML;
   ok('…each row carries "Text ✓" in step 3', (h.match(/data-rx-tag[^>]*>Text ✓/g) || []).length === 6, (h.match(/data-rx-tag[^<]*/g) || []).slice(0, 3));
   ok('…no ✨ rewrite button (nothing fails)', !/data-rx-fix/.test(h));
   // a row edited by hand to name another colour → a warning, its mark, the button with its cost; the AI is never called by itself
   const k70 = rowOf('Blue', '70 Round').key, c70 = C.ffContent(rowOf('Blue', '70 Round'));
-  s().over[k70] = Object.assign({}, s().over[k70], { bullets: c70.bullets.slice(0, 6).concat([c70.bullets[6] + ' It looks lovely with our Green napkins.']) });
+  s().over[k70] = Object.assign({}, s().over[k70], { bullets: c70.bullets.slice(0, 4).concat([c70.bullets[4] + ' It looks lovely with our Green napkins.']) });
   fresh(); C.ffCheck();
   warns = C.getFF().checked.warns.filter(w => w.col === 'Text');
-  ok('a row naming another colour: "Bullet 7: names Green (not this row\'s colour)" on that row only', warns.length === 1 && warns[0].key === k70 && /^Bullet 7: names Green \(not this row's colour\)$/.test(warns[0].msg), warns);
+  ok('a row naming another colour: "Bullet 5: names Green (not this row\'s colour)" on that row only', warns.length === 1 && warns[0].key === k70 && /^Bullet 5: names Green \(not this row's colour\)$/.test(warns[0].msg), warns);
   C.clDraw(); h = C.el('clPane').innerHTML;
   ok('…its mark "Text ⚠ 1", the other 5 rows "Text ✓"', (h.match(/data-rx-tag[^>]*>Text ⚠ 1/g) || []).length === 1 && (h.match(/data-rx-tag[^>]*>Text ✓/g) || []).length === 5);
   const btn = (h.match(/<div class="rx-fix" data-rx-fix>[^]*?<\/div>/) || [''])[0];
@@ -122,14 +127,14 @@ const allText = c => [c.title, ...(c.bullets || []), c.desc, c.hl, c.kw].join(' 
   // an answer that still fails a check is not used
   AIR.rewrite = () => 'It looks lovely with our Red napkins.';
   let res = await C.rxFix();
-  ok('✨ clicked, the answer still names another colour: not used, said', res.n === 0 && /still failed a check/.test(C.getFF().msg) && /Green napkins/.test(s().over[k70].bullets[6]), [res, C.getFF().msg]);
+  ok('✨ clicked, the answer still names another colour: not used, said', res.n === 0 && /still failed a check/.test(C.getFF().msg) && /Green napkins/.test(s().over[k70].bullets[4]), [res, C.getFF().msg]);
   const q1 = AIR.calls.filter(q => q.task === 'mix_rewrite').pop(), d1 = JSON.parse(q1.d);
   ok('…one small question for the row: the sentence, what to leave out (Green), the row\'s own colour and size', d1.items.length === 1 && /Green napkins/.test(d1.items[0].text) && d1.items[0].drop.includes('Green') && d1.ours.colour === 'Blue' && d1.ours.size === '70 Round', d1);
   AIR.rewrite = null;
   res = await C.rxFix();
   warns = C.getFF().checked.warns.filter(w => w.col === 'Text');
-  ok('✨ again, a good answer: the sentence rewritten in that row only, checked again → no warning', res.n === 1 && !/Green/.test(s().over[k70].bullets[6]) && /candles and fresh flowers/.test(s().over[k70].bullets[6]) && warns.length === 0, [res, s().over[k70].bullets[6], warns]);
-  ok('…its heading and other sentences kept', s().over[k70].bullets[6].startsWith(c70.bullets[6].split(' - ')[0] + ' - ') && s().over[k70].bullets[6].includes(c70.bullets[6].split(' - ')[1].slice(0, 60)));
+  ok('✨ again, a good answer: the sentence rewritten in that row only, checked again → no warning', res.n === 1 && !/Green/.test(s().over[k70].bullets[4]) && /candles and fresh flowers/.test(s().over[k70].bullets[4]) && warns.length === 0, [res, s().over[k70].bullets[4], warns]);
+  ok('…its heading and other sentences kept', s().over[k70].bullets[4].startsWith(c70.bullets[4].split(' - ')[0] + ' - ') && s().over[k70].bullets[4].includes(c70.bullets[4].split(' - ')[1].slice(0, 60)));
   ok('…no page error', !C.errors.length, C.errors);
 
   console.log('== the backend without mix_rewrite: the button greyed, said why ==');

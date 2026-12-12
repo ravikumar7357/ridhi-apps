@@ -689,3 +689,75 @@ Tests:
   - a new listing: no pattern.
 - `tests/create-family-parent-test.js` section 3: an existing family keeps its own form (RTC-148-6060); the new-form checks run for a
   new family.
+
+## The model = the "Copy from this SKU" listing: SKUs, title, highlights, bullets (13 Dec 2026, `src/app/listing/sku-pattern.js`, `src/app/listing/text-model.js`)
+
+This applies to every category and both brands. In an Existing listing the model is the SKU in "Copy from this SKU", read with "Read
+every attribute". In a New listing the Reference ASIN plays the same part.
+
+**The SKU is built from the Copy-from SKU (`skpParse`, `skpPattern`, `skpSku`).**
+- The prefix is the letters before the first number: CPCRU-078-60120 → "CPCRU"; RTC-148-6090 → "RTC".
+- The dash rule: a new child SKU is prefix + our colour code + "-" + our size code, with no "-" right after the prefix. The size is
+  written the way the Copy-from SKU writes sizes; a round size follows the family's round sizes. Examples:
+  - CPCRU-078-60120, colour 305, 60x90 → CPCRU305-6090;
+  - RTC-148-6090, colour 101, 60x60 → RTC101-6060;
+  - colour 305, 90 Round → RTC305-6R.
+- A Copy-from SKU with a running number and no colour or size in it (R-TBG-508) → the family's numbers continue in the family's form:
+  R-TBG-509, skipping every number used by either brand.
+- A prefix typed in step 3 wins over a running number (`skpPfxTyped`): our rule with that prefix ("the prefix you typed wins").
+- The line above the SKUs names the rule used, for example "Built like CPCRU-078-60120 — prefix CPCRU + our colour code + “-” + the size
+  the way it writes its 60x120 → 60120 · the dash rule: no “-” after the prefix → new: CPCRU305-6090, …".
+- Parent: under an existing parent (the Parent SKU box), that parent is used. A new family's parent is offered as prefix + design name +
+  "-P" (CPCRUMARIGOLD-P), one click; it is never filled by itself.
+- Clashes are checked against both brands and the file; RTC-148-6090 = RTC148-6090. A typed SKU or Starting SKU still wins, with
+  "Use <dash-rule SKU>?" in one click. Existing SKUs on Amazon are never renamed.
+
+This reverses the 12 Dec 2026 (3rd) rule above that an existing family keeps its own dashes (RTC-148-6060): the dash rule now applies
+in existing families too, and the running-number form is kept only for families that number their children.
+
+**The text is a ditto of the model (`tmSrc`, `tmOurs`, `tmFive`; create-listing.js `clAiWrite` ditto, create-new.js `cnDitto`).**
+- Title: the model's title word for word, with only our values changed: colour, size, shape, pack ("Set of 6") and design name
+  (`tmDesignIn` reads it from the parent SKU, e.g. CPCRULOTUS-P → "Lotus"). It is cut to 74 or less only when our values make it longer.
+  A title under 60 is never made longer by itself: Check rows offers "Make it longer (true words)" (`ffTitleKept`).
+- Parent row: the model's title without colour and size; its bullets, Item Highlights, description and search terms are the first child's.
+- Item Highlights: the model's, the same for every row, with only our values changed.
+- Bullets: exactly 5 for every category, linens too, in the model's headings and order.
+  - More than 5 → its first 5 ("the model has 7 bullets — its first 5 kept; left out: …").
+  - Fewer → its own bullets, plus ours written in its heading style for the topics it lacks, and the note says which ones were added.
+- Description and search terms: copied, with only our values changed.
+- "Prepare" (Existing) and "Prepare from <SKU>" (New) both do this. ✨ Ask the AI is a separate button. With Follow the family on,
+  "✨ AI write" asks the AI in the family's format (`clPrepare({ ai: true })`).
+- Print method: when step 2's "How is it made?" is answered, only the title's method words follow the answer (`clPmTitle`). Sentences
+  that name another method are listed in Check rows with "Change to …".
+
+**Checks stay; nothing is rewritten silently.** A sentence that fails a check is shown in Check rows with its fix:
+- a claim we never make ("best") → "Take it out";
+- another product → "Replace this sentence";
+- an out-of-season word → "Fix".
+Lengths are fitted only after their button (`ffS().fit`, `tmFitOk`):
+- "Add true sentences": bullets under 300, a description under 800;
+- "Shorten": bullets over 450;
+- "Fit to 100–125": Item Highlights;
+- "Make it longer": a title under 60.
+Only colours and sizes we sell are named (row-text.js, as before).
+
+**A better sibling is only an offer (`tmPick`, `tmRefPick`).** When the Copy-from SKU breaks one of our rules, it stays the model. A
+sibling that follows every rule is offered with "Use <SKU> as the model?". If no sibling follows every rule, the one that breaks fewer
+rules is offered, never one with thinner text. The click makes it the model ("picked by you").
+
+No backend change; nothing is sent to Amazon.
+
+Tests:
+- `tests/create-copyfrom-test.js` (74 checks):
+  - SKUs: CPCRU-078-60120 → CPCRU305-6090 for 3 colours × 2 sizes; RTC-148-6090 → RTC101-6060 and a round RTC305-6R; R-TBG-508 →
+    R-TBG-509 / R-TBG-511; a typed prefix wins;
+  - parents and clashes: the existing parent used; CPCRUMARIGOLD-P offered and taken in one click; the clash RTC-148-6090 = RTC148-6090
+    and a clash across brands;
+  - text: title ditto and parent title; Item Highlights identical except our values; 7 bullets → its first 5; 3 bullets → 5 (2 filled,
+    listed); "best" shown with "Take it out";
+  - every category: tablecloth, rug, cushion, tote bag, basket;
+  - the New listing with a Reference ASIN; nothing sent.
+- Updated to these rules: `create-ditto-test.js`, `family-format-test.js`, `create-row-text-test.js`, `create-family-parent-test.js`,
+  `create-template-words-test.js`, `create-sku-seq-test.js` and the create-* tests that now expect 5 bullets.
+- `tests/fixtures/tablecloth-writing-golden.json` is regenerated: its bullets are now 5; the titles, highlights, description and
+  keywords are unchanged.

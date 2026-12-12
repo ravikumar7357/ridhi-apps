@@ -5707,6 +5707,8 @@
   .ff-usesku{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin-left:4px}
   /* (12 Dec 2026) Create Listing — the model every child's text copies (text-model.js) */
   .tm-why{font-size:12px;margin:4px 0;padding:4px 8px;border-radius:6px;background:var(--panel-2,rgba(0,0,0,.03))}
+  /* (13 Dec 2026) the SKU rule line and the model line: a full row above the SKU boxes (sku-pattern.js, text-model.js) */
+  .ff-sk-grid>.ff-skp,.ff-sk-grid>.tm-why{flex-basis:100%;font-size:12px}
   .tm-why.ff-ok{color:var(--ok)}
   .tm-why.ff-warn{color:var(--warn-ink,var(--warn))}
   .ff-usesku button,[data-ff-paroffer]{min-height:0;padding:1px 8px;font-size:11.5px}
@@ -46224,7 +46226,9 @@ function aiTextSwap(value, F, what) {
     let s = String(s0 || '');
     const where = Array.isArray(value) ? `bullet ${i + 1}` : what || 'the description';
     // (5 Dec 2026) the old colour as this text writes it (the whole name, else a shorter form: "Steel Blue" for "Light Steel Blue")
-    const oldAt = F.old.colour && F.colour ? aiColourAt(s, F.old.colour, { now: F.colour }) : '';
+    // (13 Dec 2026) …else the form the copied title writes it in (F.old.at: "Sage" for "Natural Sage") — the same colour in its other texts
+    let oldAt = F.old.colour && F.colour ? aiColourAt(s, F.old.colour, { now: F.colour }) : '';
+    if (!oldAt && F.old.colour && F.colour && F.old.at && !aiHasPhrase(F.colour, F.old.at) && aiHasPhrase(s, F.old.at)) oldAt = s.match(aiWordRe(F.old.at))[2];
     if (oldAt) {
       s = s.replace(aiWordRe(oldAt, 'gi'), (m, p, w) => p + (w === w.toLowerCase() ? F.colour.toLowerCase() : aiCapW(F.colour)));
       // "An Indigo …" → "A Natural …" (and back): the article before the colour follows its first letter
@@ -47726,6 +47730,12 @@ function clCloneTake(sku, m, fromAmazon) {
     msg: fromAmazon ? `Copied from ${sku}, read from Amazon (it is not in the listing cache): product type ${m.pt || '—'}${m.psku ? ', parent ' + m.psku : ''}${m.theme ? ', theme ' + m.theme : ''}, every attribute (pictures and the product identifier are not copied). Type the new SKU, its colour / size and price.`
       : `Copied from ${sku}: product type ${m.pt || '—'}${m.psku ? ', parent ' + m.psku : ''}${m.theme ? ', theme ' + m.theme : ''}. Type the new SKU, its colour / size and price — or read every attribute from Amazon.` });
   if (keepPar) Object.assign(CL, keepPar);
+  // (13 Dec 2026) THE MODEL'S OWN TEXT, as copied (text-model.js tmSrc): title, bullets, description, search terms and Item Highlights —
+  // every row is a ditto of it; what is chosen later (Use all, edits) never changes it
+  const hlA = (attrs.title_differentiation || []).map(v => String((v && v.value) || '').trim()).filter(Boolean).join(' ');
+  const pnA = ((attrs.pattern_name || attrs.pattern || [])[0] || {}).value || '';
+  CL.srcText = { t: m.t || '', bl: (m.bl || []).map(x => String(x || '').trim()).filter(Boolean), d: m.d || '', kw: m.kw || '', hl: hlA || (Array.isArray(m.hl) ? m.hl.join(' ') : String(m.hl || '')).trim(),
+    psku: m.psku || '', design: String(pnA || '').trim() };
   // the steps: our basics from THIS SKU only (brand, product name, material) — colour and size stay empty, the SKU's only as a placeholder
   if (clWizardOn() && typeof cwWb === 'function') {
     const wb = cwWb(), one = k => { const v = (attrs[k] || [])[0]; return v && v.value != null ? String(v.value) : String(va[k] || ''); };
@@ -47907,13 +47917,27 @@ const clFromFamily = name => !String((CL.fields || {})[name] || '').trim() && !C
  *  size are typed and the SKU was really copied; only the size pattern — never "the next number" (that gave RTC211-80121). ----- */
 // (11 Dec 2026, 3rd) RTC-148-6090 and RTC148-6090 are one SKU (flat-file.js ffTaken)
 const clTaken = sku => !!sku && typeof ffTaken === 'function' ? ffTaken(sku) : !!sku && (['SP', 'CPC'].some(b => ((typeof HEALTH !== 'undefined' && HEALTH[b] && HEALTH[b].rows) || []).some(r => r.sku === sku)) || (typeof lmGet === 'function' && !!lmGet(sku)));
+// (13 Dec 2026) the colour's code typed in step 2 ("Saffron = 305"), '' none
+function clColourCode(colour) {
+  try {
+    const lines = typeof cwWb === 'function' && CL.wb ? cwWb().colours : typeof ffS === 'function' ? ffS().colours : '';
+    const hit = (typeof ffColours === 'function' ? ffColours(lines) : []).find(x => String(x.colour).toLowerCase() === String(colour || '').toLowerCase());
+    return hit ? String(hit.code || '').trim() : '';
+  } catch (e) { return ''; }
+}
 /** → { sku, why, taken } or null. */
 function clSkuSuggest() {
   if (!CL.src || CL.cloned !== CL.src) return null;
-  // (12 Dec 2026, 3rd) a family that numbers its SKUs (R-TBG-508): the next free number, its own form (sku-pattern.js)
+  // (13 Dec 2026) built like the Copy-from SKU (sku-pattern.js): a running number (R-TBG-508) → the next free number in its form; colour +
+  // size (CPCRU-078-60120) → its prefix + OUR colour code + "-" + our size the way it writes sizes (CPCRU305-6090) — the dash rule
   const skp = typeof skpPattern === 'function' ? skpPattern() : null;
-  if (skp && skp.kind === 'run') { const sku = skpRunner(skp, new Set())(); if (sku) return { sku, why: `the family's pattern: ${skpLabel(skp)} (last ${skp.lastSku})`, taken: clTaken(sku) }; }
+  if (skp && skp.kind === 'run' && !skpPfxTyped()) { const sku = skpRunner(skp, new Set())(); if (sku) return { sku, why: `built like ${CL.src}: a running number ${skpLabel(skp)} (last ${skp.lastSku})`, taken: clTaken(sku) }; }
   if (!CL.colour || !CL.size) return null;
+  if (skp && skp.kind === 'cs' && typeof skpSku === 'function') {
+    const c = clColourCode(CL.colour);
+    const sku = c ? skpSku(skp, { colour: CL.colour, code: c }, CL.size) : '';
+    if (sku) return { sku, why: `built like ${CL.src}: prefix + colour code ${c} + “-” + size (the dash rule)`, taken: clTaken(sku) };
+  }
   const F = clF();
   const src = String(CL.src);
   // the clone's size: its size attribute, else the size its title names
@@ -47931,7 +47955,7 @@ function clSkuSuggest() {
       // (2 Dec 2026) a round size: our code for it (60 → 4R …), the diameter never twice
       const code = F.round && typeof ffRoundCode === 'function' ? ffRoundCode(F.nums[0]) : n.join('');
       // (11 Dec 2026, 3rd) a new SKU: no "-" after the prefix (RTC-211-6090's family → RTC211-…)
-      const made = src.slice(0, m.index + m[1].length) + code + src.slice(m.index + m[0].length), sku = typeof ffSkuNew === 'function' && !(skp && typeof skpInFamily === 'function' && skpInFamily()) ? ffSkuNew(made) : made;
+      const made = src.slice(0, m.index + m[1].length) + code + src.slice(m.index + m[0].length), sku = typeof ffSkuNew === 'function' ? ffSkuNew(made) : made;
       if (made !== src) return { sku, why: `the family's pattern: ${src} is ${CL.srcSize}`, taken: clTaken(sku) };
     }
   }
@@ -48113,8 +48137,31 @@ function clNowOf(field, F) {
   try { return aiTextSwap(v, F, field === 'kw' ? 'the search terms' : undefined).value; } catch (e) { return v; }
 }
 /** Sellora's own fixes on a field's text — the AI's answer, or (no AI) the clone's text: { text, fixed, left, diff, cleaned }. */
-function clFix(field, text, c, F) {
+function clFix(field, text, c, F, o) {
   const s = { text, fixed: [], left: [], cleaned: [], putBack: [] };
+  // (13 Dec 2026) THE DITTO: the model's own text with ONLY our values changed (colour, size, shape, pack) — the title cut to 74 when our
+  // values make it longer; never made longer, reordered, its words or seasons changed (Check rows shows those with their fix)
+  if (o && o.ditto) {
+    // the model's design name and pack → ours first (text-model.js tmOurs), then the colour / size / shape
+    let ouFixed = [];
+    try {
+      if (o.T && typeof tmOurs === 'function') {
+        const ou = (Array.isArray(s.text) ? s.text : [s.text]).map(x => tmOurs(x, o.T));
+        s.text = Array.isArray(s.text) ? ou.map(x => x.text) : ou[0].text;
+        ouFixed = [...new Set(ou.flatMap(x => x.fixed))];
+      }
+    } catch (e) { ouFixed = []; }
+    try {
+      if (field === 'title') {
+        const af = aiTitleAutoFix(s.text, F, c); s.text = af.text; s.fixed = af.fixed;
+        const mp = typeof tmParts === 'function' && typeof tmModel === 'function' ? tmParts(tmModel()) : null;
+        if (typeof cpyTitleShape === 'function' && (typeof cnTextile !== 'function' || cnTextile(CL.pt))) { const sh = cpyTitleShape(s.text, (F && F.fmt) || CL.size, mp && !mp.shape ? { add: false } : undefined); s.text = sh.text; s.fixed = s.fixed.concat(sh.fixed); }
+        if (typeof tmTitleFit === 'function' && s.text) { const tf = tmTitleFit(s.text, { colour: CL.colour, size: CL.size }, { grow: false, claims: false }); if (tf.text !== s.text) { s.text = tf.text; s.fixed = s.fixed.concat(tf.fixed); } }
+      } else if (typeof aiTextSwap === 'function') { const sw = aiTextSwap(s.text, F, field === 'kw' ? 'the search terms' : field === 'hl' ? 'Item Highlights' : undefined); s.text = sw.value; s.fixed = sw.fixed; s.left = sw.left; }
+    } catch (e) { /* shown as written; the checks still run */ }
+    s.fixed = [...new Set(ouFixed.concat(s.fixed || []))];
+    return s;
+  }
   try {
     if (field === 'title' && typeof aiTitleAutoFix === 'function') {
       const af = aiTitleAutoFix(s.text, F, c); s.text = af.text; s.fixed = af.fixed;
@@ -48159,6 +48206,10 @@ async function clAiWrite(o) {
   if ((!ai && !o.prep) || !CL.src) return null;
   CL.busy = o.prep ? 'prep' : 'ai';
   clDraw();
+  // (13 Dec 2026) THE DITTO: the model's own text (the Copy-from SKU, or the sibling picked — text-model.js tmSrc) and its colour / size
+  // (what the swap replaces)
+  const T = o.ditto && o.prep && typeof tmSrc === 'function' ? tmSrc() : null;
+  if (T) { Object.assign(CL, { srcTitle: T.t || CL.srcTitle, srcColour: T.colour || CL.srcColour, srcSize: T.size || CL.srcSize }); if (typeof clF === 'function') clF.k = ''; }
   const c = clWithCat(() => clCtx());
   const words = clKeep(c).map(p => p.text).filter(w => !(typeof pmBad === 'function' && pmBad(w, typeof pmNow === 'function' ? pmNow() : null).length));
   let avoid = typeof aiAvoid === 'function' ? aiAvoid(c) : [];
@@ -48196,16 +48247,27 @@ async function clAiWrite(o) {
     } else if (CL.aiNote) r = { ok: false, reason: CL.aiNote };
     if (r && r.ok) {
       const v = r.result || {};
-      const text = task === 'title' ? v.title || '' : task === 'bullets' ? (v.bullets || []) : task === 'description' ? v.description || '' : v.kw || '';
+      const text = task === 'title' ? v.title || '' : task === 'bullets' ? (v.bullets || []).slice(0, 5) : task === 'description' ? v.description || '' : v.kw || '';   // (13 Dec 2026) 5 bullets
       CL.ai[field] = Object.assign(clFix(field, text, c, F), { style: r.style || null, cost: r.costUsd, by: 'ai' });
     } else if (o.prep) {
       // Prepare listing without the AI (not set up, or it failed): our rules' writing (the title: the clone's own, fixed by the same rules)
       // (12 Dec 2026, 2nd) DITTO: the model's own text of the field (only our values swapped); our writing only where the model has none
-      const own = o.ditto && field !== 'title' && (field === 'bullets' ? CL.bullets.some(b => String(b || '').trim()) : !!String(CL[field] || '').trim());
-      const mine = !own && cw && field !== 'title' && (field === 'bullets' ? cw.bullets.length : String(cw[field] || '').trim());
-      const fx = !mine ? clFix(field, clNowOf(field, field === 'kw' ? F : null), c, F)
-        : field === 'kw' ? clKwRules(c, cw.kw, F) : clFix(field, cw[field], c, F);
-      CL.ai[field] = Object.assign(fx, { by: own ? 'model' : 'rules', written: !!mine, why: r && r.reason ? r.reason : '' });
+      // (13 Dec 2026) the title too, word for word (cut to 74 only); EXACTLY 5 bullets — its first 5, the missing ones ours in its heading
+      // style (tmFive, said on the card); nothing else rewritten
+      const mt = T ? (field === 'title' ? T.t : field === 'bullets' ? T.bl : field === 'desc' ? T.d : T.kw) : null;
+      const own = !!T && (Array.isArray(mt) ? mt.length > 0 : !!String(mt || '').trim());
+      if (own) {
+        // fewer than 5: our rules' bullets on the topics it has not got (every topic we write, not only its headings), in its style
+        let pool = cw && cw.bullets ? cw.bullets : [];
+        if (field === 'bullets' && mt.length < 5 && cwx) { try { const w5 = cpyWrite(Object.assign({}, cwx, { heads: null, bodies: null, fx: Object.assign({}, cwx.fx || {}, { count: 5 }) })); if (w5.bullets.length) pool = pool.concat(w5.bullets); } catch (e) { /* the format's own */ } }
+        const five = field === 'bullets' && typeof tmFive === 'function' ? tmFive(mt, pool) : null;
+        CL.ai[field] = Object.assign(clFix(field, five ? five.bl : mt, c, F, { ditto: true, T }), { by: 'model', written: false, why: r && r.reason ? r.reason : '' }, five ? { five, fiveFrom: T.sku } : {});
+        continue;
+      }
+      const mine = cw && field !== 'title' && (field === 'bullets' ? cw.bullets.length : String(cw[field] || '').trim());
+      const fx = !mine ? clFix(field, field === 'bullets' ? clNowOf(field, null).slice(0, 5) : clNowOf(field, field === 'kw' ? F : null), c, F)
+        : field === 'kw' ? clKwRules(c, cw.kw, F) : clFix(field, field === 'bullets' ? cw.bullets.slice(0, 5) : cw[field], c, F);
+      CL.ai[field] = Object.assign(fx, { by: 'rules', written: !!mine, why: r && r.reason ? r.reason : '' });
     } else CL.ai[field] = { err: (r && r.reason) || 'AI not set up yet' };
   }
   // (4 Dec 2026) the AI's bullets with other headings than the brand + category style (no family followed): our rules' bullets, said why
@@ -48221,15 +48283,24 @@ async function clAiWrite(o) {
   }
   // Item Highlights: our rules' (Use all puts it in the box; never the title again) — (12 Dec 2026, 2nd) DITTO: the model's own, only our
   // values swapped (a family's: family-format.js fyPrepare), when it has them and they do not repeat the title
-  const h0 = o.ditto && !(typeof fyActive === 'function' && fyActive()) ? String((CL.fields || {}).title_differentiation || '').trim() : '';
+  // (13 Dec 2026) the model's own Item Highlights, the same for every row with only our values changed — a title word it repeats is shown
+  // with its fix (Check rows "Take the repeated parts out"), never a reason to write other ones
+  const h0 = T ? String(T.hl || '').trim() : '';
   let hm = '';
-  if (h0) { try { hm = typeof aiTextSwap === 'function' && F ? aiTextSwap(h0, F, 'Item Highlights').value : h0; } catch (e) { hm = h0; } }
-  if (hm && typeof cpyHlRepeats === 'function' && cpyHlRepeats(hm, (CL.ai.title && CL.ai.title.text) || CL.title).length) hm = '';
-  if (hm) CL.ai.hl = { text: hm, by: 'model', fixed: [], left: [] };
+  if (h0) { try { hm = typeof tmOurs === 'function' ? tmOurs(h0, T).text : h0; hm = typeof aiTextSwap === 'function' && F ? aiTextSwap(hm, F, 'Item Highlights').value : hm; } catch (e) { hm = h0; } }
+  const hrep = hm && typeof cpyHlRepeats === 'function' ? cpyHlRepeats(hm, (CL.ai.title && CL.ai.title.text) || CL.title) : [];
+  if (hm) CL.ai.hl = { text: hm, by: 'model', fixed: [], left: hrep.length ? [`Item Highlights repeat title words: ${hrep.join(', ')} — Check rows: "Take the repeated parts out"`] : [] };
   else if (cw && cw.hl) CL.ai.hl = { text: cw.hl, by: 'rules', written: true, fixed: [], left: [] };
   CL.busy = '';
   clDraw();
   return CL.ai;
+}
+/** (13 Dec 2026) A ditto title's method words → the method answered in Step 2 (print-method.js pmFixTitle); none answered: unchanged. */
+function clPmTitle(o) {
+  if (!o || o.err || !o.text || typeof pmKey !== 'function' || !pmKey() || typeof pmFixTitle !== 'function') return o;
+  const r = pmFixTitle(o.text, pmNow());
+  if (r.text !== o.text) { o.text = r.text; o.fixed = [...new Set((o.fixed || []).concat(r.fixed))]; }
+  return o;
 }
 // (3 Dec 2026) our written search keywords through the one word rule (aiKwClean) — nothing put back from the copied SKU's own terms
 function clKwRules(c, text, F) {
@@ -48284,7 +48355,9 @@ function clAiUseAll() {
  *  the box is empty), the required fields (read once), the safe fields from the family, item_shape from the size, and the title, bullets,
  *  description and search terms in one go (the AI when it is set up, else the clone's text) — each fixed by our rules, each with its own
  *  Use it, plus Use all. Nothing is sent: Check with Amazon → approve stays the only way. */
-async function clPrepare() {
+// (13 Dec 2026) o.ai: "✨ AI write" with a family followed — the AI in the family's format; Prepare itself copies the model (the ditto)
+async function clPrepare(o) {
+  o = o || {};
   if (!CL.src) { CL.msg = 'Copy a SKU first.'; clDraw(); return null; }
   if (!CL.colour || !CL.size) { CL.msg = `Type the new ${!CL.colour && !CL.size ? 'colour and size' : !CL.colour ? 'colour' : 'size'} first — the clone's is only shown grey.`; clDraw(); return null; }
   CL.busy = 'prep';
@@ -48295,21 +48368,26 @@ async function clPrepare() {
   const fam = typeof fyActive === 'function' && fyActive();
   // (2 Dec 2026) the spinner never stays: anything that fails on the way still ends the busy state, with the reason said
   // (12 Dec 2026, 2nd) the copied SKU / ASIN that follows our rules: its own text copied, only our values swapped (text-model.js tmDittoSrc)
-  try { if (fam) await fyPrepare(); else await clAiWrite({ prep: true, ditto: typeof tmDittoSrc === 'function' && tmDittoSrc() }); }
+  try { if (fam) await fyPrepare({ ai: !!o.ai }); else await clAiWrite({ prep: true, ditto: !o.ai && typeof tmDittoSrc === 'function' && tmDittoSrc() }); }
   catch (e) { CL.busy = ''; CL.msg = 'Could not prepare the text: ' + String((e && e.message) || e).slice(0, 200); clDraw(); return null; }
+  // (13 Dec 2026) the model's own text (the ditto) is never rewritten by our checks: what fails is shown with its fix (Check rows)
+  const dit = Object.values(CL.ai || {}).some(s => s && s.by === 'model');
   // (5 Dec 2026, print method) every prepared text says only how THIS product is made (print-method.js) — the family's too
-  try { if (typeof pmFixCl === 'function') pmFixCl(); } catch (e) { /* Check rows says what is left */ }
+  try { if (!dit && typeof pmFixCl === 'function') pmFixCl(); } catch (e) { /* Check rows says what is left */ }
+  // (13 Dec 2026) …the ditto: how it is made is OUR value once answered — the title's method words follow it (like the colour); a sentence
+  // elsewhere with another method's words is shown in Check rows with its fix ("Change to …" / "Take it out"); not answered: as the model says
+  try { if (dit) clPmTitle(CL.ai.title); } catch (e) { /* Check rows says what is left */ }
   // (5 Dec 2026) the ONE RULE: Sellora's own prepared text passes Sellora's own checks (create-quality.js cqSelfFixCl)
-  try { if (typeof cqSelfFixCl === 'function') cqSelfFixCl(); } catch (e) { /* shown as prepared; Check rows says what is left */ }
+  try { if (!dit && typeof cqSelfFixCl === 'function') cqSelfFixCl(); } catch (e) { /* shown as prepared; Check rows says what is left */ }
   CL.prepared = Date.now();
   const n = CL_AI_FIELDS.filter(([, f]) => CL.ai[f] && !CL.ai[f].err).length;       // the 4 texts (Item Highlights comes with them)
   // (2 Dec 2026) why our rules wrote it, when the AI was meant to: the backend does not list the task yet, or the AI did not answer in 25 s
   const why = CL.aiNote && !(fam && CL.fy && CL.fy.by === 'ai') ? (CL.aiNote === CL_AI_LATE ? `${CL_AI_LATE} — using our rules` : `Prepared by our rules (${CL.aiNote})`) : '';
   CL.msg = fam && CL.fy && why ? `${why}, in the family's format (model ${CL.fy.model}): ${n} of 4 texts — the same headings and order; only the colour, size and shape are this child's. Use each one, or Use all.`
-    : fam && CL.fy && CL.fy.by === 'model' ? `Prepared from the model ${CL.fy.model}: ${n} of 4 texts — its own words, headings and order; only the colour, size and shape are this child's (a sentence added only where it is short of our length, listed). Use each one, or Use all.`
+    : fam && CL.fy && CL.fy.by === 'model' ? `Prepared from the model ${CL.fy.model}: ${n} of 4 texts — its own words, headings and order; only the colour, size and shape are this child's (5 bullets; what falls short of our rules is shown with a fix in Check rows). Use each one, or Use all.`
     : fam && CL.fy ? `Prepared in the family's format (model ${CL.fy.model}${CL.fy.by === 'ai' && !CL.fy.note ? ', ✨ AI' : ', our rules'}): ${n} of 4 texts — the same headings and order; only the colour, size and shape are this child's. Use each one, or Use all.`
     : why ? `${why}: ${n} of 4 texts. Use each one, or Use all.`
-        : Object.values(CL.ai).some(s => s && s.by === 'model') ? `Prepared from ${CL.src}'s own text: ${n} of 4 texts — its words and order; only the colour, size and shape are this child's. Use each one, or Use all.`
+        : Object.values(CL.ai).some(s => s && s.by === 'model') ? `Prepared from ${(CL.ai.bullets && CL.ai.bullets.fiveFrom) || CL.src}'s own text: ${n} of 4 texts — its words and order; only the colour, size and shape are this child's (5 bullets). Use each one, or Use all.`
         : `Prepared: ${n} of 4 texts suggested${Object.values(CL.ai).some(s => s && s.by === 'rules') ? ' (from the clone, fixed by our rules — the AI is not set up)' : ''}. Use each one, or Use all.`;
   CL.busy = '';
   clDraftSoon();
@@ -48369,13 +48447,14 @@ function clAiHtml(field) {
   if (s.err) return `<div class="ai-quiet">✨ ${clEsc(s.err)}</div>`;
   const chk = clAiCheck(field);
   const text = Array.isArray(s.text) ? s.text.map((b, i) => `${i + 1}. ${b}`).join('\n') : s.text;
-  const line = s.by === 'model' ? `Copied from the model ${(CL.fy && CL.fy.model) || CL.src}'s own text — only our colour, size and shape swapped`
+  const line = s.by === 'model' ? `Copied from the model ${s.fiveFrom || (CL.fy && CL.fy.model) || CL.src}'s own text — only our colour, size and shape swapped`
     : s.by === 'rules' ? (s.written ? `Written by our rules from the new child's facts and our proven words${field === 'bullets' ? ` — in ${CL.fy ? "the family's" : CL.src + "'s"} bullet format` : ''}` : `From ${CL.src}'s own text, fixed by our rules`) + (s.why ? ' — the AI: ' + s.why : '')
     : typeof aiStyleLine === 'function' ? aiStyleLine({ reply: { style: s.style } }) : '';
   // (3 Dec 2026) the quality score and why it is better (listing-copy.js)
   const cx = field !== 'title' && typeof cpyScoreHtml === 'function' ? clCpyCtx() : null;
   const score = cx ? cpyScoreHtml(field, s.text, Object.assign(cx, { bullets: field === 'desc' && CL.ai.bullets ? CL.ai.bullets.text : null })) : '';
-  const fixedLine = s.fixed && s.fixed.length ? `<p class="ai-clean ai-fixed" data-ai-fixed>Fixed: ${s.fixed.map(clEsc).join(' · ')}</p>` : '';
+  const fixedLine = (s.fixed && s.fixed.length ? `<p class="ai-clean ai-fixed" data-ai-fixed>Fixed: ${s.fixed.map(clEsc).join(' · ')}</p>` : '')
+    + (field === 'bullets' && s.five && typeof tmFiveText === 'function' && tmFiveText(s.five, s.fiveFrom) ? `<p class="ai-clean" data-tm-five>${clEsc(tmFiveText(s.five, s.fiveFrom))}</p>` : '');
   const diff = field === 'kw' && s.diff && typeof aiKwDiffHtml === 'function' ? aiKwDiffHtml(s.diff) : '';
   // what is still wrong, in plain words — never blocking (Use it only fills the box)
   let fixTo = '';
@@ -48532,7 +48611,8 @@ function clClick(el) {
   if (act === 'close') return clClose();
   if (act === 'pics') return typeof lrFixOpen === 'function' && CL.sent ? lrFixOpen('img', CL.brand, CL.sent.sku, []) : null;
   if (act === 'clear') return clDraftClear();
-  if (act === 'ai') return clAiWrite();
+  // (13 Dec 2026) ✨ with a family followed: the AI in the family's format (follow_family) — Prepare copies the model
+  if (act === 'ai') return typeof fyActive === 'function' && fyActive() ? clPrepare({ ai: true }) : clAiWrite();
   if (act === 'aiuse') return clAiUse(el.dataset.clF);
   if (act === 'aiuseall') return clAiUseAll();
   if (act === 'prep') return clPrepare();
@@ -49964,6 +50044,54 @@ function cnFix(field, text, fx) {
   out.fixed = [...new Set(out.fixed)];
   return out;
 }
+/** (13 Dec 2026) THE REFERENCE ASIN = THE COPY-FROM SKU of a new listing (text-model.js tmSrc): its title, Item Highlights, 5 bullets,
+ *  description and search terms word for word with ONLY our values changed (design name, pack, colour, size, shape). The title cut to 74
+ *  when ours make it longer (never made longer or reordered); bullets its first 5 — fewer: ours in its heading style, said (tmFive);
+ *  a field it has not got: ours. Nothing else rewritten — what fails a check is shown under it with its fix. → s.gen (by: 'model'). */
+function cnDitto(T, fx) {
+  const s = cnS(), b = s.basics;
+  const F = cnWith(() => aiTitleFacts(fx.c, { colour: cnLine(b.colour), size: cnSize(b.size), srcTitle: T.t, srcColour: T.colour, srcSize: T.size }));
+  F.brand = fx.F.brand || F.brand; F.textile = fx.F.textile;
+  const fy = Object.assign({}, fx, { F });
+  const ours = { design: cnLine(b.design), pack: cnLine(b.pack) };
+  const swap = (text, what) => {
+    const ou = typeof tmOurs === 'function' ? tmOurs(text, T, ours) : { text, fixed: [] };
+    const w = typeof aiTextSwap === 'function' ? aiTextSwap(ou.text, F, what) : { value: ou.text, fixed: [], left: [] };
+    return { text: String(w.value || '').trim(), fixed: [...new Set(ou.fixed.concat(w.fixed || []))], left: w.left || [], was: text };
+  };
+  let rules = null;
+  const ruled = () => { if (!rules) { try { rules = cnRulesDraft(fx); } catch (e) { rules = { titles: [], bullets: [], hl: '', desc: '', kw: '' }; } } return rules; };
+  // the title: the model's word for word, our values in, cut to 74 only when ours make it longer
+  let title = null;
+  if (T.t) {
+    const ou = typeof tmOurs === 'function' ? tmOurs(T.t, T, ours) : { text: T.t, fixed: [] };
+    const af = typeof aiTitleAutoFix === 'function' ? cnWith(() => aiTitleAutoFix(ou.text, F, fx.c)) : { text: ou.text, fixed: [] };
+    let t = af.text, fixed = ou.fixed.concat(af.fixed);
+    const mp = typeof tmParts === 'function' ? tmParts({ t: T.t, colour: T.colour, size: T.size }) : null;
+    if (F.textile && typeof cpyTitleShape === 'function') { const sh = cpyTitleShape(t, F.fmt || cnSize(b.size), Object.assign({ shape: b.shape }, mp && !mp.shape ? { add: false } : {})); t = sh.text; fixed = fixed.concat(sh.fixed); }
+    if (typeof tmTitleFit === 'function') { const tf = tmTitleFit(t, { colour: cnLine(b.colour), size: cnSize(b.size) }, { grow: false, claims: false }); t = tf.text; fixed = fixed.concat(tf.fixed); }
+    title = { text: t, fixed: [...new Set(fixed)], left: [], was: T.t };
+    if (typeof clPmTitle === 'function') clPmTitle(title);              // how it is made, once answered (our value)
+  } else title = Object.assign({ was: '' }, cnFix('title', (ruled().titles || [])[0] || F.order || '', fx));
+  // exactly 5 bullets: its first 5; fewer → ours in its heading style (said on the card)
+  const five = typeof tmFive === 'function' ? tmFive(T.bl, T.bl.length < 5 ? ruled().bullets : []) : { bl: T.bl.slice(0, 5), cut: T.bl.slice(5), filled: [], had: T.bl.length };
+  const bullets = five.bl.map((x, i) => (five.filled.includes(i) ? Object.assign({ was: x, ours: true }, cnFix('bullet', x, fy)) : swap(x, 'this bullet')));
+  const hl = T.hl ? swap(T.hl, 'Item Highlights') : cnFix('hl', cnLine(ruled().hl), fx);
+  const desc = T.d ? swap(String(T.d).trim(), 'the description') : cnFix('desc', String(ruled().desc || '').trim(), fx);
+  const kw = T.kw ? swap(T.kw, 'the search terms') : cnFix('kw', cnLine(ruled().kw), fx);
+  const own = [!T.t && 'title', !T.hl && 'Item Highlights', !String(T.d || '').trim() && 'description', !T.kw && 'search terms'].filter(Boolean);
+  const g = s.gen = { by: 'model', from: T.sku, five, why: '', cost: 0, at: Date.now(), titles: [title], pick: 0, bullets, order: bullets.map((x, i) => i), on: bullets.map(() => true),
+    hl, desc, kw, picked: {}, own, trace: { snaps: [], cuts: [] } };
+  cnSnap(g.trace, `${T.sku}'s own text`, { titles: [T.t], bullets: T.bl, hl: T.hl, desc: T.d, kw: T.kw });
+  cnSnap(g.trace, 'only our values changed', g);
+  CN_MEMO.clear();
+  CL.busy = '';
+  const fiveSay = typeof tmFiveText === 'function' ? tmFiveText(five, T.sku) : '';
+  CL.msg = `Prepared from ${T.sku}'s own text (the Reference ASIN) — only our values changed (colour, size, shape, pack, design); 5 bullets${fiveSay ? ` — ${fiveSay}` : ''}${own.length ? `. It has no ${own.join(', ')}: written by our rules` : ''}. What falls short of our rules is shown under each field — ✨ Ask the AI writes new text.`;
+  if (typeof clDraftSoon === 'function') clDraftSoon();
+  clDraw();
+  return g;
+}
 /** ✨ Generate / Mix (a click). The AI when it is set up (one question, every option), else our rules; each option fixed by our rules.
  *  o.rules: "Prepare from our rules" — no AI call at all. (9 Dec 2026) With competitors read: ✨ Mix only when the backend has the mix
  *  (mix_rewrite) and the month's limit has room for it — else our rules, and the button says why. Then THE MIX'S POLISH, in this order:
@@ -49978,8 +50106,16 @@ async function cnGenerate(o) {
   // (4 Dec 2026, format) the format's own count is written and ticked: 7 for a table linen, the Reference ASIN's / our listings' count for
   // any other type ("N of M allowed" stays Amazon's maximum; when the schema was not read, at least the format's count)
   try { const fc = typeof cpyFmtFor === 'function' && cnRich(b.pt) ? cpyFmtFor({ pt: String(b.pt).toUpperCase(), max: s.bmaxSchema || 0 }).count : 0; if (fc) { bcount = fc; if (!s.bmaxSchema) bmax = Math.max(bmax, fc); } } catch (e) { /* the schema's */ }
+  bcount = Math.min(bmax || 5, 5);                                     // (13 Dec 2026) exactly 5 bullets, every category
   s.bmax = bmax; s.bcount = bcount;                                    // (3 Dec 2026) the rules write exactly the category maximum
   const fx = cnFacts();
+  // (13 Dec 2026) THE REFERENCE ASIN = THE COPY-FROM SKU: "Generate" and "Prepare from our rules" both copy its text (cnDitto); only
+  // ✨ Ask the AI (o.ai) asks
+  const T = !o.ai && typeof tmSrc === 'function' ? tmSrc() : null;
+  if (T && (T.t || T.bl.length)) {
+    try { cnDitto(T, fx); } catch (e) { console.error('Create Listing: the Reference ASIN text could not be copied', e); CL.busy = ''; CL.msg = 'The Reference ASIN\'s text could not be copied — ✨ Ask the AI, or clear the Reference ASIN to prepare from our rules.'; clDraw(); return null; }
+    return s.gen;
+  }
   const ai = typeof aiAsk === 'function' && typeof aiOn === 'function' && aiOn();
   let raw = null, by = 'rules', why = '', cost = 0;
   // (2 Dec 2026) asked only when the backend lists new_listing; an answer later than 25 s is not waited for — our rules write it
@@ -50149,7 +50285,7 @@ async function cnUse() {
   if (itk && !CL.fields.item_type_keyword) CL.fields.item_type_keyword = itk;
   if (!CL.parentSku) CL.parentSku = '';
   // the search terms judged against the title picked: the box's own rule ("Suggest search terms": a word the title has is not wasted twice)
-  if (typeof clKwSuggest === 'function') { try { clKwSuggest(); } catch (e) { /* kept as written */ } }
+  if (typeof clKwSuggest === 'function' && g.by !== 'model') { try { clKwSuggest(); } catch (e) { /* kept as written */ } }
   if (g.by === 'ai') CL.aiUsed = (CL.aiUsed || []).concat([title]);
   s.used = true;
   CL.msg = `Put in the form: the title, ${bl.length} bullet${bl.length === 1 ? '' : 's'}, Item Highlights, the description and search terms. Type the new SKU (and the new family's parent SKU), then the checks below.`;
@@ -50269,6 +50405,14 @@ function cnMixBtnsHtml(ready, needs) {
   const s = cnS(), gen = CL.busy === 'cngen', st = cnAiState();
   const word = s.comps.length ? 'Mix' : 'Generate';
   const dis = (on, extra) => `${on && !gen ? '' : ' disabled'}${!ready && needs ? ` title="${cnEsc(needs)}"` : extra || ''}`;
+  // (13 Dec 2026) a Reference ASIN set: "Prepare from <its SKU>" copies its text (only our values changed); ✨ Ask the AI is its own button
+  const T = typeof tmSrc === 'function' ? tmSrc() : null;
+  if (T && (T.t || T.bl.length)) {
+    const cost0 = st.ok ? `about ${cnUsd(st.est)}` : st.why;
+    return `<button type="button" class="${ready ? 'sp-main' : 'ghost im-b'}" data-cn="gen" data-cn-ref="${cnEsc(T.sku)}" style="width:auto;padding:5px 14px"${dis(ready)}>${gen ? 'Preparing…' : `${s.gen ? 'Prepare again' : 'Prepare'} from ${cnEsc(T.sku)}`}</button>`
+      + (st.off ? '' : ` <button type="button" class="ghost im-b ai-btn" data-cn="ai" style="width:auto;padding:5px 14px"${dis(ready && st.ok, st.ok ? '' : ` title="${cnEsc(st.why)}"`)}>✨ Ask the AI <small class="cn-cost">— ${cnEsc(cost0)}</small></button>`)
+      + ` <span class="muted" data-cn-refnote>The Reference ASIN is the model: its title, Item Highlights, 5 bullets, description and search terms with only our values changed.</span>`;
+  }
   if (st.off) return `<button type="button" class="${ready ? 'sp-main' : 'ghost im-b'} ai-btn" data-cn="gen" style="width:auto;padding:5px 14px"${dis(ready)}>${gen ? 'Preparing…' : s.gen ? 'Prepare again' : 'Prepare from our rules'}</button>`;
   const cost = st.ok ? `about ${cnUsd(st.est)}${st.month != null ? ` · this month ${cnUsd(st.month)} of ${cnUsd(st.limit).replace(/\.00$/, '')}` : ''}` : st.why;
   return `<button type="button" class="${ready && st.ok ? 'sp-main' : 'ghost im-b'} ai-btn cn-mixb" data-cn="gen" style="width:auto;padding:5px 14px"${dis(ready && st.ok, st.ok ? '' : ` title="${cnEsc(st.why)}"`)}>${gen ? '✨ Writing…' : `✨ ${word}${s.gen ? ' again' : ''}`} <small class="cn-cost" data-cn-cost>— ${cnEsc(cost)}</small></button>`
@@ -50301,12 +50445,12 @@ function cnGenHtml() {
   // (9 Dec 2026, 2nd) the AI's answer against what each check left, and every change with its reason
   const why = g.trace && g.trace.snaps.length ? `<details class="cn-why" data-cn-why${CN_OPEN.why ? ' open' : ''}><summary>Why it changed — ${g.by === 'ai' ? "the AI's answer" : "our rules' text"} and what each check left (${g.trace.cuts.length} change${g.trace.cuts.length === 1 ? '' : 's'})</summary><pre class="cn-why-t">${cnEsc(cnWhyLines(g).join('\n'))}</pre></details>` : '';
   return `<div class="cn-gen" id="cnGen">${typeof cqQualityHtml === 'function' ? cqQualityHtml(g.quality) : ''}${why}<div class="cn-sec"><b>Title</b> <span class="muted">pick one</span>${titles || '<div class="muted">No title written.</div>'}</div>`
-    + `<div class="cn-sec"><b>Bullet points</b> <span class="cn-count${nOn > s.bmax ? ' err' : ''}" data-cn-count>${nOn} of ${s.bmax} allowed</span> <span class="muted">— tick which to use; drag or ↑ ↓ to reorder</span>${score('bullets', cnPicked(g))}${fell('bullets')}${bullets}</div>`
+    + `<div class="cn-sec"><b>Bullet points</b> <span class="cn-count${nOn > s.bmax ? ' err' : ''}" data-cn-count>${nOn} of ${s.bmax} allowed</span> <span class="muted">— tick which to use; drag or ↑ ↓ to reorder</span>${g.five && typeof tmFiveText === 'function' && tmFiveText(g.five, g.from) ? `<p class="ai-clean" data-tm-five>${cnEsc(tmFiveText(g.five, g.from))}</p>` : ''}${score('bullets', cnPicked(g))}${fell('bullets')}${bullets}</div>`
     + one('Item Highlights', 'hl', g.hl, `<span class="muted">${(g.hl.text || '').length} of ${CN_HL_MAX} characters</span>`)
     + one('Description', 'desc', g.desc, `<span class="muted">${(g.desc.text || '').length} characters</span>`)
     + one('Search keywords', 'kw', g.kw, `<span class="muted">${kwBytes} / ${kwMax} bytes</span>`, kwNote)
     + `<div class="cn-use"><button type="button" class="sp-main" data-cn="use" style="width:auto;padding:6px 16px">Use selected</button> <span class="muted">Puts the picked title, the ticked bullets in this order, Item Highlights, the description and keywords in the listing. Nothing is sent.</span></div>`
-    + `<div class="ai-foot muted">${g.by === 'ai' ? `✨ Written by the AI from our facts${g.mix ? ` and the points of ${g.mix.of} competitor${g.mix.of === 1 ? '' : 's'} — never their sentences or brand names` : ' — the competitors only as inspiration'}${g.cost ? ` · $${Number(g.cost).toFixed(3)}` : ''}` : `Prepared by our rules from the facts you typed${g.mix ? ` — checked against ${g.mix.of} competitor${g.mix.of === 1 ? '' : 's'}: no sentence or brand name of theirs` : ''}`}</div></div>`;
+    + `<div class="ai-foot muted">${g.by === 'model' ? `Copied from ${cnEsc(g.from)} (the Reference ASIN) — only our values changed${g.own && g.own.length ? `; its missing ${cnEsc(g.own.join(', '))} written by our rules` : ''}` : g.by === 'ai' ? `✨ Written by the AI from our facts${g.mix ? ` and the points of ${g.mix.of} competitor${g.mix.of === 1 ? '' : 's'} — never their sentences or brand names` : ' — the competitors only as inspiration'}${g.cost ? ` · $${Number(g.cost).toFixed(3)}` : ''}` : `Prepared by our rules from the facts you typed${g.mix ? ` — checked against ${g.mix.of} competitor${g.mix.of === 1 ? '' : 's'}: no sentence or brand name of theirs` : ''}`}</div></div>`;
 }
 /** Mode B's whole start (inside "1 · Start"). */
 function cnHtml() {
@@ -50401,6 +50545,7 @@ function cnClick(el) {
   if (act === 'fetch') { const t = typeof document !== 'undefined' && document.querySelector ? document.querySelector('[data-cn-in="input"]') : null; if (t) s.input = t.value; return cnFetch(); }
   if (act === 'gen') return cnGenerate();
   if (act === 'rules') return cnGenerate({ rules: true });
+  if (act === 'ai') return cnGenerate({ ai: true });
   if (act === 'use') return cnUse();
   // (9 Dec 2026) read again only the ASINs that failed (Amazon busy, an error); a pick in "Attributes from competitors"
   if (act === 'retry') return cnFetch({ only: Object.keys(s.st || {}).filter(a => /busy|error/.test(s.st[a].k)) });
@@ -51124,7 +51269,9 @@ const ffSkuNew = sku => {
   if (!m) return t;
   const rest = t.slice(m[0].length), up = m[1].toUpperCase(), known = ffPfxKnown();
   if (known.has(up)) return m[1] + rest;                                  // RTC-148-6090 → RTC148-6090, RTC-DH-003 → RTCDH-003
-  if ([...known].some(k => up.startsWith(k))) return t;                   // RTCDH-052, RTCMARIGOLD-P: the prefix is followed by letters already
+  // (13 Dec 2026) a colour code + "-" + size right after the prefix: no dash, whatever the prefix (CPCRU-078-60120 → CPCRU078-60120 — it
+  // was kept, as CPCRU starts with CPC: one SKU in two forms passed the clash check); a running number keeps its form (RTCDH-052, R-TBG-508)
+  if ([...known].some(k => up.startsWith(k)) && !/^\d+[A-Za-z]*-\S/.test(rest)) return t;   // RTCDH-052, RTCMARIGOLD-P: kept
   return /^\d/.test(rest) ? m[1] + rest : t;                              // another prefix before a number: RCTB-507-1516 → RCTB507-1516
 };
 const ffSkuKey = sku => ffSkuNew(sku).toUpperCase();
@@ -51156,6 +51303,8 @@ const FF_PREFIX_MEMO = new Map();
 function ffPrefixDef() {
   const b = CL.brand, pt = ffPt();
   if (!b) return '';
+  // (13 Dec 2026) the Copy-from SKU's prefix first: CPCRU-078-60120 → CPCRU (sku-pattern.js) — any prefix, any brand
+  if (typeof skpPrefix === 'function') { const p = skpPrefix(); if (p) return p; }
   const m = FF_PREFIX_DEF[b] || {};
   if (m[pt]) return m[pt];
   if (m['']) return m[''];
@@ -51284,10 +51433,9 @@ function ffSeqParse(sku) {
 function ffSeq(start, count) {
   const p = ffSeqParse(start);
   if (!p) return [];
-  // (11 Dec 2026, 3rd) the SKUs Sellora makes: no "-" after the prefix (RTC-148-001 typed → RTC148-001, RTC148-002 …)
-  // (12 Dec 2026, 3rd) …except in an existing family: its own form (R-TBG-509, RTC-148-001)
-  const form = typeof skpInFamily === 'function' && skpInFamily() ? ffLine : ffSkuNew;
-  return Array.from({ length: Math.max(0, count) }, (x, i) => form(p.pre + (p.n + BigInt(i)).toString().padStart(p.w, '0') + p.suf));
+  // (11 Dec 2026, 3rd) the SKUs Sellora makes: no "-" after the prefix (RTC-148-001 typed → RTC148-001, RTC148-002 …); a running number
+  // keeps its form (R-TBG-600 → R-TBG-601: no prefix before a number) — (13 Dec 2026) in an existing family too
+  return Array.from({ length: Math.max(0, count) }, (x, i) => ffSkuNew(p.pre + (p.n + BigInt(i)).toString().padStart(p.w, '0') + p.suf));
 }
 // The rows a sequence numbers: the children made from colours × sizes (never the parent, never a stock-file row)
 const ffSeqRows = () => ffRows().filter(r => !r.parent && !r.imp);
@@ -51324,7 +51472,7 @@ function ffSeqLineHtml(p) {
     + (p.clash.length ? `<small class="ff-sq-bad" data-ff-seqclash>✕ ${p.clash.slice(0, 4).map(c => `${ffEsc(c.sku)} is ${c.why}`).join(' · ')}${p.clash.length > 4 ? ` · and ${p.clash.length - 4} more` : ''} — change the Starting SKU</small>` : '');
 }
 // (11 Dec 2026, 3rd) "Use RTC148-6090?" — one click; k: a row's key, 'start' (the Starting SKU) or 'parent'
-const ffUseSkuHtml = (k, v) => `<span class="ff-usesku" data-ff-usesku><button type="button" class="ghost im-b" data-ff="usesku" data-ff-k="${ffEsc(k)}" data-ff-v="${ffEsc(v)}">Use ${ffEsc(v)}?</button> <small class="muted">our SKUs have no “-” after the prefix</small></span>`;
+const ffUseSkuHtml = (k, v) => `<span class="ff-usesku" data-ff-usesku><button type="button" class="ghost im-b" data-ff="usesku" data-ff-k="${ffEsc(k)}" data-ff-v="${ffEsc(v)}">Use ${ffEsc(v)}?</button> <small class="muted">the dash rule — no “-” after the prefix</small></span>`;
 /** A new family's parent SKU to offer: the prefix + the design + "-P" (RTCMARIGOLD-P); no design: the prefix + "P" (RTCP). '' with no prefix. */
 function ffParentOffer() {
   const p = ffLine(ffPrefixOf()).toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -51401,16 +51549,17 @@ function ffRows() {
     // (11 Dec 2026, 3rd) an existing parent of ours (family-parent.js fpLive): the rows go under it — no parent row is made
     if (combos.length > 1 && !(typeof fpLive === 'function' && fpLive())) rows.push({ key: 'parent', parent: true, sku: po.sku || pSku, colour: '', size: '', shape: '', price: '', qty: '', upc: '', n: 0, over: po });
     const has = v => v != null && String(v).trim() !== '';
-    // (12 Dec 2026, 3rd) an existing family: new rows continue ITS pattern (sku-pattern.js) — the next running numbers in row order (never
-    // one used: the family's, ours on both brands, the rows typed here), or its prefix-colour-size form; a typed SKU always wins
+    // (13 Dec 2026) the new rows are BUILT LIKE THE COPY-FROM SKU (sku-pattern.js): prefix + our colour code + "-" + our size the way it
+    // writes sizes (the dash rule), or the next running numbers in row order (never one used: the family's, ours on both brands, the rows
+    // typed here); a typed SKU always wins
     const skp = typeof skpPattern === 'function' ? skpPattern() : null;
-    const run = skp && skp.kind === 'run' ? skpRunner(skp, new Set(combos.map((x, i) => (s.over[ffKey(x.c.colour, x.z)] || {}).sku || typed[i] || '').filter(Boolean).map(ffSkuKey))) : null;
+    const run = skp && skp.kind === 'run' && !skpPfxTyped() ? skpRunner(skp, new Set(combos.map((x, i) => (s.over[ffKey(x.c.colour, x.z)] || {}).sku || typed[i] || '').filter(Boolean).map(ffSkuKey))) : null;
     combos.forEach((x, i) => {
       const n = i + 1, c = x.c, z = x.z, b = x.b || null;
       const key = ffKey(c.colour, z), o = s.over[key] || {};
       // (2 Dec 2026, the team) a SKU typed for the row wins; else it is made by itself: {PREFIX}-{COLOR_CODE}-{SMALL}{BIG} (ffAutoSku)
       const mine = o.sku || typed[n - 1] || '', autoBy = mine ? '' : run ? 'run' : skp && skp.kind === 'cs' ? 'cs' : skp ? 'none' : '';
-      const auto = mine ? '' : autoBy === 'run' ? run() : autoBy === 'cs' ? skpCsSku(skp, c, z) : ffAutoSku(prefix, c, z);
+      const auto = mine ? '' : autoBy === 'run' ? run() : autoBy === 'cs' ? skpSku(skp, c, z) : ffAutoSku(prefix, c, z);
       // the price: the row's own, else its block's, else the size's, else our basics'; the qty: the row's, else its block's, else the stock box
       rows.push({ key, parent: false, sku: mine || auto, auto: !!auto, autoBy, noCode: !mine && !!c.colour && !ffLine(c.code), colour: c.colour, code: c.code, size: z,
         shape: textile ? ffShapeOf(z, longW) : '', price: has(o.price) ? o.price : b && has(b.price) ? ffLine(b.price) : (s.price[z.toLowerCase()] != null && s.price[z.toLowerCase()] !== '' ? s.price[z.toLowerCase()] : CL.price || ''),
@@ -51422,10 +51571,8 @@ function ffRows() {
   rows.forEach(r => { if (r.sku) seen.set(ffSkuKey(r.sku), (seen.get(ffSkuKey(r.sku)) || 0) + 1); });
   // (an imported row's SKU IS ours on purpose — it is the listing being updated: never "taken"); RTC-148-6090 and RTC148-6090 are one SKU
   rows.forEach(r => { r.dup = !!r.sku && seen.get(ffSkuKey(r.sku)) > 1; r.taken = !r.imp && !!r.sku && ffTaken(r.sku, ours); });
-  // (11 Dec 2026, 3rd) a SKU typed by hand in the old form: "Use RTC148-6090?" (one click, never by itself)
-  // (12 Dec 2026, 3rd) never inside an existing family: it keeps its own form (sku-pattern.js)
-  const famForm = typeof skpInFamily === 'function' && skpInFamily();
-  rows.forEach(r => { r.newForm = !famForm && !r.imp && !r.auto && !r.parentLive && r.sku && ffSkuNew(r.sku) !== ffLine(r.sku) ? ffSkuNew(r.sku) : ''; });
+  // (11 Dec 2026, 3rd) a SKU typed by hand in the old form: "Use RTC148-6090?" (one click, never by itself) — (13 Dec 2026) in a family too
+  rows.forEach(r => { r.newForm = !r.imp && !r.auto && !r.parentLive && r.sku && ffSkuNew(r.sku) !== ffLine(r.sku) ? ffSkuNew(r.sku) : ''; });
   FF.memo = { k, rows, skipped };
   return rows;
 }
@@ -51442,7 +51589,7 @@ const ffSizeShort = z => { const t = String(z || '').trim(), m = t.match(/^(\d+(
 /** { title, bullets, desc, kw, hl, fixed } for one row (an override wins field by field). */
 function ffContent(row) {
   const o = row.over || {};
-  const k = JSON.stringify([row.key, row.colour, row.size, CL.title, CL.bullets, CL.desc, CL.kw, ffHl(), CL.colour, CL.size, CL.brand, (row.over && row.over.method) || '', typeof pmKey === 'function' ? pmKey() : '', typeof rxKey === 'function' ? rxKey() : '']);
+  const k = JSON.stringify([row.key, row.colour, row.size, CL.title, CL.bullets, CL.desc, CL.kw, ffHl(), CL.colour, CL.size, CL.brand, (row.over && row.over.method) || '', ffS().fit || null, typeof pmKey === 'function' ? pmKey() : '', typeof rxKey === 'function' ? rxKey() : '']);
   let base = FF.cmemo.get(k);
   if (!base) {
     let rowSwap = null;                                   // (11 Dec 2026, 2nd) text written for the first colour / size → this row's (row-text.js)
@@ -51504,7 +51651,8 @@ function ffContent(row) {
     // (5 Dec 2026) a row's title over 75 (a longer colour / size than the first row's): shortened our way (create-quality.js cqShortenTitle)
     if (!row.parent && typeof cqShortenTitle === 'function' && String(base.title || '').length > 75) { const sh = cqShortenTitle(base.title, typeof TM_MAX === 'number' ? TM_MAX : 74); if (sh.text !== base.title) base = Object.assign({}, base, { title: sh.text, fixed: [...new Set((base.fixed || []).concat(sh.fixed))] }); }
     // (5 Dec 2026) every product type: a row's title under 60 → 60–75 in our format with true words (listing-copy.js cpyTitleRowLong)
-    if (!row.parent && typeof cpyTitleRowLong === 'function') { const t2 = cpyTitleRowLong(base.title, row, base.hl); if (t2 && t2 !== base.title) base = Object.assign({}, base, { title: t2, hl: base.hl && typeof cpyHlStrip === 'function' ? cpyHlStrip(base.hl, t2) : base.hl, fixed: [...new Set((base.fixed || []).concat([`made longer: ${String(base.title).length} → ${t2.length} characters`]))] }); }
+    // (13 Dec 2026) …not a title copied from the model (the Copy-from SKU / the Reference ASIN): only after "Make it longer" in Check rows
+    if (!row.parent && typeof cpyTitleRowLong === 'function' && !ffTitleKept()) { const t2 = cpyTitleRowLong(base.title, row, base.hl); if (t2 && t2 !== base.title) base = Object.assign({}, base, { title: t2, hl: base.hl && typeof cpyHlStrip === 'function' ? cpyHlStrip(base.hl, t2) : base.hl, fixed: [...new Set((base.fixed || []).concat([`made longer: ${String(base.title).length} → ${t2.length} characters`]))] }); }
     // (3 Dec 2026) its search keywords follow its OWN shape: never another shape's words, its own shape's synonyms in (listing-copy.js)
     if (!row.parent && row.shape && ffTextile() && typeof cpyKwShape === 'function') { try { base = Object.assign({}, base, { kw: cpyKwShape(base.kw, row.shape, base.title, undefined, { model: !!(CL.ai && CL.ai.kw && CL.ai.kw.by === 'model' && CL.ai.kw.used) }) }); } catch (e) { /* as it is */ } }
     // (5 Dec 2026, print method) a row made another way than the rest (step 3): its text says its own method
@@ -51518,6 +51666,14 @@ function ffContent(row) {
     if (FF.cmemo.size > 2000) FF.cmemo.delete(FF.cmemo.keys().next().value);
   }
   return Object.assign({}, base, ['title', 'desc', 'kw', 'hl'].reduce((a, f) => (o[f] != null ? Object.assign(a, { [f]: o[f] }) : a), {}), o.bullets ? { bullets: o.bullets } : {});
+}
+// (13 Dec 2026) the title is the model's copy and "Make it longer" was not clicked: never made longer by itself (text-model.js tmSrc / tmFitOk)
+function ffTitleKept() {
+  try {
+    if (typeof tmFitOk === 'function' && tmFitOk().title) return false;
+    const T = typeof tmSrc === 'function' ? tmSrc() : null;
+    return !!(T && T.t);
+  } catch (e) { return false; }
 }
 // (4 Dec 2026) Oval only when typed: the size says it ("90x60 Oval"), or the imported row's own file does
 const ffRowOval = row => (/\boval\b/i.test(String(row.size || '')) || (row.imp && /\boval\b/i.test(String(row.imp.sub || ''))) ? 'Oval' : '');
@@ -52279,7 +52435,7 @@ function ffSrcOf(row, col, cc, v) {
   const s = ffS();
   if (row.over && row.over.cells && row.over.cells[col.name]) return 'typed on this row';
   if (s.fills[col.name]) return 'typed for the file';
-  if (/^(sku)$/.test(cc.k)) return row.imp ? 'stock file' : row.auto ? (row.autoBy === 'run' || row.autoBy === 'cs' ? "the family's pattern" : 'automatic (Prefix-colour code-size)') : 'typed';
+  if (/^(sku)$/.test(cc.k)) return row.imp ? 'stock file' : row.auto ? (row.autoBy === 'run' || row.autoBy === 'cs' ? 'built like the Copy-from SKU' : 'automatic (Prefix-colour code-size)') : 'typed';
   if (/^(pt|action|parentage|parentSku|relType|theme|upcType)$/.test(cc.k)) return row.imp && cc.k === 'upcType' ? 'stock file (ASIN)' : 'Sellora';
   if (/^(colour|size|shape)$/.test(cc.k)) return row.imp ? 'stock file' : 'step 2';
   if (/^(title|bullet|desc|kw|hl)$/.test(cc.k)) return row.imp && typeof sfWrite === 'function' && !sfWrite(row, cc.k === 'bullet' ? 'bullets' : cc.k) ? 'Amazon (kept)' : 'the text (step 2)';
@@ -52767,7 +52923,11 @@ function ffCheck() {
   // the family's format (family-format.js): another heading / order, a missing heading, another child's colour or size — warnings
   if (typeof fyRowCheck === 'function') rows.forEach(r => { const f = fyRowCheck(r, rows); if (f) { f.msgs.forEach(m => W(r, 'Family', 'Family format: ' + m)); f.leaks.filter(m => !(typeof rxCovers === 'function' && rxCovers(r, m))).forEach(m => W(r, 'Family', "Another child's fact: " + m)); (f.wrong || []).forEach(m => W(r, 'Family', 'Wrong product: ' + m)); } });
   // (11 Dec 2026, 2nd) each row's OWN text through the checks the chosen text passed in step 2 + a colour / size we do not sell (row-text.js)
-  if (typeof rxRowProblems === 'function') rows.filter(r => !r.imp).forEach(r => { try { rxRowProblems(r, ffContent(r)).forEach(p => W(r, 'Text', `${p.where[0].toUpperCase() + p.where.slice(1)}: ${p.msg}`)); } catch (e) { /* not judged */ } });
+  // (13 Dec 2026) every line with its fix: a length → its button (nothing is fitted by itself — text-model.js tmFitRow); a sentence that
+  // fails a check → "Take it out" (and ✨ Rewrite above the list) — never rewritten by itself
+  if (typeof rxRowProblems === 'function') rows.filter(r => !r.imp).forEach(r => { try { rxRowProblems(r, ffContent(r)).forEach(p => W(r, 'Text', `${p.where[0].toUpperCase() + p.where.slice(1)}: ${p.msg}`, ffTextAct(p))); } catch (e) { /* not judged */ } });
+  // a claim we never make in a row's title: shown with its fix (the title is the model's, word for word)
+  if (typeof cpyBannedIn === 'function') rows.filter(r => !r.parent && !r.imp).forEach(r => { const b = cpyBannedIn(String(ffContent(r).title || '')); if (b) W(r, 'Title', `Title: says “${b}” — a claim we never make`, { fit: { k: 'claim', label: `Take “${b}” out` } }); });
   if (!tpl) errs.push({ key: '', sku: '', col: '', msg: `Upload Amazon's template for ${ffPt() || 'this product type'} first.` });
   else {
     // (5 Dec 2026) a Size of words only: each size's word chosen in step 2, and a different word per size (said once, here)
@@ -52891,6 +53051,29 @@ const ffCmdOnly = col => !!(col && col.valid && col.valid.length && col.valid.ev
 const ffFreeOk = (col, cc, v) => (/^(price|qty)$/.test(cc.k) && /^\d+(\.\d+)?$/.test(String(v))) || (col.valid.length && col.valid.every(x => /^delete\b/i.test(x)));
 /* (5 Dec 2026) A WARNING'S ONE-CLICK FIX — "Allow" a learned word for the brand + type (listing-copy.js cpyVocAllow), "Take it out" (the
  * sentence, from every row the warning names: the row's own text), "Fix" (season names out — cpySeasonFix). */
+/** (13 Dec 2026) the fix of a row's own-text line (row-text.js rxRowProblems): a length → { fit: [{ k, label }] }; one sentence → { drop }. */
+function ffTextAct(p) {
+  if (!p) return null;
+  const m = String(p.msg || '');
+  if (p.where === 'lengths') {
+    const fit = [];
+    const tl = m.match(/^title (\d+) characters/);
+    if (tl && Number(tl[1]) < 60) fit.push({ k: 'title', label: 'Make it longer (true words)' });
+    if (/^bullet .* not 300–450 characters/.test(m)) {
+      const ns = [...m.matchAll(/\d+ \((\d+)\)/g)].map(x => Number(x[1]));
+      if (ns.some(n => n < 300)) fit.push({ k: 'bullets', label: 'Add true sentences' });
+      if (ns.some(n => n > 450)) fit.push({ k: 'bshort', label: 'Shorten' });
+    }
+    if (/^description \d+ characters/.test(m)) fit.push({ k: 'desc', label: 'Add true sentences' });
+    if (/^Item Highlights \d+ characters/.test(m)) fit.push({ k: 'hl', label: 'Fit to 100–125' });
+    if (/^Item Highlights repeat title words/.test(m)) fit.push({ k: 'hlrep', label: 'Take the repeated parts out' });
+    return fit.length ? { fit } : null;
+  }
+  if (!p.s) return null;
+  const b = String(p.where).match(/^bullet (\d+)$/i);
+  const f = b ? 'bullets' : /description/i.test(p.where) ? 'desc' : /highlights/i.test(p.where) ? 'hl' : '';
+  return f ? { drop: { f, i: b ? Number(b[1]) - 1 : -1, s: [p.s] } } : null;
+}
 function ffActHtml(x) {
   const a = x.first && x.first.act;
   if (!a) return '';
@@ -52899,6 +53082,7 @@ function ffActHtml(x) {
     + (a.drop && (a.drop.s || []).length ? ` <button type="button" class="ghost im-b" data-ff="drop" data-ff-keys="${keys}" data-ff-f="${ffEsc(a.drop.f)}" data-ff-i="${a.drop.i}" data-ff-s="${ffEsc(JSON.stringify(a.drop.s))}">Take it out</button>` : '')
     + (a.season ? ` <button type="button" class="ghost im-b" data-ff="seasonfix" data-ff-keys="${keys}" data-ff-f="${ffEsc(a.season)}">Fix</button>` : '')
     + (a.pm && typeof pmActHtml === 'function' ? pmActHtml(a.pm, keys) : '')
+    + (a.fit ? [].concat(a.fit).map(x => ` <button type="button" class="ghost im-b" data-ff="fit" data-ff-v="${ffEsc(x.k)}" title="every row">${ffEsc(x.label)}</button>`).join('') : '')
     + (a.sku ? ` <button type="button" class="ghost im-b" data-ff="usesku" data-ff-k="${ffEsc(a.sku.key)}" data-ff-v="${ffEsc(a.sku.v)}">Use ${ffEsc(a.sku.v)}</button>` : '')
     // (12 Dec 2026, 2nd) a title over 75: each choice puts that title in the row; the safety check: put the words back / leave them out
     + (a.ttl ? (a.ttl.ch || []).map(c => ` <button type="button" class="ghost im-b" data-ff="ttlset" data-ff-k="${ffEsc(a.ttl.key)}" data-ff-v="${ffEsc(c.t)}" title="${ffEsc(c.t)} (${c.t.length})">${ffEsc(c.label)} (→ ${c.t.length})</button>`).join('')
@@ -53316,7 +53500,7 @@ function ffHtml(o) {
     + (typeof skpLineHtml === 'function' ? skpLineHtml(rows) : '')                 // (12 Dec 2026, 3rd) the family's SKU pattern (sku-pattern.js)
     + (typeof tmWhyHtml === 'function' ? tmWhyHtml() : '')                         // (12 Dec 2026) the model every row's text copies (text-model.js)                     // (11 Dec 2026, 3rd) the existing parent the rows go under
     + (hasPar ? field('Parent SKU', 'exactly as typed — never part of a child SKU', inp('parentSku', parRow ? parRow.sku || '' : s.parentSku || '', 'e.g. ' + (ffParentOffer() || 'RTCMARIGOLD-P'), 200), ffParentAfterHtml(parRow)) : '')
-    + (kidRows.length ? field('Starting SKU', 'optional — the rows get it, then +1 each', `<span class="ff-skf-in">${inp('startSku', s.startSku || '', 'e.g. CPCDH-003', 200)}<button type="button" class="${sq.skus.length ? 'sp-main' : 'ghost im-b'}" data-ff="seqapply"${sq.skus.length ? '' : ' disabled'} style="width:auto;padding:3px 14px">Apply</button></span>`, ffSeqLineHtml(sq) + (ffLine(s.startSku) && !(typeof skpInFamily === 'function' && skpInFamily()) && ffSkuNew(s.startSku) !== ffLine(s.startSku) ? ffUseSkuHtml('start', ffSkuNew(s.startSku)) : ''), ' data-ff-startsku') : '')
+    + (kidRows.length ? field('Starting SKU', 'optional — the rows get it, then +1 each', `<span class="ff-skf-in">${inp('startSku', s.startSku || '', 'e.g. CPCDH-003', 200)}<button type="button" class="${sq.skus.length ? 'sp-main' : 'ghost im-b'}" data-ff="seqapply"${sq.skus.length ? '' : ' disabled'} style="width:auto;padding:3px 14px">Apply</button></span>`, ffSeqLineHtml(sq) + (ffLine(s.startSku) && ffSkuNew(s.startSku) !== ffLine(s.startSku) ? ffUseSkuHtml('start', ffSkuNew(s.startSku)) : ''), ' data-ff-startsku') : '')
     + '</div>'
     + `<div><small class="muted">The rows, in order — their SKUs</small><ol class="muted" style="font-size:11.5px;margin:2px 0;padding-left:4px;list-style:none;max-height:180px;overflow:auto" data-ff-order>${order}</ol></div>`
     + (dups ? `<div style="font-size:11.5px;margin-top:4px"><b class="ff-sq-bad">${dups} SKU${dups === 1 ? '' : 's'} already used — change them</b></div>` : '')
@@ -53438,6 +53622,8 @@ function ffClick(el) {
   // (5 Dec 2026) a warning's one-click fix: allow a learned word (the team's list), take the sentence out, take a season name out
   if (act === 'allow' && typeof cpyVocAllow === 'function') return cpyVocAllow(typeof cpyHsBrand === 'function' ? cpyHsBrand() : CL.brandName, CL.pt, el.dataset.ffW).then(() => { FF.memo.k = ''; FF.cmemo.clear(); ffCheck(); return ffRedraw(); });
   if (act === 'drop' || act === 'seasonfix') { ffWarnFix(act, el.dataset); ffCheck(); return ffRedraw(); }
+  // (13 Dec 2026) a length / title fix accepted (every row): text-model.js tmFitRow does it from now on
+  if (act === 'fit') { const s = ffS(); s.fit = Object.assign({}, s.fit, { [el.dataset.ffV]: true }); FF.memo.k = ''; FF.cmemo.clear(); ffDraftSoon(); if (FF.checked) ffCheck(); return ffRedraw(); }
   if ((act === 'pmfix' || act === 'pmdrop') && typeof pmRowFix === 'function') { pmRowFix(act, el.dataset); ffCheck(); return ffRedraw(); }
   if (act === 'check') { ffCheck(); return ffRedraw(); }
   // (12 Dec 2026, 2nd) the title choices (over 75 → the chosen title; the safety check's words put back, or left out on purpose)
@@ -54355,20 +54541,26 @@ function fyOthers(me, more) {
 // the bullets padded to Create Listing's 5 boxes
 const fyPad = bl => fyBl(bl).concat(['', '', '', '', '']).slice(0, Math.max(5, fyBl(bl).length));
 /** ✨ PREPARE with a family: the model sibling's text is the source (its colour / size / shape swapped for the new child's); ✨ follow_family
- *  when the backend has it (else the usual AI questions, their bullets kept to the family's headings); our rules otherwise. */
-async function fyPrepare() {
+ *  when the backend has it (else the usual AI questions, their bullets kept to the family's headings); our rules otherwise.
+ *  (13 Dec 2026) Prepare copies the model's own text (the ditto); o.ai — "✨ AI write" — asks the AI in the family's format instead. */
+async function fyPrepare(o) {
+  o = o || {};
   const sk = fyFamily();
   if (!sk) return typeof clAiWrite === 'function' ? clAiWrite({ prep: true }) : null;
   const md = sk.model.m, mf = sk.model.f;
-  // the model sibling is what the new child is written from: its text, its colour / size (what the swap replaces)
-  Object.assign(CL, { srcTitle: md.t || '', srcColour: mf.colour, srcSize: mf.size, title: md.t || '', bullets: fyPad(md.bl), desc: md.d || '', kw: md.kw || '' });
+  // the model is what the new child is written from: its text, its colour / size (what the swap replaces) — (13 Dec 2026) the Copy-from
+  // SKU as copied, or the sibling picked by a click (text-model.js tmSrc)
+  const T = typeof tmSrc === 'function' ? tmSrc() : null;
+  if (T) Object.assign(CL, { srcTitle: T.t || '', srcColour: T.colour || mf.colour, srcSize: T.size || mf.size, title: T.t || '', bullets: fyPad(T.bl), desc: T.d || '', kw: T.kw || '' });
+  else Object.assign(CL, { srcTitle: md.t || '', srcColour: mf.colour, srcSize: mf.size, title: md.t || '', bullets: fyPad(md.bl), desc: md.d || '', kw: md.kw || '' });
   if (typeof clF === 'function') clF.k = '';
   const heads = fyFamHeads(sk);
   const info = { model: md.sku, by: 'rules', note: '', fixedHeads: [] };
   CL.fyFell = '';
   // (12 Dec 2026, 2nd) DITTO: a model that follows our rules (text-model.js tmPick) → its own bullets, description, search terms and Item
   // Highlights, only our values swapped — never rewritten (by our writing or the AI); none follows them → our rules' writing, as before
-  const copy = (!!(sk.tm && !sk.tm.none) || !!sk.picked) && !(typeof tmThin === 'function' && tmThin(md));
+  // (13 Dec 2026) always the model's own text (its breaks shown with a fix; a thin one gets its missing bullets from our rules — tmFive)
+  const copy = !o.ai && !!(T ? T.bl.length || T.t : fyBl(md.bl).length);
   const aiFam = !copy && typeof aiOn === 'function' && aiOn() && typeof aiHas === 'function' && aiHas('follow_family');
   // the rules' text (always: the fallback, and what a rejected AI answer is replaced by)
   await clAiWrite({ prep: true, rules: true, ditto: copy });
@@ -54393,7 +54585,8 @@ async function fyPrepare() {
   }
   // the headings exactly as the family writes them (a fix may have touched one)
   const bl = CL.ai.bullets;
-  if (bl && !bl.err && Array.isArray(bl.text)) { const kh = fyKeepHeads(bl.text, heads); bl.text = kh.value; info.fixedHeads = kh.fixed; }
+  // (13 Dec 2026) …the model's own headings when its text is copied (never the family's put over them)
+  if (bl && !bl.err && Array.isArray(bl.text) && !copy) { const kh = fyKeepHeads(bl.text, heads); bl.text = kh.value; info.fixedHeads = kh.fixed; }
   // seating ("fits … six to eight people") follows the new size by the seating table; no rule → the seating sentence / clause left out
   if (fySeatPt()) [['title', 'the title'], ['bullets', ''], ['desc', 'the description'], ['kw', 'the search terms']].forEach(([f, where]) => {
     const s = CL.ai[f];
@@ -54409,7 +54602,8 @@ async function fyPrepare() {
     if (s && !s.err) s.left = [...new Set((s.left || []).concat([w.msg]))];
   });
   // (5 Dec 2026) our tote bags never cross-sell: the family's (or the AI's) cross-sell sentences are left out, said on the field
-  if (typeof cpyNoXsellPt === 'function' && cpyNoXsellPt(CL.pt)) ['bullets', 'desc'].forEach(f => {
+  // (13 Dec 2026) …not when the model's text is copied: Check rows shows each one with "Take it out"
+  if (!copy && typeof cpyNoXsellPt === 'function' && cpyNoXsellPt(CL.pt)) ['bullets', 'desc'].forEach(f => {
     const s = CL.ai[f];
     if (!s || s.err) return;
     const was = JSON.stringify(s.text);
@@ -54417,7 +54611,7 @@ async function fyPrepare() {
     if (JSON.stringify(s.text) !== was) s.fixed = [...new Set((s.fixed || []).concat(['a cross-sell sentence left out — our tote bags never cross-sell']))];
   });
   // (5 Dec 2026) the family's (or the AI's) seasons: none in a use sentence, no out-of-season name (listing-copy.js cpySeasonFix)
-  if (typeof cpySeasonFixField === 'function') ['title', 'bullets', 'desc', 'hl'].forEach(f => {
+  if (!copy && typeof cpySeasonFixField === 'function') ['title', 'bullets', 'desc', 'hl'].forEach(f => {
     const s = CL.ai[f];
     if (!s || s.err || s.text == null) return;
     const r = cpySeasonFixField(s.text, f === 'title' ? { title: true } : {});
@@ -54434,8 +54628,10 @@ async function fyPrepare() {
   });
   // Item Highlights: (3 Dec 2026) the writing's (listing-copy.js — true benefit phrases in the family's separator, never the title again;
   // the AI's when it passed the checks); without it, the model's with the facts swapped
-  const hl0 = fyHlOf(md);
+  const hl0 = T ? T.hl || '' : fyHlOf(md);
   CL.fyHl = '';
+  // (13 Dec 2026) the model's own Item Highlights (clAiWrite's ditto), even when they repeat a title word — shown with its fix
+  if (copy && CL.ai && CL.ai.hl && CL.ai.hl.by === 'model') { CL.fyHl = CL.ai.hl.text; CL.fy = Object.assign(info, { at: Date.now(), heads }); CL.busy = ''; return CL.ai; }
   // (12 Dec 2026) DITTO: the model's own Item Highlights first — its parts in its order, only our values swapped (text-model.js); the
   // writing's (below) when the model has none or its copy would repeat the title
   let ditto = '';
@@ -54988,7 +55184,8 @@ const fyReplBtn = w => `<button type="button" class="ghost im-b" data-fy="repl" 
 /* ----- clicks ----- */
 function fyClick(el) {
   const act = el.dataset.fy;
-  if (act === 'model') { CL.fyModel = el.dataset.fyV || ''; CL.fy = null; FY.memo.k = ''; CL.msg = `The new child now follows ${CL.fyModel} — Prepare again to write it in that format.`; if (typeof clDraftSoon === 'function') clDraftSoon(); return typeof clDraw === 'function' ? clDraw() : null; }
+  // (13 Dec 2026) a sibling picked as the model (the one-click offer): the family's way is followed with it — Prepare writes from it
+  if (act === 'model') { CL.fyModel = el.dataset.fyV || ''; CL.fyOn = true; CL.fy = null; FY.memo.k = ''; if (typeof FF !== 'undefined') { FF.memo.k = ''; FF.cmemo.clear(); } CL.msg = `The new child now follows ${CL.fyModel} — Prepare again to write it from that listing.`; if (typeof clDraftSoon === 'function') clDraftSoon(); return typeof clDraw === 'function' ? clDraw() : null; }
   if (act === 'all') return fyAnswer(true);
   if (act === 'one') return fyAnswer(false);
   const draw = () => (typeof clDraw === 'function' ? clDraw() : null);
@@ -56471,7 +56668,7 @@ function cpyRefHtml(fm) {
 /** "Format: 5 bullets · "Heading: paragraph" · about 220 characters each · description 2 paragraphs · title Brand · Product · Colour …" */
 function cpyFmtLineHtml(fm) {
   if (!fm) return '';
-  const w = fm.write || {}, parts = [`${fm.count} bullet${fm.count === 1 ? '' : 's'}${fm.linen ? ' (a table linen: always 7)' : ''}`];
+  const w = fm.write || {}, parts = [`${fm.count} bullet${fm.count === 1 ? '' : 's'}${fm.count === CPY_DEF_N ? ' (always 5)' : ''}`];
   const h = (fm.heads || []).find(Boolean);
   if (h) parts.push(/:$/.test(h) ? '"Heading: paragraph"' : /\s[-–—]$/.test(h) ? '"HEADING - …"' : `"${h.replace(/^\s*[\p{L}\p{N}&' ]+/u, 'Heading')} …"`);
   if (w.bmax) parts.push(`about ${Math.round(((w.bmin || w.bmax) + w.bmax) / 2)} characters each`);
@@ -56578,7 +56775,8 @@ function cpyTitleShapeProblems(title, size, o) {
  *   The reference: the listing cache → its SKU → a live read (?lfix=get, read-only) when the backend answers. CL.ref.
  * ============================================================================================ */
 const CPY_LINEN_RE = /TABLECLOTH|TABLE_?RUNNER|NAPKIN|PLACE_?MAT|TABLE_COVER/;
-const CPY_LINEN_N = 7, CPY_DEF_N = 5;
+// (13 Dec 2026) EXACTLY 5 BULLETS for every category, table linens too (they were 7)
+const CPY_LINEN_N = 5, CPY_DEF_N = 5;
 const cpyIsLinen = pt => CPY_LINEN_RE.test(String(pt || '').toUpperCase());
 // (5 Dec 2026) a bundle of two products ("Tree Skirt & … Tissue Box Cover"): never teaches a type its words, headings or format
 const cpyBundle = m => /\b(?:bundle|combo)\b/i.test(String((m && m.t) || ''));
@@ -56815,23 +57013,23 @@ function cpyFmtFor(o) {
   const sizeHeads = l => { const x = sizeHeads0(l); return typeof pmHead === 'function' && Array.isArray(x) ? x.map(h => (h ? pmHead(h, typeof pmNow === 'function' ? pmNow() : null) : h)) : x; };
   if (ref) {
     own = src.heads.filter(Boolean).length;
-    if (!own) { noHeads = true; count = linen ? CPY_LINEN_N : Math.min(cap, src.count); }
+    if (!own) { noHeads = true; count = Math.min(cap, CPY_DEF_N); }
     else {
       // (5 Dec 2026) every heading filled: a reference bullet whose heading cannot be read gets ours in the same style — and why it was not read
       const gap = cpyRefGaps(src.heads, f, (ref.m && ref.m.bl) || []);
-      heads = sizeHeads(linen ? cpyHsFull(gap.heads, f, CPY_LINEN_N) : gap.heads.slice(0, cap));
+      heads = sizeHeads(cpyHsFull(gap.heads, f, Math.min(cap, CPY_DEF_N)));
       fitLog = gap.log;
     }
   } else if (from === 'saved' || from === 'learned') {
     own = hs.heads.length;
     // a table linen: 7 always; any other type: the count our listings use (the saved style: its own count)
-    const n = linen ? Math.min(CPY_LINEN_N, cap) : Math.min(cap, from === 'saved' ? hs.heads.length : Math.max(hs.heads.length, (agg && agg.count) || 0));
+    const n = Math.min(cap, CPY_DEF_N);
     heads = cpyHsFull(hs.heads, f, n);
     // (5 Dec 2026) a heading naming a feature this product does not have (or a set heading for one item): the next one that fits
     learnedHeads = heads.slice();
     const fit = cpyHeadsFit(heads, f, L);
     heads = sizeHeads(fit.heads); fitLog = fit.log;
-  } else if (!linen && agg && agg.noHeads && agg.count) { from = 'learned'; noHeads = true; count = Math.min(cap, agg.count); }
+  } else if (!linen && agg && agg.noHeads && agg.count) { from = 'learned'; noHeads = true; count = Math.min(cap, CPY_DEF_N); }
   else if (!linen) heads = cpyFmtDefault(f, Math.min(cap, CPY_DEF_N));
   count = heads ? heads.length : count || Math.min(cap, linen ? CPY_LINEN_N : CPY_DEF_N);
   // the shape of the text: the reference's; else (not a table linen — those stay as they were) what our listings of the type do
@@ -57428,6 +57626,8 @@ function cpyClick(el) {
   }
   // (4 Dec 2026, format) the Reference ASIN
   if (act === 'refuse') return cpyRefUse(CPY_HS.refIn != null ? CPY_HS.refIn : ((CL.ref && CL.ref.input) || '')).then(R => { CL.msg = R && !R.err && R.m ? `Format from ${R.asin || R.sku} (our ${R.what}) — Prepare the text again to use it.` : CL.msg; if (typeof clDraftSoon === 'function') clDraftSoon(); if (typeof clDraw === 'function') clDraw(); return R; });
+  // (13 Dec 2026) "Use RTC148-6090 as the model?" (text-model.js): that sibling becomes the Reference ASIN
+  if (act === 'refpick') { CPY_HS.refIn = el.dataset.cpyV || ''; return cpyClick({ dataset: { cpy: 'refuse' } }); }
   if (act === 'refclear') { CL.ref = null; CPY_HS.refIn = null; cpyHsChanged(false); CL.msg = 'Reference ASIN cleared — the format is our listings\' again. Prepare the text again to use it.'; if (typeof clDraftSoon === 'function') clDraftSoon(); if (typeof clDraw === 'function') clDraw(); return true; }
   return null;
 }
@@ -59797,6 +59997,13 @@ if (typeof document !== 'undefined' && document.addEventListener) {
  *   cpyTitleRowLong — never the brand, product, colour, shape or size), each bullet 300–450, Item Highlights 100–125, description 800+.
  *   Only TRUE sentences are added (row-text.js rxPool: our writing's sentences of the typed facts, + the points ticked under "What's true
  *   for OUR product?", swapped to the row, passing the row's checks); a bullet over 450 loses its last sentences. The writing is not changed.
+ * (13 Dec 2026) THE MODEL = THE COPY-FROM SKU, always (Existing: "Copy from this SKU", read with "Read every attribute"; New: the Reference
+ *   ASIN). A sibling that follows all our rules is only OFFERED ("Use RTC148-6090 as the model?" — one click), never swapped in by itself.
+ *   Its title, Item Highlights, bullets, description and search terms are copied with ONLY our values changed (colour, size, shape, pack,
+ *   design name). EXACTLY 5 BULLETS (tmFive): its first 5 with its headings in its order; fewer → ours fill the missing ones in its heading
+ *   style, said so; more → its first 5, the rest listed. Lengths are never fitted by themselves any more: a short / long bullet, a short
+ *   description, Item Highlights off 100–125, a title under 60 get a button in Check rows ("Add true sentences", "Shorten", "Make it
+ *   longer" — ffS().fit); only the title is cut to 74 by itself. A sentence that fails a check is shown with a fix, never rewritten.
  * Every name starts with tm / TM. */
 
 const TM = { memo: new Map() };
@@ -59874,12 +60081,20 @@ function tmPick(rows, gl) {
   const heads = !!(gl && gl[0] && gl[0].heads.some(Boolean));
   const br = r => (r.tm || (r.tm = tmBreaks(r.m, { heads, wrong: r.wrong })));
   const hard = r => tmHard(br(r)).length + (tmThin(r.m) ? 1 : 0), soft = r => br(r).length - tmHard(br(r)).length;
-  if (src && !hard(src)) return { model: src, why: { used: src.m.sku, src: src.m.sku, ok: true, breaks: [], fit: br(src) } };
   const g0 = (gl && gl[0] && gl[0].rows) || [], live = r => (typeof fyLive === 'function' && fyLive(r.m) ? 1 : 0);
   const good = rows.filter(r => r !== src && !hard(r))
     .sort((a, b) => (g0.includes(b) ? 1 : 0) - (g0.includes(a) ? 1 : 0) || live(b) - live(a) || soft(a) - soft(b) || String(b.m.d || '').length - String(a.m.d || '').length);
-  if (good.length) return { model: good[0], why: { used: good[0].m.sku, src: src ? src.m.sku : String((CL && CL.src) || ''), breaks: src ? br(src) : [] } };
-  return { model: null, why: { none: true, src: src ? src.m.sku : String((CL && CL.src) || ''), breaks: src ? br(src) : [], n: rows.length } };
+  // (13 Dec 2026) THE COPY-FROM SKU IS THE MODEL, always: a sibling that follows every rule is only offered (one click — family-format.js
+  // data-fy="model"), never swapped in by itself
+  if (src) {
+    const bad = hard(src) > 0;
+    // none follows them all: the sibling that breaks the fewest (fewer than the Copy-from SKU, never one with thinner text) is offered — "breaks fewer"
+    const fewer = bad && !good.length ? rows.filter(r => r !== src && hard(r) < hard(src) && (tmThin(r.m) ? 1 : 0) <= (tmThin(src.m) ? 1 : 0))
+      .sort((a, b) => hard(a) - hard(b) || (g0.includes(b) ? 1 : 0) - (g0.includes(a) ? 1 : 0) || live(b) - live(a) || soft(a) - soft(b) || String(b.m.d || '').length - String(a.m.d || '').length)[0] : null;
+    return { model: src, why: Object.assign({ used: src.m.sku, src: src.m.sku, ok: !bad, breaks: bad ? br(src) : [], fit: bad ? [] : br(src) }, bad && good.length ? { offer: good[0].m.sku } : fewer ? { offer: fewer.m.sku, fewer: hard(fewer) } : {}) };
+  }
+  if (good.length) return { model: good[0], why: { used: good[0].m.sku, src: String((CL && CL.src) || ''), breaks: [] } };
+  return { model: null, why: { none: true, src: String((CL && CL.src) || ''), breaks: [], n: rows.length } };
 }
 const tmRules = n => `${n} rule${n === 1 ? '' : 's'}`;
 /** The model in plain words: "Model: RTC148-6090 — RTC101-6060 broke 2 rules (title 82 characters (60–75) · says "best")". */
@@ -59887,20 +60102,27 @@ function tmWhyText(why, used) {
   if (!why) return '';
   const list = (why.breaks || []).slice(0, 3).join(' · ') + ((why.breaks || []).length > 3 ? ' …' : '');
   if (why.picked) return `Model: ${used} — picked by you${why.breaks && why.breaks.length ? ` (it breaks ${tmRules(why.breaks.length)}: ${list} — fixed by our rules in each child)` : ''}`;
-  if (why.ok) return `Model: ${why.used} — follows our rules ✓${why.fit && why.fit.length ? ` (its text copied as it is; ${why.fit.slice(0, 2).join(' · ')} — made our length in each child, the sentences added are listed)` : ''}`;
+  if (why.ok) return `Model: ${why.used} — follows our rules ✓${why.fit && why.fit.length ? ` (its text copied as it is; ${why.fit.slice(0, 2).join(' · ')} — Check rows offers the fix)` : ''}`;
+  // (13 Dec 2026) the Copy-from SKU breaks a rule: still the model — what breaks is shown with a fix in each row; a sibling offered
+  if (why.used && why.used === why.src && why.breaks && why.breaks.length) return `Model: ${why.used} (the Copy-from SKU) — it breaks ${tmRules(why.breaks.length)} (${list}): shown with a fix in each row${why.offer ? ` · ${why.offer} ${why.fewer ? `breaks fewer (${tmRules(why.fewer)})` : 'follows all our rules'}` : ''}`;
   if (why.none) return `Model: ${used || why.src} — ${why.src && why.breaks.length ? `${why.src} broke ${tmRules(why.breaks.length)} (${list}) and ` : ''}no child of the family follows all our rules: each new child is fixed by our rules`;
   return `Model: ${why.used} — ${why.src} broke ${tmRules(why.breaks.length)}${list ? ` (${list})` : ''}`;
 }
 /** The line where the model is named (the family card, step 3). '' when there is no model to name. */
 function tmWhyHtml() {
   const w = tmWhyNow();
-  return w ? `<div class="tm-why${w.ok ? ' ff-ok' : w.none ? ' ff-warn' : ''}" data-tm-why>${tmEsc(w.text)}</div>` : '';
+  if (!w) return '';
+  // (13 Dec 2026) the one-click offer: Existing — the sibling becomes the family's model; New — it becomes the Reference ASIN
+  const at = CL.mode === 'new' ? `data-cpy="refpick" data-cpy-v="${tmEsc(w.offer)}"` : `data-fy="model" data-fy-v="${tmEsc(w.offer)}"`;
+  const offer = w.offer && !w.picked ? ` <button type="button" class="ghost im-b" ${at} data-tm-offer>Use ${tmEsc(w.offer)} as the model?</button>` : '';
+  return `<div class="tm-why${w.ok ? ' ff-ok' : w.none ? ' ff-warn' : ''}" data-tm-why>${tmEsc(w.text)}${offer}</div>`;
 }
-// the model now: the family's (Existing listing, following the family) or the Reference ASIN's (New listing)
+// the model now: the family's (Existing listing — (13 Dec 2026) with or without Follow the family: the Copy-from SKU either way) or the
+// Reference ASIN's (New listing)
 function tmWhyNow() {
   try {
     if (typeof CL === 'undefined' || !CL) return null;
-    if (CL.mode !== 'new' && typeof fyActive === 'function' && fyActive()) {
+    if (CL.mode !== 'new' && CL.src && typeof fyFamily === 'function') {
       const sk = fyFamily();
       if (!sk || !sk.model) return null;
       const why = sk.picked ? { picked: true, breaks: sk.model.tm || tmBreaks(sk.model.m, { heads: sk.heads.some(Boolean), wrong: sk.model.wrong }) } : sk.tm;
@@ -59923,23 +60145,171 @@ function tmRefPick(R, hit) {
   if (ps && list && list.forEach) list.forEach((raw, sku) => { if (sku !== R.sku && raw && String(raw.psku || '') === ps) { const m = lmGet(sku, acct); if (m && m.lvl !== 'parent' && Array.isArray(m.bl) && m.bl.filter(Boolean).length) sibs.push(Object.assign({ sku }, m)); } });
   const good = sibs.filter(m => !tmBreaks({ t: m.t, bl: m.bl, d: m.d, hl: tmHl(m), kw: m.kw, va: m.va }, { heads: true }).length)
     .sort((a, b) => (/BUYABLE/.test(String(b.as || '')) ? 1 : 0) - (/BUYABLE/.test(String(a.as || '')) ? 1 : 0) || String(b.d || '').length - String(a.d || '').length);
-  if (!good.length) { R.tm = { none: true, src: R.sku, breaks: own }; return R; }
-  const g = good[0], was = R.sku;
-  Object.assign(R, { sku: g.sku, asin: String(g.asin || '').toUpperCase(), m: typeof cpyRefTake === 'function' ? Object.assign(cpyRefTake(g), { pt: String(g.pt || R.m.pt || '').toUpperCase() }) : R.m });
-  R.tm = { used: g.sku, src: was, breaks: own };
+  // (13 Dec 2026) the Reference ASIN stays the model (it acts as the Copy-from SKU): a sibling that follows every rule is only offered
+  R.tm = Object.assign({ used: R.sku, src: R.sku, breaks: own }, good.length ? { offer: good[0].sku } : {});
   return R;
 }
 
 /** (12 Dec 2026, 2nd) Existing listing without Follow the family: the copied SKU / ASIN is the model when its text breaks none of our rules
  *  but lengths (those are fitted in each child) — Prepare then copies its own bullets, description, Item Highlights and search terms with
  *  only our values swapped (create-listing.js clAiWrite ditto). → true / false */
+// (13 Dec 2026) …the Copy-from SKU is copied ALWAYS (its rules' breaks are shown with a fix in each row; a thin text gets its missing bullets
+// from our rules, said so — tmFive). Its text comes first, also before a Reference ASIN typed in an Existing listing.
 function tmDittoSrc() {
   const cl = typeof CL !== 'undefined' && CL ? CL : null;
-  // a Reference ASIN comes first (its format is followed, as it comes before the family — listing-copy.js cpyRefOn)
-  if (!cl || cl.mode === 'new' || !cl.src || (typeof cpyRefOn === 'function' && cpyRefOn())) return false;
-  const bl = (cl.bullets || []).map(tmLine).filter(Boolean);
-  if (tmThin({ bl })) return false;
-  try { return !tmHard(tmBreaks({ t: cl.srcTitle || cl.title, bl, d: cl.desc, hl: String((cl.fields || {}).title_differentiation || ''), kw: cl.kw, va: { color: cl.srcColour, size: cl.srcSize } })).length; } catch (e) { return false; }
+  if (!cl || cl.mode === 'new' || !cl.src) return false;
+  const T = tmSrc();
+  return !!(T && (T.bl.length || T.t));
+}
+const tmVal = v => { const x = Array.isArray(v) ? v[0] : v; return tmLine(x && typeof x === 'object' ? x.value : x); };
+/** (13 Dec 2026) THE MODEL'S OWN TEXT — the Copy-from SKU as it was copied (CL.srcText, create-listing.js clCloneTake), the sibling picked by a
+ *  click (the offer), or the Reference ASIN (New listing). → { sku, t, bl, d, kw, hl, colour, size, from: copy | picked | ref } or null. */
+function tmSrc() {
+  const cl = typeof CL !== 'undefined' && CL ? CL : null;
+  if (!cl) return null;
+  if (cl.mode === 'new') {
+    const R = typeof cpyRefOn === 'function' && cpyRefOn() ? cl.ref : null;
+    if (!R || !R.m) return null;
+    const va = R.m.va || {};
+    const t = tmLine(R.m.t);
+    return { sku: R.sku, t, bl: (R.m.bl || []).map(tmLine).filter(Boolean), d: String(R.m.d || ''), kw: tmLine(R.m.kw), hl: tmLine(R.m.hl), colour: tmVal(va.color), size: tmVal(va.size), from: 'ref',
+      design: tmDesignOf(t, tmLmParent(R.sku, R.acct), tmVal(va.pattern_name), R.sku), pack: tmPackOf(t) };
+  }
+  if (!cl.src) return null;
+  try {
+    const sk = typeof fyFamily === 'function' ? fyFamily() : null;
+    if (sk && sk.picked && sk.model && sk.model.m) {
+      const m = sk.model.m;
+      const t = tmLine(m.t);
+      return { sku: m.sku, t, bl: (m.bl || []).map(tmLine).filter(Boolean), d: String(m.d || ''), kw: tmLine(m.kw), hl: tmHl(m), colour: tmLine(sk.model.f && sk.model.f.colour), size: tmLine(sk.model.f && sk.model.f.size), from: 'picked',
+        design: tmDesignIn(t, m.psku || (cl.fpSrc && cl.fpSrc.sku) || cl.parentSku, m.sku), pack: tmPackOf(t) };
+    }
+  } catch (e) { /* the Copy-from SKU's */ }
+  const T = cl.srcText || null, t = tmLine(T ? T.t : cl.srcTitle);
+  return { sku: cl.src, t, bl: ((T ? T.bl : cl.bullets) || []).map(tmLine).filter(Boolean), d: String((T ? T.d : cl.desc) || ''), kw: tmLine(T ? T.kw : cl.kw),
+    hl: tmLine((T && T.hl) || ''), colour: tmLine(cl.srcColour), size: tmLine(cl.srcSize), from: 'copy',
+    design: tmDesignOf(t, (T && T.psku) || (cl.fpSrc && cl.fpSrc.sku) || '', T && T.design, cl.src), pack: tmPackOf(t) };
+}
+/* ----- (13 Dec 2026) THE OTHER TWO VALUES A DITTO CHANGES: the design name and the pack ----- */
+// "Set of 4" / "Pack of 2" as the text writes it, or ''
+const TM_PACK_RE = /\b(set|pack) of (\d+)\b/i;
+const tmPackOf = s => { const m = String(s || '').match(TM_PACK_RE); return m ? m[0] : ''; };
+// the parent SKU our listing cache has for a SKU ('' when not known)
+function tmLmParent(sku, acct) {
+  try { const r = typeof LM !== 'undefined' && LM.list && LM.list[acct] && LM.list[acct].get(sku); return String((r && r.psku) || ''); } catch (e) { return ''; }
+}
+/** The model's design name as its title writes it, from its parent SKU (prefix + design name + "-P"): the parent's letters after the
+ *  child's prefix (CPCRUMARIGOLD-P with CPCRU-078-60120 → MARIGOLD) = 1–3 words of the title, exactly ("Marigold"). '' when not so. */
+function tmDesignIn(title, psku, sku) {
+  const m = String(psku || '').toUpperCase().match(/^([A-Z][A-Z-]*?)-P(?:ARENT)?$/);
+  const pfx = (String(sku || '').toUpperCase().replace(/[^A-Z0-9]/g, '').match(/^[A-Z]+/) || [''])[0];
+  if (!m || !pfx) return '';
+  const code = m[1].replace(/-/g, '');
+  const want = code.startsWith(pfx) ? code.slice(pfx.length) : '';
+  if (want.length < 3) return '';
+  const ws = tmLine(title).split(' ');
+  for (let i = 0; i < ws.length; i++) {
+    for (let n = 1; n <= 3 && i + n <= ws.length; n++) {
+      const ph = ws.slice(i, i + n).join(' ').replace(/[^\p{L}\s]+$/u, '');
+      if (ph.toUpperCase().replace(/[^A-Z]/g, '') === want && /^\p{L}/u.test(ph)) return ph;
+    }
+  }
+  return '';
+}
+// the model's design name: from its parent SKU, else its Pattern value when that is a name its title writes (never a kind: "Floral", "Stripe")
+function tmDesignOf(title, psku, pattern, sku) {
+  const d = tmDesignIn(title, psku, sku);
+  if (d) return d;
+  const p = tmLine(pattern), low = ' ' + p.toLowerCase() + ' ';
+  if (!p || p.length < 3) return '';
+  if (typeof FF_PATTERN_KIND !== 'undefined' && FF_PATTERN_KIND.some(([re]) => re.test(low))) return '';
+  return new RegExp(`(^|[^\\p{L}])${tmRx(p)}(?![\\p{L}])`, 'iu').test(title) ? p : '';
+}
+// our design name and pack: the steps' (Existing) or the basics' (New listing)
+function tmOursNow() {
+  const cl = typeof CL !== 'undefined' && CL ? CL : {};
+  if (cl.mode === 'new' && typeof cnS === 'function') { const b = cnS().basics || {}; return { design: tmLine(b.design), pack: tmLine(b.pack) }; }
+  const wb = cl.wb || {};
+  return { design: tmLine(wb.design), pack: tmLine(wb.pack) };
+}
+/** The model's design name → ours, its pack → ours, every place the text writes them (its own case); nothing else touched — a value not
+ *  known on either side: unchanged. → { text, fixed } */
+function tmOurs(text, T, ours) {
+  let t = String(text == null ? '' : text);
+  const fixed = [];
+  if (!t || !T) return { text: t, fixed };
+  ours = ours || tmOursNow();
+  const od = tmLine(T.design), nd = tmLine(ours.design);
+  if (od && nd && od.toLowerCase() !== nd.toLowerCase()) {
+    const re = new RegExp(`(^|[^\\p{L}\\p{N}])(${tmRx(od)})(?![\\p{L}\\p{N}])`, 'giu');
+    let n = 0;
+    t = t.replace(re, (x, p, w) => { n++; return p + (w === w.toUpperCase() ? nd.toUpperCase() : w === w.toLowerCase() ? nd.toLowerCase() : tmTitleCase(nd)); });
+    if (n) fixed.push(`${od} → ${tmTitleCase(nd)}`);
+  }
+  const op = String(T.pack || '').match(TM_PACK_RE), np = ours.pack.match(TM_PACK_RE);
+  const nN = np ? np[2] : /^\d+$/.test(ours.pack) ? ours.pack : '';
+  if (op && nN && op[2] !== nN) {
+    let n = 0;
+    t = t.replace(new RegExp(`\\b(${op[1]}) of ${op[2]}\\b`, 'gi'), (x, w) => { n++; return `${w} of ${nN}`; });
+    if (n) fixed.push(`${op[0]} → ${op[1]} of ${nN}`);
+  }
+  return { text: t, fixed };
+}
+
+/* ----- (13 Dec 2026) EXACTLY 5 BULLETS: the model's first 5, its headings in its order; missing ones written by our rules in its style ----- */
+const TM_FIVE = 5;
+// the model's heading style: { style: CAPS | Title | text, lead (a symbol all its headings start with), sep (": ", " - " …) } or null (none)
+function tmHeadStyle(bl) {
+  if (typeof fyHead !== 'function') return null;
+  const hs = (bl || []).map(b => ({ b, h: fyHead(b) })).filter(x => x.h);
+  if (!hs.length) return null;
+  const one = hs[0].h, at = one.raw.indexOf(one.word);
+  const lead = at > 0 ? one.raw.slice(0, at) : '';
+  let sep = at >= 0 ? one.raw.slice(at + one.word.length) : ': ';
+  const b0 = String(hs[0].b), end = b0.indexOf(one.raw);
+  if (end >= 0 && !/\s$/.test(sep)) sep += (b0.slice(end + one.raw.length).match(/^\s*/) || [''])[0] || ' ';
+  return { style: one.style, lead: hs.every(x => x.h.raw.startsWith(lead)) ? lead : '', sep: sep || ': ' };
+}
+const tmTitleCase = w => String(w).toLowerCase().replace(/(^|[\s/&-])(\p{L})/gu, (m, p, c) => p + c.toUpperCase());
+/** A bullet of ours with its heading written the model's way ("Easy care: …" → "EASY CARE - …"); no heading in the model: the body only. */
+function tmRestyle(b, st) {
+  const h = typeof fyHead === 'function' ? fyHead(b) : null;
+  if (!st) return h ? tmLine(h.body) : tmLine(b);
+  if (!h) return tmLine(b);
+  const w = st.style === 'CAPS' ? h.word.toUpperCase() : st.style === 'Title' ? tmTitleCase(h.word) : h.word;
+  return tmLine(st.lead + w + st.sep + h.body);
+}
+/** bl: the model's bullets; fill: our rules' bullets (any count). → { bl (exactly 5 when there is enough), cut: [the model's 6th, 7th …],
+ *  filled: [indexes written by our rules], had (the model's count) } */
+function tmFive(bl, fill) {
+  const own = (bl || []).map(tmLine).filter(Boolean), keep = own.slice(0, TM_FIVE), cut = own.slice(TM_FIVE), filled = [];
+  if (keep.length < TM_FIVE) {
+    const st = tmHeadStyle(keep);
+    const key = b => { const h = typeof fyHead === 'function' ? fyHead(b) : null; return h ? h.key : ''; };
+    const have = new Set(keep.map(key).filter(Boolean));
+    const pool = [...new Set((fill || []).map(tmLine).filter(Boolean))];
+    // only a topic the model has not got (by its heading) — never two bullets under one heading
+    for (const b of pool) {
+      if (keep.length >= TM_FIVE) break;
+      const r = tmRestyle(b, st), k = key(b);
+      if (!r || (k && have.has(k)) || keep.some(x => x.toLowerCase() === r.toLowerCase())) continue;
+      if (k) have.add(k);
+      keep.push(r); filled.push(keep.length - 1);
+    }
+  }
+  return { bl: keep, cut, filled, had: own.length };
+}
+/** The 5-bullet rule in words (the bullets card, the step-3 model line): '' when the model had exactly 5. */
+function tmFiveText(five, sku) {
+  if (!five) return '';
+  const who = sku || 'the model';
+  const nums = five.filled.map(i => i + 1);
+  const span = nums.length > 1 ? `${nums[0]}–${nums[nums.length - 1]}` : String(nums[0] || '');
+  const out = [];
+  if (five.cut.length) out.push(`${who} has ${five.had} bullets — its first 5 kept; left out: ${five.cut.map(b => `“${b.slice(0, 60)}${b.length > 60 ? '…' : ''}”`).join(', ')}`);
+  if (nums.length) out.push(`bullet${nums.length > 1 ? 's' : ''} ${span} written by our rules in ${who}'s style — it has ${five.had}`);
+  if (five.bl.length < TM_FIVE) out.push(`${five.bl.length} of 5 bullets — type the rest`);
+  return out.join(' · ');
 }
 /** The Item Highlights' format of the model every child copies: { num (it names a size / a number), sep (its parts split by | • ·) } or
  *  null (no model's Item Highlights) — listing-copy.js cpyCheck lets those two format points follow the model. */
@@ -60059,7 +60429,11 @@ function tmDropChoices(title, row) {
  *  (never the brand, the product or a part the model has), then the unit shorter in the model's style ("Inch" → "In" only when the model
  *  writes "In"); still over → { over: { n, choices } } (Check rows: red, "choose what to drop"); under 60 → true words (how it is made, its
  *  material, its design) where our order puts them, up to 74. → { text, fixed, over } */
-function tmTitleFit(title, row) {
+// (13 Dec 2026) o: { grow (under 60 → true words; default yes), claims (a claim we never make taken out; default yes) } — a row's title
+// (tmFitRow) does either only after its button in Check rows (ffS().fit.title / .claim); the cut to 74 always
+function tmFitOk() { try { return (typeof ffS === 'function' && ffS().fit) || {}; } catch (e) { return {}; } }
+function tmTitleFit(title, row, o) {
+  o = o || {};
   let t = tmLine(title);
   const fixed = [];
   if (!t || !row || row.parent) return { text: t, fixed, over: null };
@@ -60074,7 +60448,7 @@ function tmTitleFit(title, row) {
   const size = String(row.size || '').toLowerCase();
   const keep = w => { const l = w.toLowerCase().replace(/[^\p{L}\p{N}%x.]/gu, ''); return !l || l === 'x' || l === '×' || brand.has(l) || prod.has(l) || own.has(l) || TM_SHAPES.test(l) || TM_UNIT.test(l) || (/\d/.test(l) && (l === size || size.includes(l) || /^\d+(?:\.\d+)?(?:x\d+(?:\.\d+)?)*$/.test(l))); };
   // a claim we never make ("Best Quality") goes first
-  for (let g = 0; g < 4 && typeof cpyBannedIn === 'function'; g++) {
+  for (let g = 0; g < 4 && o.claims !== false && typeof cpyBannedIn === 'function'; g++) {
     const b = cpyBannedIn(t);
     if (!b) break;
     const n = tmLine(t.replace(new RegExp(`\\s*\\b${tmRx(b)}\\b(?:\\s+quality)?`, 'i'), ''));
@@ -60104,7 +60478,7 @@ function tmTitleFit(title, row) {
     if (t.length > 75) over = { n: t.length, choices: tmDropChoices(t, row) };
   }
   // under 60: true words where our order puts them — after the colour: how it is made, then its material, then its design (up to 74)
-  if (t.length < 60) {
+  if (t.length < 60 && o.grow !== false) {
     const was = t.length;
     const pm = typeof pmNow === 'function' ? pmNow() : null;
     const print = pm && pm.hand && pm.kinds && pm.kinds.has && pm.kinds.has('block') ? 'Hand Block Print' : tmLine(wb.print);
@@ -60162,7 +60536,9 @@ function tmFitRow(base, row, swap) {
   const fixed = [];
   const said = x => [x.title].concat(x.bullets || [], [x.desc, x.hl]).join(' ').toLowerCase();
   // the title first: 60–75, our order
-  const tf = tmTitleFit(base.title, row);
+  // (13 Dec 2026) nothing fitted by itself but the cut to 74: each fit only after its button in Check rows (ffS().fit — tmFitOk)
+  const ok = tmFitOk();
+  const tf = tmTitleFit(base.title, row, { grow: !!ok.title, claims: !!ok.claim });
   if (tf.text && tf.text !== tmLine(base.title)) { base = Object.assign({}, base, { title: tf.text }); tf.fixed.forEach(x => fixed.push(x)); }
   // (12 Dec 2026, 2nd) still over 75 with every part the model has: Check rows asks which to drop (flat-file.js)
   base = Object.assign({}, base, { over: tf.over || null });
@@ -60174,7 +60550,7 @@ function tmFitRow(base, row, swap) {
   bullets = bullets.map((b, i) => {
     let t = tmLine(b);
     if (!t) return b;
-    if (t.length > 450) {
+    if (t.length > 450 && ok.bshort) {
       const h = typeof fyHead === 'function' ? fyHead(t) : null, head = h ? t.slice(0, t.length - h.body.length) : '';
       const ss = tmSents(h ? h.body : t);
       // the least important first: from the end, never the first sentence, one naming this row's colour / size, or its list of sizes
@@ -60182,7 +60558,7 @@ function tmFitRow(base, row, swap) {
       for (let k = ss.length - 1; k > 0 && (head + ss.join(' ')).length > 450; k--) if (!must(ss[k])) ss.splice(k, 1);
       const n = (head + ss.join(' ')).trim();
       if (n.length < t.length) { fixed.push(`bullet ${i + 1}: ${t.length} → ${n.length} characters (450 at most)`); t = n; }
-    } else if (t.length < 300 && pool().length) {
+    } else if (t.length < 300 && ok.bullets && pool().length) {
       const was = t.length, ss = [];
       for (const s of pool()) {
         if (t.length >= 300) break;
@@ -60194,7 +60570,7 @@ function tmFitRow(base, row, swap) {
     return t;
   });
   // the description: under 800 → true sentences at the end of its last paragraph (never over 1,500)
-  if (desc && desc.length < 800 && pool().length) {
+  if (desc && desc.length < 800 && ok.desc && pool().length) {
     const was = desc.length, ss = [];
     for (const s of pool()) {
       if (desc.length >= 800) break;
@@ -60204,15 +60580,17 @@ function tmFitRow(base, row, swap) {
     if (desc.length !== was) fixed.push(`description: ${was} → ${desc.length} characters with true sentences —${said1(ss)}`);
   }
   // Item Highlights: 100–125 — over: its least important parts go (never the colour, size or shape); under: a true part not in the title
-  if (hl) {
+  if (hl && (ok.hl || ok.hlrep)) {
     const sep = /\s\|\s/.test(hl) ? ' | ' : /\s[•·]\s/.test(hl) ? (hl.match(/\s([•·])\s/) || [])[0] : ', ';
     let parts = hl.split(/\s*(?:\||•|·|,)\s*/).map(tmLine).filter(Boolean);
     const parts0 = parts.join('\u0001');
     const keep = p => [row.colour, row.size, row.shape].filter(Boolean).some(v => p.toLowerCase().includes(String(v).toLowerCase())) || /\b(?:square|rectangle|rectangular|oblong|round|oval)\b/i.test(p);
     const join = () => parts.join(sep);
     const was = hl.length;
-    for (let i = parts.length - 1; join().length > 125 && i >= 0; i--) if (!keep(parts[i]) && parts.length > 1) parts.splice(i, 1);
-    if (join().length < 100) {
+    // (13 Dec 2026) "Take the repeated parts out" (Check rows): a part that repeats a title word goes (never the colour, size or shape)
+    if (ok.hlrep && typeof cpyHlRepeats === 'function') parts = parts.filter(p => keep(p) || !cpyHlRepeats(p, base.title).length || parts.length === 1);
+    if (ok.hl) for (let i = parts.length - 1; join().length > 125 && i >= 0; i--) if (!keep(parts[i]) && parts.length > 1) parts.splice(i, 1);
+    if (ok.hl && join().length < 100) {
       const f = (P || (P = tmPool(row, swap))).f || {};
       const title = String(base.title || '').toLowerCase();
       const inTitle = p => p.toLowerCase().split(/[^\p{L}\p{N}%]+/u).filter(w => w.length > 2).some(w => title.includes(w));
@@ -60791,24 +61169,37 @@ function tpwNoteHtml(tw) {
 }
 /* ============================== FILE: src/app/listing/sku-pattern.js ============================== */
 /* ============================================================================================
- * NEW SKUs CONTINUE THE FAMILY'S OWN PATTERN (12 Dec 2026, 3rd) — Create Listing → Existing listing, every category, both brands.
- * The family's children (family-parent.js fpKids: the listing cache, Listing Health, the reads; colour-blocks.js bkFamily) show how the
- * family writes its SKUs:
- *   • a running number — R-TBG-506, R-TBG-507, R-TBG-508 → "R-TBG-###": new rows get the next numbers in row order, the same width
- *     (R-TBG-509 …), skipping every number already used (the family's, every SKU of ours on both brands, the file's own rows);
- *   • prefix-colour-size — RTC-305-6060, RTC-305-6090 (the end of each SKU is its size's code): new rows get the family's prefix and form
- *     with their colour code and size;
- *   • none of these: our automatic SKUs (prefix + colour code + size), said so.
- * Inside an existing family its own form stays (R-TBG-509 keeps its dash; RTC-148-… is not turned into RTC148-…): the "no dash after the
- * prefix" rule (flat-file.js ffSkuNew) is for NEW families and new listings only. A Starting SKU or a SKU typed in a row always wins.
- * Shown above the SKUs of step 3: "Family pattern: R-TBG-### (last R-TBG-508) → new: R-TBG-509 …". Step 2's single SKU (create-listing.js
- * clSkuSuggest) uses the same pattern. Nothing is sent to Amazon.
+ * NEW SKUs BUILT LIKE THE COPY-FROM SKU (13 Dec 2026) — Create Listing, every category, every product, both brands, Existing AND New listing.
+ * The Copy-from SKU is the SKU in "Copy from this SKU" (Existing listing) or the Reference ASIN's SKU (New listing). It shows how the new
+ * SKUs are written:
+ *   • COLOUR + SIZE (its end is its own size's code: CPCRU-078-60120 is 60x120): prefix + OUR colour code + "-" + OUR size code, the size
+ *     written the way the Copy-from SKU writes its own (60x120 → 60120, smaller first; a round size like its round sizes: 6R, or 90R). The
+ *     prefix is the letters before the colour code (CPCRU-078-60120 → CPCRU, RTC-148-6090 → RTC, RTC-BLK-6060 → RTC). THE DASH RULE: never
+ *     a "-" right after the prefix — CPCRU-078-60120 + "Saffron = 305" + 60x90 → CPCRU305-6090; RTC-148-6090 + 101 + 60x60 → RTC101-6060.
+ *     In an existing family too (the 12 Dec 2026 (3rd) "keep the family's form" is gone).
+ *   • A RUNNING NUMBER (no colour or size inside: R-TBG-508, CPCDH-003): the next free numbers in row order, in the family's form and width
+ *     (R-TBG-509 …), skipping every number used (the family's, every SKU of ours on both brands, the rows typed here).
+ *   • Neither: our automatic SKUs (flat-file.js ffAutoSku) with its prefix, said so. No Copy-from SKU (a New listing without a Reference
+ *     ASIN): our automatic SKUs, said so.
+ * A SKU typed in a row or a Starting SKU always wins ("Use … ?" offers the dash rule in one click); SKUs that exist on Amazon are never
+ * renamed. Shown above step 3's SKUs: "Built like CPCRU-078-60120 → CPCRU305-6090 …" and which rule was used. Step 2's SKU (create-listing.js
+ * clSkuSuggest) and a new family's parent (flat-file.js ffParentOffer: prefix + design + "-P") use the same prefix. Nothing is sent to Amazon.
  * Every name starts with skp / SKP.
  * ============================================================================================ */
 const SKP = { k: null, v: null };
-// what the pattern depends on (the family, its reads, the product type)
-const skpKey = () => JSON.stringify([typeof bkFamKey === 'function' ? bkFamKey() : '', typeof fpLive === 'function' && fpLive() ? fpLive().sku : '', typeof FP !== 'undefined' ? FP.ver : 0, CL.pt || '', CL.mode || '', !!CL.newFamily]);
-/** The family's children: [{ sku, size, colour }] — Existing listing only (a new listing has no family). */
+// what the pattern depends on (the Copy-from SKU, the family, its reads, the product type)
+const skpKey = () => JSON.stringify([typeof bkFamKey === 'function' ? bkFamKey() : '', typeof fpLive === 'function' && fpLive() ? fpLive().sku : '', typeof FP !== 'undefined' ? FP.ver : 0, CL.pt || '', CL.mode || '', !!CL.newFamily, skpSrc()]);
+const skpVal = v => { const x = Array.isArray(v) ? v[0] : v; return String(x && typeof x === 'object' ? x.value : x == null ? '' : x).trim(); };
+/** The Copy-from SKU: Existing listing — the SKU copied; New listing — the Reference ASIN's SKU (our listing). → { sku, size, colour, from } or null. */
+function skpSrc() {
+  if (typeof CL === 'undefined' || !CL) return null;
+  if (CL.mode === 'new') {
+    const R = typeof cpyRefOn === 'function' && cpyRefOn() ? CL.ref : null;
+    return R && R.sku ? { sku: String(R.sku), size: skpVal(R.m && R.m.va && R.m.va.size), colour: skpVal(R.m && R.m.va && R.m.va.color), from: 'ref' } : null;
+  }
+  return CL.cloned && CL.src && CL.cloned === CL.src ? { sku: String(CL.src), size: skpVal(CL.srcSize), colour: skpVal(CL.srcColour), from: 'copy' } : null;
+}
+/** The family's children: [{ sku, size, colour }] — Existing listing only. */
 function skpFamily() {
   if (typeof CL === 'undefined' || !CL || CL.mode === 'new' || !CL.cloned) return [];
   const out = new Map();
@@ -60824,10 +61215,7 @@ function skpFamily() {
   if (typeof bkFamily === 'function') { try { bkFamily().forEach(m => add(m.sku, m.size, m.colour)); } catch (e) { /* the parent's children */ } }
   return [...out.values()];
 }
-/** In an existing family (its parent is ours, or two or more of its children are known): its SKU form is kept. */
-const skpInFamily = () => !!(typeof CL !== 'undefined' && CL && CL.mode !== 'new' && !CL.newFamily && CL.cloned
-  && ((typeof fpLive === 'function' && fpLive()) || skpFamily().length >= 2));
-// the size's code at the end of a SKU, as the SKU writes it ('' none): 6060 / 9060 / 6R / 60150 …
+// the size's code at the end of a SKU, as the SKU writes it ('' none): 6060 / 9060 / 6R / 60150 / 90R …
 function skpSizeEnd(sku, size) {
   if (!size) return '';
   const n = typeof ffSizeNums === 'function' ? ffSizeNums(size) : [];
@@ -60840,62 +61228,120 @@ function skpSizeEnd(sku, size) {
     const C = c.toUpperCase();
     if (up.length > C.length && up.endsWith(C) && !/\d/.test(up.charAt(up.length - C.length - 1))) return String(sku).slice(-c.length);
   }
+  // a round size written as its diameter + letters (90R, 90RD), a one-number size with letters (60IN)
+  if (n.length === 1 || (n.length === 2 && n[0] === n[1])) {
+    const m = up.match(new RegExp(`(?:^|[^0-9])(${one(n[0])}[A-Z]{1,3})$`));
+    if (m) return String(sku).slice(-m[1].length);
+  }
   return '';
 }
-/** How the family writes its SKUs → { kind: 'run', stem, w, last, lastSku } | { kind: 'cs', pfx, sep1, sep2, ex, codes } | { kind: 'none' }
- *  (+ n: the children that follow it, of: the children with a SKU, skus). */
-function skpDetect(fam) {
-  const kids = (fam || []).filter(x => x && x.sku);
-  const base = { n: 0, of: kids.length, skus: kids.map(x => x.sku) };
-  if (kids.length < 2) return Object.assign(base, { kind: 'none' });
-  // prefix-colour-size: the end of most SKUs is their own size's code
-  const cs = [];
-  kids.forEach(x => { const code = skpSizeEnd(x.sku, x.size); if (code) cs.push({ x, code }); });
-  if (cs.length >= 2 && cs.length / kids.length >= 0.6) {
-    const forms = new Map(), codes = new Map();
-    cs.forEach(({ x, code }) => {
-      const head = x.sku.slice(0, -code.length), sep2 = /-$/.test(head) ? '-' : '', core = sep2 ? head.slice(0, -1) : head;
-      const m = core.match(/^([A-Za-z]+)(-?)([A-Za-z0-9]+)$/);
-      if (!m) return;
-      const k = [m[1].toUpperCase(), m[2], sep2].join('|'), f = forms.get(k) || { pfx: m[1], sep1: m[2], sep2, n: 0, ex: x.sku };
-      f.n++;
-      forms.set(k, f);
-      if (x.colour && !codes.has(x.colour.toLowerCase())) codes.set(x.colour.toLowerCase(), m[3]);
-    });
-    const top = [...forms.values()].sort((a, b) => b.n - a.n)[0];
-    if (top && top.n >= 2) return Object.assign(base, { kind: 'cs', pfx: top.pfx, sep1: top.sep1, sep2: top.sep2, ex: top.ex, codes, n: top.n });
-  }
-  // a running number: one stem, a number at the end, each number once
-  const groups = new Map();
-  kids.forEach(x => {
-    const m = x.sku.match(/^(.*?)(\d+)$/);
-    if (!m || !/[A-Za-z]/.test(m[1])) return;
-    const k = m[1].toUpperCase(), g = groups.get(k) || { stem: m[1], items: [] };
-    g.items.push({ sku: x.sku, n: Number(m[2]), w: m[2].length });
-    groups.set(k, g);
-  });
-  const g = [...groups.values()].sort((a, b) => b.items.length - a.items.length)[0];
-  if (g && g.items.length >= 2 && g.items.length / kids.length >= 0.6 && new Set(g.items.map(i => i.n)).size === g.items.length) {
-    const wc = new Map();
-    g.items.forEach(i => wc.set(i.w, (wc.get(i.w) || 0) + 1));
-    const w = [...wc.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
-    const top = g.items.slice().sort((a, b) => b.n - a.n)[0];
-    return Object.assign(base, { kind: 'run', stem: g.stem, w, last: top.n, lastSku: top.sku, n: g.items.length });
-  }
-  return Object.assign(base, { kind: 'none' });
+// the prefix and the colour code before the size: CPCRU-078 → CPCRU + 078, RTC148 → RTC + 148, RTC-BLK → RTC + BLK
+function skpSplit(core) {
+  const c = String(core || '').replace(/-+$/, '');
+  let m = c.match(/^([A-Za-z]+(?:-[A-Za-z]+)*?)-?(\d[A-Za-z0-9]*)$/);
+  if (m) return { pfx: m[1], col: m[2] };
+  m = c.match(/^([A-Za-z]+(?:-[A-Za-z]+)*?)-([A-Za-z0-9]{1,6})$/);
+  if (m) return { pfx: m[1], col: m[2] };
+  const known = typeof ffPfxKnown === 'function' ? [...ffPfxKnown()].sort((a, b) => b.length - a.length) : [];
+  const k = known.find(x => c.toUpperCase().startsWith(x) && c.length > x.length);
+  return k ? { pfx: c.slice(0, k.length), col: c.slice(k.length) } : null;
 }
-/** The family's pattern (memoised) — null outside an existing family. */
+// how the Copy-from SKU writes its size: { round: 'map' } (our Round sizes code), { round: 'suf', suf } (diameter + letters), { rule } (which
+// numbers, their order, a decimal's dot — flat-file.js ffSizeCodeBy), or null (our SKUs of the type decide)
+function skpSizeWay(tail, size) {
+  const T = String(tail || '').toUpperCase(), nums = ffSizeNums(size);
+  if (!T || !nums.length) return null;
+  const rc = ffRoundCodeOf(size);
+  if (rc && rc.toUpperCase() === T) return { round: 'map' };
+  const d = String(nums[0]).replace(/\.0+$/, '').replace('.', '');
+  if ((nums.length === 1 || (nums.length === 2 && nums[0] === nums[1])) && T.startsWith(d) && /^[A-Z]+$/.test(T.slice(d.length))) return { round: 'suf', suf: T.slice(d.length) };
+  const def = typeof FF_SIZE_RULE_DEF === 'object' ? FF_SIZE_RULE_DEF : { sel: 'two', ord: 'asc', dec: 'drop' };
+  const ways = [];
+  ['two', 'all'].forEach(sel => ['asc', 'desc'].forEach(ord => ['drop', 'whole', 'round'].forEach(dec => { const r = { sel, ord, dec }; if (ffSizeCodeBy(nums, r).toUpperCase() === T) ways.push(r); })));
+  if (!ways.length) return null;
+  const pref = r => (r.sel === def.sel) + (r.ord === def.ord) + (r.dec === def.dec);
+  return { rule: ways.sort((a, b) => pref(b) - pref(a))[0] };
+}
+/** How a SKU is written → { kind: 'cs', pfx, col, tail, sz } | { kind: 'run', stem, num, w } | { kind: 'none', pfx } (+ ex, exSize), null. */
+function skpParse(x) {
+  const sku = ffLine(x && x.sku);
+  if (!sku) return null;
+  const size = ffLine(x.size), base = { ex: sku, exSize: size };
+  const tail = size ? skpSizeEnd(sku, size) : '';
+  if (tail) {
+    const pc = skpSplit(sku.slice(0, -tail.length));
+    if (pc) return Object.assign(base, { kind: 'cs', pfx: pc.pfx, col: pc.col, tail, sz: skpSizeWay(tail, size) });
+  }
+  // its size not known: prefix, a code with a number, "-", a size code at the end (CPCRU-078-60120, RTC305-6R)
+  if (!size) {
+    const m = sku.match(/^([A-Za-z]+(?:-[A-Za-z]+)*?)-?(\d[A-Za-z0-9]*)-(\d{3,}|\d{1,3}[A-Za-z]{1,3})$/);
+    if (m) return Object.assign(base, { kind: 'cs', pfx: m[1], col: m[2], tail: m[3], sz: null });
+  }
+  const r = sku.match(/^(.*?)(\d+)$/);
+  if (r && /[A-Za-z]/.test(r[1])) return Object.assign(base, { kind: 'run', stem: r[1], num: Number(r[2]), w: r[2].length });
+  return Object.assign(base, { kind: 'none', pfx: (sku.match(/^[A-Za-z]+/) || [''])[0] });
+}
+/** The rule for the new SKUs (memoised) — null without a Copy-from SKU. + famKeys (the family's SKUs), of (its children), n (the children
+ *  that follow it), codes (colour → the family's code), last / lastSku (a running number: the highest used). */
 function skpPattern() {
-  if (!skpInFamily()) return null;
+  const src = skpSrc();
+  if (!src) return null;
   const k = skpKey();
   if (SKP.k === k && SKP.v) return SKP.v;
-  const fam = skpFamily(), P = skpDetect(fam);
+  const P = skpParse(src);
+  if (!P) return null;
+  const fam = skpFamily();
+  P.from = src.from;
   P.famKeys = new Set(fam.map(x => ffSkuKey(x.sku)));
+  P.of = fam.length;
+  if (P.kind === 'run') {
+    const st = P.stem.toUpperCase();
+    let last = P.num, lastSku = P.ex, n = 0;
+    fam.forEach(x => { const m = x.sku.match(/^(.*?)(\d+)$/); if (!m || m[1].toUpperCase() !== st) return; n++; if (Number(m[2]) > last) { last = Number(m[2]); lastSku = x.sku; } });
+    Object.assign(P, { last, lastSku, n });
+  } else if (P.kind === 'cs') {
+    P.codes = new Map();
+    let n = 0;
+    fam.forEach(x => { const q = skpParse({ sku: x.sku, size: x.size }); if (!q || q.kind !== 'cs') return; n++; if (x.colour && !P.codes.has(x.colour.toLowerCase())) P.codes.set(x.colour.toLowerCase(), q.col); });
+    P.n = n;
+  }
   SKP.k = k; SKP.v = P;
   return P;
 }
-// "R-TBG-###" · "RTC-{colour code}-{size}"
-const skpLabel = P => (!P ? '' : P.kind === 'run' ? P.stem + '#'.repeat(P.w) : P.kind === 'cs' ? `${P.pfx}${P.sep1}{colour code}${P.sep2}{size}` : '');
+/** The prefix the Copy-from SKU gives ('' none): CPCRU-078-60120 → CPCRU; R-TBG-508 → RTBG (a new family's parent only); a SKU with no
+ *  number in it (BLUE-RUG-A): none — our prefix. */
+function skpPrefix() {
+  const P = skpPattern();
+  if (!P || P.kind === 'none') return '';
+  return P.kind === 'run' ? P.stem.replace(/[^A-Za-z0-9]/g, '') : String(P.pfx || '');
+}
+/** A prefix typed in step 3 that is not the running-number family's own ('' none): typed wins — our rule with it (prefix + colour code
+ *  + "-" + size) instead of the next running numbers. */
+function skpPfxTyped() {
+  const P = skpPattern(), t = ffLine(ffS().prefix).replace(/-+$/, '');
+  return P && P.kind === 'run' && t && t.toUpperCase() !== skpPrefix().toUpperCase() ? t : '';
+}
+/** OUR size's code, written the way the Copy-from SKU writes its own size. */
+function skpSizeOf(P, size) {
+  const z = ffLine(size);
+  if (!z) return '';
+  const rc = ffRoundCodeOf(z);
+  if (rc) {
+    if (P && P.sz && P.sz.round === 'suf') return String(ffSizeNums(z)[0]).replace(/\.0+$/, '').replace('.', '') + P.sz.suf;
+    return rc;
+  }
+  const nums = ffSizeNums(z);
+  if (!nums.length) return '';
+  return P && P.sz && P.sz.rule ? ffSizeCodeBy(nums, P.sz.rule) : ffSizeCode(z, ffPt());
+}
+/** A child's SKU built like the Copy-from SKU: prefix + OUR colour code + "-" + OUR size ('' when the colour has no code). c: { colour, code } */
+function skpSku(P, c, size) {
+  const code = ffLine((c && c.code) || '') || (c && c.colour && P.codes ? P.codes.get(String(c.colour).toLowerCase()) || '' : '');
+  if (c && c.colour && !code) return '';
+  const pfx = (ffLine(ffS().prefix) || P.pfx || '').replace(/-+$/, '');
+  const sz = skpSizeOf(P, size);
+  return (code ? pfx + code + (sz ? '-' + sz : '') : pfx + sz).replace(/\s+/g, '');
+}
 /** The next running numbers, one per call: the same stem and width, never a number used (the family's, ours on both brands, `used`). */
 function skpRunner(P, used) {
   let n = P.last;
@@ -60911,29 +61357,37 @@ function skpRunner(P, used) {
     return '';
   };
 }
-/** A prefix-colour-size family's SKU for a colour + size, in its own form ('' when the colour has no code). c: { colour, code } */
-function skpCsSku(P, c, size) {
-  const code = ffLine((c && c.code) || '') || (c && c.colour ? P.codes.get(String(c.colour).toLowerCase()) || '' : '');
-  if (!code) return '';
-  const typed = ffLine(ffS().prefix);
-  const sz = ffRoundCodeOf(size || '') || ffSizeCode(size, ffPt());
-  return [typed || P.pfx, P.sep1, code, sz ? P.sep2 + sz : ''].join('').replace(/\s+/g, '');
+// "R-TBG-###" · "CPCRU{colour code}-{size}"
+const skpLabel = P => (!P ? '' : P.kind === 'run' ? P.stem + '#'.repeat(P.w) : P.kind === 'cs' ? `${(ffLine(ffS().prefix) || P.pfx).replace(/-+$/, '')}{colour code}-{size}` : '');
+/** How the size is written, in words: "60x120 → 60120". */
+function skpSizeWords(P) {
+  if (!P || !P.tail) return '';
+  const z = P.exSize ? (typeof ffSizeShort === 'function' ? ffSizeShort(P.exSize) : P.exSize) : '';
+  return z ? `its ${z} → ${P.tail}` : `as it ends: ${P.tail}`;
 }
-/** The line above step 3's SKUs: the family's pattern and what the new rows get. */
+/** The line above step 3's SKUs: which rule the new SKUs follow, and what they are. */
 function skpLineHtml(rows) {
+  const kids = (rows || []).filter(r => !r.parent && !r.imp);
+  if (!kids.length) return '';
   const P = skpPattern();
-  if (!P) return '';
-  const kids = (rows || []).filter(r => !r.parent && !r.imp), made = kids.filter(r => r.autoBy === P.kind && r.sku).map(r => r.sku);
+  const made = kids.filter(r => r.auto && r.sku).map(r => r.sku);
   const list = made.length <= 3 ? made.join(', ') : `${made[0]}, ${made[1]} … ${made[made.length - 1]}`;
   const typed = kids.length - made.length;
   const wins = typed > 0 && made.length ? ` <small class="muted">· ${typed} row${typed === 1 ? '' : 's'} typed (a typed SKU or a Starting SKU wins)</small>` : typed > 0 ? ' <small class="muted">· the rows\' SKUs are typed (yours win)</small>' : '';
-  if (P.kind === 'none') {
-    const ex = P.skus.slice(0, 3).join(', ') + (P.skus.length > 3 ? ' …' : '');
-    return `<div class="ff-skp" data-ff-skp="none"><b>Family pattern:</b> none clear${ex ? ` in its SKUs (${ffEsc(ex)})` : ''} — our automatic SKUs (prefix + colour code + size)${made.length ? ` → new: <span class="ui-mono">${ffEsc(list)}</span>` : ''}${wins}</div>`;
+  const news = made.length ? ` → new: <span class="ui-mono" data-ff-skpnew>${ffEsc(list)}</span>` : '';
+  const pfx = ffLine(ffS().prefix) || ffPrefixOf();
+  if (!P) return `<div class="ff-skp" data-ff-skp="rule"><b>SKUs:</b> our rule — prefix ${ffEsc(pfx || '(none)')} + colour code + “-” + size <small class="muted">(no Copy-from SKU${CL.mode === 'new' ? ' — a Reference ASIN gives one' : ''})</small>${news}${wins}</div>`;
+  const was = P.from === 'ref' ? 'the Reference ASIN\'s SKU ' : '';
+  if (P.kind === 'run' && skpPfxTyped()) {
+    return `<div class="ff-skp" data-ff-skp="typed"><b>Built like ${was}<span class="ui-mono">${ffEsc(P.ex)}</span>?</b> <small class="muted">— a running number (${ffEsc(skpLabel(P))}), but the prefix you typed wins: our rule — ${ffEsc(skpPfxTyped())} + colour code + “-” + size (clear the prefix to continue ${ffEsc(P.lastSku)})</small>${news}${wins}</div>`;
   }
-  const last = P.kind === 'run' ? `last ${P.lastSku}` : `e.g. ${P.ex}`;
-  return `<div class="ff-skp" data-ff-skp="${P.kind}"><b>Family pattern:</b> <span class="ui-mono">${ffEsc(skpLabel(P))}</span> <small class="muted">(${ffEsc(last)}; ${P.n} of ${P.of} children)</small>`
-    + (made.length ? ` → new: <span class="ui-mono" data-ff-skpnew>${ffEsc(list)}</span>` : '') + wins + '</div>';
+  if (P.kind === 'run') {
+    return `<div class="ff-skp" data-ff-skp="run"><b>Built like ${was}<span class="ui-mono">${ffEsc(P.ex)}</span></b> <small class="muted">— a running number in the family's form: <span class="ui-mono">${ffEsc(skpLabel(P))}</span> (last ${ffEsc(P.lastSku)}${P.of ? `; ${P.n} of ${P.of} children` : ''})</small>${news}${wins}</div>`;
+  }
+  if (P.kind === 'cs') {
+    return `<div class="ff-skp" data-ff-skp="cs"><b>Built like ${was}<span class="ui-mono">${ffEsc(P.ex)}</span></b> <small class="muted">— prefix ${ffEsc((ffLine(ffS().prefix) || P.pfx).replace(/-+$/, ''))} + our colour code + “-” + the size the way it writes ${ffEsc(skpSizeWords(P))} · the dash rule: no “-” after the prefix</small>${news}${wins}</div>`;
+  }
+  return `<div class="ff-skp" data-ff-skp="none"><b>Built like ${was}<span class="ui-mono">${ffEsc(P.ex)}</span>:</b> <small class="muted">no colour code + size or running number in it — our rule: prefix ${ffEsc(pfx || '(none)')} + colour code + “-” + size</small>${news}${wins}</div>`;
 }
 /* ============================== FILE: src/app/listing/create-wizard.js ============================== */
 /* ================= LISTING · CREATE LISTING — THE 3-STEP WIZARD (redesign, 30 Nov 2026) =================

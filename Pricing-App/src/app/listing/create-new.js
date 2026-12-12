@@ -1404,6 +1404,54 @@ function cnFix(field, text, fx) {
   out.fixed = [...new Set(out.fixed)];
   return out;
 }
+/** (13 Dec 2026) THE REFERENCE ASIN = THE COPY-FROM SKU of a new listing (text-model.js tmSrc): its title, Item Highlights, 5 bullets,
+ *  description and search terms word for word with ONLY our values changed (design name, pack, colour, size, shape). The title cut to 74
+ *  when ours make it longer (never made longer or reordered); bullets its first 5 — fewer: ours in its heading style, said (tmFive);
+ *  a field it has not got: ours. Nothing else rewritten — what fails a check is shown under it with its fix. → s.gen (by: 'model'). */
+function cnDitto(T, fx) {
+  const s = cnS(), b = s.basics;
+  const F = cnWith(() => aiTitleFacts(fx.c, { colour: cnLine(b.colour), size: cnSize(b.size), srcTitle: T.t, srcColour: T.colour, srcSize: T.size }));
+  F.brand = fx.F.brand || F.brand; F.textile = fx.F.textile;
+  const fy = Object.assign({}, fx, { F });
+  const ours = { design: cnLine(b.design), pack: cnLine(b.pack) };
+  const swap = (text, what) => {
+    const ou = typeof tmOurs === 'function' ? tmOurs(text, T, ours) : { text, fixed: [] };
+    const w = typeof aiTextSwap === 'function' ? aiTextSwap(ou.text, F, what) : { value: ou.text, fixed: [], left: [] };
+    return { text: String(w.value || '').trim(), fixed: [...new Set(ou.fixed.concat(w.fixed || []))], left: w.left || [], was: text };
+  };
+  let rules = null;
+  const ruled = () => { if (!rules) { try { rules = cnRulesDraft(fx); } catch (e) { rules = { titles: [], bullets: [], hl: '', desc: '', kw: '' }; } } return rules; };
+  // the title: the model's word for word, our values in, cut to 74 only when ours make it longer
+  let title = null;
+  if (T.t) {
+    const ou = typeof tmOurs === 'function' ? tmOurs(T.t, T, ours) : { text: T.t, fixed: [] };
+    const af = typeof aiTitleAutoFix === 'function' ? cnWith(() => aiTitleAutoFix(ou.text, F, fx.c)) : { text: ou.text, fixed: [] };
+    let t = af.text, fixed = ou.fixed.concat(af.fixed);
+    const mp = typeof tmParts === 'function' ? tmParts({ t: T.t, colour: T.colour, size: T.size }) : null;
+    if (F.textile && typeof cpyTitleShape === 'function') { const sh = cpyTitleShape(t, F.fmt || cnSize(b.size), Object.assign({ shape: b.shape }, mp && !mp.shape ? { add: false } : {})); t = sh.text; fixed = fixed.concat(sh.fixed); }
+    if (typeof tmTitleFit === 'function') { const tf = tmTitleFit(t, { colour: cnLine(b.colour), size: cnSize(b.size) }, { grow: false, claims: false }); t = tf.text; fixed = fixed.concat(tf.fixed); }
+    title = { text: t, fixed: [...new Set(fixed)], left: [], was: T.t };
+    if (typeof clPmTitle === 'function') clPmTitle(title);              // how it is made, once answered (our value)
+  } else title = Object.assign({ was: '' }, cnFix('title', (ruled().titles || [])[0] || F.order || '', fx));
+  // exactly 5 bullets: its first 5; fewer → ours in its heading style (said on the card)
+  const five = typeof tmFive === 'function' ? tmFive(T.bl, T.bl.length < 5 ? ruled().bullets : []) : { bl: T.bl.slice(0, 5), cut: T.bl.slice(5), filled: [], had: T.bl.length };
+  const bullets = five.bl.map((x, i) => (five.filled.includes(i) ? Object.assign({ was: x, ours: true }, cnFix('bullet', x, fy)) : swap(x, 'this bullet')));
+  const hl = T.hl ? swap(T.hl, 'Item Highlights') : cnFix('hl', cnLine(ruled().hl), fx);
+  const desc = T.d ? swap(String(T.d).trim(), 'the description') : cnFix('desc', String(ruled().desc || '').trim(), fx);
+  const kw = T.kw ? swap(T.kw, 'the search terms') : cnFix('kw', cnLine(ruled().kw), fx);
+  const own = [!T.t && 'title', !T.hl && 'Item Highlights', !String(T.d || '').trim() && 'description', !T.kw && 'search terms'].filter(Boolean);
+  const g = s.gen = { by: 'model', from: T.sku, five, why: '', cost: 0, at: Date.now(), titles: [title], pick: 0, bullets, order: bullets.map((x, i) => i), on: bullets.map(() => true),
+    hl, desc, kw, picked: {}, own, trace: { snaps: [], cuts: [] } };
+  cnSnap(g.trace, `${T.sku}'s own text`, { titles: [T.t], bullets: T.bl, hl: T.hl, desc: T.d, kw: T.kw });
+  cnSnap(g.trace, 'only our values changed', g);
+  CN_MEMO.clear();
+  CL.busy = '';
+  const fiveSay = typeof tmFiveText === 'function' ? tmFiveText(five, T.sku) : '';
+  CL.msg = `Prepared from ${T.sku}'s own text (the Reference ASIN) — only our values changed (colour, size, shape, pack, design); 5 bullets${fiveSay ? ` — ${fiveSay}` : ''}${own.length ? `. It has no ${own.join(', ')}: written by our rules` : ''}. What falls short of our rules is shown under each field — ✨ Ask the AI writes new text.`;
+  if (typeof clDraftSoon === 'function') clDraftSoon();
+  clDraw();
+  return g;
+}
 /** ✨ Generate / Mix (a click). The AI when it is set up (one question, every option), else our rules; each option fixed by our rules.
  *  o.rules: "Prepare from our rules" — no AI call at all. (9 Dec 2026) With competitors read: ✨ Mix only when the backend has the mix
  *  (mix_rewrite) and the month's limit has room for it — else our rules, and the button says why. Then THE MIX'S POLISH, in this order:
@@ -1418,8 +1466,16 @@ async function cnGenerate(o) {
   // (4 Dec 2026, format) the format's own count is written and ticked: 7 for a table linen, the Reference ASIN's / our listings' count for
   // any other type ("N of M allowed" stays Amazon's maximum; when the schema was not read, at least the format's count)
   try { const fc = typeof cpyFmtFor === 'function' && cnRich(b.pt) ? cpyFmtFor({ pt: String(b.pt).toUpperCase(), max: s.bmaxSchema || 0 }).count : 0; if (fc) { bcount = fc; if (!s.bmaxSchema) bmax = Math.max(bmax, fc); } } catch (e) { /* the schema's */ }
+  bcount = Math.min(bmax || 5, 5);                                     // (13 Dec 2026) exactly 5 bullets, every category
   s.bmax = bmax; s.bcount = bcount;                                    // (3 Dec 2026) the rules write exactly the category maximum
   const fx = cnFacts();
+  // (13 Dec 2026) THE REFERENCE ASIN = THE COPY-FROM SKU: "Generate" and "Prepare from our rules" both copy its text (cnDitto); only
+  // ✨ Ask the AI (o.ai) asks
+  const T = !o.ai && typeof tmSrc === 'function' ? tmSrc() : null;
+  if (T && (T.t || T.bl.length)) {
+    try { cnDitto(T, fx); } catch (e) { console.error('Create Listing: the Reference ASIN text could not be copied', e); CL.busy = ''; CL.msg = 'The Reference ASIN\'s text could not be copied — ✨ Ask the AI, or clear the Reference ASIN to prepare from our rules.'; clDraw(); return null; }
+    return s.gen;
+  }
   const ai = typeof aiAsk === 'function' && typeof aiOn === 'function' && aiOn();
   let raw = null, by = 'rules', why = '', cost = 0;
   // (2 Dec 2026) asked only when the backend lists new_listing; an answer later than 25 s is not waited for — our rules write it
@@ -1589,7 +1645,7 @@ async function cnUse() {
   if (itk && !CL.fields.item_type_keyword) CL.fields.item_type_keyword = itk;
   if (!CL.parentSku) CL.parentSku = '';
   // the search terms judged against the title picked: the box's own rule ("Suggest search terms": a word the title has is not wasted twice)
-  if (typeof clKwSuggest === 'function') { try { clKwSuggest(); } catch (e) { /* kept as written */ } }
+  if (typeof clKwSuggest === 'function' && g.by !== 'model') { try { clKwSuggest(); } catch (e) { /* kept as written */ } }
   if (g.by === 'ai') CL.aiUsed = (CL.aiUsed || []).concat([title]);
   s.used = true;
   CL.msg = `Put in the form: the title, ${bl.length} bullet${bl.length === 1 ? '' : 's'}, Item Highlights, the description and search terms. Type the new SKU (and the new family's parent SKU), then the checks below.`;
@@ -1709,6 +1765,14 @@ function cnMixBtnsHtml(ready, needs) {
   const s = cnS(), gen = CL.busy === 'cngen', st = cnAiState();
   const word = s.comps.length ? 'Mix' : 'Generate';
   const dis = (on, extra) => `${on && !gen ? '' : ' disabled'}${!ready && needs ? ` title="${cnEsc(needs)}"` : extra || ''}`;
+  // (13 Dec 2026) a Reference ASIN set: "Prepare from <its SKU>" copies its text (only our values changed); ✨ Ask the AI is its own button
+  const T = typeof tmSrc === 'function' ? tmSrc() : null;
+  if (T && (T.t || T.bl.length)) {
+    const cost0 = st.ok ? `about ${cnUsd(st.est)}` : st.why;
+    return `<button type="button" class="${ready ? 'sp-main' : 'ghost im-b'}" data-cn="gen" data-cn-ref="${cnEsc(T.sku)}" style="width:auto;padding:5px 14px"${dis(ready)}>${gen ? 'Preparing…' : `${s.gen ? 'Prepare again' : 'Prepare'} from ${cnEsc(T.sku)}`}</button>`
+      + (st.off ? '' : ` <button type="button" class="ghost im-b ai-btn" data-cn="ai" style="width:auto;padding:5px 14px"${dis(ready && st.ok, st.ok ? '' : ` title="${cnEsc(st.why)}"`)}>✨ Ask the AI <small class="cn-cost">— ${cnEsc(cost0)}</small></button>`)
+      + ` <span class="muted" data-cn-refnote>The Reference ASIN is the model: its title, Item Highlights, 5 bullets, description and search terms with only our values changed.</span>`;
+  }
   if (st.off) return `<button type="button" class="${ready ? 'sp-main' : 'ghost im-b'} ai-btn" data-cn="gen" style="width:auto;padding:5px 14px"${dis(ready)}>${gen ? 'Preparing…' : s.gen ? 'Prepare again' : 'Prepare from our rules'}</button>`;
   const cost = st.ok ? `about ${cnUsd(st.est)}${st.month != null ? ` · this month ${cnUsd(st.month)} of ${cnUsd(st.limit).replace(/\.00$/, '')}` : ''}` : st.why;
   return `<button type="button" class="${ready && st.ok ? 'sp-main' : 'ghost im-b'} ai-btn cn-mixb" data-cn="gen" style="width:auto;padding:5px 14px"${dis(ready && st.ok, st.ok ? '' : ` title="${cnEsc(st.why)}"`)}>${gen ? '✨ Writing…' : `✨ ${word}${s.gen ? ' again' : ''}`} <small class="cn-cost" data-cn-cost>— ${cnEsc(cost)}</small></button>`
@@ -1741,12 +1805,12 @@ function cnGenHtml() {
   // (9 Dec 2026, 2nd) the AI's answer against what each check left, and every change with its reason
   const why = g.trace && g.trace.snaps.length ? `<details class="cn-why" data-cn-why${CN_OPEN.why ? ' open' : ''}><summary>Why it changed — ${g.by === 'ai' ? "the AI's answer" : "our rules' text"} and what each check left (${g.trace.cuts.length} change${g.trace.cuts.length === 1 ? '' : 's'})</summary><pre class="cn-why-t">${cnEsc(cnWhyLines(g).join('\n'))}</pre></details>` : '';
   return `<div class="cn-gen" id="cnGen">${typeof cqQualityHtml === 'function' ? cqQualityHtml(g.quality) : ''}${why}<div class="cn-sec"><b>Title</b> <span class="muted">pick one</span>${titles || '<div class="muted">No title written.</div>'}</div>`
-    + `<div class="cn-sec"><b>Bullet points</b> <span class="cn-count${nOn > s.bmax ? ' err' : ''}" data-cn-count>${nOn} of ${s.bmax} allowed</span> <span class="muted">— tick which to use; drag or ↑ ↓ to reorder</span>${score('bullets', cnPicked(g))}${fell('bullets')}${bullets}</div>`
+    + `<div class="cn-sec"><b>Bullet points</b> <span class="cn-count${nOn > s.bmax ? ' err' : ''}" data-cn-count>${nOn} of ${s.bmax} allowed</span> <span class="muted">— tick which to use; drag or ↑ ↓ to reorder</span>${g.five && typeof tmFiveText === 'function' && tmFiveText(g.five, g.from) ? `<p class="ai-clean" data-tm-five>${cnEsc(tmFiveText(g.five, g.from))}</p>` : ''}${score('bullets', cnPicked(g))}${fell('bullets')}${bullets}</div>`
     + one('Item Highlights', 'hl', g.hl, `<span class="muted">${(g.hl.text || '').length} of ${CN_HL_MAX} characters</span>`)
     + one('Description', 'desc', g.desc, `<span class="muted">${(g.desc.text || '').length} characters</span>`)
     + one('Search keywords', 'kw', g.kw, `<span class="muted">${kwBytes} / ${kwMax} bytes</span>`, kwNote)
     + `<div class="cn-use"><button type="button" class="sp-main" data-cn="use" style="width:auto;padding:6px 16px">Use selected</button> <span class="muted">Puts the picked title, the ticked bullets in this order, Item Highlights, the description and keywords in the listing. Nothing is sent.</span></div>`
-    + `<div class="ai-foot muted">${g.by === 'ai' ? `✨ Written by the AI from our facts${g.mix ? ` and the points of ${g.mix.of} competitor${g.mix.of === 1 ? '' : 's'} — never their sentences or brand names` : ' — the competitors only as inspiration'}${g.cost ? ` · $${Number(g.cost).toFixed(3)}` : ''}` : `Prepared by our rules from the facts you typed${g.mix ? ` — checked against ${g.mix.of} competitor${g.mix.of === 1 ? '' : 's'}: no sentence or brand name of theirs` : ''}`}</div></div>`;
+    + `<div class="ai-foot muted">${g.by === 'model' ? `Copied from ${cnEsc(g.from)} (the Reference ASIN) — only our values changed${g.own && g.own.length ? `; its missing ${cnEsc(g.own.join(', '))} written by our rules` : ''}` : g.by === 'ai' ? `✨ Written by the AI from our facts${g.mix ? ` and the points of ${g.mix.of} competitor${g.mix.of === 1 ? '' : 's'} — never their sentences or brand names` : ' — the competitors only as inspiration'}${g.cost ? ` · $${Number(g.cost).toFixed(3)}` : ''}` : `Prepared by our rules from the facts you typed${g.mix ? ` — checked against ${g.mix.of} competitor${g.mix.of === 1 ? '' : 's'}: no sentence or brand name of theirs` : ''}`}</div></div>`;
 }
 /** Mode B's whole start (inside "1 · Start"). */
 function cnHtml() {
@@ -1841,6 +1905,7 @@ function cnClick(el) {
   if (act === 'fetch') { const t = typeof document !== 'undefined' && document.querySelector ? document.querySelector('[data-cn-in="input"]') : null; if (t) s.input = t.value; return cnFetch(); }
   if (act === 'gen') return cnGenerate();
   if (act === 'rules') return cnGenerate({ rules: true });
+  if (act === 'ai') return cnGenerate({ ai: true });
   if (act === 'use') return cnUse();
   // (9 Dec 2026) read again only the ASINs that failed (Amazon busy, an error); a pick in "Attributes from competitors"
   if (act === 'retry') return cnFetch({ only: Object.keys(s.st || {}).filter(a => /busy|error/.test(s.st[a].k)) });

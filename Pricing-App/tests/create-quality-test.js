@@ -61,7 +61,7 @@ const show = (name, x, q) => console.log(`    ${name}\n      title (${x.title.le
   {
     const C = await page('TREE_SKIRT', { brandName: 'Ridhi', product: 'Tree Skirt', colours: 'Sea Green = 75', sizes: '60', pack: 'Pack of 1' }, { ref: 'B0DK1YK78Z' });
     ok('the cause: TREE_SKIRT is now one of our textiles, and the rich writer runs for any type we list or a reference is set for', C.cnTextile('TREE_SKIRT') && C.cnRich('TREE_SKIRT') && !C.cnTextile('DEHUMIDIFIER'));
-    await C.cnGenerate();
+    await C.cnGenerate({ ai: true });
     const g = C.cnS().gen, x = text(g);
     show('Ridhi · Tree Skirt', x, g.quality);
     ok('Quality 100/100', g.quality.ok, JSON.stringify(g.quality));
@@ -71,7 +71,7 @@ const show = (name, x, q) => console.log(`    ${name}\n      title (${x.title.le
     ok('the step 2 note: "Pack of 1" left out (a single item)', C.cqNorm(C.cwWb()).notes.some(n => n.k === 'pack' && n.from === 'Pack of 1' && n.to === ''));
     // "Christmas" is part of WHAT a tree skirt is: never a season word, also out of season (July)
     const J = await page('TREE_SKIRT', { brandName: 'Ridhi', product: 'Tree Skirt', colours: 'Sea Green = 75', sizes: '60' }, { ref: 'B0DK1YK78Z', today: new Date(2026, 6, 10) });
-    await J.cnGenerate();
+    await J.cnGenerate({ ai: true });
     const xj = text(J.cnS().gen);
     ok('in July too: "Christmas Tree Skirt" in the title, "Christmas" never taken out (an intrinsic occasion)', /Christmas Tree Skirt/.test(xj.title) && J.cqIntrinsic('TREE_SKIRT').has('christmas') && J.cpySeasonFix('Perfect for your Christmas tree.').text === 'Perfect for your Christmas tree.', xj.title);
   }
@@ -83,16 +83,16 @@ const show = (name, x, q) => console.log(`    ${name}\n      title (${x.title.le
     let h = strip(C.el('clPane').innerHTML);
     ok('step 2 "did you mean": asorted → Assorted (the title says “Mix Random”), ClothNapkin → Cloth Napkins, "Pack of 1" left out — each with Undo', /Did you mean Assorted for “asorted”\? an assorted set — the title says “Mix Random” \(the reference\)/.test(h) && /Did you mean Cloth Napkins for “ClothNapkin”\?/.test(h) && /for “Pack of 1”\? a single item/.test(h) && (h.match(/Undo — keep as typed/g) || []).length === 3, (h.match(/Did you mean[^]{0,600}/) || [''])[0]);
     ok('…and "What\'s in the set?" — how many (required), different designs, colours, colours included', /What's in the set\?/.test(h) && /How many in the set fill this/.test(h) && /Different designs \/ prints/.test(h) && /Colours included/.test(h), (h.match(/What's in the set[^]{0,400}/) || [''])[0]);
-    await C.cnGenerate();
+    await C.cnGenerate({ ai: true });
     let x = text(C.cnS().gen);
     ok('without a set size: never a "Pack of 1" or a made-up count', !/pack of 1|set of \d/i.test(x.title + x.bullets.join(' ')), x.title);
     Object.assign(C.cwWb(), { setN: '8', setDesigns: '8', setMix: 'mixed' }); C.cwSync();
-    await C.cnGenerate();
+    await C.cnGenerate({ ai: true });
     const g = C.cnS().gen;
     x = text(g);
     show('Ridhi · Cloth Napkins, assorted set of 8', x, g.quality);
     ok('title exactly as ours: "Ridhi Hand Block Print Cloth Napkins, Mix Random, 18x18 Inch, Set of 8"', x.title === 'Ridhi Hand Block Print Cloth Napkins, Mix Random, 18x18 Inch, Set of 8', x.title);
-    ok('7 bullets (a table linen), the reference\'s 5 headings first ("Premium 100% Cotton Quality –" read), Quality 100/100', x.bullets.length === 7 && C.fyHead(x.bullets[0]).raw === 'Premium 100% Cotton Quality –' && x.bullets.every(b => C.fyHead(b)) && g.quality.ok, JSON.stringify(g.quality));
+    ok('5 bullets (13 Dec 2026: exactly 5 for every category, linens too), the reference\'s 5 headings ("Premium 100% Cotton Quality –" read), Quality 100/100', x.bullets.length === 5 && C.fyHead(x.bullets[0]).raw === 'Premium 100% Cotton Quality –' && x.bullets.every(b => C.fyHead(b)) && g.quality.ok, JSON.stringify(g.quality));
     ok('the set facts typed, and only those: "A set of 8 cloth napkins in assorted hand block prints, 8 different designs in mixed colours"', /A set of 8 cloth napkins in assorted hand block prints, 8 different designs in mixed colours/.test(x.bullets.join(' ')) && !/Pack of 1/i.test(x.bullets.join(' ')), x.bullets.join(' || '));
     ok('no "drapes over the edges" / "frames every place setting" for a napkin; "this cloth napkin" (never "this cloth napkins brings")', !/drapes? neatly over the edges|6 to 12 inch drop|cloth napkins (?:brings|makes)/i.test(x.bullets.join(' ') + x.desc), x.desc.slice(0, 300));
     await C.cnUse(); await click(C, { cw: 'next' });
@@ -109,7 +109,7 @@ const show = (name, x, q) => console.log(`    ${name}\n      title (${x.title.le
     const S = await page('CLOTH_NAPKIN', { brandName: 'Ridhi', product: 'Cloth Napkins', colours: 'Sage = 410', sizes: '18 × 18 Set of 4\n20x20 Set of 6' }, { ref: 'B0DZNPPBK4' });
     S.clDraw();
     ok('sizes typed with their set ("18 × 18 Set of 4", "20x20 Set of 6"): read apart, our size style (18x18)', /Set sizes read from the sizes: 18x18 → Set of 4 · 20x20 → Set of 6/.test(strip(S.el('clPane').innerHTML)) && S.ffS().sizes === '18x18\n20x20', S.ffS().sizes);
-    await S.cnGenerate(); await S.cnUse(); await click(S, { cw: 'next' });
+    await S.cnGenerate({ ai: true }); await S.cnUse(); await click(S, { cw: 'next' });
     Object.assign(S.ffS(), { prefix: 'RCN', exempt: true, fulfil: 'FBA', parentSku: 'RCN-P' }); S.ffChanged(); await wait(10);
     const ts = S.ffRows().filter(z => !z.parent).map(z => S.ffContent(z).title);
     ok('…each row\'s title its own set: "Set of 4" / "Set of 6"; a named colour in the colour\'s place', /Set of 4$/.test(ts[0]) && /Set of 6$/.test(ts[1]) && ts.every(t => /Cloth Napkins, Sage, /.test(t)), ts.join(' | '));
@@ -125,7 +125,7 @@ const show = (name, x, q) => console.log(`    ${name}\n      title (${x.title.le
     ];
     for (const [pt, wb] of cases) {
       const C = await page(pt, wb);
-      await C.cnGenerate();
+      await C.cnGenerate({ ai: true });
       const g = C.cnS().gen, x = text(g);
       show(`${wb.brandName} · ${pt}`, x, g.quality);
       ok(`${pt}: Quality 100/100`, g.quality.ok, JSON.stringify(g.quality));
@@ -145,7 +145,7 @@ const show = (name, x, q) => console.log(`    ${name}\n      title (${x.title.le
     const C = await page('CLOTH_NAPKIN', { brandName: 'Ridhi', product: 'Cloth Napkins', colours: 'Sage = 410', sizes: '18x18' }, { comps: [comp, Object.assign({}, comp, { asin: 'B0COMPNAP2' })] });
     C.clDraw();
     ok('"From competitors: Pack of 24" offered, never put in: no set size, no "24" anywhere', /From competitors: Pack of 24/.test(strip(C.el('clPane').innerHTML)) && C.cqSetN() === 0);
-    await C.cnGenerate();
+    await C.cnGenerate({ ai: true });
     ok('…the title says no "24"', !/24/.test(text(C.cnS().gen).title), text(C.cnS().gen).title);
     ok('a heading not read says why: "Made from soft cotton and printed by hand in India for you all year round – …" → "14 words before "–" (a heading has at most 9)"', /^14 words before "–" \(a heading has at most 9\)/.test(C.fyHeadWhy('Made from soft cotton and printed by hand in India for you all year – lovely.')), C.fyHeadWhy('Made from soft cotton and printed by hand in India for you all year – lovely.'));
   }

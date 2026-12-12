@@ -69,8 +69,8 @@ const COMPS = [
   ok('the old one (the title\'s words) is refused: "repeats the title"', C.cpyCheck('hl', 'Natural Sage Hand Block Print Rectangle Tablecloth 90x60 Inch', ctx).includes('repeats the title'));
 
   console.log('== 2 · Bullet points ==');
-  ok('7 bullets for TABLECLOTH (the category maximum), all ticked', bl.length === 7 && g.on.filter(Boolean).length === 7, bl.length);
-  ok('our house headings, CAPS + dash, each a different purpose (size & fit · design · material · care · occasions · gift · brand)', bl.every(b => /^[A-Z][A-Z &]+ - \S/.test(b)) && new Set(bl.map(b => b.split(' - ')[0])).size === 7, bl.map(b => b.split(' - ')[0]).join(' | '));
+  ok('5 bullets for TABLECLOTH (13 Dec 2026: exactly 5 for every category), all ticked', bl.length === 5 && g.on.filter(Boolean).length === 5, bl.length);
+  ok('our house headings, CAPS + dash, each a different purpose (5 of: size & fit · design · material · care · occasions · gift · brand)', bl.every(b => /^[A-Z][A-Z &]+ - \S/.test(b)) && new Set(bl.map(b => b.split(' - ')[0])).size === 5, bl.map(b => b.split(' - ')[0]).join(' | '));
   ok('each 300–450 characters (never over 500)', bl.every(b => b.length >= 300 && b.length <= 450), bl.map(b => b.length).join(', '));
   ok('richer: what the buyer sees and feels, the tables / rooms / occasions, the decor styles it pairs with, what is in the pack, a small reassurance', /You get 1 tablecloth in Natural Sage/.test(bl[0]) && /Between two sizes\?/.test(bl[0]) && /looks crisp across the whole table/.test(bl[1]) && /pairs beautifully with farmhouse, boho, rustic, cottage and modern decor/.test(bl[4]), bl.join(' | '));
   const words = ctx.W.ppc.concat(ctx.W.scout).map(x => x.w), inMany = words.filter(w => bl.filter(b => new RegExp(`\\b${w}\\b`, 'i').test(b)).length > 1);
@@ -105,7 +105,7 @@ const COMPS = [
 
   console.log('== the score per field, and why it is better ==');
   const h = C.cnGenHtml();
-  ok('"Bullets N/100 — benefits ✓ facts ✓ PPC words N ✓ length 7/7 ✓" with one line on why', /data-cpy-score="bullets"><b>Bullets \d+\/100<\/b> — benefits ✓ facts ✓ PPC words \d+ ✓ length 7\/7 ✓/.test(h) && /Why this is better: each bullet leads with a benefit/.test(h), strip((h.match(/data-cpy-score="bullets"[\s\S]*?<\/div><\/div>/) || [''])[0]));
+  ok('"Bullets N/100 — benefits ✓ facts ✓ PPC words N ✓ length 5/5 ✓" with one line on why', /data-cpy-score="bullets"><b>Bullets \d+\/100<\/b> — benefits ✓ facts ✓ PPC words \d+ ✓ length 5\/5 ✓/.test(h) && /Why this is better: each bullet leads with a benefit/.test(h), strip((h.match(/data-cpy-score="bullets"[\s\S]*?<\/div><\/div>/) || [''])[0]));
   ok('…Item Highlights, Description and Keywords scored too ("… / 249 bytes")', /data-cpy-score="hl"><b>Item Highlights \d+\/100/.test(h) && /data-cpy-score="desc"><b>Description \d+\/100/.test(h) && new RegExp(`data-cpy-score="kw"><b>Keywords \\d+/100</b> — ${bytes(kw)} / ${max} bytes ✓`).test(h), strip((h.match(/data-cpy-score="kw"[\s\S]*?<\/div><\/div>/) || [''])[0]));
   const sc = ['hl', 'bullets', 'desc', 'kw'].map(f => C.cpyScore(f, f === 'hl' ? hl : f === 'bullets' ? bl : f === 'desc' ? desc : kw, Object.assign({}, ctx, { bullets: bl })).n);
   ok('every field scores 90+ by our rules', sc.every(n => n >= 90), sc.join(', '));
@@ -138,7 +138,7 @@ const COMPS = [
   console.log('== Use selected: into the listing; Step 3 rows follow each row\'s size ==');
   await C.cnUse();
   const L = C.getCL();
-  ok('the listing holds them: Item Highlights in title_differentiation, 7 bullets, the description, the keywords', L.fields.title_differentiation === hl && L.bullets.filter(Boolean).length === 7 && L.desc === desc);
+  ok('the listing holds them: Item Highlights in title_differentiation, 5 bullets, the description, the keywords', L.fields.title_differentiation === hl && L.bullets.filter(Boolean).length === 5 && L.desc === desc);
   ok('nothing sent', !(C.calls || []).some(x => /lfix=(patch|put)|ai=ask/.test(String(x && (x.url || x))) && /patch|put/.test(String(x))));
 
   console.log(`\n${pass} passed, ${fail} failed`);

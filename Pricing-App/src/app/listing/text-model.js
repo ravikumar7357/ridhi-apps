@@ -14,6 +14,13 @@
  *   cpyTitleRowLong — never the brand, product, colour, shape or size), each bullet 300–450, Item Highlights 100–125, description 800+.
  *   Only TRUE sentences are added (row-text.js rxPool: our writing's sentences of the typed facts, + the points ticked under "What's true
  *   for OUR product?", swapped to the row, passing the row's checks); a bullet over 450 loses its last sentences. The writing is not changed.
+ * (13 Dec 2026) THE MODEL = THE COPY-FROM SKU, always (Existing: "Copy from this SKU", read with "Read every attribute"; New: the Reference
+ *   ASIN). A sibling that follows all our rules is only OFFERED ("Use RTC148-6090 as the model?" — one click), never swapped in by itself.
+ *   Its title, Item Highlights, bullets, description and search terms are copied with ONLY our values changed (colour, size, shape, pack,
+ *   design name). EXACTLY 5 BULLETS (tmFive): its first 5 with its headings in its order; fewer → ours fill the missing ones in its heading
+ *   style, said so; more → its first 5, the rest listed. Lengths are never fitted by themselves any more: a short / long bullet, a short
+ *   description, Item Highlights off 100–125, a title under 60 get a button in Check rows ("Add true sentences", "Shorten", "Make it
+ *   longer" — ffS().fit); only the title is cut to 74 by itself. A sentence that fails a check is shown with a fix, never rewritten.
  * Every name starts with tm / TM. */
 
 const TM = { memo: new Map() };
@@ -91,12 +98,20 @@ function tmPick(rows, gl) {
   const heads = !!(gl && gl[0] && gl[0].heads.some(Boolean));
   const br = r => (r.tm || (r.tm = tmBreaks(r.m, { heads, wrong: r.wrong })));
   const hard = r => tmHard(br(r)).length + (tmThin(r.m) ? 1 : 0), soft = r => br(r).length - tmHard(br(r)).length;
-  if (src && !hard(src)) return { model: src, why: { used: src.m.sku, src: src.m.sku, ok: true, breaks: [], fit: br(src) } };
   const g0 = (gl && gl[0] && gl[0].rows) || [], live = r => (typeof fyLive === 'function' && fyLive(r.m) ? 1 : 0);
   const good = rows.filter(r => r !== src && !hard(r))
     .sort((a, b) => (g0.includes(b) ? 1 : 0) - (g0.includes(a) ? 1 : 0) || live(b) - live(a) || soft(a) - soft(b) || String(b.m.d || '').length - String(a.m.d || '').length);
-  if (good.length) return { model: good[0], why: { used: good[0].m.sku, src: src ? src.m.sku : String((CL && CL.src) || ''), breaks: src ? br(src) : [] } };
-  return { model: null, why: { none: true, src: src ? src.m.sku : String((CL && CL.src) || ''), breaks: src ? br(src) : [], n: rows.length } };
+  // (13 Dec 2026) THE COPY-FROM SKU IS THE MODEL, always: a sibling that follows every rule is only offered (one click — family-format.js
+  // data-fy="model"), never swapped in by itself
+  if (src) {
+    const bad = hard(src) > 0;
+    // none follows them all: the sibling that breaks the fewest (fewer than the Copy-from SKU, never one with thinner text) is offered — "breaks fewer"
+    const fewer = bad && !good.length ? rows.filter(r => r !== src && hard(r) < hard(src) && (tmThin(r.m) ? 1 : 0) <= (tmThin(src.m) ? 1 : 0))
+      .sort((a, b) => hard(a) - hard(b) || (g0.includes(b) ? 1 : 0) - (g0.includes(a) ? 1 : 0) || live(b) - live(a) || soft(a) - soft(b) || String(b.m.d || '').length - String(a.m.d || '').length)[0] : null;
+    return { model: src, why: Object.assign({ used: src.m.sku, src: src.m.sku, ok: !bad, breaks: bad ? br(src) : [], fit: bad ? [] : br(src) }, bad && good.length ? { offer: good[0].m.sku } : fewer ? { offer: fewer.m.sku, fewer: hard(fewer) } : {}) };
+  }
+  if (good.length) return { model: good[0], why: { used: good[0].m.sku, src: String((CL && CL.src) || ''), breaks: [] } };
+  return { model: null, why: { none: true, src: String((CL && CL.src) || ''), breaks: [], n: rows.length } };
 }
 const tmRules = n => `${n} rule${n === 1 ? '' : 's'}`;
 /** The model in plain words: "Model: RTC148-6090 — RTC101-6060 broke 2 rules (title 82 characters (60–75) · says "best")". */
@@ -104,20 +119,27 @@ function tmWhyText(why, used) {
   if (!why) return '';
   const list = (why.breaks || []).slice(0, 3).join(' · ') + ((why.breaks || []).length > 3 ? ' …' : '');
   if (why.picked) return `Model: ${used} — picked by you${why.breaks && why.breaks.length ? ` (it breaks ${tmRules(why.breaks.length)}: ${list} — fixed by our rules in each child)` : ''}`;
-  if (why.ok) return `Model: ${why.used} — follows our rules ✓${why.fit && why.fit.length ? ` (its text copied as it is; ${why.fit.slice(0, 2).join(' · ')} — made our length in each child, the sentences added are listed)` : ''}`;
+  if (why.ok) return `Model: ${why.used} — follows our rules ✓${why.fit && why.fit.length ? ` (its text copied as it is; ${why.fit.slice(0, 2).join(' · ')} — Check rows offers the fix)` : ''}`;
+  // (13 Dec 2026) the Copy-from SKU breaks a rule: still the model — what breaks is shown with a fix in each row; a sibling offered
+  if (why.used && why.used === why.src && why.breaks && why.breaks.length) return `Model: ${why.used} (the Copy-from SKU) — it breaks ${tmRules(why.breaks.length)} (${list}): shown with a fix in each row${why.offer ? ` · ${why.offer} ${why.fewer ? `breaks fewer (${tmRules(why.fewer)})` : 'follows all our rules'}` : ''}`;
   if (why.none) return `Model: ${used || why.src} — ${why.src && why.breaks.length ? `${why.src} broke ${tmRules(why.breaks.length)} (${list}) and ` : ''}no child of the family follows all our rules: each new child is fixed by our rules`;
   return `Model: ${why.used} — ${why.src} broke ${tmRules(why.breaks.length)}${list ? ` (${list})` : ''}`;
 }
 /** The line where the model is named (the family card, step 3). '' when there is no model to name. */
 function tmWhyHtml() {
   const w = tmWhyNow();
-  return w ? `<div class="tm-why${w.ok ? ' ff-ok' : w.none ? ' ff-warn' : ''}" data-tm-why>${tmEsc(w.text)}</div>` : '';
+  if (!w) return '';
+  // (13 Dec 2026) the one-click offer: Existing — the sibling becomes the family's model; New — it becomes the Reference ASIN
+  const at = CL.mode === 'new' ? `data-cpy="refpick" data-cpy-v="${tmEsc(w.offer)}"` : `data-fy="model" data-fy-v="${tmEsc(w.offer)}"`;
+  const offer = w.offer && !w.picked ? ` <button type="button" class="ghost im-b" ${at} data-tm-offer>Use ${tmEsc(w.offer)} as the model?</button>` : '';
+  return `<div class="tm-why${w.ok ? ' ff-ok' : w.none ? ' ff-warn' : ''}" data-tm-why>${tmEsc(w.text)}${offer}</div>`;
 }
-// the model now: the family's (Existing listing, following the family) or the Reference ASIN's (New listing)
+// the model now: the family's (Existing listing — (13 Dec 2026) with or without Follow the family: the Copy-from SKU either way) or the
+// Reference ASIN's (New listing)
 function tmWhyNow() {
   try {
     if (typeof CL === 'undefined' || !CL) return null;
-    if (CL.mode !== 'new' && typeof fyActive === 'function' && fyActive()) {
+    if (CL.mode !== 'new' && CL.src && typeof fyFamily === 'function') {
       const sk = fyFamily();
       if (!sk || !sk.model) return null;
       const why = sk.picked ? { picked: true, breaks: sk.model.tm || tmBreaks(sk.model.m, { heads: sk.heads.some(Boolean), wrong: sk.model.wrong }) } : sk.tm;
@@ -140,23 +162,171 @@ function tmRefPick(R, hit) {
   if (ps && list && list.forEach) list.forEach((raw, sku) => { if (sku !== R.sku && raw && String(raw.psku || '') === ps) { const m = lmGet(sku, acct); if (m && m.lvl !== 'parent' && Array.isArray(m.bl) && m.bl.filter(Boolean).length) sibs.push(Object.assign({ sku }, m)); } });
   const good = sibs.filter(m => !tmBreaks({ t: m.t, bl: m.bl, d: m.d, hl: tmHl(m), kw: m.kw, va: m.va }, { heads: true }).length)
     .sort((a, b) => (/BUYABLE/.test(String(b.as || '')) ? 1 : 0) - (/BUYABLE/.test(String(a.as || '')) ? 1 : 0) || String(b.d || '').length - String(a.d || '').length);
-  if (!good.length) { R.tm = { none: true, src: R.sku, breaks: own }; return R; }
-  const g = good[0], was = R.sku;
-  Object.assign(R, { sku: g.sku, asin: String(g.asin || '').toUpperCase(), m: typeof cpyRefTake === 'function' ? Object.assign(cpyRefTake(g), { pt: String(g.pt || R.m.pt || '').toUpperCase() }) : R.m });
-  R.tm = { used: g.sku, src: was, breaks: own };
+  // (13 Dec 2026) the Reference ASIN stays the model (it acts as the Copy-from SKU): a sibling that follows every rule is only offered
+  R.tm = Object.assign({ used: R.sku, src: R.sku, breaks: own }, good.length ? { offer: good[0].sku } : {});
   return R;
 }
 
 /** (12 Dec 2026, 2nd) Existing listing without Follow the family: the copied SKU / ASIN is the model when its text breaks none of our rules
  *  but lengths (those are fitted in each child) — Prepare then copies its own bullets, description, Item Highlights and search terms with
  *  only our values swapped (create-listing.js clAiWrite ditto). → true / false */
+// (13 Dec 2026) …the Copy-from SKU is copied ALWAYS (its rules' breaks are shown with a fix in each row; a thin text gets its missing bullets
+// from our rules, said so — tmFive). Its text comes first, also before a Reference ASIN typed in an Existing listing.
 function tmDittoSrc() {
   const cl = typeof CL !== 'undefined' && CL ? CL : null;
-  // a Reference ASIN comes first (its format is followed, as it comes before the family — listing-copy.js cpyRefOn)
-  if (!cl || cl.mode === 'new' || !cl.src || (typeof cpyRefOn === 'function' && cpyRefOn())) return false;
-  const bl = (cl.bullets || []).map(tmLine).filter(Boolean);
-  if (tmThin({ bl })) return false;
-  try { return !tmHard(tmBreaks({ t: cl.srcTitle || cl.title, bl, d: cl.desc, hl: String((cl.fields || {}).title_differentiation || ''), kw: cl.kw, va: { color: cl.srcColour, size: cl.srcSize } })).length; } catch (e) { return false; }
+  if (!cl || cl.mode === 'new' || !cl.src) return false;
+  const T = tmSrc();
+  return !!(T && (T.bl.length || T.t));
+}
+const tmVal = v => { const x = Array.isArray(v) ? v[0] : v; return tmLine(x && typeof x === 'object' ? x.value : x); };
+/** (13 Dec 2026) THE MODEL'S OWN TEXT — the Copy-from SKU as it was copied (CL.srcText, create-listing.js clCloneTake), the sibling picked by a
+ *  click (the offer), or the Reference ASIN (New listing). → { sku, t, bl, d, kw, hl, colour, size, from: copy | picked | ref } or null. */
+function tmSrc() {
+  const cl = typeof CL !== 'undefined' && CL ? CL : null;
+  if (!cl) return null;
+  if (cl.mode === 'new') {
+    const R = typeof cpyRefOn === 'function' && cpyRefOn() ? cl.ref : null;
+    if (!R || !R.m) return null;
+    const va = R.m.va || {};
+    const t = tmLine(R.m.t);
+    return { sku: R.sku, t, bl: (R.m.bl || []).map(tmLine).filter(Boolean), d: String(R.m.d || ''), kw: tmLine(R.m.kw), hl: tmLine(R.m.hl), colour: tmVal(va.color), size: tmVal(va.size), from: 'ref',
+      design: tmDesignOf(t, tmLmParent(R.sku, R.acct), tmVal(va.pattern_name), R.sku), pack: tmPackOf(t) };
+  }
+  if (!cl.src) return null;
+  try {
+    const sk = typeof fyFamily === 'function' ? fyFamily() : null;
+    if (sk && sk.picked && sk.model && sk.model.m) {
+      const m = sk.model.m;
+      const t = tmLine(m.t);
+      return { sku: m.sku, t, bl: (m.bl || []).map(tmLine).filter(Boolean), d: String(m.d || ''), kw: tmLine(m.kw), hl: tmHl(m), colour: tmLine(sk.model.f && sk.model.f.colour), size: tmLine(sk.model.f && sk.model.f.size), from: 'picked',
+        design: tmDesignIn(t, m.psku || (cl.fpSrc && cl.fpSrc.sku) || cl.parentSku, m.sku), pack: tmPackOf(t) };
+    }
+  } catch (e) { /* the Copy-from SKU's */ }
+  const T = cl.srcText || null, t = tmLine(T ? T.t : cl.srcTitle);
+  return { sku: cl.src, t, bl: ((T ? T.bl : cl.bullets) || []).map(tmLine).filter(Boolean), d: String((T ? T.d : cl.desc) || ''), kw: tmLine(T ? T.kw : cl.kw),
+    hl: tmLine((T && T.hl) || ''), colour: tmLine(cl.srcColour), size: tmLine(cl.srcSize), from: 'copy',
+    design: tmDesignOf(t, (T && T.psku) || (cl.fpSrc && cl.fpSrc.sku) || '', T && T.design, cl.src), pack: tmPackOf(t) };
+}
+/* ----- (13 Dec 2026) THE OTHER TWO VALUES A DITTO CHANGES: the design name and the pack ----- */
+// "Set of 4" / "Pack of 2" as the text writes it, or ''
+const TM_PACK_RE = /\b(set|pack) of (\d+)\b/i;
+const tmPackOf = s => { const m = String(s || '').match(TM_PACK_RE); return m ? m[0] : ''; };
+// the parent SKU our listing cache has for a SKU ('' when not known)
+function tmLmParent(sku, acct) {
+  try { const r = typeof LM !== 'undefined' && LM.list && LM.list[acct] && LM.list[acct].get(sku); return String((r && r.psku) || ''); } catch (e) { return ''; }
+}
+/** The model's design name as its title writes it, from its parent SKU (prefix + design name + "-P"): the parent's letters after the
+ *  child's prefix (CPCRUMARIGOLD-P with CPCRU-078-60120 → MARIGOLD) = 1–3 words of the title, exactly ("Marigold"). '' when not so. */
+function tmDesignIn(title, psku, sku) {
+  const m = String(psku || '').toUpperCase().match(/^([A-Z][A-Z-]*?)-P(?:ARENT)?$/);
+  const pfx = (String(sku || '').toUpperCase().replace(/[^A-Z0-9]/g, '').match(/^[A-Z]+/) || [''])[0];
+  if (!m || !pfx) return '';
+  const code = m[1].replace(/-/g, '');
+  const want = code.startsWith(pfx) ? code.slice(pfx.length) : '';
+  if (want.length < 3) return '';
+  const ws = tmLine(title).split(' ');
+  for (let i = 0; i < ws.length; i++) {
+    for (let n = 1; n <= 3 && i + n <= ws.length; n++) {
+      const ph = ws.slice(i, i + n).join(' ').replace(/[^\p{L}\s]+$/u, '');
+      if (ph.toUpperCase().replace(/[^A-Z]/g, '') === want && /^\p{L}/u.test(ph)) return ph;
+    }
+  }
+  return '';
+}
+// the model's design name: from its parent SKU, else its Pattern value when that is a name its title writes (never a kind: "Floral", "Stripe")
+function tmDesignOf(title, psku, pattern, sku) {
+  const d = tmDesignIn(title, psku, sku);
+  if (d) return d;
+  const p = tmLine(pattern), low = ' ' + p.toLowerCase() + ' ';
+  if (!p || p.length < 3) return '';
+  if (typeof FF_PATTERN_KIND !== 'undefined' && FF_PATTERN_KIND.some(([re]) => re.test(low))) return '';
+  return new RegExp(`(^|[^\\p{L}])${tmRx(p)}(?![\\p{L}])`, 'iu').test(title) ? p : '';
+}
+// our design name and pack: the steps' (Existing) or the basics' (New listing)
+function tmOursNow() {
+  const cl = typeof CL !== 'undefined' && CL ? CL : {};
+  if (cl.mode === 'new' && typeof cnS === 'function') { const b = cnS().basics || {}; return { design: tmLine(b.design), pack: tmLine(b.pack) }; }
+  const wb = cl.wb || {};
+  return { design: tmLine(wb.design), pack: tmLine(wb.pack) };
+}
+/** The model's design name → ours, its pack → ours, every place the text writes them (its own case); nothing else touched — a value not
+ *  known on either side: unchanged. → { text, fixed } */
+function tmOurs(text, T, ours) {
+  let t = String(text == null ? '' : text);
+  const fixed = [];
+  if (!t || !T) return { text: t, fixed };
+  ours = ours || tmOursNow();
+  const od = tmLine(T.design), nd = tmLine(ours.design);
+  if (od && nd && od.toLowerCase() !== nd.toLowerCase()) {
+    const re = new RegExp(`(^|[^\\p{L}\\p{N}])(${tmRx(od)})(?![\\p{L}\\p{N}])`, 'giu');
+    let n = 0;
+    t = t.replace(re, (x, p, w) => { n++; return p + (w === w.toUpperCase() ? nd.toUpperCase() : w === w.toLowerCase() ? nd.toLowerCase() : tmTitleCase(nd)); });
+    if (n) fixed.push(`${od} → ${tmTitleCase(nd)}`);
+  }
+  const op = String(T.pack || '').match(TM_PACK_RE), np = ours.pack.match(TM_PACK_RE);
+  const nN = np ? np[2] : /^\d+$/.test(ours.pack) ? ours.pack : '';
+  if (op && nN && op[2] !== nN) {
+    let n = 0;
+    t = t.replace(new RegExp(`\\b(${op[1]}) of ${op[2]}\\b`, 'gi'), (x, w) => { n++; return `${w} of ${nN}`; });
+    if (n) fixed.push(`${op[0]} → ${op[1]} of ${nN}`);
+  }
+  return { text: t, fixed };
+}
+
+/* ----- (13 Dec 2026) EXACTLY 5 BULLETS: the model's first 5, its headings in its order; missing ones written by our rules in its style ----- */
+const TM_FIVE = 5;
+// the model's heading style: { style: CAPS | Title | text, lead (a symbol all its headings start with), sep (": ", " - " …) } or null (none)
+function tmHeadStyle(bl) {
+  if (typeof fyHead !== 'function') return null;
+  const hs = (bl || []).map(b => ({ b, h: fyHead(b) })).filter(x => x.h);
+  if (!hs.length) return null;
+  const one = hs[0].h, at = one.raw.indexOf(one.word);
+  const lead = at > 0 ? one.raw.slice(0, at) : '';
+  let sep = at >= 0 ? one.raw.slice(at + one.word.length) : ': ';
+  const b0 = String(hs[0].b), end = b0.indexOf(one.raw);
+  if (end >= 0 && !/\s$/.test(sep)) sep += (b0.slice(end + one.raw.length).match(/^\s*/) || [''])[0] || ' ';
+  return { style: one.style, lead: hs.every(x => x.h.raw.startsWith(lead)) ? lead : '', sep: sep || ': ' };
+}
+const tmTitleCase = w => String(w).toLowerCase().replace(/(^|[\s/&-])(\p{L})/gu, (m, p, c) => p + c.toUpperCase());
+/** A bullet of ours with its heading written the model's way ("Easy care: …" → "EASY CARE - …"); no heading in the model: the body only. */
+function tmRestyle(b, st) {
+  const h = typeof fyHead === 'function' ? fyHead(b) : null;
+  if (!st) return h ? tmLine(h.body) : tmLine(b);
+  if (!h) return tmLine(b);
+  const w = st.style === 'CAPS' ? h.word.toUpperCase() : st.style === 'Title' ? tmTitleCase(h.word) : h.word;
+  return tmLine(st.lead + w + st.sep + h.body);
+}
+/** bl: the model's bullets; fill: our rules' bullets (any count). → { bl (exactly 5 when there is enough), cut: [the model's 6th, 7th …],
+ *  filled: [indexes written by our rules], had (the model's count) } */
+function tmFive(bl, fill) {
+  const own = (bl || []).map(tmLine).filter(Boolean), keep = own.slice(0, TM_FIVE), cut = own.slice(TM_FIVE), filled = [];
+  if (keep.length < TM_FIVE) {
+    const st = tmHeadStyle(keep);
+    const key = b => { const h = typeof fyHead === 'function' ? fyHead(b) : null; return h ? h.key : ''; };
+    const have = new Set(keep.map(key).filter(Boolean));
+    const pool = [...new Set((fill || []).map(tmLine).filter(Boolean))];
+    // only a topic the model has not got (by its heading) — never two bullets under one heading
+    for (const b of pool) {
+      if (keep.length >= TM_FIVE) break;
+      const r = tmRestyle(b, st), k = key(b);
+      if (!r || (k && have.has(k)) || keep.some(x => x.toLowerCase() === r.toLowerCase())) continue;
+      if (k) have.add(k);
+      keep.push(r); filled.push(keep.length - 1);
+    }
+  }
+  return { bl: keep, cut, filled, had: own.length };
+}
+/** The 5-bullet rule in words (the bullets card, the step-3 model line): '' when the model had exactly 5. */
+function tmFiveText(five, sku) {
+  if (!five) return '';
+  const who = sku || 'the model';
+  const nums = five.filled.map(i => i + 1);
+  const span = nums.length > 1 ? `${nums[0]}–${nums[nums.length - 1]}` : String(nums[0] || '');
+  const out = [];
+  if (five.cut.length) out.push(`${who} has ${five.had} bullets — its first 5 kept; left out: ${five.cut.map(b => `“${b.slice(0, 60)}${b.length > 60 ? '…' : ''}”`).join(', ')}`);
+  if (nums.length) out.push(`bullet${nums.length > 1 ? 's' : ''} ${span} written by our rules in ${who}'s style — it has ${five.had}`);
+  if (five.bl.length < TM_FIVE) out.push(`${five.bl.length} of 5 bullets — type the rest`);
+  return out.join(' · ');
 }
 /** The Item Highlights' format of the model every child copies: { num (it names a size / a number), sep (its parts split by | • ·) } or
  *  null (no model's Item Highlights) — listing-copy.js cpyCheck lets those two format points follow the model. */
@@ -276,7 +446,11 @@ function tmDropChoices(title, row) {
  *  (never the brand, the product or a part the model has), then the unit shorter in the model's style ("Inch" → "In" only when the model
  *  writes "In"); still over → { over: { n, choices } } (Check rows: red, "choose what to drop"); under 60 → true words (how it is made, its
  *  material, its design) where our order puts them, up to 74. → { text, fixed, over } */
-function tmTitleFit(title, row) {
+// (13 Dec 2026) o: { grow (under 60 → true words; default yes), claims (a claim we never make taken out; default yes) } — a row's title
+// (tmFitRow) does either only after its button in Check rows (ffS().fit.title / .claim); the cut to 74 always
+function tmFitOk() { try { return (typeof ffS === 'function' && ffS().fit) || {}; } catch (e) { return {}; } }
+function tmTitleFit(title, row, o) {
+  o = o || {};
   let t = tmLine(title);
   const fixed = [];
   if (!t || !row || row.parent) return { text: t, fixed, over: null };
@@ -291,7 +465,7 @@ function tmTitleFit(title, row) {
   const size = String(row.size || '').toLowerCase();
   const keep = w => { const l = w.toLowerCase().replace(/[^\p{L}\p{N}%x.]/gu, ''); return !l || l === 'x' || l === '×' || brand.has(l) || prod.has(l) || own.has(l) || TM_SHAPES.test(l) || TM_UNIT.test(l) || (/\d/.test(l) && (l === size || size.includes(l) || /^\d+(?:\.\d+)?(?:x\d+(?:\.\d+)?)*$/.test(l))); };
   // a claim we never make ("Best Quality") goes first
-  for (let g = 0; g < 4 && typeof cpyBannedIn === 'function'; g++) {
+  for (let g = 0; g < 4 && o.claims !== false && typeof cpyBannedIn === 'function'; g++) {
     const b = cpyBannedIn(t);
     if (!b) break;
     const n = tmLine(t.replace(new RegExp(`\\s*\\b${tmRx(b)}\\b(?:\\s+quality)?`, 'i'), ''));
@@ -321,7 +495,7 @@ function tmTitleFit(title, row) {
     if (t.length > 75) over = { n: t.length, choices: tmDropChoices(t, row) };
   }
   // under 60: true words where our order puts them — after the colour: how it is made, then its material, then its design (up to 74)
-  if (t.length < 60) {
+  if (t.length < 60 && o.grow !== false) {
     const was = t.length;
     const pm = typeof pmNow === 'function' ? pmNow() : null;
     const print = pm && pm.hand && pm.kinds && pm.kinds.has && pm.kinds.has('block') ? 'Hand Block Print' : tmLine(wb.print);
@@ -379,7 +553,9 @@ function tmFitRow(base, row, swap) {
   const fixed = [];
   const said = x => [x.title].concat(x.bullets || [], [x.desc, x.hl]).join(' ').toLowerCase();
   // the title first: 60–75, our order
-  const tf = tmTitleFit(base.title, row);
+  // (13 Dec 2026) nothing fitted by itself but the cut to 74: each fit only after its button in Check rows (ffS().fit — tmFitOk)
+  const ok = tmFitOk();
+  const tf = tmTitleFit(base.title, row, { grow: !!ok.title, claims: !!ok.claim });
   if (tf.text && tf.text !== tmLine(base.title)) { base = Object.assign({}, base, { title: tf.text }); tf.fixed.forEach(x => fixed.push(x)); }
   // (12 Dec 2026, 2nd) still over 75 with every part the model has: Check rows asks which to drop (flat-file.js)
   base = Object.assign({}, base, { over: tf.over || null });
@@ -391,7 +567,7 @@ function tmFitRow(base, row, swap) {
   bullets = bullets.map((b, i) => {
     let t = tmLine(b);
     if (!t) return b;
-    if (t.length > 450) {
+    if (t.length > 450 && ok.bshort) {
       const h = typeof fyHead === 'function' ? fyHead(t) : null, head = h ? t.slice(0, t.length - h.body.length) : '';
       const ss = tmSents(h ? h.body : t);
       // the least important first: from the end, never the first sentence, one naming this row's colour / size, or its list of sizes
@@ -399,7 +575,7 @@ function tmFitRow(base, row, swap) {
       for (let k = ss.length - 1; k > 0 && (head + ss.join(' ')).length > 450; k--) if (!must(ss[k])) ss.splice(k, 1);
       const n = (head + ss.join(' ')).trim();
       if (n.length < t.length) { fixed.push(`bullet ${i + 1}: ${t.length} → ${n.length} characters (450 at most)`); t = n; }
-    } else if (t.length < 300 && pool().length) {
+    } else if (t.length < 300 && ok.bullets && pool().length) {
       const was = t.length, ss = [];
       for (const s of pool()) {
         if (t.length >= 300) break;
@@ -411,7 +587,7 @@ function tmFitRow(base, row, swap) {
     return t;
   });
   // the description: under 800 → true sentences at the end of its last paragraph (never over 1,500)
-  if (desc && desc.length < 800 && pool().length) {
+  if (desc && desc.length < 800 && ok.desc && pool().length) {
     const was = desc.length, ss = [];
     for (const s of pool()) {
       if (desc.length >= 800) break;
@@ -421,15 +597,17 @@ function tmFitRow(base, row, swap) {
     if (desc.length !== was) fixed.push(`description: ${was} → ${desc.length} characters with true sentences —${said1(ss)}`);
   }
   // Item Highlights: 100–125 — over: its least important parts go (never the colour, size or shape); under: a true part not in the title
-  if (hl) {
+  if (hl && (ok.hl || ok.hlrep)) {
     const sep = /\s\|\s/.test(hl) ? ' | ' : /\s[•·]\s/.test(hl) ? (hl.match(/\s([•·])\s/) || [])[0] : ', ';
     let parts = hl.split(/\s*(?:\||•|·|,)\s*/).map(tmLine).filter(Boolean);
     const parts0 = parts.join('\u0001');
     const keep = p => [row.colour, row.size, row.shape].filter(Boolean).some(v => p.toLowerCase().includes(String(v).toLowerCase())) || /\b(?:square|rectangle|rectangular|oblong|round|oval)\b/i.test(p);
     const join = () => parts.join(sep);
     const was = hl.length;
-    for (let i = parts.length - 1; join().length > 125 && i >= 0; i--) if (!keep(parts[i]) && parts.length > 1) parts.splice(i, 1);
-    if (join().length < 100) {
+    // (13 Dec 2026) "Take the repeated parts out" (Check rows): a part that repeats a title word goes (never the colour, size or shape)
+    if (ok.hlrep && typeof cpyHlRepeats === 'function') parts = parts.filter(p => keep(p) || !cpyHlRepeats(p, base.title).length || parts.length === 1);
+    if (ok.hl) for (let i = parts.length - 1; join().length > 125 && i >= 0; i--) if (!keep(parts[i]) && parts.length > 1) parts.splice(i, 1);
+    if (ok.hl && join().length < 100) {
       const f = (P || (P = tmPool(row, swap))).f || {};
       const title = String(base.title || '').toLowerCase();
       const inTitle = p => p.toLowerCase().split(/[^\p{L}\p{N}%]+/u).filter(w => w.length > 2).some(w => title.includes(w));

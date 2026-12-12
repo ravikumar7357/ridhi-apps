@@ -151,7 +151,8 @@ const boxes = (C, tag) => { C.ffCheck(); const no = C.ffNoBox(); ok(`${tag}: eve
     ok('pattern: a running number, R-TBG-###, last R-TBG-508, 6 of 6 children', P && P.kind === 'run' && C.skpLabel(P) === 'R-TBG-###' && P.lastSku === 'R-TBG-508' && P.n === 6 && P.of === 6, P);
     ok('new rows in row order: R-TBG-509 … R-TBG-514 (the dash kept)', JSON.stringify(kidsOf(C).map(k => k.sku)) === JSON.stringify(['R-TBG-509', 'R-TBG-510', 'R-TBG-511', 'R-TBG-512', 'R-TBG-513', 'R-TBG-514']), kidsOf(C).map(k => k.sku));
     h = page(C);
-    ok('said above the SKUs: "Family pattern: R-TBG-### (last R-TBG-508; 6 of 6 children) → new: R-TBG-509, R-TBG-510 … R-TBG-514"', /Family pattern: R-TBG-### \(last R-TBG-508; 6 of 6 children\) → new: R-TBG-509, R-TBG-510 … R-TBG-514/.test(strip(h)), strip(h).match(/Family pattern[^]{0,140}/));
+    // (13 Dec 2026) the line says which SKU the new ones are built like, and the rule
+    ok('said above the SKUs: "Built like R-TBG-508 — a running number in the family\'s form: R-TBG-### (last R-TBG-508; 6 of 6 children) → new: R-TBG-509, R-TBG-510 … R-TBG-514"', /Built like R-TBG-508 — a running number in the family's form: R-TBG-### \(last R-TBG-508; 6 of 6 children\) → new: R-TBG-509, R-TBG-510 … R-TBG-514/.test(strip(h)), strip(h).match(/Built like[^]{0,160}/));
     ok('never RTB566-156187 (prefix + colour code + size)', !kidsOf(C).some(k => /^RTB/.test(k.sku)));
     ok('no "Use …?" offer, no "-" warning in the family', !kidsOf(C).some(k => k.newForm) && !C.getFF().checked.warns.some(w => /no "-" after the prefix/.test(w.msg)));
     // a SKU typed in a row wins; the others still continue the family
@@ -164,12 +165,12 @@ const boxes = (C, tag) => { C.ffCheck(); const no = C.ffNoBox(); ok(`${tag}: eve
     C.ffClick({ dataset: { ff: 'seqapply' } });
     ok('Starting SKU R-TBG-600 + Apply: R-TBG-600 … R-TBG-605 (its own form)', JSON.stringify(kidsOf(C).map(k => k.sku)) === JSON.stringify(['R-TBG-600', 'R-TBG-601', 'R-TBG-602', 'R-TBG-603', 'R-TBG-604', 'R-TBG-605']), kidsOf(C).map(k => k.sku));
     h = page(C);
-    ok('…the pattern line says the rows are typed (yours win)', /Family pattern: R-TBG-###[^]*the rows' SKUs are typed \(yours win\)/.test(strip(h)), strip(h).match(/Family pattern[^]{0,160}/));
+    ok('…the line says the rows are typed (yours win)', /Built like R-TBG-508[^]*the rows' SKUs are typed \(yours win\)/.test(strip(h)), strip(h).match(/Built like[^]{0,200}/));
     C.ffS().skus = ''; C.ffS().startSku = '';
     // step 2's single SKU
     Object.assign(CL, { colour: 'Sage', size: '16x18' });
     const sg = C.clSkuSuggest();
-    ok('step 2: the new SKU suggested from the pattern: R-TBG-509 ("the family\'s pattern: R-TBG-### (last R-TBG-508)")', sg && sg.sku === 'R-TBG-509' && /the family's pattern: R-TBG-### \(last R-TBG-508\)/.test(sg.why) && !sg.taken, sg);
+    ok('step 2: the new SKU suggested like the Copy-from SKU: R-TBG-509 ("built like R-TBG-508: a running number R-TBG-### (last R-TBG-508)")', sg && sg.sku === 'R-TBG-509' && /built like R-TBG-508: a running number R-TBG-### \(last R-TBG-508\)/.test(sg.why) && !sg.taken, sg);
     ok('nothing sent to Amazon: only reads', X.asked.every(q => q.cache || q.lfix === 'get' || q.lfix === 'schema' || q.ai) && !X.posts.length, X.asked.filter(q => !(q.cache || q.lfix === 'get' || q.lfix === 'schema')));
     ok('no page error', !C.errors.length, C.errors);
   }
@@ -215,9 +216,10 @@ const boxes = (C, tag) => { C.ffCheck(); const no = C.ffNoBox(); ok(`${tag}: eve
     CPCF.brand = 'CPC';
     const T = await open({ pt: 'TABLECLOTH', src: 'CPC-905-6060', fams: [CPCF], wb: { brandName: 'CPC', product: 'Tablecloth', colours: 'Sage = 909\nRose = 905', sizes: '60x60\n60x90\n60x120' } }), C = T.C;
     const P = C.skpPattern();
-    ok('pattern: prefix-colour-size, CPC-{colour code}-{size} (e.g. CPC-905-6060)', P && P.kind === 'cs' && C.skpLabel(P) === 'CPC-{colour code}-{size}', P && C.skpLabel(P));
+    // (13 Dec 2026) built like the Copy-from SKU CPC-905-6060 with the dash rule: no "-" right after the prefix (it reverses 12 Dec 2026's family form)
+    ok('pattern: prefix + colour code + "-" + size, CPC{colour code}-{size} (built like CPC-905-6060)', P && P.kind === 'cs' && C.skpLabel(P) === 'CPC{colour code}-{size}', P && C.skpLabel(P));
     const skus = kidsOf(C).map(k => k.sku);
-    ok('new rows keep the family\'s form (the dash after CPC too): CPC-909-6060, CPC-909-6090, CPC-909-60120, CPC-905-60120', JSON.stringify(skus) === JSON.stringify(['CPC-909-6060', 'CPC-909-6090', 'CPC-909-60120', 'CPC-905-60120']), skus);
+    ok('new rows: the dash rule — CPC909-6060, CPC909-6090, CPC909-60120, CPC905-60120 (Rose = the family\'s 905)', JSON.stringify(skus) === JSON.stringify(['CPC909-6060', 'CPC909-6090', 'CPC909-60120', 'CPC905-60120']), skus);
     ok('…the copied listing\'s legacy-template-id is not copied: CPC\'s Shipping Template asked (its list: India template, Migrated Template)', cellOf(C, kidsOf(C)[0], /^merchant_shipping_group#1\.value$/) === '' && C.ffComboList(SHIP).join('|') === 'India template|Migrated Template');
     ok('…the Ridhi tote bag pick is not used here (another brand and product type)', !/as chosen last time/.test(strip(entry(panel(page(C)), SHIP))));
     boxes(C, 'CPC tablecloth');
@@ -234,7 +236,7 @@ const boxes = (C, tag) => { C.ffCheck(); const no = C.ffNoBox(); ok(`${tag}: eve
     const P = C.skpPattern();
     ok('no clear pattern (BLUE-RUG-A, RRG-OLD-X, RUG2024)', P && P.kind === 'none', P);
     const h = page(C);
-    ok('…said: "Family pattern: none clear in its SKUs (…) — our automatic SKUs (prefix + colour code + size)"', /Family pattern: none clear in its SKUs \([^)]*\) — our automatic SKUs \(prefix \+ colour code \+ size\)/.test(strip(h)), strip(h).match(/Family pattern[^]{0,200}/));
+    ok('…said: "Built like BLUE-RUG-A: no colour code + size or running number in it — our rule: prefix … + colour code + “-” + size"', /Built like BLUE-RUG-A ?: no colour code \+ size or running number in it — our rule: prefix \S+ \+ colour code \+ “-” \+ size/.test(strip(h)), strip(h).match(/Built like[^]{0,200}/));
     ok('…our automatic SKUs (prefix + colour code + size)', kidsOf(C).every(k => /611/.test(k.sku)), kidsOf(C).map(k => k.sku));
     const r = kidsOf(C)[0];
     ok('Product Tax Code A_GEN_NOTAXX (not in the list): not written, asked', cellOf(C, r, /^product_tax_code#1\.value$/) === '', cellOf(C, r, /^product_tax_code#1\.value$/));
@@ -255,7 +257,7 @@ const boxes = (C, tag) => { C.ffCheck(); const no = C.ffNoBox(); ok(`${tag}: eve
     C.cwSync(); await C.cnGenerate(); await C.cnUse();
     await C.cwClick({ dataset: { cw: 'next' }, disabled: false });
     Object.assign(C.ffS(), { prefix: 'CPC', parentSku: 'CPC-P', exempt: true, fulfil: 'FBA' });
-    ok('no family: no pattern, no line', !C.skpPattern() && !/data-ff-skp/.test(page(C)));
+    ok('no Copy-from SKU: no pattern — the line says our rule ("SKUs: our rule — prefix CPC + colour code + “-” + size")', !C.skpPattern() && /SKUs: our rule — prefix CPC \+ colour code \+ “-” \+ size/.test(strip(page(C))), strip(page(C)).match(/SKUs:[^]{0,160}/));
     ok('our automatic SKUs, no "-" after the prefix', kidsOf(C).every(k => /^CPC043-/.test(k.sku)), kidsOf(C).map(k => k.sku));
     boxes(C, 'a new CPC family');
     const so = colOf(C, /^skip_offer#1\.value$/).name;

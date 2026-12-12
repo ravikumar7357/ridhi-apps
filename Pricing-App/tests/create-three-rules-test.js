@@ -107,13 +107,13 @@ const OPTS = { items };
     C.cwSync(); C.cnS().comps = [];
     await C.cnGenerate();
     const bl = C.cnS().gen.bullets.map(b => b.text), heads = C.fyHeadsOf(bl);
-    ok('New listing (CPC): 7 bullets — PACKAGE INCLUDES - / UNIQUE DESIGN - / PREMIUM MATERIAL - / EASY CARE - / PERFECT GIFT - then ours in the same style', bl.length === 7 && heads.slice(0, 5).join() === CPC_STYLE.join() && heads.slice(5).every(h => / -$/.test(h) && h === h.toUpperCase()), heads.join(' | '));
+    ok('New listing (CPC): exactly 5 bullets (13 Dec 2026) — PACKAGE INCLUDES - / UNIQUE DESIGN - / PREMIUM MATERIAL - / EASY CARE - / PERFECT GIFT -', bl.length === 5 && heads.join() === CPC_STYLE.join(), heads.join(' | '));
     ok('…EASY CARE with no care known: a care sentence that claims nothing (no "machine wash")', /^EASY CARE - Simple to look after\./.test(bl[3]) && !/machine/i.test(bl[3]), bl[3]);
     ok('…the AI is asked for exactly these headings (cnAiFacts heads)', JSON.stringify(C.cnAiFacts(C.cnFacts()).heads) === JSON.stringify(heads), JSON.stringify(C.cnAiFacts(C.cnFacts()).heads));
     C.getCL().step = 2; C.clDraw();
     let h = strip(C.el('clPane').innerHTML);
     ok('Step 2: "Headings: CPC · Tablecloth (from 7 listings)" and "used by 7 of 10 CPC tablecloths"', /Headings: CPC · Tablecloth \(from 7 listings\)/.test(h) && /used by 7 of 10 CPC tablecloths · 8 left out \(another product's text\)/.test(h), (h.match(/Heading style[^]*?Change the team/) || [''])[0].slice(0, 400));
-    ok('…the 7 headings listed, ours marked "added — ours, in the same style"', /PACKAGE INCLUDES -(?: used by \d+ of \d+)? UNIQUE DESIGN -(?: used by \d+ of \d+)? PREMIUM MATERIAL -(?: used by \d+ of \d+)? EASY CARE -(?: used by \d+ of \d+)? PERFECT GIFT -/.test(h) && (h.match(/added — ours, in the same style/g) || []).length === 2, h.slice(h.indexOf('Heading style'), h.indexOf('Heading style') + 500));
+    ok('…the 5 headings listed, none of ours added (CPC has 5)', /PACKAGE INCLUDES -(?: used by \d+ of \d+)? UNIQUE DESIGN -(?: used by \d+ of \d+)? PREMIUM MATERIAL -(?: used by \d+ of \d+)? EASY CARE -(?: used by \d+ of \d+)? PERFECT GIFT -/.test(h) && !(h.match(/added — ours, in the same style/g) || []).length, h.slice(h.indexOf('Heading style'), h.indexOf('Heading style') + 500));
 
     // the team's own: saved for everyone, then Back to learned
     C.cpyHsInput({ dataset: { cpyHsIn: '0' }, value: 'WHAT IS INCLUDED -' });
@@ -134,7 +134,7 @@ const OPTS = { items };
     C.cwSync();
     await C.cnGenerate();
     const rh = C.fyHeadsOf(C.cnS().gen.bullets.map(b => b.text));
-    ok('New listing (Ridhi): Ridhi\'s style — Size: / Material: / Design: / Care: then ours "…:" — never CPC\'s', rh.length === 7 && rh.slice(0, 4).join() === RIDHI_STYLE.join() && rh.slice(4).every(x => /:$/.test(x)) && !rh.some(x => /PACKAGE|PREMIUM/.test(x)), rh.join(' | '));
+    ok('New listing (Ridhi): Ridhi\'s style — Size: / Material: / Design: / Care: then ours "…:" (5 in all) — never CPC\'s', rh.length === 5 && rh.slice(0, 4).join() === RIDHI_STYLE.join() && rh.slice(4).every(x => /:$/.test(x)) && !rh.some(x => /PACKAGE|PREMIUM/.test(x)), rh.join(' | '));
     // our default: Ridhi table runner
     Object.assign(C.cwWb(), { product: 'Table Runner', sizes: '13x72' });
     C.cwPtChange && C.cwPtChange('TABLE_RUNNER');
@@ -176,14 +176,15 @@ const OPTS = { items };
     ok('the copied SKU has a live family (CPCM-P: 2 children) — Follow the family is on', C.fyActive() === true, C.fyOn());
     await C.clPrepare();
     const fb = C.fyHeadsOf(C.getCL().ai.bullets.text);
-    ok('…the family\'s headings win ("Size:", "Material:" — 2 bullets, as the family writes them)', fb.join(' | ') === 'Size: | Material:', fb.join(' | '));
+    // (13 Dec 2026) the Copy-from SKU is the model: its 2 bullets first, 3 of ours on other topics in its heading style (exactly 5)
+    ok('…the model\'s headings win ("Size:", "Material:" — its 2 bullets first), then 3 of ours in its "Word:" style, each a different topic', fb.length === 5 && fb.slice(0, 2).join(' | ') === 'Size: | Material:' && fb.slice(2).every(x => /^[A-Z][a-z]+(?: [A-Za-z&]+)*:$/.test(x)) && new Set(fb.map(x => x.toLowerCase())).size === 5 && C.getCL().ai.bullets.five.filled.join() === '2,3,4', fb.join(' | '));
     C.getCL().step = 2; C.setClWizard && C.setClWizard(true); C.clDraw();
     ok('…Step 2: the style card says the family comes first', /data-cpy-hs-fam/.test(C.el('clPane').innerHTML), strip(C.el('clPane').innerHTML).slice(0, 200));
     C.setClWizard && C.setClWizard(false);
     C.fySetOn(false);
     await C.clPrepare();
     const sb = C.fyHeadsOf(C.getCL().ai.bullets.text);
-    ok('…family switched off: the CPC · Tablecloth style, 7 bullets (not the copied SKU\'s own "Size:")', sb.length === 7 && sb.slice(0, 5).join() === CPC_STYLE.join(), sb.join(' | '));
+    ok('…family switched off: still the Copy-from SKU\'s own text (THE MODEL, 13 Dec 2026) — "Size:", "Material:" first, 5 in all', sb.length === 5 && sb.slice(0, 2).join(' | ') === 'Size: | Material:', sb.join(' | '));
   }
 
   console.log('== 3 · the shape word in a title follows the row\'s own size ==');
