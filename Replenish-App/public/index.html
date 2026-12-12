@@ -4008,6 +4008,7 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
             <option value="pending" id="fgPendOpt">Waiting to be counted in</option>
             <option value="alerts">Needs listing on Amazon</option>
             <option value="corr">Correction requests</option>
+            <option value="shoot" id="shrOpt" hidden disabled>Photoshoot</option>
             <option value="over">Received more than ordered</option>
             <option value="ledger">Every movement</option>
           </select>
@@ -4052,8 +4053,7 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
           <!-- Receive / Issue from Excel taken off (Ravi, 2026-09-29: "excel se remove kro bas excel me export kar pay"). -->
           <button id="fgOpening" class="ghost">Opening stock</button>
           <button id="fgShootIssue" class="ghost" title="Give pieces kept for the photo shoot to the person who takes them">Issue to photoshoot</button>
-          <button id="fgShootList" class="ghost hide" title="The SKUs that can be shot, the pieces at the shoot now, and a Request button for each">Photoshoot list</button>
-          <button id="fgShootAllot" class="ghost" title="Keep fewer pieces of a SKU for the photo shoot than its cap, or none">Allot to photoshoot</button>
+                    <button id="fgShootAllot" class="ghost" title="Keep fewer pieces of a SKU for the photo shoot than its cap, or none">Allot to photoshoot</button>
           <button id="fgShoot" class="ghost" title="The SKUs kept for the photo shoot and how many pieces each (admin)">Photoshoot list</button>
           <button id="fgExport" class="ghost">Export</button>
           <button id="fgRefresh" class="ghost" title="Read the stock again: shows what other computers have saved">Refresh</button>
@@ -4065,7 +4065,7 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
           <button type="button" id="fgiLstBadge" class="navbadge hide" data-fgview="alerts" data-what="not on Amazon" title="SKUs received into Finished Goods that Amazon does not list — open the list"></button>
           <button type="button" id="fgiCorrBadge" class="navbadge hide" data-fgview="corr" data-what="to approve" title="Correction requests waiting for approval — open them" style="background:#b45309"></button>
           <button type="button" id="fapBadge" class="navbadge hide" data-fgview="fbarep" data-what="repeat FBA" title="Repeat FBA requests — open them" style="background:#0369a1"></button>
-          <button type="button" id="shrBadge" class="navbadge hide" data-what="photoshoot" title="Photoshoot requests waiting for approval — open them"></button>
+          <button type="button" id="shrBadge" class="navbadge hide" data-fgview="shoot" data-what="photoshoot" title="Photoshoot requests waiting for approval — open them"></button>
           <button type="button" id="fgiOverBadge" class="navbadge hide" data-fgview="over" data-what="over order" title="Receipts with more pieces than the order, not yet reviewed — open them" style="background:#7c3aed"></button>
         </div>
         <div id="fgMsg" class="muted" style="margin-top:8px;font-size:12.5px"></div>
@@ -5485,22 +5485,6 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
 <!-- ============ The shared edit dialog ============
      Every register's Edit opens here. Written once so the admin-only box, the delete confirmation
      and the save/failure handling cannot drift apart between screens. -->
-<div id="shrModal" class="modal hide" role="dialog" aria-labelledby="shrTitle">
-  <div class="modalbox" style="width:min(1100px,100%)">
-    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
-      <div id="shrTitle" style="font-weight:700;font-size:16px">Photoshoot: SKUs that can be shot</div>
-      <button id="shrClose" class="ghost" style="flex:none" aria-label="Close the photoshoot list">Close</button>
-    </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap">
-      <input id="shrQ" placeholder="Search SKU / article / colour / size" aria-label="Search the photoshoot list" style="flex:1 1 200px;min-width:0">
-      <button id="shrExport" class="ghost" style="flex:none">Export</button>
-      <button id="shrRefresh" class="ghost" style="flex:none" title="Read the stock again: shows what other computers have saved">Refresh</button>
-    </div>
-    <div id="shrInfo" class="muted" style="font-size:12px;margin:8px 0 2px"></div>
-    <div id="shrNote" class="muted" style="font-size:12.5px;min-height:18px"></div>
-    <div class="card xlwrap" style="max-height:58vh;margin-top:6px"><table class="xl" id="shrTable"></table></div>
-  </div>
-</div>
 <div id="ptDlg" class="hide ptmodal">
   <div class="ptmodal-box" id="ptDlgBox">
     <div class="ptmodal-head">
@@ -62517,8 +62501,8 @@ const vpForOrders = l => ((l && l.forOrders) || []).map(x => x && x.orderNo).fil
 let VP_QX = { q: null, map: new WeakMap() };
 function vpQOk(o, l, f, everyDue) {
   /* "Show late only" (3 Nov) narrows every view to lines past their due date with the cloth already given; the strip counts all. */
-  /* Not on Custom orders: that tab has no strip, so no button to undo it there. */
-  if (!everyDue && VP.dueOnly && VP.tab !== 'shop' && !vpDueOnlyOk(o, l)) return false;
+  /* Custom orders has the boxes too since 12 Dec; only its History, lines already all in, is never narrowed. */
+  if (!everyDue && VP.dueOnly && VP_PART !== 'hist' && !vpDueOnlyOk(o, l)) return false;
   const q = f && f.q; if (!q || !o) return true;
   if (VP_QX.q !== q) VP_QX = { q, map: new WeakMap() };
   let hits = VP_QX.map.get(o);
@@ -62965,11 +62949,18 @@ function vpCustKpis(orders, histOrders, histOn) {
   orders.forEach(o => { const k = o.orderType === 'running' ? 1 : 0;
     voLines(o).forEach(l => { if (!l || l.cancelled) return; const list = vpVsOf(o, l);
       t.sent[k] += vpVsSum(list); t.recv[k] += vpRecvOf(l, o).qty; t.wait[k] += vpVsWait(list); }); });
-  const amt = ([p, m]) => [p ? nf(vpVsRound(p)) + ' pcs' : '', m ? nf(vpVsRound(m)) + ' m' : ''].filter(Boolean).join(' · ') || '0';
-  const chip = (label, v) => `<span class="pill" style="background:var(--card,#fff);border:1px solid var(--line,#e3e6ed);color:var(--muted);font-weight:500">${label} <b style="color:var(--ink,#17202b)">${v}</b></span>`;
+  const amt = ([p, m]) => [p ? nf(vpVsRound(p)) + ' pcs' : '', m ? nf(vpVsRound(m)) + ' m' : ''].filter(Boolean).join(' · ') || '0 pcs';
   const nHist = histOrders.reduce((a, o) => a + voLines(o).filter(l => l && vpLineIsHist(o, l)).length, 0);
-  return `<div class="vpbar" style="gap:8px">${chip('Sent', amt(t.sent))}${chip('Received', amt(t.recv))}${chip('Waiting approval', amt(t.wait))}`
-    + `<span style="flex:1"></span><button type="button" data-vphist="1" class="${histOn ? '' : 'ghost'}" style="width:auto;padding:4px 14px;font-size:12.5px" title="Every line that has reached Ridhi in full">${histOn ? '← Back to my orders' : `History (${nf(nHist)})`}</button></div>`;
+  /* THE SAME BOXES AS BULK ORDERS (Ravi, 12 Dec: "its not on this page"): its own figures, then past the due date, due soon and
+   * waiting for cloth from us, each pressable with its Excel. Not in History: every line there is already all in. */
+  const n = kind => vpDueLines(kind).length, late = n('late');
+  const due = histOn ? '' : (late || VP.dueOnly === 'late' ? vpFigBox('late', late, nf(late), 'past the due date', 'bad') : vpFigInfo('0', 'past the due date', 'good'))
+    + vpFigBox('soon', n('soon'), nf(n('soon')), `due in the next ${VO_SOON} days`, 'warn')
+    + vpFigBox('wait', n('wait'), nf(n('wait')), 'waiting for cloth from us', 'warn');
+  const hist = `<div class="vpfig vpfig-plain${histOn ? ' on' : ''}"><button type="button" data-vphist="1" title="${histOn ? 'Back to the orders still open' : 'Every line that has reached Ridhi in full'}">`
+    + (histOn ? '<b>History</b><span>back to my orders ✕</span>' : `<b>${nf(nHist)}</b><span>in History ▸</span>`) + '</button></div>';
+  return `<div class="vpbar vpfigs">${vpFigInfo(amt(t.sent), 'sent', 'good')}${vpFigInfo(amt(t.recv), 'received by Ridhi', 'plain')}`
+    + `${vpFigInfo(amt(t.wait), 'waiting approval', 'warn')}${due}<span style="flex:1"></span>${hist}</div>`;
 }
 /** A row's colour for its due date (voDueTone, vendor-orders.js): 'vo-late' red, 'vo-near' yellow, '' white. */
 const vpDueClass = x => { const t = voDueTone(x); return t ? 'vo-' + t : ''; };
@@ -63955,7 +63946,7 @@ $('vpBody').addEventListener('click', e => {
 });
 if ($('vpKpis') && typeof $('vpKpis').addEventListener === 'function') $('vpKpis').addEventListener('click', e => {
   const h = e.target && e.target.closest && e.target.closest('[data-vphist]');
-  if (h) { e.preventDefault(); VP.shopHist = !VP.shopHist; renderVp(); return; }
+  if (h) { e.preventDefault(); VP.shopHist = !VP.shopHist; VP.dueOnly = ''; renderVp(); return; }
   const xl = e.target && e.target.closest && e.target.closest('[data-vpduexl]');
   if (xl) { e.preventDefault(); return vpDueExcel(xl.dataset.vpduexl); }
   const b = e.target && e.target.closest && e.target.closest('[data-vpdue]'); if (!b) return;
@@ -63975,13 +63966,16 @@ $('vpClear').onclick = () => {
   });
   renderVp();
 };
-$('vpTabBulk').onclick = () => { VP.tab = 'bulk'; renderVp(); };
-$('vpTabShop').onclick = () => { VP.tab = 'shop'; renderVp(); };
-$('vpTabDone').onclick = () => { VP.tab = 'done'; renderVp(); };
-if ($('vpTabVs')) $('vpTabVs').onclick = () => { VP.tab = 'vsent'; renderVp(); };
+/* A pressed box belongs to the tab it was pressed on (12 Dec): changing tab shows every line again, so no list is
+ * narrowed by a box that is not on screen. */
+const vpShowTab = tab => { VP.tab = tab; VP.dueOnly = ''; renderVp(); };
+$('vpTabBulk').onclick = () => vpShowTab('bulk');
+$('vpTabShop').onclick = () => vpShowTab('shop');
+$('vpTabDone').onclick = () => vpShowTab('done');
+if ($('vpTabVs')) $('vpTabVs').onclick = () => vpShowTab('vsent');
 ['vpFrom', 'vpTo'].forEach(id => { if ($(id)) $(id).onchange = renderVp; });
-$('vpTabHist').onclick = () => { VP.tab = 'hist'; renderVp(); };
-$('vpTabRfd').onclick = () => { VP.tab = 'rfd'; renderVp(); };
+$('vpTabHist').onclick = () => vpShowTab('hist');
+$('vpTabRfd').onclick = () => vpShowTab('rfd');
 $('vpGo').onclick = async () => { VP.rows = null; if (typeof PCL !== 'undefined') PCL.code = null; vprRefresh(); await ensureVp(); };
 // Only an account that signs in with a PIN has one to change.
 $('vpPinBtn').onclick = pinOpenChange;
@@ -66594,6 +66588,7 @@ function renderFgi() {
   if (view === 'alerts') return lstRenderAlerts();
   if (view === 'fbarep' && typeof fapOn === 'function' && fapOn()) return fapRender();
   if (view === 'corr') return fgiRenderCorr();
+  if (view === 'shoot' && typeof shrOn === 'function' && shrOn()) return shrRender();
   if (view === 'over') return fgiRenderOver();
   if (view === 'flow' && typeof flowFgRender === 'function') return flowFgRender();   // Production flow (preview): From QC — to accept
   fgiRenderStock(stock);
@@ -67332,6 +67327,7 @@ ptDebounce('fgQ', renderFgi);
 $('fgOpening').onclick = () => fgiOpeningOpen();
 $('fgExport').onclick = () => {
   const view = $('fgView').value;
+  if (view === 'shoot') return shrExport();
   if (view === 'stock') {
     const rows = FGI.shown || []; if (!rows.length) return;
     if (rows[0].alloc) return ptDownload('finished-goods-stock', [fgaExportHead(), ...rows.map(fgaExportRow)].map(line => line.map(csvCell).join(',')));
@@ -78881,8 +78877,8 @@ if ($('fgShootAllot')) $('fgShootAllot').onclick = shootOpenAllot;
 /* ============================== FILE: src/app/inventory/fg-shoot-requests.js ============================== */
 /* ================= FINISHED GOODS: PHOTOSHOOT REQUESTS (Ravi, 11 Dec) =================
  * Ravi: photoshoot pieces stay at 0 until somebody asks for them. The photo shoot team (right fgshootreq, "Finished Goods — ask
- * for photoshoot pieces" on the ERP's Access page) asks for pieces from the Photoshoot card (the Photoshoot tab, or the Photoshoot
- * list button on the old page): it lists every SKU that can be shot, the pieces at the shoot now (Allotted), and a Request button on
+ * for photoshoot pieces" on the ERP's Access page) asks for pieces from the Photoshoot screen (the Photoshoot tab, or the Photoshoot
+ * choice of list on the old page): it lists every SKU that can be shot, the pieces at the shoot now (Allotted), and a Request button on
  * each row (Ravi, 12 Dec: asking happens only there). The request waits beside the SKU on the Stock page, whose line goes to the top
  * of the stock list, and on the Issue tab, where it is counted. Somebody who may enter stock (Can add stock entries, Can edit finished goods, or an admin) opens it and
  * approves it — the pieces are issued to the shoot at once — or rejects it with a reason the asker sees. Receive back returns
@@ -78912,7 +78908,7 @@ const SHR_FROM = 'Photo shoot';
 const SHR_SAVE_MS = 30 * 1000;
 const SHR_REJECTED_DAYS = 30;   // how long a rejected request stays on the list, so the asker sees why
 const SHR_DAY_MS = 24 * 60 * 60 * 1000;
-const SHR_LIST_MAX = 200;   // rows the card draws at once: 1,302 SKUs can be shot, so the search narrows the rest
+const SHR_LIST_MAX = 200;   // rows the screen draws at once: 1,302 SKUs can be shot, so the search narrows the rest
 const SHR_NO_ASK = 'Only the photo shoot team can ask for photoshoot pieces. Ask an admin to tick "Finished Goods — ask for photoshoot pieces" on the Access page.';
 
 function shrOn() {
@@ -79096,8 +79092,7 @@ function shrReturnRow(issue) {
 }
 
 /* ---- boxes ---- */
-/** The message goes under the page's own line and, while the pop-up is open, inside it too (it covers the page). */
-const shrSay = (text, bad) => [$('fgMsg'), $('shrNote')].forEach(el => { if (el) { el.className = bad ? 'err' : 'muted'; el.textContent = text; } });
+const shrSay = (text, bad) => { $('fgMsg').className = bad ? 'err' : 'muted'; $('fgMsg').textContent = text; };
 const shrWho = email => String(email || '').split('@')[0];
 const shrWhen = at => String(at || '').slice(0, 16).replace('T', ' ');
 
@@ -79173,7 +79168,7 @@ function shrPanelHtml(sku) {
   return `<h4>Photoshoot</h4>${waiting.concat(out).join('') || '<div class="muted">Nothing asked for or at the shoot.</div>'}`;
 }
 
-/** The Photoshoot card (12 Dec, Ravi: a card over the page, not a screen): every SKU that can be shot, the pieces at the shoot now
+/** The Photoshoot screen (12 Dec, Ravi): every SKU that can be shot, the pieces at the shoot now
  *  (Allotted) and what the photo shoot team has asked for. Asked and at-the-shoot SKUs come first, then the rest by SKU. One row
  *  per SKU, so the list, the search and Export all read the same rows. */
 function shrListRows() {
@@ -79194,13 +79189,12 @@ const shrArticleText = r => [fgtItemName(r.master), fgtItemWhat(r.master)].join(
 const shrStatusOf = r => (r.asked > 0 ? { text: `${nf(r.asked)} asked · waiting`, pill: 'pill-out' } : (r.why ? { text: 'rejected', pill: '' } : null));
 /** The rows the search box leaves in: it looks at the SKU and the article's name, brand, colour and size. */
 const shrSought = rows => {
-  const text = ($('shrQ').value || '').trim().toLowerCase();
+  const text = ($('fgQ').value || '').trim().toLowerCase();
   const words = r => [r.sku, r.master.subtype, r.master.articleType, r.master.brand, r.master.color, r.master.size].join(' ').toLowerCase();
   return rows.filter(r => !text || words(r).includes(text));
 };
 
 function shrRender() {
-  if (!shrListOpen()) return;
   const all = shrListRows(), found = shrSought(all), rows = found.slice(0, SHR_LIST_MAX), ask = shrCanAsk();
   const status = r => {
     const st = shrStatusOf(r);
@@ -79214,21 +79208,13 @@ function shrRender() {
     + `<td>${ask ? `<button class="ghost" data-shrask="${esc(r.sku)}" style="padding:2px 9px;font-size:12px">Request</button>` : ''}</td></tr>`;
   const head = '<thead><tr>' + ['SKU', 'Image', 'Article', 'Allotted', 'Status', ''].map((h, i) => `<th${i === 0 ? ' class="frz"' : (i === 3 ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead>';
   const none = all.length ? 'No SKU on the Photoshoot list matches the search.' : 'No SKU is on the Photoshoot list.';
-  $('shrTable').innerHTML = head + '<tbody>' + (rows.map(line).join('') || `<tr><td colspan="6" class="muted" style="padding:16px">${none}</td></tr>`) + '</tbody>';
+  $('fgTable').innerHTML = head + '<tbody>' + (rows.map(line).join('') || `<tr><td colspan="6" class="muted" style="padding:16px">${none}</td></tr>`) + '</tbody>';
+  FGI.shown = rows;
   const atShoot = all.reduce((n, r) => n + r.allotted, 0), waiting = shrAll().filter(q => q.status === 'pending').length;
-  $('shrInfo').textContent = `${nf(all.length)} SKU(s) can be shot · ${nf(atShoot)} piece(s) at the shoot · ${nf(waiting)} request(s) waiting`
-    + (found.length > rows.length ? ` · showing the first ${nf(rows.length)} of ${nf(found.length)}: search to find the others` : '');
+  shrSay(`${nf(all.length)} SKU(s) can be shot · ${nf(atShoot)} piece(s) at the shoot · ${nf(waiting)} request(s) waiting`
+    + (found.length > rows.length ? ` · showing the first ${nf(rows.length)} of ${nf(found.length)}: search to find the others` : ''));
   ptImgFill(rows.map(r => r.sku), false, ptImgPatch);
 }
-
-const shrListOpen = () => !!$('shrModal') && !$('shrModal').classList.contains('hide');
-function shrOpenList() {
-  if (!shrOn()) return;
-  $('shrNote').textContent = '';
-  $('shrModal').classList.remove('hide');
-  shrRender();
-}
-const shrCloseList = () => $('shrModal').classList.add('hide');
 
 /** Export: every SKU the search leaves in (not only the rows drawn), the same words as on screen. */
 function shrExport() {
@@ -79262,16 +79248,16 @@ function shrDrawIssueStrip(on) {
 /** On every redraw: the buttons, the list choice and the count follow the switch and the rights. */
 function shrSync() {
   const on = shrOn();
-  if ($('fgShootList')) $('fgShootList').classList.toggle('hide', !on);
-  if (!on && shrListOpen()) shrCloseList();
+  const opt = $('shrOpt');
+  if (opt) { opt.hidden = !on; opt.disabled = !on; }
+  if (!on && $('fgView').value === 'shoot') $('fgView').value = 'stock';
   ['fgShootAllot', 'fgShootIssue'].forEach(id => { if ($(id)) $(id).classList.toggle('hide', on); });
   const n = on && shrCanDecide() ? shrAll().filter(q => q.status === 'pending').length : 0;
   if ($('shrBadge')) { $('shrBadge').textContent = n ? String(n) : ''; $('shrBadge').classList.toggle('hide', !n); }
-  shrRender();   // an open pop-up follows every approve, reject and receive back
   shrDrawIssueStrip(on);
 }
 
-/** A press on a request, a Receive back or a Request button, in the card, the Issue tab's list or the article panel. */
+/** A press on a request, a Receive back or a Request button, on the Photoshoot screen, the Issue tab's list or the article panel. */
 function shrClick(e) {
   const hit = attr => { const b = e.target && e.target.closest ? e.target.closest(`[${attr}]`) : null; return b ? b.getAttribute(attr) : null; };
   const open = hit('data-shropen'); if (open) return shrOpenDecide(open);
@@ -79279,13 +79265,7 @@ function shrClick(e) {
   const ask = hit('data-shrask'); if (ask) return shrOpenAsk(ask);
 }
 
-['fgTable', 'fgtPanel', 'shrTable', 'shrIssueStrip'].forEach(id => { if ($(id) && $(id).addEventListener) $(id).addEventListener('click', shrClick); });
-if ($('fgShootList')) $('fgShootList').onclick = shrOpenList;
-if ($('shrBadge')) $('shrBadge').onclick = shrOpenList;
-if ($('shrClose')) $('shrClose').onclick = shrCloseList;
-if ($('shrExport')) $('shrExport').onclick = shrExport;
-if ($('shrQ')) $('shrQ').oninput = shrRender;
-if ($('shrRefresh')) $('shrRefresh').onclick = () => ptRefreshButton($('shrRefresh'), fgiRefresh);
+['fgTable', 'fgtPanel', 'shrIssueStrip'].forEach(id => { if ($(id) && $(id).addEventListener) $(id).addEventListener('click', shrClick); });
 /* ============================== FILE: src/app/inventory/fg-custom-issue.js ============================== */
 /* ================= FINISHED GOODS: ISSUE A CUSTOM ORDER FROM THE PIECES KEPT FOR IT =================
  * Ravi, 2 Dec: "if the product is available in the finished goods and alloted for the custom product it can be issued from there
@@ -81156,15 +81136,15 @@ const FGT_TABS = [
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgEntry', 'fgShootIssue', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
   { key: 'send', label: 'Send to FBA', views: ['stock'], entry: 'FBA',
     controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgFbaList', 'fgEntry', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
-  { key: 'shoot', label: 'Photoshoot', views: [], badge: 'shrBadge', popup: () => shrOpenList(), controls: [] },
+  { key: 'shoot', label: 'Photoshoot', views: ['shoot'], controls: ['fgQ', 'fgExport', 'fgRefresh'] },
   { key: 'todo', label: 'To do', views: ['alerts', 'corr', 'fbarep', 'over'], controls: ['fgQ', 'fgLstRefresh', 'fgExport', 'fgRefresh'] },
   { key: 'history', label: 'History', views: ['ledger'],
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgKpis', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
 ];
 /** Every control a tab may keep or leave out. fgFilters stands for the Filters button (core/filter-by.js). */
-const FGT_CONTROLS = ['fgView', 'fgPendBadge', 'fgAlerts', 'fgKpis', 'fgShootList', ...new Set(FGT_TABS.flatMap(t => t.controls))];
+const FGT_CONTROLS = ['fgView', 'fgPendBadge', 'fgAlerts', 'fgKpis', ...new Set(FGT_TABS.flatMap(t => t.controls))];
 /** The old page's count badge of each view that has work waiting. */
-const FGT_BADGES = { flow: 'flFgBadge', pending: 'fgPendBadge', alerts: 'fgiLstBadge', corr: 'fgiCorrBadge', fbarep: 'fapBadge', over: 'fgiOverBadge' };
+const FGT_BADGES = { flow: 'flFgBadge', pending: 'fgPendBadge', alerts: 'fgiLstBadge', corr: 'fgiCorrBadge', shoot: 'shrBadge', fbarep: 'fapBadge', over: 'fgiOverBadge' };
 
 /** The tab on screen, the SKU whose panel is open, and where the brand box sits on the old page. */
 let FGTAB = { tab: 'stock', open: '', brandHome: null };
@@ -81256,19 +81236,19 @@ function fgtPlaceBrand(on) {
 const fgtBadgeText = id => { const el = $(id); return el && !el.classList.contains('hide') ? String(el.textContent).trim() : ''; };
 /** What a tab has waiting: its views' badges added up; "…" while one is still being counted; '' for nothing. */
 function fgtCount(tab) {
-  const texts = tab.views.map(v => FGT_BADGES[v]).concat(tab.badge || []).map(fgtBadgeText).filter(Boolean);
+  const texts = tab.views.map(v => fgtBadgeText(FGT_BADGES[v])).filter(Boolean);
   if (texts.includes('…')) return '…';
   const n = texts.reduce((sum, t) => sum + Number(t.replace(/,/g, '')), 0);
   return n ? nf(n) : '';
 }
 /** The views of a tab this screen offers now: "From QC" with the production flow only, repeat requests with their switch. */
 const fgtViewsOf = tab => tab.views.filter(v => (v !== 'flow' || (typeof FLOW_ON !== 'undefined' && FLOW_ON))
-  && (v !== 'fbarep' || (typeof fapOn === 'function' && fapOn())));
+  && (v !== 'fbarep' || (typeof fapOn === 'function' && fapOn())) && (v !== 'shoot' || (typeof shrOn === 'function' && shrOn())));
 const fgtViewName = view => $('fgView').querySelector(`option[value="${view}"]`).textContent;
 const fgtCountTag = count => (count ? ` <b class="fgt-count">${esc(count)}</b>` : '');
 
-/** The Photoshoot tab (photoshoot requests, fg-shoot-requests.js) is offered only with that switch on. It opens a pop-up over the
- *  page (12 Dec, Ravi) instead of a screen, so it never becomes the tab on show. */
+/** The Photoshoot tab (photoshoot requests, fg-shoot-requests.js) is offered only with that switch on. It is a screen like the other tabs
+ *  (12 Dec, Ravi: not a pop-up card). */
 const fgtTabOffered = t => t.key !== 'shoot' || (typeof shrOn === 'function' && shrOn());
 
 /** The tabs, and under them the choice of list for a tab that holds more than one. */
@@ -81294,8 +81274,6 @@ function fgtShowView(view) {
 }
 /** Open a tab, on its first list with something waiting. */
 function fgtOpenTab(key) {
-  const popup = FGT_TABS.find(t => t.key === key).popup;
-  if (popup) return popup();
   FGTAB = Object.assign({}, FGTAB, { tab: key, open: '' });
   const views = fgtViewsOf(fgtTab());
   fgtShowView(views.find(v => fgtBadgeText(FGT_BADGES[v])) || views[0]);
