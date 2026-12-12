@@ -18,13 +18,6 @@ const LABPE_LEVELS = ['dept', 'person', 'product', 'colour'];
 const LABPE_WORK_MINUTES = 480;
 const LABPE = { rows: null, busy: false, error: '', open: new Set() };
 
-function labpeRender() {
-  if (LABPE.busy) return ptEmpty(LAB_BODY, 'Loading people…');
-  if (LABPE.error) return labpeShowError();
-  if (LABPE.rows === null) { labpeLoad(); return ptEmpty(LAB_BODY, 'Loading people…'); }
-  $(LAB_BODY).innerHTML = labpeTable(LABPE.rows);
-}
-
 async function labpeLoad() {
   LABPE.busy = true; LABPE.error = '';
   const asked = labRangeKey();
@@ -77,44 +70,4 @@ function labpeFigures(rows) {
     rejectPct: rejectBase ? Math.round(rejected * 1000 / rejectBase) / 10 : null,
     waste: wasted.length ? Math.round(wasted.reduce((s, r) => s + r.waste, 0) * 10) / 10 : null,
   };
-}
-
-function labpeTable(rows) {
-  const head = '<thead><tr>' + ['Department / person / product / colour', 'Days', 'Pieces', 'Pieces/day', 'Best/day', 'Min/piece', 'Ideal min', 'Reject %', 'Waste']
-    .map((h, i) => `<th${i === 0 ? ' class="frz"' : ' class="num"'}>${h}</th>`).join('') + '</tr></thead><tbody>';
-  if (!rows.length) return head + `<tr><td colspan="9" class="muted">No work entered between ${esc(LBR.from)} and ${esc(LBR.to)}.</td></tr></tbody>`;
-  return head + labpeLevelRows(rows, 0, '') + '</tbody>';
-}
-
-function labpeLevelRows(rows, depth, parentKey) {
-  const field = LABPE_LEVELS[depth];
-  return labpGroup(rows, field).map(([name, list]) => {
-    const key = parentKey + '|' + name;
-    const last = depth === LABPE_LEVELS.length - 1;
-    const open = !last && LABPE.open.has(key);
-    const f = labpeFigures(list), fig = v => (v === null ? '—' : nf(v));
-    const mark = last ? '' : (open ? '▾ ' : '▸ ');
-    return `<tr${last ? '' : ` class="labpe-row" data-labpe="${esc(key)}" style="cursor:pointer${depth === 0 ? ';font-weight:700' : ''}"`}>
-      <td class="frz" style="padding-left:${8 + depth * 18}px">${mark}${esc(name)}</td>
-      <td class="num">${nf(f.days)}</td><td class="num">${nf(Math.round(f.pieces))}</td>
-      <td class="num" style="font-weight:700">${fig(f.usualPerDay)}</td><td class="num">${fig(f.bestPerDay)}</td>
-      <td class="num">${fig(f.minUsual)}</td><td class="num">${fig(f.minIdeal)}</td>
-      <td class="num"${f.rejectPct > 2 ? ' style="color:var(--bad)"' : ''}>${fig(f.rejectPct)}</td><td class="num">${fig(f.waste)}</td></tr>`
-      + (open ? labpeLevelRows(list, depth + 1, key) : '');
-  }).join('');
-}
-
-function labpeShowError() {
-  $(LAB_BODY).innerHTML = `<tbody><tr><td class="bad">Could not load Labour · people: ${esc(LABPE.error)}
-    <button type="button" id="labpeRetry" style="margin-left:8px">Try again</button></td></tr></tbody>`;
-}
-
-/** Click on the table while the people view is showing (passed on by reports/labour-page.js). */
-function labpeClick(e) {
-  if (e.target.closest('#labpeRetry')) { LABPE.error = ''; LABPE.rows = null; return labpeRender(); }
-  const row = e.target.closest('tr.labpe-row');
-  if (!row) return;
-  const key = row.getAttribute('data-labpe');
-  if (LABPE.open.has(key)) LABPE.open.delete(key); else LABPE.open.add(key);
-  labpeRender();
 }

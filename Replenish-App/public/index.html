@@ -2757,26 +2757,42 @@ html.mob .fgt-p-acts button,html.mob .fgt-views button{flex:1 1 calc(50% - 8px);
 .lbr-bhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:0 0 12px;border-bottom:1px solid var(--line)}
 .lbr-legend{display:flex;gap:11px;align-items:center;font-size:11.8px;color:var(--muted)}
 .lbr-dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:4px}
-.lbr-colhead{display:grid;grid-template-columns:44px minmax(160px,1fr) minmax(200px,2.1fr) 100px;gap:12px;
-  padding:9px 2px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);font-weight:700}
+.lbr-colhead{display:grid;grid-template-columns:46px minmax(170px,1fr) minmax(220px,2.1fr) 108px;gap:12px;
+  padding:9px 14px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);font-weight:700}
 .lbr-ruler{position:relative;height:14px}
 .lbr-ruler span{position:absolute;top:0;transform:translateX(-50%);font-size:10.2px;color:var(--faint);font-weight:600}
 .lbr-ruler span:first-child{transform:none}
 .lbr-ruler span:last-child{transform:translateX(-100%)}
-.lbr-row{display:grid;grid-template-columns:44px minmax(160px,1fr) minmax(200px,2.1fr) 100px;gap:12px;align-items:center;
-  padding:11px 2px;border-bottom:1px solid var(--line);cursor:pointer;text-align:left;background:transparent;
-  color:inherit;font-weight:400;box-shadow:none;border-radius:0;width:100%}
+.lbr-row{position:relative;display:grid;grid-template-columns:46px minmax(170px,1fr) minmax(220px,2.1fr) 108px;gap:12px;
+  align-items:center;padding:13px 14px;border-bottom:1px solid var(--line);cursor:pointer;text-align:left;
+  background:transparent;color:inherit;font-weight:400;box-shadow:none;border-radius:0;width:100%;transition:background .16s}
 .lbr-row:hover{background:var(--soft)}
 .lbr-row.on{background:var(--brand-bg);box-shadow:inset 3px 0 0 var(--brand)}
 .lbr-row.thin{opacity:.62}
-.lbr-rank{text-align:right;font-weight:800;color:var(--faint);font-variant-numeric:tabular-nums}
+.lbr-rank,.lbr-nam,.lbr-score{position:relative;z-index:3}
+.lbr-rank{text-align:right;padding-right:4px;font-weight:800;font-size:14px;color:var(--faint);font-variant-numeric:tabular-nums}
+.lbr-rank.m1{color:#9A7B16}.lbr-rank.m2{color:#71787F}.lbr-rank.m3{color:#8A5A33}
 .lbr-who{display:block;font-weight:700;letter-spacing:-.01em}
 .lbr-what{display:block;color:var(--muted);font-size:11.8px;margin-top:2px;font-variant-numeric:tabular-nums}
-.lbr-track{height:14px;background:var(--chip);border-radius:7px;overflow:hidden}
-.lbr-track i{display:block;height:100%;border-radius:7px;transition:width .45s ease-out}
-.lbr-track i.good{background:var(--accent)} .lbr-track i.watch{background:var(--warn-ink)} .lbr-track i.low{background:var(--bad)}
-.lbr-score{text-align:right;font-weight:800;font-size:17px;font-variant-numeric:tabular-nums}
-.lbr-score .kam{font-size:11.5px;font-weight:700;color:var(--faint)}
+/* the printer's best-running print, behind its bar: faded in from the left so the
+   name and the figures stay readable on top (Ravi, 12 Dec: "show the best prints") */
+.lbr-wrap{display:block;position:relative;z-index:1}
+.lbr-wm{position:absolute;left:0;right:118px;top:4px;bottom:4px;border-radius:12px;z-index:0;
+  background-position:center;background-size:cover;opacity:.62;pointer-events:none;transition:opacity .2s;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.3) 26%,#000 42%,#000 100%);
+          mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.3) 26%,#000 42%,#000 100%)}
+.lbr-row:hover .lbr-wm{opacity:.85}
+.lbr-wmcap{position:absolute;right:126px;bottom:6px;z-index:2;font-size:11px;font-weight:700;color:#fff;
+  background:rgba(16,24,40,.55);padding:2px 8px;border-radius:var(--r-pill);pointer-events:none;
+  white-space:nowrap;max-width:46%;overflow:hidden;text-overflow:ellipsis}
+.lbr-track{display:block;position:relative;height:15px;border-radius:999px;background:rgba(255,255,255,.66);
+  box-shadow:inset 0 0 0 1px rgba(16,24,40,.07);overflow:hidden}
+.lbr-track i{display:block;height:100%;width:0;border-radius:999px;transition:width .7s cubic-bezier(.22,.7,.3,1)}
+.lbr-track i.good{background:linear-gradient(90deg,#3F6F3C,#4A5A3C)}
+.lbr-track i.watch{background:linear-gradient(90deg,#C98A1E,#8A5A12)}
+.lbr-track i.low{background:linear-gradient(90deg,#B33A3A,#850000)}
+.lbr-score{text-align:right;font-weight:800;font-size:19px;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.lbr-score .kam{font-size:11.5px;font-weight:700;color:var(--faint);letter-spacing:0}
 .lbr-note{font-size:12.3px;color:var(--muted);line-height:1.6;margin-top:12px;max-width:110ch}
 .lbr-side{flex:0 0 clamp(300px,34%,420px);background:var(--card);border-radius:var(--r-card);box-shadow:var(--sh-2);
   padding:16px 18px;position:sticky;top:12px;max-height:calc(100vh - 40px);overflow:auto}
@@ -60616,7 +60632,7 @@ const voTodayDMY = () => { const d = new Date(), p = n => String(n).padStart(2, 
 /* ---- the form ---- */
 let VOF = { kind: 'running', lines: [] };
 
-async function voFormOpen(mode) {
+async function voFormOpen(mode, vendorCode) {
   if (VO.rows === null) await ensureVo();
   await ptNeed(PTG_ALL, { why: 'place-vendor-order', has: 'mdb' });
   if (SOX.rows === null) { try { SOX.rows = ptList(await ptGet('pt_salesOrders')); } catch (e) { SOX.rows = SOX.rows || []; } }
@@ -60681,6 +60697,9 @@ async function voFormOpen(mode) {
   $('vof_service').addEventListener('change', voOnServicePick);
   if ($('vof_channel')) $('vof_channel').addEventListener('change', voFetchLabel);
   if ($('vof_fetch')) $('vof_fetch').onclick = () => voFetchRun();
+  /* OPENED FOR ONE PRINTER ALREADY ON SCREEN (7 Dec, from the Vendor Portal's "+ New order"): the vendor
+   * is picked for you, same as choosing it by hand. */
+  if (vendorCode && [...$('vof_vendor').options].some(o => o.value === vendorCode)) { $('vof_vendor').value = vendorCode; voOnVendorPick(); }
   voOnServicePick();
   voFetchLabel();
 }
@@ -64762,6 +64781,14 @@ function vprSheet(rows, f) {
   }).join('');
   return (typeof vpPartBox === 'function' ? vpPartBox(rows) : '') + vpSheetTable(VPR_GRID_COLS.concat(may ? ['Receive'] : []), body);
 }
+/* EDIT AND DELETE, RIGHT HERE (Ravi, 7 Dec: "mujhe vendor order screen me hi ye action chahiye alag se nahi") — the "Edit order" link
+ * under an order's number (vprGridLine) opens the same dialog the Vendor Orders tab opens (voOpen: change qty, cancel a line, delete). */
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('click', async e => {
+  const t = e.target && e.target.closest && e.target.closest('[data-vpeditorder]'); if (!t) return;
+  e.preventDefault();
+  if (VO.rows === null) await ensureVo();
+  voOpen(t.getAttribute('data-vpeditorder'));
+});
 
 /* ---- taking it in ---- */
 /** Take in q on one portal line, shared over its flow lines; '' when saved, else what is wrong (nothing is saved then). One save at a time:
@@ -64855,12 +64882,22 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 });
 
 /* ---- extra pieces to approve, for the printer on screen (admins) ---- */
-/** The PRINTER'S VIEW bar, filled on every draw: how many extras this printer is waiting on (admins). */
+/** The PRINTER'S VIEW bar, filled on every draw: how many extras this printer is waiting on (admins), and "+ New order" to place an
+ * order with this printer without leaving the screen (Ravi, 7 Dec) — for whoever may place vendor orders at all (admin, or the
+ * Vendor Orders tab 'vord'), so the view-only box still sees nothing here. */
 function vprBarSync() {
   const slot = $('flVpX'); if (!slot) return;
   const n = vprOn() && ME.admin && vprReady() ? flowExtraAsks(VP.code).length : 0;
-  slot.innerHTML = (n ? `<button type="button" data-vprxopen="1" style="width:auto;padding:6px 12px;font-size:12.5px;background:#b45309;border-color:#b45309">Extra pieces to approve <span class="navbadge" style="position:static;background:#fff;color:#b45309">${nf(n)}</span></button>` : '');
+  const extra = n ? `<button type="button" data-vprxopen="1" style="width:auto;padding:6px 12px;font-size:12.5px;background:#b45309;border-color:#b45309">Extra pieces to approve <span class="navbadge" style="position:static;background:#fff;color:#b45309">${nf(n)}</span></button>` : '';
+  const mayPlace = !!ME.admin || (ME.tabs || []).indexOf('vord') >= 0;
+  const neu = vprOn() && VP.code && mayPlace ? `<button type="button" data-vpneworder="1" style="width:auto;padding:6px 12px;font-size:12.5px;margin-left:8px">+ New order</button>` : '';
+  slot.innerHTML = extra + neu;
 }
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('click', e => {
+  if (!e.target || !e.target.closest || !e.target.closest('[data-vpneworder]')) return;
+  e.preventDefault();
+  if (typeof voFormOpen === 'function' && VP.code) voFormOpen(undefined, VP.code);
+});
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('click', e => {
   const t = e.target; if (!t || !t.closest || !t.closest('[data-vprxopen]')) return;
   e.preventDefault();
@@ -70298,27 +70335,7 @@ const LAB_DB = {
   url: 'https://xkpktnsdmpkwaingvdbd.supabase.co',          // ERP database (Mumbai)
   key: 'sb_publishable_niq2DDjeCaqJl3_ccv0vtQ_BS8bqQ2Q',     // its publishable key: made for browsers, opens only the doors
 };
-const LAB_MIN_DAYS = 5;         // fewer days than this → "few days", not a standard
 const LAB_TIMEOUT_MS = 30000;
-const LAB_STAGES = { '1 Printing': 'Printing', '2 Cutting': 'Cutting', '3 Stitching': 'Stitching', '4 QC': 'QC' };
-const LAB_BODY = 'lbrBody';       // the table the Labour page shows the open tab in
-const LAB = { rows: null, busy: false, error: '', open: new Set() };
-
-function labRender() {
-  if (LAB.busy) return ptEmpty(LAB_BODY, 'Loading making times…');
-  if (LAB.error) return labShowError();
-  if (LAB.rows === null) { labLoad(); return ptEmpty(LAB_BODY, 'Loading making times…'); }
-  $(LAB_BODY).innerHTML = labTable(labByProduct(LAB.rows));
-}
-
-async function labLoad() {
-  LAB.busy = true; LAB.error = '';
-  const asked = labRangeKey();
-  try { const rows = labClean(await labAsk('labour_making_time', labRange())); if (asked === labRangeKey()) LAB.rows = rows; }
-  catch (e) { LAB.error = String((e && e.message) || e); console.warn('Labour & making time: could not load', e); }
-  LAB.busy = false;
-  lbrDraw();
-}
 
 /** The dates the page is set to, as the doors ask for them. */
 function labRange() { return { p_from: LBR.from, p_to: LBR.to }; }
@@ -70353,77 +70370,6 @@ async function labAskOnce(door, ask, token) {
     return Array.isArray(list) ? list : [];
   } finally { clearTimeout(timer); }
 }
-
-/** Database rows → plain report rows (numbers as numbers, nothing missing passed on as null). */
-function labClean(list) {
-  return (Array.isArray(list) ? list : []).map(r => ({
-    product: String(r.product || 'Not set'), colour: String(r.colour || 'Not set'),
-    stage: LAB_STAGES[r.stage] || String(r.stage || ''), order: String(r.stage || ''),
-    pieces: +r.pieces || 0, days: +r.days || 0, unit: String(r.unit || ''),
-    median: r.median === null ? null : +r.median, ideal: r.ideal === null ? null : +r.ideal,
-    rejectPct: r.reject_pct === null ? null : +r.reject_pct,
-  }));
-}
-
-/** Product → colours → stage rows; products and colours biggest first (by pieces at the busiest stage). */
-function labByProduct(rows) {
-  const products = new Map();
-  rows.forEach(r => {
-    if (!products.has(r.product)) products.set(r.product, new Map());
-    const colours = products.get(r.product);
-    if (!colours.has(r.colour)) colours.set(r.colour, []);
-    colours.get(r.colour).push(r);
-  });
-  const size = list => Math.max(0, ...list.map(r => r.pieces));
-  return [...products].map(([product, colours]) => {
-    const list = [...colours].map(([colour, stages]) => ({ colour, stages: stages.sort((a, b) => a.order.localeCompare(b.order)), pieces: size(stages) }))
-      .sort((a, b) => b.pieces - a.pieces);
-    return { product, colours: list, pieces: list.reduce((s, c) => s + c.pieces, 0) };
-  }).sort((a, b) => b.pieces - a.pieces);
-}
-
-function labTable(products) {
-  const head = '<thead><tr>' + ['Product / colour / stage', 'Pieces', 'Days', 'Usual', 'Ideal', 'Unit', 'Reject / waste %']
-    .map((h, i) => `<th${i === 0 ? ' class="frz"' : (i < 5 || i === 6 ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead><tbody>';
-  if (!products.length) return head + `<tr><td colspan="7" class="muted">No production between ${esc(LBR.from)} and ${esc(LBR.to)}.</td></tr></tbody>`;
-  return head + products.map(labProductRows).join('') + '</tbody>';
-}
-
-function labProductRows(p) {
-  const open = LAB.open.has(p.product);
-  const top = `<tr class="lab-product" data-lab="${esc(p.product)}" style="cursor:pointer;font-weight:700;background:var(--soft,#f6f6f6)">
-    <td class="frz">${open ? '▾' : '▸'} ${esc(p.product)}</td><td class="num">${nf(p.pieces)}</td>
-    <td colspan="5" class="muted">${nf(p.colours.length)} colours</td></tr>`;
-  if (!open) return top;
-  return top + p.colours.map(c => `<tr><td class="frz" style="padding-left:22px;font-weight:600">${esc(c.colour)}</td><td colspan="6"></td></tr>`
-    + c.stages.map(labStageRow).join('')).join('');
-}
-
-function labStageRow(r) {
-  const few = r.days < LAB_MIN_DAYS;
-  const fig = v => v === null ? '—' : nf(v);
-  return `<tr${few ? ' style="opacity:.55"' : ''}>
-    <td class="frz" style="padding-left:44px">${esc(r.stage)}${few ? ' <span class="pill pill-out">few days</span>' : ''}</td>
-    <td class="num">${nf(r.pieces)}</td><td class="num">${nf(r.days)}</td>
-    <td class="num" style="font-weight:700">${fig(r.median)}</td><td class="num">${fig(r.ideal)}</td>
-    <td>${esc(r.unit)}</td><td class="num">${fig(r.rejectPct)}</td></tr>`;
-}
-
-function labShowError() {
-  $(LAB_BODY).innerHTML = `<tbody><tr><td class="bad">Could not load Labour · articles: ${esc(LAB.error)}
-    <button type="button" id="labRetry" style="margin-left:8px">Try again</button></td></tr></tbody>`;
-}
-
-/** A click inside the Labour page's table, passed on to the tab that is open (called by reports/labour-page.js).
- * Open/close a product, or try the read again. */
-function labClick(e) {
-  if (e.target.closest('#labRetry')) { LAB.error = ''; LAB.rows = null; return labRender(); }
-  const row = e.target.closest('tr.lab-product');
-  if (!row) return;
-  const name = row.getAttribute('data-lab');
-  if (LAB.open.has(name)) LAB.open.delete(name); else LAB.open.add(name);
-  labRender();
-}
 /* ============================== FILE: src/app/reports/labour-printers.js ============================== */
 /* ==== LABOUR · PRINTERS TAB · printer → running/cut → fabric → colour (Ravi, 7 Dec 2026) ====
  * Reports & analysis → Labour → Printers (page shell: reports/labour-page.js). Asked: what each printer prints (running or cut piece, fabric, colour,
@@ -70440,13 +70386,6 @@ function labClick(e) {
  */
 const LABP_LEVELS = ['printer', 'kind', 'fabric', 'colour'];
 const LABP = { rows: null, busy: false, error: '', open: new Set() };
-
-function labpRender() {
-  if (LABP.busy) return ptEmpty(LAB_BODY, 'Loading printer deliveries…');
-  if (LABP.error) return labpShowError();
-  if (LABP.rows === null) { labpLoad(); return ptEmpty(LAB_BODY, 'Loading printer deliveries…'); }
-  $(LAB_BODY).innerHTML = labpTable(LABP.rows);
-}
 
 async function labpLoad() {
   LABP.busy = true; LABP.error = '';
@@ -70502,60 +70441,6 @@ function labpGroup(rows, field) {
   rows.forEach(r => { if (!groups.has(r[field])) groups.set(r[field], []); groups.get(r[field]).push(r); });
   return [...groups].sort((a, b) => b[1].length - a[1].length);
 }
-
-function labpTable(rows) {
-  const head = '<thead><tr>' + ['Printer / running-cut / fabric / colour', 'Deliveries', 'Qty (pcs or m)', 'Days to deliver', 'Ideal', 'Late %', 'Taken in %', 'Days to take in']
-    .map((h, i) => `<th${i === 0 ? ' class="frz"' : ' class="num"'}>${h}</th>`).join('') + '</tr></thead><tbody>';
-  if (!rows.length) return head + `<tr><td colspan="8" class="muted">No printer deliveries on deliveries between ${esc(LBR.from)} and ${esc(LBR.to)}.</td></tr></tbody>`;
-  return head + labpLevelRows(rows, 0, '') + '</tbody>' + labpReceivers(rows);
-}
-
-/** One level of the tree; an opened row shows the next level under it. */
-function labpLevelRows(rows, depth, parentKey) {
-  const field = LABP_LEVELS[depth];
-  return labpGroup(rows, field).map(([name, list]) => {
-    const key = parentKey + '|' + name;
-    const last = depth === LABP_LEVELS.length - 1;
-    const open = !last && LABP.open.has(key);
-    const f = labpFigures(list), fig = v => (v === null ? '—' : nf(v));
-    const mark = last ? '' : (open ? '▾ ' : '▸ ');
-    return `<tr${last ? '' : ` class="labp-row" data-labp="${esc(key)}" style="cursor:pointer${depth === 0 ? ';font-weight:700' : ''}"`}>
-      <td class="frz" style="padding-left:${8 + depth * 18}px">${mark}${esc(name)}</td>
-      <td class="num">${nf(f.deliveries)}</td><td class="num">${nf(Math.round(f.qty))}</td>
-      <td class="num" style="font-weight:700">${fig(f.usual)}</td><td class="num">${fig(f.ideal)}</td>
-      <td class="num"${f.latePct > 50 ? ' style="color:var(--bad)"' : ''}>${fig(f.latePct)}</td>
-      <td class="num">${fig(f.takenPct)}</td><td class="num">${fig(f.daysToTake)}</td></tr>`
-      + (open ? labpLevelRows(list, depth + 1, key) : '');
-  }).join('');
-}
-
-/** Who on our side takes the printers' goods in, and how quickly. */
-function labpReceivers(rows) {
-  const taken = rows.filter(r => r.acceptedOn && r.receiver);
-  if (!taken.length) return '';
-  return '<tbody><tr><td colspan="8" style="font-weight:700;padding-top:14px">Taken in by (our side)</td></tr>'
-    + labpGroup(taken, 'receiver').map(([who, list]) => {
-      const f = labpFigures(list);
-      return `<tr><td class="frz" style="padding-left:26px">${esc(who)}</td><td class="num">${nf(f.deliveries)}</td>
-        <td class="num">${nf(Math.round(list.reduce((s, r) => s + (r.accepted || 0), 0)))}</td><td colspan="4"></td>
-        <td class="num">${f.daysToTake === null ? '—' : nf(f.daysToTake)}</td></tr>`;
-    }).join('') + '</tbody>';
-}
-
-function labpShowError() {
-  $(LAB_BODY).innerHTML = `<tbody><tr><td class="bad">Could not load Labour · printers: ${esc(LABP.error)}
-    <button type="button" id="labpRetry" style="margin-left:8px">Try again</button></td></tr></tbody>`;
-}
-
-/** Click on the table while the printer view is showing (passed on by reports/labour-page.js). */
-function labpClick(e) {
-  if (e.target.closest('#labpRetry')) { LABP.error = ''; LABP.rows = null; return labpRender(); }
-  const row = e.target.closest('tr.labp-row');
-  if (!row) return;
-  const key = row.getAttribute('data-labp');
-  if (LABP.open.has(key)) LABP.open.delete(key); else LABP.open.add(key);
-  labpRender();
-}
 /* ============================== FILE: src/app/reports/labour-people.js ============================== */
 /* ==== LABOUR · PEOPLE TAB · department → person → product → colour (Ravi, 7 Dec 2026) ====
  * Reports & analysis → Labour → People (page shell: reports/labour-page.js). Asked: "isme labours ka data bhi ho" — each person's output,
@@ -70576,13 +70461,6 @@ function labpClick(e) {
 const LABPE_LEVELS = ['dept', 'person', 'product', 'colour'];
 const LABPE_WORK_MINUTES = 480;
 const LABPE = { rows: null, busy: false, error: '', open: new Set() };
-
-function labpeRender() {
-  if (LABPE.busy) return ptEmpty(LAB_BODY, 'Loading people…');
-  if (LABPE.error) return labpeShowError();
-  if (LABPE.rows === null) { labpeLoad(); return ptEmpty(LAB_BODY, 'Loading people…'); }
-  $(LAB_BODY).innerHTML = labpeTable(LABPE.rows);
-}
 
 async function labpeLoad() {
   LABPE.busy = true; LABPE.error = '';
@@ -70636,46 +70514,6 @@ function labpeFigures(rows) {
     rejectPct: rejectBase ? Math.round(rejected * 1000 / rejectBase) / 10 : null,
     waste: wasted.length ? Math.round(wasted.reduce((s, r) => s + r.waste, 0) * 10) / 10 : null,
   };
-}
-
-function labpeTable(rows) {
-  const head = '<thead><tr>' + ['Department / person / product / colour', 'Days', 'Pieces', 'Pieces/day', 'Best/day', 'Min/piece', 'Ideal min', 'Reject %', 'Waste']
-    .map((h, i) => `<th${i === 0 ? ' class="frz"' : ' class="num"'}>${h}</th>`).join('') + '</tr></thead><tbody>';
-  if (!rows.length) return head + `<tr><td colspan="9" class="muted">No work entered between ${esc(LBR.from)} and ${esc(LBR.to)}.</td></tr></tbody>`;
-  return head + labpeLevelRows(rows, 0, '') + '</tbody>';
-}
-
-function labpeLevelRows(rows, depth, parentKey) {
-  const field = LABPE_LEVELS[depth];
-  return labpGroup(rows, field).map(([name, list]) => {
-    const key = parentKey + '|' + name;
-    const last = depth === LABPE_LEVELS.length - 1;
-    const open = !last && LABPE.open.has(key);
-    const f = labpeFigures(list), fig = v => (v === null ? '—' : nf(v));
-    const mark = last ? '' : (open ? '▾ ' : '▸ ');
-    return `<tr${last ? '' : ` class="labpe-row" data-labpe="${esc(key)}" style="cursor:pointer${depth === 0 ? ';font-weight:700' : ''}"`}>
-      <td class="frz" style="padding-left:${8 + depth * 18}px">${mark}${esc(name)}</td>
-      <td class="num">${nf(f.days)}</td><td class="num">${nf(Math.round(f.pieces))}</td>
-      <td class="num" style="font-weight:700">${fig(f.usualPerDay)}</td><td class="num">${fig(f.bestPerDay)}</td>
-      <td class="num">${fig(f.minUsual)}</td><td class="num">${fig(f.minIdeal)}</td>
-      <td class="num"${f.rejectPct > 2 ? ' style="color:var(--bad)"' : ''}>${fig(f.rejectPct)}</td><td class="num">${fig(f.waste)}</td></tr>`
-      + (open ? labpeLevelRows(list, depth + 1, key) : '');
-  }).join('');
-}
-
-function labpeShowError() {
-  $(LAB_BODY).innerHTML = `<tbody><tr><td class="bad">Could not load Labour · people: ${esc(LABPE.error)}
-    <button type="button" id="labpeRetry" style="margin-left:8px">Try again</button></td></tr></tbody>`;
-}
-
-/** Click on the table while the people view is showing (passed on by reports/labour-page.js). */
-function labpeClick(e) {
-  if (e.target.closest('#labpeRetry')) { LABPE.error = ''; LABPE.rows = null; return labpeRender(); }
-  const row = e.target.closest('tr.labpe-row');
-  if (!row) return;
-  const key = row.getAttribute('data-labpe');
-  if (LABPE.open.has(key)) LABPE.open.delete(key); else LABPE.open.add(key);
-  labpeRender();
 }
 /* ============================== FILE: src/app/reports/labour-ranking.js ============================== */
 /* ==== L.M.S · RANKING · every person against the ideal for their own work (Ravi, 8 Dec 2026) ====
@@ -70981,10 +70819,9 @@ const LBR_MIN_DELIVERIES = 5;     // fewer deliveries than this: the printer's s
 const LBR_SPEED_POINTS = 40;
 const LBR_ON_TIME_POINTS = 30;
 const LBR_DEFAULT_DAYS = 30;
-const LBR_TABS = [['rank', 'Ranking'], ['art', 'Articles'], ['prn', 'Printers'], ['ppl', 'People'], ['score', 'Printer score']];
+const LBR_TABS = [['rank', 'Everybody'], ['score', 'Printers']];
 const LBR_QUICK = [['week', 'This week'], ['d30', 'Last 30 days'], ['month', 'This month'], ['lastmonth', 'Last month'], ['d90', 'Last 90 days']];
 /* The two tabs that are score boards (a bar each, out of 100) instead of a table. */
-const LBR_BOARD_TABS = ['rank', 'score'];
 const LBR = { tab: 'rank', from: '', to: '', built: false, scoreKind: 'total', scorePick: '' };
 /* Printer score filter (Ravi, 9 Dec: "pehle cutting aur running ka total, phir filter"): Total first. */
 const LBR_SCORE_KINDS = [['total', 'Total'], ['cut', 'Cutting'], ['running', 'Running']];
@@ -71033,7 +70870,6 @@ function lbrShell() {
   </div>
   <div id="lbrCards" class="lbr-figs"></div>
   <div class="lbr-tabs">${tabs}</div>
-  <div class="card xlwrap" id="lbrTableCard"><table class="xl" id="${LAB_BODY}"></table></div>
   <div id="lbrBoard"></div>`;
 }
 
@@ -71057,14 +70893,7 @@ function lbrDraw() {
   document.querySelectorAll('#paneLbr .lbr-tab').forEach(b => {
     b.classList.toggle('on', b.getAttribute('data-lbr-tab') === LBR.tab);
   });
-  /* a board tab draws into #lbrBoard, a table tab into the table card; only one is on screen */
-  const board = LBR_BOARD_TABS.indexOf(LBR.tab) >= 0;
-  $('lbrTableCard').hidden = board; $('lbrBoard').hidden = !board;
-  if (LBR.tab === 'rank') lrkRender();
-  else if (LBR.tab === 'art') labRender();
-  else if (LBR.tab === 'prn') labpRender();
-  else if (LBR.tab === 'ppl') labpeRender();
-  else lbrScoreRender();
+  if (LBR.tab === 'rank') lrkRender(); else lbrScoreRender();
 }
 
 /** New dates (only a full, in-order range is asked for): every tab reads again for them. */
@@ -71165,12 +70994,90 @@ function lbrBoardHead(whoColumn) {
 /** One bar row, the same shape for a printer and for a karigar. */
 function lbrBoardRow(opt) {
   const band = opt.score === null ? 'low' : opt.score >= 70 ? 'good' : opt.score >= 40 ? 'watch' : 'low';
+  const medal = opt.rank && opt.rank <= 3 ? ' m' + opt.rank : '';
+  const print = opt.print ? `<span class="lbr-wm" style="background-image:url(${esc(lbrPrintOf(opt.print.colour))})"></span>
+    <span class="lbr-wmcap">Best print · ${esc(opt.print.name)}</span>` : '';
   return `<button type="button" class="lbr-row${opt.on ? ' on' : ''}${opt.thin ? ' thin' : ''}" ${opt.pick}
     aria-label="${esc(opt.who)}, score ${opt.score === null ? 'not worked out' : opt.score}">
-    <span class="lbr-rank">${opt.rank === null || opt.rank === undefined || !opt.rank ? '—' : nf(opt.rank)}</span>
-    <span><span class="lbr-who">${esc(opt.who)}</span><span class="lbr-what">${esc(opt.what)}</span></span>
-    <span class="lbr-track"><i class="${band}" style="width:0" data-w="${opt.score === null ? 0 : opt.score}"></i></span>
+    ${print}
+    <span class="lbr-rank${medal}">${opt.rank ? nf(opt.rank) : '—'}</span>
+    <span class="lbr-nam"><span class="lbr-who">${esc(opt.who)}</span><span class="lbr-what">${esc(opt.what)}</span></span>
+    <span class="lbr-wrap"><span class="lbr-track"><i class="${band}" style="width:0" data-w="${opt.score === null ? 0 : opt.score}"></i></span></span>
     <span class="lbr-score">${opt.score === null ? '<span class="kam">not enough data</span>' : nf(opt.score)}</span></button>`;
+}
+
+/* ---- The print behind each printer's bar ----
+ * Ravi, 12 Dec 2026: the board should show the print itself, not just a bar. The picture is our own
+ * shop photo for that colour; a colour with no photo simply shows no picture (never a broken image).
+ * Nothing is fetched unless a row is on screen, and a photo that fails to load leaves the row as it is.
+ */
+const LBR_SHOP = { a: 'https://cdn.shopify.com/s/files/1/0597/0804/7519/files/',
+         b:'https://cdn.shopify.com/s/files/1/0659/8505/2833/files/'};
+const LBR_PRINTS = {'Autumn Vine':LBR_SHOP.a + '2_1_3d886453-6295-48d8-86d3-80ad9649a005.jpg?v=1762842242',
+  'Oak Brown':LBR_SHOP.b + '1_1_991ad6d5-7bac-4b94-a2b1-f6a572533e49.jpg?v=1784477273',
+  'Harvest Bloom':LBR_SHOP.a + '4_1_4e4c1e74-5c73-493a-a959-60f15cedce1e.jpg?v=1749442309',
+  'Bubblegum Pink':LBR_SHOP.b + '1_5ad723bc-0a68-4fd6-b245-d5b311c01b0f.jpg?v=1786087059',
+  'Apatite Blue':LBR_SHOP.a + '7_1_8ebc16e5-50f8-4999-9231-024e13385514.jpg?v=1749437998',
+  'Indigo Blue':LBR_SHOP.a + '5_1_33f5e33e-3be7-45cb-a99b-7e7bcc5880b7.jpg?v=1749440051',
+  'Blush Pink Pomegranate':LBR_SHOP.b + '8_1_f4eb2cbb-49a4-40f0-bf8b-a68bf289b791.jpg?v=1784479891',
+  'Yellow Citrine':LBR_SHOP.a + '9_1_bc75a065-bc05-4389-bb09-5f245202dbcf.jpg?v=1749439875',
+  'Agate Green':LBR_SHOP.a + '4_1_411510f5-2bdd-4c22-8fea-5482836b39c0.jpg?v=1749440874',
+  'Emerald Green':LBR_SHOP.a + '6_1_7835233b-a002-460c-a2d5-a64dc16cd056.jpg?v=1749440371',
+  'Coral Pink':LBR_SHOP.a + '1_1_c40e212a-6e8f-444f-83fd-89aa65febc65.jpg?v=1749441000',
+  'Pink Sapphire':LBR_SHOP.a + '3_1_f474f2e1-71a1-45ae-83bc-0c289f9bbc09.jpg?v=1749440217',
+  'Pink Tourmaline':LBR_SHOP.a + '2_1_c81501d8-7828-42e6-8878-ac7eec4996f5.jpg?v=1749441528',
+  'Poppy Pink':LBR_SHOP.a + '10_1_5036db64-0dd0-4956-a280-e5124163bd79.jpg?v=1749441341',
+  'Olive Green':LBR_SHOP.a + '3_1_d5c33dda-1551-46ed-8c0a-9e345afb74d2.jpg?v=1749441632',
+  'Labra Gray':LBR_SHOP.a + '5_1_525c5eb3-1ab3-4a5a-a8e6-67277e339da0.jpg?v=1749441719',
+  'Fall Green':LBR_SHOP.a + '1_1_2e874158-bcc3-4c14-b6ca-cc067ef93ba0.jpg?v=1749442440',
+  'Meadow Vine':LBR_SHOP.a + '12_1.jpg?v=1762843420',
+  'Ocean Vine':LBR_SHOP.a + '3_1_aca5ac14-4bd0-4259-9083-8772172f74f4.jpg?v=1762843789',
+  'Olive Bloom':LBR_SHOP.a + '7_1_046dd852-bacd-428c-b720-e8020bbc2bcf.jpg?v=1762843765',
+  'Azure Regal':LBR_SHOP.a + '8_1_258ed9ef-949c-415a-8229-4bd9dbc64673.jpg?v=1762842406',
+  'Sandstone Regal':LBR_SHOP.a + '10_1_1c023d2e-6b8f-4de1-af91-128ed1bcd223.jpg?v=1762844233',
+  'Mocha Regal':LBR_SHOP.a + '6_1_2d82f0ba-9de0-4617-bc56-b21f9851320a.jpg?v=1789457875',
+  'Five Call Golden':LBR_SHOP.b + 'YASH_70.jpg?v=1784481578',
+  'Green Jal':LBR_SHOP.b + 'YASH_72.jpg?v=1784481583',
+  'Royal Blue':LBR_SHOP.b + 'YASH_76.jpg?v=1784481597',
+  'Saffron Yellow':LBR_SHOP.b + 'YASH_52.jpg?v=1784480881',
+  'Cerulean Blue':LBR_SHOP.b + 'YASH_51.jpg?v=1782478199',
+  'Hunter Green':LBR_SHOP.b + 'YASH_71.jpg?v=1784481580',
+  'Turquoise':LBR_SHOP.b + 'YASH_89.jpg?v=1784481797',
+  'Taupe':LBR_SHOP.b + '2_1_c105eab1-fdd8-41b0-a546-9380509bfd85.jpg?v=1784479569',
+  'Strawberry Pink':LBR_SHOP.b + '7_1_bfdd52c2-994b-4d0b-b676-97806da9fb59.jpg?v=1784479836',
+  'Ruby Red Stripe':LBR_SHOP.b + '2_1_f4a2e2bd-b04f-441c-a553-0cc9e703e114.jpg?v=1784479718',
+  'Brown Meadow Vine':LBR_SHOP.b + '2_1_0318a1b4-e4ce-49fb-b841-b533fdbada0d.jpg?v=1784480582',
+  'Blue Lattice Bloom':LBR_SHOP.b + '1_1_4e4ac5ac-add8-4fe2-a668-908fdb7aaf8f.jpg?v=1784479779',
+  'Dark Blue':LBR_SHOP.b + 'YASH_68.jpg?v=1784481574',
+  'Dark Salmon Pink':LBR_SHOP.b + 'DarkSalmonPink_12.png?v=1774246832',
+  'Harbor Blue':LBR_SHOP.b + '8_1_d1e8fd55-fcb1-4f27-8dfe-5b3f811bbde4.jpg?v=1786956930',
+  'Columbia Blue':LBR_SHOP.b + 'YASH_53.jpg?v=1784480961',
+  'Jade Green':'https://cottonprintclub.com/cdn/shop/files/JadeGreenStripe_hero_1st_1x1_edaaa99e-5d67-4724-aaba-f502179c5f0c.png?format=webp&v=1788800921&width=1200',
+  'Asparagus Green':LBR_SHOP.b + '6_1_3aca9922-e235-4d31-b1c4-bdf6ea8b73d2.jpg?v=1786956365',
+  'Red Garnet':LBR_SHOP.b + 'marmaladeredbeauty.png?v=1774250581',
+  'Indigo Floral':LBR_SHOP.a + '5_1_33f5e33e-3be7-45cb-a99b-7e7bcc5880b7.jpg?v=1749440051',
+  'Light Steel Blue':LBR_SHOP.b + 'sprucecarolinablue_e62e145d-edf1-49c2-af64-95d7bc6fab85.png?v=1774249621',
+  'Mughal Buta Blue':LBR_SHOP.b + 'YASH_74.jpg?v=1784481590'};
+
+/** The picture for a colour, or '' when we have no photo of it. */
+function lbrPrintOf(colour) { return LBR_PRINTS[String(colour || '').trim()] || ''; }
+
+/** The print a printer runs best: of the fabric + colour it delivers often, the one least late.
+ *  Under LBR_MIN_DELIVERIES deliveries anywhere, the one it made most pieces of. */
+function lbrBestPrint(rows) {
+  const by = new Map();
+  rows.forEach(r => {
+    const name = [r.fabric, r.colour].filter(Boolean).join(' \u00b7 ');
+    if (!by.has(name)) by.set(name, { name, colour: r.colour, n: 0, qty: 0, late: 0 });
+    const a = by.get(name);
+    a.n++; a.qty += (r.delivered || 0);
+    if (r.due && r.deliveredOn && r.deliveredOn > r.due) a.late++;
+  });
+  const all = [...by.values()].filter(a => lbrPrintOf(a.colour));
+  if (!all.length) return null;
+  const often = all.filter(a => a.n >= LBR_MIN_DELIVERIES);
+  return (often.length ? often.sort((a, b) => a.late / a.n - b.late / b.n || b.qty - a.qty)
+                       : all.sort((a, b) => b.qty - a.qty))[0];
 }
 
 /** The three colours, said in words, under every board. */
@@ -71234,6 +71141,7 @@ function lbrScoreBar(s) {
   const what = [nf(s.deliveries) + ' deliveries', s.usual !== null && s.usual !== undefined ? nf(s.usual) + ' usual days' : '',
     s.latePct !== null && s.latePct !== undefined ? nf(s.latePct) + ' % late' : ''].filter(Boolean).join(' · ');
   return lbrBoardRow({ who: s.printer, what, score: s.score, rank: s.rank, thin: s.few,
+    print: lbrBestPrint(LABP.rows.filter(r => r.printer === s.printer)),
     on: LBR.scorePick === key, pick: `data-lbr-printer="${esc(key)}"` });
 }
 
@@ -71278,24 +71186,8 @@ function lbrScoreKindLines(p) {
 
 /* ---- Excel (CSV) downloads: one list of columns and rows per tab ---- */
 
-function lbrExportArticles(rows) {
-  return { name: 'labour-articles', cols: ['Product', 'Colour', 'Stage', 'Pieces', 'Days', 'Usual', 'Ideal', 'Unit', 'Reject / waste %'],
-    rows: rows.map(r => [r.product, r.colour, r.stage, r.pieces, r.days, r.median, r.ideal, r.unit, r.rejectPct]) };
-}
 
-function lbrExportPrinters(rows) {
-  const groups = new Map();
-  rows.forEach(r => { const k = [r.printer, r.kind, r.fabric, r.colour].join('\u0001'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
-  return { name: 'labour-printers', cols: ['Printer', 'Running / cut', 'Fabric', 'Colour', 'Deliveries', 'Qty (pcs or m)', 'Days to deliver (usual)', 'Ideal', 'Late %', 'Taken in %', 'Days to take in'],
-    rows: [...groups].map(([k, list]) => { const f = labpFigures(list); return k.split('\u0001').concat([f.deliveries, Math.round(f.qty), f.usual, f.ideal, f.latePct, f.takenPct, f.daysToTake]); }) };
-}
 
-function lbrExportPeople(rows) {
-  const groups = new Map();
-  rows.forEach(r => { const k = [r.dept, r.person, r.product, r.colour].join('\u0001'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
-  return { name: 'labour-people', cols: ['Department', 'Person', 'Product', 'Colour', 'Days', 'Pieces', 'Pieces/day', 'Best/day', 'Min/piece', 'Ideal min', 'Reject %', 'Waste'],
-    rows: [...groups].map(([k, list]) => { const f = labpeFigures(list); return k.split('\u0001').concat([f.days, Math.round(f.pieces), f.usualPerDay, f.bestPerDay, f.minUsual, f.minIdeal, f.rejectPct, f.waste]); }) };
-}
 
 function lbrExportScores(scores) {
   return { name: 'labour-printer-score-' + LBR.scoreKind, cols: ['Rank', 'Printer', 'Kind', 'Deliveries', 'Usual days', 'Late %', 'Speed /40', 'On time /30', 'Score /100', 'Note'],
@@ -71312,9 +71204,8 @@ function lbrExportRanking() {
 /** The open tab as a download; says so when there is nothing loaded yet. */
 function lbrExport() {
   if (LBR.tab === 'rank') return lbrExportRanking();
-  const source = { art: [LAB, lbrExportArticles], prn: [LABP, lbrExportPrinters], ppl: [LABPE, lbrExportPeople], score: [LABP, rows => lbrExportScores(lbrScoreList(lbrScores(rows), LBR.scoreKind))] }[LBR.tab];
-  if (!source[0].rows) return toast('Labour: this tab is still loading — try again in a moment.');
-  const file = source[1](source[0].rows);
+  if (!LABP.rows) return toast('Labour: the printer score is still loading — try again in a moment.');
+  const file = lbrExportScores(lbrScoreList(lbrScores(LABP.rows), LBR.scoreKind));
   csvDownload(file.name + '-' + LBR.from + '-to-' + LBR.to, file.cols, file.rows);
 }
 
@@ -71336,11 +71227,7 @@ $('paneLbr').addEventListener('click', e => {
   if (tab) { LBR.tab = tab.getAttribute('data-lbr-tab'); return lbrDraw(); }
   if (quick) { const r = lbrQuickRange(quick.getAttribute('data-lbr-quick'), lbrToday()); return lbrSetRange(r.from, r.to); }
   if (e.target.closest('#lbrExport')) return lbrExport();
-  if (LBR.tab === 'score') return lbrScoreClick(e);
-  if (LBR.tab === 'rank') lrkClick(e);
-  else if (LBR.tab === 'art') labClick(e);
-  else if (LBR.tab === 'prn') labpClick(e);
-  else if (LBR.tab === 'ppl') labpeClick(e);
+  if (LBR.tab === 'rank') lrkClick(e); else lbrScoreClick(e);
 });
 $('paneLbr').addEventListener('change', e => {
   if (e.target && (e.target.id === 'lbrFrom' || e.target.id === 'lbrTo')) lbrSetRange($('lbrFrom').value, $('lbrTo').value);

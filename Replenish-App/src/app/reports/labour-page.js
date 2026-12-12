@@ -18,10 +18,9 @@ const LBR_MIN_DELIVERIES = 5;     // fewer deliveries than this: the printer's s
 const LBR_SPEED_POINTS = 40;
 const LBR_ON_TIME_POINTS = 30;
 const LBR_DEFAULT_DAYS = 30;
-const LBR_TABS = [['rank', 'Ranking'], ['art', 'Articles'], ['prn', 'Printers'], ['ppl', 'People'], ['score', 'Printer score']];
+const LBR_TABS = [['rank', 'Everybody'], ['score', 'Printers']];
 const LBR_QUICK = [['week', 'This week'], ['d30', 'Last 30 days'], ['month', 'This month'], ['lastmonth', 'Last month'], ['d90', 'Last 90 days']];
 /* The two tabs that are score boards (a bar each, out of 100) instead of a table. */
-const LBR_BOARD_TABS = ['rank', 'score'];
 const LBR = { tab: 'rank', from: '', to: '', built: false, scoreKind: 'total', scorePick: '' };
 /* Printer score filter (Ravi, 9 Dec: "pehle cutting aur running ka total, phir filter"): Total first. */
 const LBR_SCORE_KINDS = [['total', 'Total'], ['cut', 'Cutting'], ['running', 'Running']];
@@ -70,7 +69,6 @@ function lbrShell() {
   </div>
   <div id="lbrCards" class="lbr-figs"></div>
   <div class="lbr-tabs">${tabs}</div>
-  <div class="card xlwrap" id="lbrTableCard"><table class="xl" id="${LAB_BODY}"></table></div>
   <div id="lbrBoard"></div>`;
 }
 
@@ -94,14 +92,7 @@ function lbrDraw() {
   document.querySelectorAll('#paneLbr .lbr-tab').forEach(b => {
     b.classList.toggle('on', b.getAttribute('data-lbr-tab') === LBR.tab);
   });
-  /* a board tab draws into #lbrBoard, a table tab into the table card; only one is on screen */
-  const board = LBR_BOARD_TABS.indexOf(LBR.tab) >= 0;
-  $('lbrTableCard').hidden = board; $('lbrBoard').hidden = !board;
-  if (LBR.tab === 'rank') lrkRender();
-  else if (LBR.tab === 'art') labRender();
-  else if (LBR.tab === 'prn') labpRender();
-  else if (LBR.tab === 'ppl') labpeRender();
-  else lbrScoreRender();
+  if (LBR.tab === 'rank') lrkRender(); else lbrScoreRender();
 }
 
 /** New dates (only a full, in-order range is asked for): every tab reads again for them. */
@@ -202,12 +193,90 @@ function lbrBoardHead(whoColumn) {
 /** One bar row, the same shape for a printer and for a karigar. */
 function lbrBoardRow(opt) {
   const band = opt.score === null ? 'low' : opt.score >= 70 ? 'good' : opt.score >= 40 ? 'watch' : 'low';
+  const medal = opt.rank && opt.rank <= 3 ? ' m' + opt.rank : '';
+  const print = opt.print ? `<span class="lbr-wm" style="background-image:url(${esc(lbrPrintOf(opt.print.colour))})"></span>
+    <span class="lbr-wmcap">Best print · ${esc(opt.print.name)}</span>` : '';
   return `<button type="button" class="lbr-row${opt.on ? ' on' : ''}${opt.thin ? ' thin' : ''}" ${opt.pick}
     aria-label="${esc(opt.who)}, score ${opt.score === null ? 'not worked out' : opt.score}">
-    <span class="lbr-rank">${opt.rank === null || opt.rank === undefined || !opt.rank ? '—' : nf(opt.rank)}</span>
-    <span><span class="lbr-who">${esc(opt.who)}</span><span class="lbr-what">${esc(opt.what)}</span></span>
-    <span class="lbr-track"><i class="${band}" style="width:0" data-w="${opt.score === null ? 0 : opt.score}"></i></span>
+    ${print}
+    <span class="lbr-rank${medal}">${opt.rank ? nf(opt.rank) : '—'}</span>
+    <span class="lbr-nam"><span class="lbr-who">${esc(opt.who)}</span><span class="lbr-what">${esc(opt.what)}</span></span>
+    <span class="lbr-wrap"><span class="lbr-track"><i class="${band}" style="width:0" data-w="${opt.score === null ? 0 : opt.score}"></i></span></span>
     <span class="lbr-score">${opt.score === null ? '<span class="kam">not enough data</span>' : nf(opt.score)}</span></button>`;
+}
+
+/* ---- The print behind each printer's bar ----
+ * Ravi, 12 Dec 2026: the board should show the print itself, not just a bar. The picture is our own
+ * shop photo for that colour; a colour with no photo simply shows no picture (never a broken image).
+ * Nothing is fetched unless a row is on screen, and a photo that fails to load leaves the row as it is.
+ */
+const LBR_SHOP = { a: 'https://cdn.shopify.com/s/files/1/0597/0804/7519/files/',
+         b:'https://cdn.shopify.com/s/files/1/0659/8505/2833/files/'};
+const LBR_PRINTS = {'Autumn Vine':LBR_SHOP.a + '2_1_3d886453-6295-48d8-86d3-80ad9649a005.jpg?v=1762842242',
+  'Oak Brown':LBR_SHOP.b + '1_1_991ad6d5-7bac-4b94-a2b1-f6a572533e49.jpg?v=1784477273',
+  'Harvest Bloom':LBR_SHOP.a + '4_1_4e4c1e74-5c73-493a-a959-60f15cedce1e.jpg?v=1749442309',
+  'Bubblegum Pink':LBR_SHOP.b + '1_5ad723bc-0a68-4fd6-b245-d5b311c01b0f.jpg?v=1786087059',
+  'Apatite Blue':LBR_SHOP.a + '7_1_8ebc16e5-50f8-4999-9231-024e13385514.jpg?v=1749437998',
+  'Indigo Blue':LBR_SHOP.a + '5_1_33f5e33e-3be7-45cb-a99b-7e7bcc5880b7.jpg?v=1749440051',
+  'Blush Pink Pomegranate':LBR_SHOP.b + '8_1_f4eb2cbb-49a4-40f0-bf8b-a68bf289b791.jpg?v=1784479891',
+  'Yellow Citrine':LBR_SHOP.a + '9_1_bc75a065-bc05-4389-bb09-5f245202dbcf.jpg?v=1749439875',
+  'Agate Green':LBR_SHOP.a + '4_1_411510f5-2bdd-4c22-8fea-5482836b39c0.jpg?v=1749440874',
+  'Emerald Green':LBR_SHOP.a + '6_1_7835233b-a002-460c-a2d5-a64dc16cd056.jpg?v=1749440371',
+  'Coral Pink':LBR_SHOP.a + '1_1_c40e212a-6e8f-444f-83fd-89aa65febc65.jpg?v=1749441000',
+  'Pink Sapphire':LBR_SHOP.a + '3_1_f474f2e1-71a1-45ae-83bc-0c289f9bbc09.jpg?v=1749440217',
+  'Pink Tourmaline':LBR_SHOP.a + '2_1_c81501d8-7828-42e6-8878-ac7eec4996f5.jpg?v=1749441528',
+  'Poppy Pink':LBR_SHOP.a + '10_1_5036db64-0dd0-4956-a280-e5124163bd79.jpg?v=1749441341',
+  'Olive Green':LBR_SHOP.a + '3_1_d5c33dda-1551-46ed-8c0a-9e345afb74d2.jpg?v=1749441632',
+  'Labra Gray':LBR_SHOP.a + '5_1_525c5eb3-1ab3-4a5a-a8e6-67277e339da0.jpg?v=1749441719',
+  'Fall Green':LBR_SHOP.a + '1_1_2e874158-bcc3-4c14-b6ca-cc067ef93ba0.jpg?v=1749442440',
+  'Meadow Vine':LBR_SHOP.a + '12_1.jpg?v=1762843420',
+  'Ocean Vine':LBR_SHOP.a + '3_1_aca5ac14-4bd0-4259-9083-8772172f74f4.jpg?v=1762843789',
+  'Olive Bloom':LBR_SHOP.a + '7_1_046dd852-bacd-428c-b720-e8020bbc2bcf.jpg?v=1762843765',
+  'Azure Regal':LBR_SHOP.a + '8_1_258ed9ef-949c-415a-8229-4bd9dbc64673.jpg?v=1762842406',
+  'Sandstone Regal':LBR_SHOP.a + '10_1_1c023d2e-6b8f-4de1-af91-128ed1bcd223.jpg?v=1762844233',
+  'Mocha Regal':LBR_SHOP.a + '6_1_2d82f0ba-9de0-4617-bc56-b21f9851320a.jpg?v=1789457875',
+  'Five Call Golden':LBR_SHOP.b + 'YASH_70.jpg?v=1784481578',
+  'Green Jal':LBR_SHOP.b + 'YASH_72.jpg?v=1784481583',
+  'Royal Blue':LBR_SHOP.b + 'YASH_76.jpg?v=1784481597',
+  'Saffron Yellow':LBR_SHOP.b + 'YASH_52.jpg?v=1784480881',
+  'Cerulean Blue':LBR_SHOP.b + 'YASH_51.jpg?v=1782478199',
+  'Hunter Green':LBR_SHOP.b + 'YASH_71.jpg?v=1784481580',
+  'Turquoise':LBR_SHOP.b + 'YASH_89.jpg?v=1784481797',
+  'Taupe':LBR_SHOP.b + '2_1_c105eab1-fdd8-41b0-a546-9380509bfd85.jpg?v=1784479569',
+  'Strawberry Pink':LBR_SHOP.b + '7_1_bfdd52c2-994b-4d0b-b676-97806da9fb59.jpg?v=1784479836',
+  'Ruby Red Stripe':LBR_SHOP.b + '2_1_f4a2e2bd-b04f-441c-a553-0cc9e703e114.jpg?v=1784479718',
+  'Brown Meadow Vine':LBR_SHOP.b + '2_1_0318a1b4-e4ce-49fb-b841-b533fdbada0d.jpg?v=1784480582',
+  'Blue Lattice Bloom':LBR_SHOP.b + '1_1_4e4ac5ac-add8-4fe2-a668-908fdb7aaf8f.jpg?v=1784479779',
+  'Dark Blue':LBR_SHOP.b + 'YASH_68.jpg?v=1784481574',
+  'Dark Salmon Pink':LBR_SHOP.b + 'DarkSalmonPink_12.png?v=1774246832',
+  'Harbor Blue':LBR_SHOP.b + '8_1_d1e8fd55-fcb1-4f27-8dfe-5b3f811bbde4.jpg?v=1786956930',
+  'Columbia Blue':LBR_SHOP.b + 'YASH_53.jpg?v=1784480961',
+  'Jade Green':'https://cottonprintclub.com/cdn/shop/files/JadeGreenStripe_hero_1st_1x1_edaaa99e-5d67-4724-aaba-f502179c5f0c.png?format=webp&v=1788800921&width=1200',
+  'Asparagus Green':LBR_SHOP.b + '6_1_3aca9922-e235-4d31-b1c4-bdf6ea8b73d2.jpg?v=1786956365',
+  'Red Garnet':LBR_SHOP.b + 'marmaladeredbeauty.png?v=1774250581',
+  'Indigo Floral':LBR_SHOP.a + '5_1_33f5e33e-3be7-45cb-a99b-7e7bcc5880b7.jpg?v=1749440051',
+  'Light Steel Blue':LBR_SHOP.b + 'sprucecarolinablue_e62e145d-edf1-49c2-af64-95d7bc6fab85.png?v=1774249621',
+  'Mughal Buta Blue':LBR_SHOP.b + 'YASH_74.jpg?v=1784481590'};
+
+/** The picture for a colour, or '' when we have no photo of it. */
+function lbrPrintOf(colour) { return LBR_PRINTS[String(colour || '').trim()] || ''; }
+
+/** The print a printer runs best: of the fabric + colour it delivers often, the one least late.
+ *  Under LBR_MIN_DELIVERIES deliveries anywhere, the one it made most pieces of. */
+function lbrBestPrint(rows) {
+  const by = new Map();
+  rows.forEach(r => {
+    const name = [r.fabric, r.colour].filter(Boolean).join(' \u00b7 ');
+    if (!by.has(name)) by.set(name, { name, colour: r.colour, n: 0, qty: 0, late: 0 });
+    const a = by.get(name);
+    a.n++; a.qty += (r.delivered || 0);
+    if (r.due && r.deliveredOn && r.deliveredOn > r.due) a.late++;
+  });
+  const all = [...by.values()].filter(a => lbrPrintOf(a.colour));
+  if (!all.length) return null;
+  const often = all.filter(a => a.n >= LBR_MIN_DELIVERIES);
+  return (often.length ? often.sort((a, b) => a.late / a.n - b.late / b.n || b.qty - a.qty)
+                       : all.sort((a, b) => b.qty - a.qty))[0];
 }
 
 /** The three colours, said in words, under every board. */
@@ -271,6 +340,7 @@ function lbrScoreBar(s) {
   const what = [nf(s.deliveries) + ' deliveries', s.usual !== null && s.usual !== undefined ? nf(s.usual) + ' usual days' : '',
     s.latePct !== null && s.latePct !== undefined ? nf(s.latePct) + ' % late' : ''].filter(Boolean).join(' · ');
   return lbrBoardRow({ who: s.printer, what, score: s.score, rank: s.rank, thin: s.few,
+    print: lbrBestPrint(LABP.rows.filter(r => r.printer === s.printer)),
     on: LBR.scorePick === key, pick: `data-lbr-printer="${esc(key)}"` });
 }
 
@@ -315,24 +385,8 @@ function lbrScoreKindLines(p) {
 
 /* ---- Excel (CSV) downloads: one list of columns and rows per tab ---- */
 
-function lbrExportArticles(rows) {
-  return { name: 'labour-articles', cols: ['Product', 'Colour', 'Stage', 'Pieces', 'Days', 'Usual', 'Ideal', 'Unit', 'Reject / waste %'],
-    rows: rows.map(r => [r.product, r.colour, r.stage, r.pieces, r.days, r.median, r.ideal, r.unit, r.rejectPct]) };
-}
 
-function lbrExportPrinters(rows) {
-  const groups = new Map();
-  rows.forEach(r => { const k = [r.printer, r.kind, r.fabric, r.colour].join('\u0001'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
-  return { name: 'labour-printers', cols: ['Printer', 'Running / cut', 'Fabric', 'Colour', 'Deliveries', 'Qty (pcs or m)', 'Days to deliver (usual)', 'Ideal', 'Late %', 'Taken in %', 'Days to take in'],
-    rows: [...groups].map(([k, list]) => { const f = labpFigures(list); return k.split('\u0001').concat([f.deliveries, Math.round(f.qty), f.usual, f.ideal, f.latePct, f.takenPct, f.daysToTake]); }) };
-}
 
-function lbrExportPeople(rows) {
-  const groups = new Map();
-  rows.forEach(r => { const k = [r.dept, r.person, r.product, r.colour].join('\u0001'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
-  return { name: 'labour-people', cols: ['Department', 'Person', 'Product', 'Colour', 'Days', 'Pieces', 'Pieces/day', 'Best/day', 'Min/piece', 'Ideal min', 'Reject %', 'Waste'],
-    rows: [...groups].map(([k, list]) => { const f = labpeFigures(list); return k.split('\u0001').concat([f.days, Math.round(f.pieces), f.usualPerDay, f.bestPerDay, f.minUsual, f.minIdeal, f.rejectPct, f.waste]); }) };
-}
 
 function lbrExportScores(scores) {
   return { name: 'labour-printer-score-' + LBR.scoreKind, cols: ['Rank', 'Printer', 'Kind', 'Deliveries', 'Usual days', 'Late %', 'Speed /40', 'On time /30', 'Score /100', 'Note'],
@@ -349,9 +403,8 @@ function lbrExportRanking() {
 /** The open tab as a download; says so when there is nothing loaded yet. */
 function lbrExport() {
   if (LBR.tab === 'rank') return lbrExportRanking();
-  const source = { art: [LAB, lbrExportArticles], prn: [LABP, lbrExportPrinters], ppl: [LABPE, lbrExportPeople], score: [LABP, rows => lbrExportScores(lbrScoreList(lbrScores(rows), LBR.scoreKind))] }[LBR.tab];
-  if (!source[0].rows) return toast('Labour: this tab is still loading — try again in a moment.');
-  const file = source[1](source[0].rows);
+  if (!LABP.rows) return toast('Labour: the printer score is still loading — try again in a moment.');
+  const file = lbrExportScores(lbrScoreList(lbrScores(LABP.rows), LBR.scoreKind));
   csvDownload(file.name + '-' + LBR.from + '-to-' + LBR.to, file.cols, file.rows);
 }
 
@@ -373,11 +426,7 @@ $('paneLbr').addEventListener('click', e => {
   if (tab) { LBR.tab = tab.getAttribute('data-lbr-tab'); return lbrDraw(); }
   if (quick) { const r = lbrQuickRange(quick.getAttribute('data-lbr-quick'), lbrToday()); return lbrSetRange(r.from, r.to); }
   if (e.target.closest('#lbrExport')) return lbrExport();
-  if (LBR.tab === 'score') return lbrScoreClick(e);
-  if (LBR.tab === 'rank') lrkClick(e);
-  else if (LBR.tab === 'art') labClick(e);
-  else if (LBR.tab === 'prn') labpClick(e);
-  else if (LBR.tab === 'ppl') labpeClick(e);
+  if (LBR.tab === 'rank') lrkClick(e); else lbrScoreClick(e);
 });
 $('paneLbr').addEventListener('change', e => {
   if (e.target && (e.target.id === 'lbrFrom' || e.target.id === 'lbrTo')) lbrSetRange($('lbrFrom').value, $('lbrTo').value);
