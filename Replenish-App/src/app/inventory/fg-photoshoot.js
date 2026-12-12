@@ -13,6 +13,8 @@
  *                counted from the day the allotment began: staff's allotment day, else the day the list was loaded or the SKU added.
  *
  *   Issuing    the Issue to photoshoot button on the Issue tab: SKU, pieces (no more than are kept), taken by, purpose.
+ *   Requests   with switch shootReq on (fg-shoot-requests.js, Ravi 11 Dec) none of the above: a SKU keeps only the pieces asked for
+ *              and not yet decided, and approving a request is the issue. The list above stays as the cap.
  *
  * WHEN SOMETHING GOES WRONG:
  *   loud, to the user — a list, an allotment or an issue that cannot be saved (nothing changes); an allotment above the cap, or for a SKU
@@ -99,6 +101,7 @@ function shootAutoSince(key, node, master) {
  *  shoot since the allotment began. 0 with the switch off. */
 function shootPcs(sku) {
   if (!shootOn()) return 0;
+  if (typeof shrOn === 'function' && shrOn()) return 0;   // with requests on (fg-shoot-requests.js) nothing is set aside: the Photoshoot column shows the pieces out at the shoot
   const key = shpHoldKey(sku), node = shootListNode(), master = fgiMaster(sku);
   const cap = shootCap(key, node, master, Date.now()), allot = ((FGI.set || {})._photoshootAllot || {})[key];
   const target = allot ? Math.min(fgiNum(allot.pcs), cap) : cap;
