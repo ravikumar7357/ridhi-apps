@@ -15,6 +15,8 @@ const shootIssue = (id, qty, over) => row(id, 'ISSUE', qty, Object.assign({ forS
 
 /* A store of 10 pieces of A, nothing ordered, FBA asks nothing: everything not kept for the shoot is Excess.
  * o.requests: { id: request } already saved; o.who: 'asker' (right fgshootreq), 'store' (may enter stock), 'nobody'. */
+/* A pop-up that can really be opened and shut (the shared stand-in page element always says "shut"). */
+const popUp = X => { const m = X.box('shrModal'), shut = new Set(['hide']); m.classList = { contains: c => shut.has(c), add: c => shut.add(c), remove: c => shut.delete(c), toggle: () => {} }; return X; };
 function shootStore(o) {
   o = o || {};
   const S = store(Object.assign({ testSite: true, web: 0, lines: [], need: { SP: [0, 0, 0], CPC: [0, 0, 0] }, rows: [row('O', 'OPENING', 10)] }, o));
@@ -199,17 +201,35 @@ const ledgerRow = (S, id) => S.writes.map(w => w['pt_fgiLedger/' + id]).filter(B
     ok('the article panel offers the asker a Photoshoot request button and shows what is at the shoot', /data-shrask="A"/.test(panel) && /1 at the shoot with Meena/.test(panel));
     const L = shootStore({ who: 'store', requests: { R1: request('R1', 2), R9: request('R9', 1, { status: 'rejected', rejectWhy: 'too late', decidedAt: iso(NOW - DAY), decidedBy: 'store@test' }) },
       rows: [row('O', 'OPENING', 10), shootIssue('I1', 1)] });
-    L.run('shrRender()');
-    const html = L.box('fgTable').innerHTML;
-    ok('the Photoshoot list holds the waiting request, the pieces at the shoot and the rejection with its reason',
+    ok('shut, the list draws nothing', (L.run('shrRender()'), L.box('shrTable').innerHTML === ''));
+    popUp(L).run('shrOpenList()');
+    const html = L.box('shrTable').innerHTML;
+    ok('the Photoshoot pop-up holds the waiting request, the pieces at the shoot and the rejection with its reason',
       /data-shropen="R1"/.test(html) && /data-shrback="I1"/.test(html) && /too late/.test(html), html.slice(0, 200));
     ok('…waiting first', html.indexOf('data-shropen="R1"') < html.indexOf('data-shrback="I1"') && html.indexOf('data-shrback="I1"') < html.indexOf('too late'));
     const old = shootStore({ requests: { R9: request('R9', 1, { status: 'rejected', rejectWhy: 'too late', decidedAt: iso(NOW - 40 * DAY) }) } });
-    old.run('shrRender()');
-    ok('a rejection older than 30 days has left the list', !/too late/.test(old.box('fgTable').innerHTML));
+    popUp(old).run('shrOpenList()');
+    ok('a rejection older than 30 days has left the list', !/too late/.test(old.box('shrTable').innerHTML));
+    L.box('shrQ').value = 'meena';
+    L.run('shrRender()');
+    ok('the search keeps the pieces at the shoot with Meena and drops the rest', /data-shrback="I1"/.test(L.box('shrTable').innerHTML) && !/data-shropen/.test(L.box('shrTable').innerHTML));
+    L.box('shrQ').value = 'zzz'; L.run('shrRender()');
+    ok('a search that finds nothing says so', /No photoshoot entry matches the search/.test(L.box('shrTable').innerHTML));
+    L.box('shrQ').value = '';
+    ok('the count line is for the whole list', /1 request\(s\) waiting · 1 piece\(s\) at the shoot/.test(L.box('shrInfo').textContent), L.box('shrInfo').textContent);
+    const sent = []; L.ctx.ptDownload = (name, lines) => sent.push({ name, lines }); L.ctx.csvCell = v => String(v == null ? '' : v);
+    L.run('shrExport()');
+    ok('Export sends the list as it reads on screen', sent.length === 1 && sent[0].name === 'photoshoot-requests' && sent[0].lines.length === 4 && /waiting/.test(sent[0].lines[1]) && /too late/.test(sent[0].lines[3]), JSON.stringify(sent));
+    L.box('shrQ').value = 'meena'; sent.length = 0; L.run('shrExport()');
+    ok('Export follows the search', sent.length === 1 && sent[0].lines.length === 2, JSON.stringify(sent));
+    L.box('shrQ').value = '';
+    const offX = popUp(shootStore({})); offX.saved.shootReq = '0'; offX.run('shrOpenList()');
+    ok('with the switch off the pop-up does not open', offX.box('shrModal').classList.contains('hide'));
+    L.run('shrCloseList()');
+    ok('Close shuts it', L.box('shrModal').classList.contains('hide'));
     const sync = (who, ls) => {
       const X = shootStore({ who, requests: { R1: request('R1', 2) } }); Object.assign(X.saved, ls || {});
-      ['fgShootAllot', 'fgShootIssue', 'fgShootReq'].forEach(id => { const b = X.box(id); b.hidden = false; b.classList.toggle = (c, on) => { b.hidden = !!on; }; });
+      ['fgShootAllot', 'fgShootIssue', 'fgShootReq', 'fgShootList'].forEach(id => { const b = X.box(id); b.hidden = false; b.classList.toggle = (c, on) => { b.hidden = !!on; }; });
       X.run('shrSync()'); return X;
     };
     ok('requests on: Allot and Issue to photoshoot step aside, the request button shows for the asker', sync('asker').box('fgShootAllot').hidden === true
@@ -218,8 +238,9 @@ const ledgerRow = (S, id) => S.writes.map(w => w['pt_fgiLedger/' + id]).filter(B
     ok('requests off: the old buttons are back', sync('asker', { shootReq: '0' }).box('fgShootAllot').hidden === false);
     ok('the count shows the requests waiting, for store staff', sync('store').box('shrBadge').textContent === '1');
     ok('…not for the asker', sync('asker').box('shrBadge').textContent === '');
-    ok('switch off: no count and the list choice is hidden', sync('store', { shootReq: '0' }).box('shrBadge').textContent === '' && sync('store', { shootReq: '0' }).box('shrOpt').hidden === true);
-    ok('switch off on the Photoshoot list: the screen goes back to the stock list', (() => { const X = shootStore({}); X.saved.shootReq = '0'; X.box('fgView').value = 'shoot'; X.run('shrSync()'); return X.box('fgView').value === 'stock'; })());
+    ok('switch off: no count and the list button is hidden', sync('store', { shootReq: '0' }).box('shrBadge').textContent === '' && sync('store', { shootReq: '0' }).box('fgShootList').hidden === true);
+    ok('switch off with the pop-up open: it shuts', (() => { const X = popUp(shootStore({})); X.run('shrOpenList()'); X.saved.shootReq = '0'; X.run('shrSync()'); return X.box('shrModal').classList.contains('hide'); })());
+    ok('an open pop-up follows a redraw', (() => { const X = popUp(shootStore({ who: 'store', requests: { R1: request('R1', 2) } })); X.run('shrOpenList()'); X.box('shrTable').innerHTML = ''; X.run('shrSync()'); return /data-shropen="R1"/.test(X.box('shrTable').innerHTML); })());
   }
 
   console.log('== the Photoshoot column shows the pieces at the shoot ==');
@@ -255,17 +276,17 @@ const ledgerRow = (S, id) => S.writes.map(w => w['pt_fgiLedger/' + id]).filter(B
     ok('Sellora is left alone', !/fgshootreq/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'Pricing-App', 'src', 'app', 'core', 'access-design.js'), 'utf8')));
     ok('the file is built in, after the photoshoot pieces', /inventory\/fg-photoshoot\.js\r?\ninventory\/fg-shoot-requests\.js/.test(SRC('app/ORDER')));
     const page = SRC('index.html');
-    ok('the page has the toolbar button, the list choice and its count', /id="fgShootReq"/.test(page) && /value="shoot" id="shrOpt" hidden disabled/.test(page) && /id="shrBadge"[^>]*data-fgview="shoot"/.test(page));
+    ok('the page has the toolbar button, the list choice and its count', /id="fgShootReq"/.test(page) && /id="fgShootList"/.test(page) && /id="shrModal"/.test(page) && /id="shrBadge"/.test(page) && !/shrOpt/.test(page));
     const tabs = SRC('app/inventory/fg-tabs.js');
     ok('the Stock tab keeps the button', /key: 'stock'[^\n]*'fgShootReq'/.test(tabs));
     ok('Photoshoot is a tab of its own with the list and its count, offered only with the switch on, and no longer under To do',
-      /key: 'shoot', label: 'Photoshoot', views: \['shoot'\]/.test(tabs) && /key: 'todo'[^\n]*views: \['alerts', 'corr', 'fbarep', 'over'\]/.test(tabs) && /shoot: 'shrBadge'/.test(tabs)
-      && /FGT_TABS\.filter\(fgtTabOffered\)/.test(tabs) && /t\.key !== 'shoot' \|\| \(typeof shrOn/.test(tabs) && /\['receive', 'shoot', 'todo'\]\.includes\(t\.key\)/.test(tabs));
+      /key: 'shoot', label: 'Photoshoot', views: \[\], badge: 'shrBadge', popup: \(\) => shrOpenList\(\)/.test(tabs) && /key: 'todo'[^\n]*views: \['alerts', 'corr', 'fbarep', 'over'\]/.test(tabs)
+      && /FGT_TABS\.filter\(fgtTabOffered\)/.test(tabs) && /t\.key !== 'shoot' \|\| \(typeof shrOn/.test(tabs) && /\['receive', 'shoot', 'todo'\]\.includes\(t\.key\)/.test(tabs) && /if \(popup\) return popup\(\);/.test(tabs));
     ok('the stock list\'s cells and card figures take the Photoshoot figure from the pieces at the shoot', /fgaShown\(r, k\)/.test(SRC('app/inventory/fg-store-alloc.js')) && /shrOutPcs\(r\.sku\)/.test(SRC('app/inventory/fg-store-alloc.js')));
     ok('the stock list keeps a SKU that is all at the shoot', /shrOutAlone\(b\.sku\)/.test(SRC('app/inventory/fg-store-alloc.js')));
     ok('the SKU cell and the article panel carry the request', /shrSkuTag\(r\.sku\)/.test(tabs) && /shrPanelHtml\(row\.sku\)/.test(tabs));
     const fg = SRC('app/inventory/finished-goods.js');
-    ok('the screen draws the list and puts asked SKUs first', /view === 'shoot'[^\n]*shrRender\(\)/.test(fg) && /shrAskedFirst\(a, b\)/.test(fg) && /shrSync\(\)/.test(fg));
+    ok('the screen draws the list and puts asked SKUs first', !/view === 'shoot'/.test(fg) && /shrAskedFirst\(a, b\)/.test(fg) && /shrSync\(\)/.test(fg));
   }
 
   const { pass, fail } = counts();
