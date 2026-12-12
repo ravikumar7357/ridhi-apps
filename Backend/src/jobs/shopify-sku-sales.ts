@@ -26,7 +26,7 @@
 import type { JobDef } from '../lib/tasks.ts';
 import type { Env } from '../lib/env.ts';
 import { createShopifyClient, inWindow, dayOf, shopWindow, SHOPIFY_STORES, ShopifyError, type ShopifyClient, type ShopifyStore } from '../lib/shopify.ts';
-import type { DocSink, DocSource } from './doc-sink.ts';
+import type { DocSink, DocSource } from '../lib/doc-sink.ts';
 import { dayIn, stampIn, TZ_IST, TZ_PT } from './shopify-time.ts';
 
 export type SkuMode = 'off' | 'dry' | 'write';
@@ -208,7 +208,7 @@ export function makeShopifySkuSalesJob(d: SkuSalesDeps): JobDef {
           try {
             const b = await buildSkuSnapshot(client, store, now(), deadline, now);
             if (b.more) { report[store] = { refused: 'the sales were not walked to the end; nothing written' }; failures.push(`${store}: sales walk incomplete`); continue; }
-            const stored = parseDoc(await d.source.get(SKU_COLL, store), `${SKU_COLL}/${store}`);
+            const stored = parseDoc(await d.source.get(`${SKU_COLL}/${store}`), `${SKU_COLL}/${store}`);
             const why = refuseSnapshot(b.snap, stored);
             const diff = diffSnapshots(b.snap, stored);
             const facts = { mode: d.mode, orders: b.snap.orders, skus: Object.keys(b.snap.d).length, stockSkus: b.snap.stock ? Object.keys(b.snap.stock).length : null, requests: client.used(), diff };

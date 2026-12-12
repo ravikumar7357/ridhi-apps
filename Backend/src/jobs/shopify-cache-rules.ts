@@ -3,7 +3,7 @@
  * and the tests both use these, and the tests run the .gs next to them. */
 
 import { istDay } from './shopify-time.ts';
-import type { SinkDoc } from './doc-sink.ts';
+import type { SinkDoc } from '../lib/doc-sink.ts';
 
 /** The settings of ShopifyCache.gs, with the same values. */
 export const SC = {

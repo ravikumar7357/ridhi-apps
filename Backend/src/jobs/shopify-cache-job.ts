@@ -33,7 +33,7 @@
 import type { JobDef } from '../lib/tasks.ts';
 import type { Env } from '../lib/env.ts';
 import { createShopifyClient, ShopifyError, type ShopifyClient, type ShopifyStore } from '../lib/shopify.ts';
-import type { DocSink, DocSource, SinkDoc } from './doc-sink.ts';
+import type { DocSink, DocSource, SinkDoc } from '../lib/doc-sink.ts';
 import { fetchOrders, fetchOrderIds } from './shopify-orders.ts';
 import { clockIn, istDay, TZ_IST } from './shopify-time.ts';
 import { SC, CACHE_BRANDS, META_COLL, DAYS_COLL, META_PATH, dayPath, scMs, scDone, scStrip, scMerge, putDoc, delDoc, canon, type Meta, type StoreState } from './shopify-cache-rules.ts';
@@ -109,7 +109,7 @@ export function makeShopifyCacheJob(d: CacheJobDeps): JobDef {
 
         const client = (d.client || ((env) => createShopifyClient({ env, now, budget: d.requestBudget ?? 300 })))(ctx.env);
         const readJson = async (coll: string, id: string): Promise<any | null> => {
-          const v: any = await d.source.get(coll, id);
+          const v: any = await d.source.get(`${coll}/${id}`);
           if (v == null || typeof v.json !== 'string' || !v.json) return null;
           try { return JSON.parse(v.json); } catch { throw new Error(`${coll}/${id}: the stored copy cannot be read`); }
         };

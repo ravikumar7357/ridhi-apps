@@ -78,6 +78,10 @@ import { QualityControlService, qualityControlPaths } from './erp/reads/quality-
 import { SalesOrdersService, salesOrdersSources } from './erp/reads/sales-orders.ts';
 import { ReserveService, reserveSources } from './erp/reads/reserve.ts';
 import { makeAlerter, isHealthy } from './lib/alerts.ts';
+import { SupabaseDocSink, SupabaseDocSource } from './lib/doc-sink.ts';
+import { makeShopifyCacheJob, cacheMode } from './jobs/shopify-cache-job.ts';
+import { makeShopifySkuSalesJob, skuMode, SKU_COLL } from './jobs/shopify-sku-sales.ts';
+import { META_COLL, DAYS_COLL } from './jobs/shopify-cache-rules.ts';
 
 const env = processEnv;
 const log = (line: object) => console.log(JSON.stringify({ at: new Date().toISOString(), ...line }));
@@ -265,6 +269,29 @@ if (alertsMode !== 'off' && pgdb && erpCache) {
     storage: erpStorage,
   });
   timerList.push({ name: 'orderalerts', schedule: 'every 5 minutes', tasks: () => [{ job: 'order-alerts' }] });
+}
+/* THE SHOPIFY JOBS (E9, from Pricing-API ShopifyCache.gs / ShopifySkuSales.gs): each is OFF unless its switch is 'dry' or 'write'.
+ * 'dry' fetches, compares with what ERP data holds and writes NOTHING; 'write' writes (only with Umesh's yes, and only after the
+ * Apps Script trigger is removed: see APPS-SCRIPT-CHANGES.md). Like order-alerts, a switched-on job brings its own timer; a
+ * test server (TIMERS=off) never runs them. They need SHOPIFY_SP_/SHOPIFY_CPC_ DOMAIN + TOKEN in the server's .env. */
+const cacheJobMode = cacheMode(env('SHOPIFY_CACHE_JOB'));
+const skuJobMode = skuMode(env('SHOPIFY_SKU_JOB'));
+if ((cacheJobMode !== 'off' || skuJobMode !== 'off') && !timersOff) {
+  const coreDb = new Db(SUPABASE_URL, env('SUPABASE_SERVICE_KEY'), 'core');
+  const source = new SupabaseDocSource(coreDb);
+  if (cacheJobMode !== 'off') {
+    jobs['shopify-cache'] = makeShopifyCacheJob({
+      mode: cacheJobMode, source, log,
+      sink: new SupabaseDocSink(coreDb, { allowed: [META_COLL, DAYS_COLL] }),
+      alert: async (subject, body) => { await sendAlert(`${subject}: ${body}`); },
+    });
+    timerList.push({ name: 'shopifycache', schedule: 'every 5 minutes', tasks: () => [{ job: 'shopify-cache' }] });
+  }
+  if (skuJobMode !== 'off') {
+    jobs['shopify-sku-sales'] = makeShopifySkuSalesJob({ mode: skuJobMode, source, log, sink: new SupabaseDocSink(coreDb, { allowed: [SKU_COLL] }) });
+    timerList.push({ name: 'shopifyskusales', schedule: '30 2 * * *', tasks: () => [{ job: 'shopify-sku-sales' }] });   // 02:30 India time, both stores. A cron runs on QUEUE=durable only; the local queue logs it as skipped
+  }
+  log({ msg: 'Shopify jobs on', cache: cacheJobMode, skuSales: skuJobMode });
 }
 const runOne = (t: Task) => runTask(t, { jobs, env, db, gateway });
 const qOpts = { concurrency: Number(env('QUEUE_CONCURRENCY')) || 2, log };

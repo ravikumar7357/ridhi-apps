@@ -7,7 +7,7 @@ import { fetchOrders, fetchOrderIds, mapOrder } from '../src/jobs/shopify-orders
 import { SC, scStrip, scMerge, scDone, scMs, putDoc, canon } from '../src/jobs/shopify-cache-rules.ts';
 import { istDay, clockIn, dayIn, TZ_IST } from '../src/jobs/shopify-time.ts';
 import { makeShopifyCacheJob, cacheMode, compareDay, type CacheMode } from '../src/jobs/shopify-cache-job.ts';
-import type { DocSink, DocSource, SinkDoc } from '../src/jobs/doc-sink.ts';
+import type { DocSink, DocSource, SinkDoc } from '../src/lib/doc-sink.ts';
 import { FakeShopify, FakeFirestore, loadGs, haveGs, rng, randomOrder, plainJson, type ShopSpec } from './support-shopify.ts';
 
 const NOW = Date.UTC(2026, 10, 18, 6, 30);        // Wed 18 Nov 2026, 12:00 IST
@@ -161,7 +161,7 @@ function memory(initial: Record<string, any> = {}) {
   const puts: SinkDoc[][] = [];
   let failOn: ((d: SinkDoc) => boolean) | null = null;
   const sink: DocSink = { async put(d) { if (failOn && d.some(failOn)) throw new Error('ERP data fs_docs_put 500'); puts.push(d); for (const x of d) { if (x.k === 'put') docs.set(x.p, x.v); else docs.delete(x.p); } } };
-  const source: DocSource = { async get(c, i) { return docs.get(`${c}/${i}`) ?? null; } };
+  const source: DocSource = { async get(path) { return docs.get(path) ?? null; } };
   return { docs, puts, sink, source, failWhen(f: ((d: SinkDoc) => boolean) | null) { failOn = f; } };
 }
 const jobOf = (shop: FakeShopify, clock: { ms: number }, m: ReturnType<typeof memory>, mode: CacheMode, extra: any = {}) =>
@@ -402,7 +402,7 @@ test('one run at a time', async () => {
   const clock = { ms: NOW }, shop = fixtureShop(8, NOW), m = memory();
   let release!: () => void;
   const gate = new Promise<void>(r => { release = r; });
-  const slow: DocSource = { async get(c, i) { await gate; return m.source.get(c, i); } };
+  const slow: DocSource = { async get(path) { await gate; return m.source.get(path); } };
   const job = makeShopifyCacheJob({ mode: 'dry', sink: m.sink, source: slow, client: () => mkClient(shop, clock), now: () => clock.ms });
   const first = tick(job, clock);
   assert.match(((await tick(job, clock)) as any).details.skipped, /still going/);

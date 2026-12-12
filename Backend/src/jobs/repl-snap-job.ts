@@ -31,7 +31,7 @@
  * Until InvSync is ported, the real provider can read the Firestore project fabricrush-inventory (a later piece). */
 
 import type { JobDef, Task } from '../lib/tasks.ts';
-import type { DocSink, SinkDoc } from '../lib/fs-docs-sink-repl.ts';
+import type { DocSink, SinkDoc } from '../lib/doc-sink.ts';
 import { REPL, buildBrandSnapshot, diffRows, implausible, snapshotDocs, staleChunkPaths, type Brand, type Row, type SnapshotDiff, type SnapshotInputs } from '../erp/rules-biz/repl-snap.ts';
 
 export type ReplSnapMode = 'off' | 'dry' | 'write';

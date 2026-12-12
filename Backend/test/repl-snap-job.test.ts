@@ -2,7 +2,7 @@ process.env.TZ = 'Asia/Kolkata';
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SupabaseDocSink, type SinkDoc, type DocSink } from '../src/lib/fs-docs-sink-repl.ts';
+import type { SinkDoc, DocSink } from '../src/lib/doc-sink.ts';
 import { makeReplSnapJob, replSnapMode, currentFromFeed, type CurrentSnapshots } from '../src/jobs/repl-snap-job.ts';
 import { replFeedProvider } from '../src/erp/reads/repl-feed.ts';
 import type { BrandInputs, Brand, SnapshotInputs } from '../src/erp/rules-biz/repl-snap.ts';
@@ -11,83 +11,7 @@ const NOW = Date.UTC(2026, 11, 12, 6, 30);
 const KEY = 'sb_secret_0123456789abcdefghij';
 const COLS = ['SKU', 'Total Stock', 'Warehouse', 'Last 30 Days', 'Last 90 Days', 'Last 90 Days $'];
 
-/* ---------------- the sink ---------------- */
-interface Call { url: string; headers: Record<string, string>; body: any; signal?: AbortSignal | null }
-function fakeFetch(answer: (c: Call, n: number) => { status: number; text: string } | Promise<{ status: number; text: string }>) {
-  const calls: Call[] = [];
-  const f = (async (url: string, init: any) => {
-    const c: Call = { url, headers: init.headers, body: JSON.parse(init.body), signal: init.signal };
-    calls.push(c);
-    const a = await answer(c, calls.length);
-    return { status: a.status, text: async () => a.text } as any;
-  }) as unknown as typeof fetch;
-  return { f, calls };
-}
-const doc = (p: string, v: unknown = { a: 1 }, k: 'put' | 'delete' = 'put'): SinkDoc => ({ k, p, v, t: '2026-12-12T06:30:00.000Z' });
-const mk = (f: typeof fetch, o: object = {}) => new SupabaseDocSink({ url: 'https://x.supabase.co', key: KEY, fetchFn: f, sleep: async () => {}, ...o });
-
-test('sink: the key, the address and the documents are checked before anything is sent', async () => {
-  const { f, calls } = fakeFetch(() => ({ status: 200, text: '1' }));
-  assert.throws(() => new SupabaseDocSink({ url: 'https://x.supabase.co', key: '', fetchFn: f }), /key is missing/);
-  assert.throws(() => new SupabaseDocSink({ url: 'http://x.supabase.co', key: KEY, fetchFn: f }), /https/);
-  assert.throws(() => new SupabaseDocSink({ url: 'nope', key: KEY, fetchFn: f }), /web address/);
-  const s = mk(f);
-  await assert.rejects(s.put([doc('repl/SP'), doc('config/api')]), /"config" is not one this writer may touch/);
-  await assert.rejects(s.put([doc('a/b/c')]), /not a top-level document path/);
-  await assert.rejects(s.put([doc('repl/SP', [1] as any)]), /plain object/);
-  await assert.rejects(s.put([doc('repl/SP', null)]), /plain object/);
-  await assert.rejects(s.put([{ ...doc('repl/SP'), t: 'yesterday' }]), /not a date/);
-  await assert.rejects(s.put([{ ...doc('repl/SP'), k: 'patch' as any }]), /put or delete/);
-  assert.equal(calls.length, 0);                                   // one bad document refuses the whole call: nothing was sent
-});
-
-test('sink: as SbMirror.gs sends — fs_docs_put in pieces, the keys in headers only, replshop also to the mirror', async () => {
-  const { f, calls } = fakeFetch(c => ({ status: 200, text: String(c.body.p_docs?.length ?? c.body.p_changes.length) }));
-  const s = mk(f, { maxDocs: 2 });
-  await s.put([doc('replrows/SP_0'), doc('replrows/SP_1'), doc('replshoprows/SP_0'), doc('replshop/SP'), doc('repl/SP'), doc('replrows/SP_9', null, 'delete')]);
-  const put = calls.filter(c => c.url.endsWith('/rpc/fs_docs_put')), mir = calls.filter(c => c.url.endsWith('/rpc/mirror'));
-  assert.deepEqual(put.map(c => c.body.p_docs.length), [2, 2, 2]);
-  assert.equal(put[0].body.p_project, 'price-research-48ff3');
-  assert.deepEqual(put[0].headers, { 'content-type': 'application/json', apikey: KEY, authorization: 'Bearer ' + KEY, 'content-profile': 'core', 'accept-profile': 'core' });
-  assert.deepEqual(put[2].body.p_docs[1], { k: 'delete', p: 'replrows/SP_9', v: null, t: '2026-12-12T06:30:00.000Z' });
-  assert.equal(mir.length, 1);
-  assert.deepEqual(mir[0].body.p_changes.map((x: any) => x.p), ['fs/replshoprows/SP_0', 'fs/replshop/SP']);
-  assert.equal(mir[0].body.p_screen, 'pricing api double write');
-  assert.ok(!JSON.stringify(calls.map(c => c.body)).includes(KEY));          // never in a body
-  assert.deepEqual([s.stats.sent, s.stats.taken, s.stats.requests], [6, 6, 4]);
-  const { f: f2, calls: c2 } = fakeFetch(() => ({ status: 200, text: '1' }));
-  await mk(f2, { mirrorShop: false }).put([doc('replshop/SP')]);
-  assert.equal(c2.length, 1);
-});
-
-test('sink: pieces also stop at the byte limit, and a failed piece stops everything after it', async () => {
-  const big = { x: 'y'.repeat(400) };
-  const { f, calls } = fakeFetch((_c, n) => n === 2 ? { status: 400, text: 'bad' } : { status: 200, text: '1' });
-  const s = mk(f, { sendBytes: 1000 });
-  await assert.rejects(s.put([doc('replrows/SP_0', big), doc('replrows/SP_1', big), doc('replrows/SP_2', big), doc('replrows/SP_3', big)]), /fs_docs_put 400: bad/);
-  assert.equal(calls.length, 2);                                   // piece 1 sent, piece 2 refused, pieces 3.. never sent
-  assert.equal(s.stats.sent, 2);
-});
-
-test('sink: a wait answer or a lost connection is tried again, a refusal is final, the key never shows in an error', async () => {
-  let n = 0;
-  const { f, calls } = fakeFetch(() => (++n === 1 ? { status: 503, text: 'busy' } : n === 2 ? { status: 429, text: 'slow' } : { status: 200, text: '1' }));
-  await mk(f).put([doc('repl/SP')]);
-  assert.equal(calls.length, 3);
-  const { f: f2, calls: c2 } = fakeFetch(() => ({ status: 401, text: 'bad key ' + KEY }));
-  await assert.rejects(mk(f2).put([doc('repl/SP')]), (e: Error) => /fs_docs_put 401/.test(e.message) && !e.message.includes(KEY) && e.message.includes('***'));
-  assert.equal(c2.length, 1);
-  const { f: f3, calls: c3 } = fakeFetch(() => ({ status: 500, text: 'down' }));
-  await assert.rejects(mk(f3).put([doc('repl/SP')]), /fs_docs_put 500: down/);
-  assert.equal(c3.length, 3);                                      // the first try and two more
-  const boom = (async () => { throw new Error('socket hang up ' + KEY); }) as unknown as typeof fetch;
-  await assert.rejects(mk(boom, { retries: 0 }).put([doc('repl/SP')]), (e: Error) => /could not be reached/.test(e.message) && !e.message.includes(KEY));
-});
-
-test('sink: a request that does not answer in time is cut', async () => {
-  const hang = ((_u: string, init: any) => new Promise((_res, rej) => init.signal.addEventListener('abort', () => rej(new Error('aborted'))))) as unknown as typeof fetch;
-  await assert.rejects(mk(hang, { timeoutMs: 20, retries: 0 }).put([doc('repl/SP')]), /did not answer within/);
-});
+/* (the writer itself is the shared one in lib/doc-sink.ts, tested in fs-doc-sink.test.ts, including the replshop mirror) */
 
 /* ---------------- the job ---------------- */
 const mkRow = (i: number) => [`S${i}`, 10 + (i % 7), 10, 30, 90, 9000];

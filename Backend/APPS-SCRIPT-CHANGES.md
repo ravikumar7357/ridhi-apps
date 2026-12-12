@@ -19,6 +19,11 @@ switch the Apps Script piece off → keep it 2 weeks → delete.
 | FriBooks.gs | kept | None for now | Retires when Sellora reads Supabase directly |
 
 ## Still open, not Apps Script
-- Timers: each timer is a Cloud Scheduler job (about ₹9 a month beyond three free). Not added; needs Umesh's yes with the amount.
-- Two document writers exist (`src/lib/doc-sink.ts`, `src/jobs/doc-sink.ts`); merge into one before wiring.
+- ONE document writer now (`src/lib/doc-sink.ts`); the Shopify and snapshot jobs use it (12 Dec).
+- Wired in `standalone.ts`, off unless the switch is `dry` or `write`: `shopify-cache` (`SHOPIFY_CACHE_JOB`, every 5 minutes) and
+  `shopify-sku-sales` (`SHOPIFY_SKU_JOB`, 02:30 India time; the cron form runs on QUEUE=durable only). They run in the
+  backend's own process on the Droplet: no Cloud Scheduler cost. A test server (TIMERS=off) never runs them.
+- NOT wired, because their data sources do not exist yet: `repl-snap` (inventory inputs, until InvSync is ported),
+  `order-audits` (orders rows + daily/weekly caches, which are Sheets today), `imgsku`/`piclinks` (catalog rows).
+- Timers on Cloud Scheduler (the Google version) would cost about ₹9 a month each beyond three free: not added.
 - Firestore rules (`shopbkt`, `bsrweeks`) deploy from the office PC.

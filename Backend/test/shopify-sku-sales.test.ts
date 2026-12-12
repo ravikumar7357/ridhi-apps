@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createShopifyClient } from '../src/lib/shopify.ts';
 import { skuSales, skuStock, buildSkuSnapshot, refuseSnapshot, diffSnapshots, makeShopifySkuSalesJob, skuMode, SKU_COLL, type SkuSnapshot } from '../src/jobs/shopify-sku-sales.ts';
-import type { DocSink, DocSource, SinkDoc } from '../src/jobs/doc-sink.ts';
+import type { DocSink, DocSource, SinkDoc } from '../src/lib/doc-sink.ts';
 import { FakeShopify, loadGs, haveGs, gsPath, rng, randomOrder, plainJson, type ShopSpec } from './support-shopify.ts';
 
 const NOW = Date.UTC(2026, 10, 18, 6, 30);        // 18 Nov 2026 12:00 IST, 17 Nov 22:30 PT
@@ -155,7 +155,7 @@ function memory(initial: Record<string, any> = {}) {
   const docs = new Map<string, any>(Object.entries(initial));
   const puts: SinkDoc[][] = [];
   const sink: DocSink = { async put(d) { puts.push(d); for (const x of d) { if (x.k === 'put') docs.set(x.p, x.v); else docs.delete(x.p); } } };
-  const source: DocSource = { async get(c, i) { return docs.get(`${c}/${i}`) ?? null; } };
+  const source: DocSource = { async get(path) { return docs.get(path) ?? null; } };
   return { docs, puts, sink, source };
 }
 const ctxOf = (envFn = env) => ({ env: envFn, db: null, now: () => NOW, gateway: null }) as any;
@@ -230,7 +230,7 @@ test('one run at a time', async () => {
   const shop = goodShop(), m = memory();
   let release!: () => void;
   const gate = new Promise<void>(r => { release = r; });
-  const slowSource: DocSource = { async get(c, i) { await gate; return m.source.get(c, i); } };
+  const slowSource: DocSource = { async get(path) { await gate; return m.source.get(path); } };
   const job = makeShopifySkuSalesJob({ mode: 'dry', sink: m.sink, source: slowSource, client: () => client(shop), now: () => NOW });
   const first = job.run({ job: 'shopify-sku-sales', brand: 'SP' }, ctxOf());
   const second: any = await job.run({ job: 'shopify-sku-sales', brand: 'SP' }, ctxOf());
