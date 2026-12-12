@@ -54,6 +54,9 @@ import { VendorOrdersService, vendorOrdersPaths } from './erp/reads/vendor-order
 import { VendorOrderRequestsService, vendorOrderRequestsPaths } from './erp/reads/vendor-order-requests.ts';
 import { VendorDeliveriesService, vendorDeliveriesPaths } from './erp/reads/vendor-deliveries.ts';
 import { VendorPortalService, vendorPortalPaths } from './erp/reads/vendor-portal.ts';
+import { IndiaProjectionService, indiaProjectionPaths } from './erp/reads/india-projection.ts';
+import { ReplenishmentService, replenishmentPaths } from './erp/reads/replenishment.ts';
+import { replFeedProvider } from './erp/reads/repl-feed.ts';
 import { SAVE_ROUTES } from './saves/index.ts';
 import { JOBS } from './jobs/index.ts';
 import { TIMERS } from './jobs/timers.ts';
@@ -138,7 +141,12 @@ const actionPageSources = [...jobWorkPageSources, ...CONSOLE_SOURCES.map(s => s.
 /* MORE SCREEN READS (12 Dec): one entry per screen read; each answers only when its switch is 'on' (all off). `guard` = the person must be
  * allowed by the access rules to read EVERY register the read uses, else it is refused with that sentence (money / HR / staff-only data).
  * The vendor portal is not guarded: it shows a vendor only their own branch, decided inside the read from the verified email. */
-interface MoreRead { name: string; switch: string; paths: readonly string[]; guard?: string; make: (c: RegistersCache) => { query(raw: unknown, who?: string): Promise<any> } }
+interface MoreRead {
+  name: string; switch: string; paths: readonly string[]; guard?: string;
+  guardExtra?: readonly string[];   // more paths the person must be allowed to read (Firestore documents: repl/SP …); not registers
+  extraCache?: readonly string[];   // registers the read needs in the cache but that the person is not separately checked on
+  make: (c: RegistersCache, x: { fsDoc: (coll: string, id: string) => Promise<unknown>; lines: () => Promise<{ lines: any[] }> }) => { query(raw: unknown, who?: string): Promise<any> };
+}
 const MORE_READS: MoreRead[] = [
   { name: 'acc-desk', switch: 'READ_ACC_DESK', paths: accDeskPaths, guard: 'Accessories is not open to you.', make: cache => new AccDeskService({ cache }) },
   { name: 'store-shelf', switch: 'READ_STORE_SHELF', paths: storeShelfPaths, guard: 'The store desk is not open to you.', make: cache => new StoreShelfService({ cache }) },   // production-flow moves: no provider yet → typedOnly answers only
@@ -156,7 +164,16 @@ const MORE_READS: MoreRead[] = [
   { name: 'vendor-deliveries', switch: 'READ_VENDOR_DELIVERIES', paths: vendorDeliveriesPaths, guard: 'Vendor history is not open to you.', make: cache => new VendorDeliveriesService({ cache }) },
   { name: 'vendor-portal', switch: 'READ_VENDOR_PORTAL', paths: vendorPortalPaths, make: cache => new VendorPortalService({ cache }) },
 ];
-// NOT wired (they need the replenishment snapshot, which is not on the server): erp/reads/india-projection.ts, erp/reads/replenishment.ts
+/* The replenishment snapshot (repl/SP, repl/CPC + replrows, the typed notes repl/prodstatus, the US listings health) is read from ERP data's
+ * live copy of Firestore (core.fs_docs) by erp/reads/repl-feed.ts; the order lines come from the Order Console read's own rules. */
+MORE_READS.push(
+  { name: 'india-projection', switch: 'READ_INDIA_PROJECTION', paths: indiaProjectionPaths, guard: 'India stock and projection are not open to you.',
+    guardExtra: ['repl/SP', 'replrows/SP_0', 'repl/prodstatus'], extraCache: CONSOLE_SOURCES.map(s => s.path),
+    make: (cache, x) => new IndiaProjectionService({ cache, repl: replFeedProvider({ fsDoc: x.fsDoc }), orderLines: x.lines }) },
+  { name: 'replenishment', switch: 'READ_REPLENISHMENT', paths: replenishmentPaths, guard: 'Replenishment is not open to you.',
+    guardExtra: ['repl/SP', 'replrows/SP_0', 'repl/prodstatus'], extraCache: CONSOLE_SOURCES.map(s => s.path),
+    make: (cache, x) => new ReplenishmentService({ cache, repl: replFeedProvider({ fsDoc: x.fsDoc }), orderLines: x.lines }) },
+);
 const moreOn = MORE_READS.filter(r => env(r.switch) === 'on');
 const anyRead = Object.values(READS).some(r => r.on) || moreOn.length > 0;
 const jobs = { ...JOBS };
@@ -168,7 +185,7 @@ const erpCache = pgdb && (alertsMode !== 'off' || linesOn || anyRead || actionPa
     ...(linesOn ? CONSOLE_SOURCES.map(s => s.path) : []),
     ...(actionPagesOn ? actionPageSources : []),
     ...Object.values(READS).flatMap(r => (r.on ? r.paths : [])),
-    ...moreOn.flatMap(r => r.paths)])]) : null;
+    ...moreOn.flatMap(r => [...r.paths, ...(r.extraCache || [])])])]) : null;
 const pageWarn = (e: unknown) => log({ warn: 'could not read the live ERP release; using the last one', error: String((e as Error)?.message || e).slice(0, 200) });
 // the live page: ERP_PAGE (a fixed file, tests) > this repository's git (a PC with the repo) > GitHub over HTTPS (the Droplet: no git there)
 const repoRoot = fsPath('../..');
@@ -225,14 +242,16 @@ if (readDeps) {
     screenReads.payouts = guarded(payoutsPaths, new PayoutsService({ cache: readDeps.cache }));
     screenReads['payout-lists'] = guarded(payoutListsPaths, new PayoutListsService({ cache: readDeps.cache }));
   }
+  const sharedLines = new OrderLinesService(readDeps);   // one copy of the order lines for the reads that need them (India, Replenishment)
+  const more = { fsDoc: erpRulesDeps.fsDoc!, lines: () => sharedLines.current() };
   for (const r of moreOn) {
-    const svc = r.make(readDeps.cache);
+    const svc = r.make(readDeps.cache, more);
     screenReads[r.name] = !r.guard ? svc : {
       async query(raw: unknown, who?: string) {
         const ctx = who ? await contextOf(who, erpRulesDeps) : null;
         if (!ctx) return { ok: false, error: 'Your access could not be checked just now.' };
         // pt_vendorByEmail is only used by the staff vendor reads to turn a vendor login away; staff need not be allowed to read it
-        if (r.paths.some(p => p !== 'pt_vendorByEmail' && !canRead(ctx, p).ok)) return { ok: false, error: r.guard };
+        if ([...r.paths, ...(r.guardExtra || [])].some(p => p !== 'pt_vendorByEmail' && !canRead(ctx, p).ok)) return { ok: false, error: r.guard };
         return svc.query(raw, who);
       } };
   }
