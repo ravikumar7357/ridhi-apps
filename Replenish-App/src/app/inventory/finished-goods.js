@@ -341,7 +341,6 @@ function renderFgi() {
   if (view === 'alerts') return lstRenderAlerts();
   if (view === 'fbarep' && typeof fapOn === 'function' && fapOn()) return fapRender();
   if (view === 'corr') return fgiRenderCorr();
-  if (view === 'shoot' && typeof shrOn === 'function' && shrOn()) return shrRender();
   if (view === 'over') return fgiRenderOver();
   if (view === 'flow' && typeof flowFgRender === 'function') return flowFgRender();   // Production flow (preview): From QC — to accept
   fgiRenderStock(stock);
