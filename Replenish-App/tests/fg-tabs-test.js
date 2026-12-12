@@ -106,9 +106,7 @@ console.log('== tabs ==');
   onTab(withShoot);
   ok('with photoshoot requests on, Photoshoot is a tab of its own, after Send to FBA', same((html(withShoot, 'fgtBar').match(/data-fgttab="\w+"/g) || []).map(m => m.slice(13, -1)),
     ['stock', 'receive', 'issue', 'send', 'shoot', 'todo', 'history']));
-  let popped = 0; withShoot.ctx.shrOpenList = () => { popped += 1; };
-  withShoot.run('fgtOpenTab("shoot")');
-  ok('pressing it opens the pop-up and leaves the page on its own tab', popped === 1 && onTab(withShoot) === 'stock');
+  ok('its list is the Photoshoot tab\'s screen', onTab(withShoot, 'shoot') === 'shoot');
   ok('…its list is no longer a To do list', onTab(withShoot, 'corr') === 'todo');
   ok('Every movement from Stock is History', onTab(S, 'ledger') === 'history');
   ok('a waiting list is Receive', onTab(S, 'pending') === 'receive');
