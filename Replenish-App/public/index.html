@@ -4034,8 +4034,7 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
           <!-- Receive / Issue from Excel taken off (Ravi, 2026-09-29: "excel se remove kro bas excel me export kar pay"). -->
           <button id="fgOpening" class="ghost">Opening stock</button>
           <button id="fgShootIssue" class="ghost" title="Give pieces kept for the photo shoot to the person who takes them">Issue to photoshoot</button>
-          <button id="fgShootReq" class="ghost hide" title="Ask the store for pieces for the photo shoot, one SKU per line">Photoshoot request</button>
-          <button id="fgShootList" class="ghost hide" title="The photoshoot requests waiting, the pieces at the shoot and the recent rejections">Photoshoot list</button>
+          <button id="fgShootList" class="ghost hide" title="The SKUs that can be shot, the pieces at the shoot now, and a Request button for each">Photoshoot list</button>
           <button id="fgShootAllot" class="ghost" title="Keep fewer pieces of a SKU for the photo shoot than its cap, or none">Allot to photoshoot</button>
           <button id="fgShoot" class="ghost" title="The SKUs kept for the photo shoot and how many pieces each (admin)">Photoshoot list</button>
           <button id="fgExport" class="ghost">Export</button>
@@ -4054,6 +4053,7 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
         <div id="fgMsg" class="muted" style="margin-top:8px;font-size:12.5px"></div>
         <div id="fgKpis" class="kpis" style="margin-top:10px"></div>
         <div id="fgtTiles" class="fgt-tiles hide"></div>
+        <div id="shrIssueStrip" class="hide" style="margin-top:10px;font-size:13px"></div>
       </div>
       <div class="fgt-split">
         <div class="card xlwrap" style="margin-top:12px"><table class="xl" id="fgTable"></table></div>
@@ -5470,11 +5470,11 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
 <div id="shrModal" class="modal hide" role="dialog" aria-labelledby="shrTitle">
   <div class="modalbox" style="width:min(1100px,100%)">
     <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
-      <div id="shrTitle" style="font-weight:700;font-size:16px">Photoshoot requests</div>
+      <div id="shrTitle" style="font-weight:700;font-size:16px">Photoshoot: SKUs that can be shot</div>
       <button id="shrClose" class="ghost" style="flex:none" aria-label="Close the photoshoot list">Close</button>
     </div>
     <div class="row" style="gap:8px;flex-wrap:wrap">
-      <input id="shrQ" placeholder="Search SKU / who asked / reason" aria-label="Search the photoshoot list" style="flex:1 1 200px;min-width:0">
+      <input id="shrQ" placeholder="Search SKU / article / colour / size" aria-label="Search the photoshoot list" style="flex:1 1 200px;min-width:0">
       <button id="shrExport" class="ghost" style="flex:none">Export</button>
       <button id="shrRefresh" class="ghost" style="flex:none" title="Read the stock again: shows what other computers have saved">Refresh</button>
     </div>
@@ -78820,9 +78820,10 @@ if ($('fgShootAllot')) $('fgShootAllot').onclick = shootOpenAllot;
 /* ============================== FILE: src/app/inventory/fg-shoot-requests.js ============================== */
 /* ================= FINISHED GOODS: PHOTOSHOOT REQUESTS (Ravi, 11 Dec) =================
  * Ravi: photoshoot pieces stay at 0 until somebody asks for them. The photo shoot team (right fgshootreq, "Finished Goods — ask
- * for photoshoot pieces" on the ERP's Access page) asks for pieces of one SKU from its article panel, or of several from the
- * toolbar. The request waits beside the SKU, whose line goes to the top of the stock list, and is counted under To do →
- * Photoshoot requests. Somebody who may enter stock (Can add stock entries, Can edit finished goods, or an admin) opens it and
+ * for photoshoot pieces" on the ERP's Access page) asks for pieces from the Photoshoot card (the Photoshoot tab, or the Photoshoot
+ * list button on the old page): it lists every SKU that can be shot, the pieces at the shoot now (Allotted), and a Request button on
+ * each row (Ravi, 12 Dec: asking happens only there). The request waits beside the SKU on the Stock page, whose line goes to the top
+ * of the stock list, and on the Issue tab, where it is counted. Somebody who may enter stock (Can add stock entries, Can edit finished goods, or an admin) opens it and
  * approves it — the pieces are issued to the shoot at once — or rejects it with a reason the asker sees. Receive back returns
  * every piece that went to the shoot; the stock list's Photoshoot column shows the pieces out there until then (In Stock does not
  * count them, they have left the store); back in the store they are shared out again in the usual order (Custom, FBA, Excess).
@@ -78850,6 +78851,7 @@ const SHR_FROM = 'Photo shoot';
 const SHR_SAVE_MS = 30 * 1000;
 const SHR_REJECTED_DAYS = 30;   // how long a rejected request stays on the list, so the asker sees why
 const SHR_DAY_MS = 24 * 60 * 60 * 1000;
+const SHR_LIST_MAX = 200;   // rows the card draws at once: 1,302 SKUs can be shot, so the search narrows the rest
 const SHR_NO_ASK = 'Only the photo shoot team can ask for photoshoot pieces. Ask an admin to tick "Finished Goods — ask for photoshoot pieces" on the Access page.';
 
 function shrOn() {
@@ -79046,21 +79048,11 @@ function shrOpenAsk(sku) {
     title: 'Photoshoot request',
     note: 'Ask for pieces for the photo shoot. Store staff approve and hand them out; you see here if they say no, and why. '
       + 'A SKU may have at most its Photoshoot list cap asked for or at the shoot.',
-    html: one ? '' : '<label style="display:block;margin-bottom:8px">SKUs and pieces, one per line (SKU, a tab or comma, pieces)'
-      + '<textarea id="shrText" rows="8" style="width:100%;font-family:ui-monospace,monospace" placeholder="RCNE508\t2"></textarea></label>',
-    fields: (one ? [{ key: 'sku', label: 'SKU', value: one, readonly: true }, { key: 'pcs', label: 'Pieces', type: 'number', min: 1, step: 1, value: '1' }] : [])
-      .concat([{ key: 'note', label: 'Which shoot (optional)', span: true }]),
+    fields: [{ key: 'sku', label: 'SKU', value: one, readonly: true }, { key: 'pcs', label: 'Pieces', type: 'number', min: 1, step: 1, value: '1' },
+      { key: 'note', label: 'Which shoot (optional)', span: true }],
     saveLabel: 'Send the request',
-    onSave: v => (one ? shrAskSave([{ sku: one, pcs: fgigPieces(v.pcs) }], v.note) : shrAskPasted($('shrText').value, v.note)),
+    onSave: v => shrAskSave([{ sku: one, pcs: fgigPieces(v.pcs) }], v.note),
   });
-}
-/** Lines pasted in the toolbar's box: every one must be read, or nothing is asked for. */
-function shrAskPasted(text, note) {
-  const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  const asks = lines.map(l => { const [sku, pcs] = l.split(/[\t,;]+/).map(s => s.trim()); return { sku, pcs: fgigPieces(pcs), line: l }; });
-  const bad = asks.find(a => !a.sku || /\s/.test(a.sku) || a.pcs < 1);
-  if (bad) return `Could not read "${bad.line}". A line is a SKU, a tab or comma, and a whole number of pieces.`;
-  return shrAskSave(asks, note);
 }
 
 /** The approver's box for one waiting request: Approve hands the pieces out, Reject needs a reason. */
@@ -79110,59 +79102,61 @@ function shrSkuTag(sku) {
     : ` <span class="pill pill-low" title="${esc(title)}">${text}</span>`;
 }
 
-/** The article panel's Photoshoot part: what waits, what is at the shoot, and the request button. '' with the switch off. */
+/** The article panel's Photoshoot part: what waits and what is at the shoot, with Open and Receive back for those who decide. '' with the switch off. */
 function shrPanelHtml(sku) {
   if (!shrOn()) return '';
   const waiting = shrPendingOf(sku).map(q => `<div>${nf(q.pcs)} asked by ${esc(shrWho(q.by))}${q.note ? ' for ' + esc(q.note) : ''} `
     + (shrCanDecide() ? `<button type="button" class="ghost" data-shropen="${esc(q.id)}">Open</button>` : '<span class="muted">waiting</span>') + '</div>');
   const out = shrAtShoot().filter(r => shrSameSku(r.sku, sku)).map(r => `<div>${nf(fgiNum(r.qty))} at the shoot with ${esc(r.issuedFor || '')} `
     + (shrCanDecide() ? `<button type="button" class="ghost" data-shrback="${esc(fgiRowId(r))}">Receive back</button>` : '') + '</div>');
-  const ask = shrCanAsk() ? `<button type="button" class="ghost" data-shrask="${esc(sku)}">Photoshoot request</button>` : '';
-  return `<h4>Photoshoot</h4>${waiting.concat(out).join('') || '<div class="muted">Nothing asked for or at the shoot.</div>'}${ask}`;
+  return `<h4>Photoshoot</h4>${waiting.concat(out).join('') || '<div class="muted">Nothing asked for or at the shoot.</div>'}`;
 }
 
-/** The Photoshoot pop-up (12 Dec, Ravi: a card over the page, not a screen of its own): waiting requests first, then pieces at the
- *  shoot, then recent rejections. One row per entry, so the list, the search and Export all read the same rows. */
+/** The Photoshoot card (12 Dec, Ravi: a card over the page, not a screen): every SKU that can be shot, the pieces at the shoot now
+ *  (Allotted) and what the photo shoot team has asked for. Asked and at-the-shoot SKUs come first, then the rest by SKU. One row
+ *  per SKU, so the list, the search and Export all read the same rows. */
 function shrListRows() {
-  const cutoff = Date.now() - SHR_REJECTED_DAYS * SHR_DAY_MS;
-  const waiting = shrAll().filter(q => q.status === 'pending').sort((a, b) => String(a.at).localeCompare(String(b.at)));
-  const rejected = shrAll().filter(q => q.status === 'rejected' && Date.parse(q.decidedAt) >= cutoff)
-    .sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)));
-  const out = shrAtShoot().sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
-  return waiting.map(q => ({ kind: 'waiting', id: q.id, when: q.at, sku: q.sku, pcs: q.pcs, who: shrWho(q.by), what: q.note || '', why: '' }))
-    .concat(out.map(r => ({ kind: 'out', id: fgiRowId(r), when: r.createdAt, sku: r.sku, pcs: r.qty, who: r.issuedFor || '', what: r.reason || '', why: '' })))
-    .concat(rejected.map(q => ({ kind: 'rejected', id: q.id, when: q.at, sku: q.sku, pcs: q.pcs, who: shrWho(q.by), what: q.note || '',
-      why: `${q.rejectWhy || ''} — ${shrWho(q.decidedBy)}` })));
+  const node = shootListNode(), now = Date.now(), cutoff = now - SHR_REJECTED_DAYS * SHR_DAY_MS;
+  const rejections = new Map();
+  shrAll().filter(q => q.status === 'rejected' && Date.parse(q.decidedAt) >= cutoff)
+    .sort((a, b) => String(a.decidedAt).localeCompare(String(b.decidedAt))).forEach(q => rejections.set(shpHoldKey(q.sku), q));
+  const rows = [...mdbIndex().values()].filter(m => shootCap(shpHoldKey(m.sku), node, m, now) > 0).map(m => {
+    const refused = rejections.get(shpHoldKey(m.sku));
+    return { sku: m.sku, master: m, allotted: shrOutPcs(m.sku), asked: shrAskedPcs(m.sku),
+      why: refused ? `${refused.rejectWhy || ''} — ${shrWho(refused.decidedBy)}` : '' };
+  });
+  const busy = r => (r.allotted > 0 || r.asked > 0 || r.why !== '') ? 0 : 1;
+  return rows.sort((a, b) => busy(a) - busy(b) || String(a.sku).localeCompare(String(b.sku)));
 }
-const shrKindName = { waiting: 'waiting', out: 'at the shoot', rejected: 'rejected' };
-/** The rows the search box leaves in: it looks at the SKU, who asked or took, and the reason. */
+const shrArticleText = r => [fgtItemName(r.master), fgtItemWhat(r.master)].join(' ');
+/** What the Status cell says: waiting pieces, else the latest rejection and its reason, else nothing. */
+const shrStatusOf = r => (r.asked > 0 ? { text: `${nf(r.asked)} asked · waiting`, pill: 'pill-out' } : (r.why ? { text: 'rejected', pill: '' } : null));
+/** The rows the search box leaves in: it looks at the SKU and the article's name, brand, colour and size. */
 const shrSought = rows => {
   const text = ($('shrQ').value || '').trim().toLowerCase();
-  return rows.filter(r => !text || [r.sku, r.who, r.what, r.why].some(v => String(v).toLowerCase().includes(text)));
+  const words = r => [r.sku, r.master.subtype, r.master.articleType, r.master.brand, r.master.color, r.master.size].join(' ').toLowerCase();
+  return rows.filter(r => !text || words(r).includes(text));
 };
 
 function shrRender() {
   if (!shrListOpen()) return;
-  const all = shrListRows(), rows = shrSought(all), decide = shrCanDecide();
-  const button = r => {
-    if (!decide) return '';
-    if (r.kind === 'waiting') return `<button class="ghost" data-shropen="${esc(r.id)}" style="padding:2px 9px;font-size:12px">Open</button>`;
-    return r.kind === 'out' ? `<button class="ghost" data-shrback="${esc(r.id)}" style="padding:2px 9px;font-size:12px">Receive back</button>` : '';
+  const all = shrListRows(), found = shrSought(all), rows = found.slice(0, SHR_LIST_MAX), ask = shrCanAsk();
+  const status = r => {
+    const st = shrStatusOf(r);
+    if (!st) return '';
+    return `<span class="pill ${st.pill}">${esc(st.text)}</span>` + (st.pill ? '' : `<div class="muted" style="font-size:11px;white-space:normal">${esc(r.why)}</div>`);
   };
-  const status = r => (r.kind === 'rejected'
-    ? `<span class="pill">rejected</span><div class="muted" style="font-size:11px;white-space:normal">${esc(r.why)}</div>`
-    : `<span class="pill ${r.kind === 'waiting' ? 'pill-out' : 'pill-low'}">${shrKindName[r.kind]}</span>`);
   const line = r => '<tr>'
-    + `<td class="frz">${esc(shrWhen(r.when))}</td><td style="font-family:ui-monospace,monospace;text-align:left">${esc(obUC(r.sku))}</td>`
-    + ptImgCell(r.sku) + `<td class="num">${nf(fgiNum(r.pcs))}</td><td>${esc(r.who)}</td>`
-    + `<td style="text-align:left;white-space:normal;max-width:260px">${esc(r.what)}</td><td>${status(r)}</td><td>${button(r)}</td></tr>`;
-  const head = '<thead><tr>' + ['When', 'SKU', 'Image', 'Pieces', 'Asked by / taken by', 'For', 'Status', '']
-    .map((h, i) => `<th${i === 0 ? ' class="frz"' : (i === 3 ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead>';
-  const none = all.length ? 'No photoshoot entry matches the search.' : 'No photoshoot request is waiting and no pieces are at the shoot.';
-  $('shrTable').innerHTML = head + '<tbody>' + (rows.map(line).join('') || `<tr><td colspan="8" class="muted" style="padding:16px">${none}</td></tr>`) + '</tbody>';
-  const waiting = all.filter(r => r.kind === 'waiting').length;
-  const atShoot = all.filter(r => r.kind === 'out').reduce((n, r) => n + fgiNum(r.pcs), 0);
-  $('shrInfo').textContent = `${nf(waiting)} request(s) waiting · ${nf(atShoot)} piece(s) at the shoot · rejected requests stay here for ${SHR_REJECTED_DAYS} days`;
+    + `<td class="frz" style="font-family:ui-monospace,monospace;text-align:left">${esc(obUC(r.sku))}</td>` + ptImgCell(r.sku)
+    + `<td style="text-align:left">${fgtItemName(r.master)}<span class="muted"> ${fgtItemWhat(r.master)}</span></td>`
+    + `<td class="num">${nf(r.allotted)}</td><td>${status(r)}</td>`
+    + `<td>${ask ? `<button class="ghost" data-shrask="${esc(r.sku)}" style="padding:2px 9px;font-size:12px">Request</button>` : ''}</td></tr>`;
+  const head = '<thead><tr>' + ['SKU', 'Image', 'Article', 'Allotted', 'Status', ''].map((h, i) => `<th${i === 0 ? ' class="frz"' : (i === 3 ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead>';
+  const none = all.length ? 'No SKU on the Photoshoot list matches the search.' : 'No SKU is on the Photoshoot list.';
+  $('shrTable').innerHTML = head + '<tbody>' + (rows.map(line).join('') || `<tr><td colspan="6" class="muted" style="padding:16px">${none}</td></tr>`) + '</tbody>';
+  const atShoot = all.reduce((n, r) => n + r.allotted, 0), waiting = shrAll().filter(q => q.status === 'pending').length;
+  $('shrInfo').textContent = `${nf(all.length)} SKU(s) can be shot · ${nf(atShoot)} piece(s) at the shoot · ${nf(waiting)} request(s) waiting`
+    + (found.length > rows.length ? ` · showing the first ${nf(rows.length)} of ${nf(found.length)}: search to find the others` : '');
   ptImgFill(rows.map(r => r.sku), false, ptImgPatch);
 }
 
@@ -79175,11 +79169,33 @@ function shrOpenList() {
 }
 const shrCloseList = () => $('shrModal').classList.add('hide');
 
-/** Export: the rows the list shows now (search applied), the same words as on screen. */
+/** Export: every SKU the search leaves in (not only the rows drawn), the same words as on screen. */
 function shrExport() {
   const rows = shrSought(shrListRows()); if (!rows.length) return;
-  ptDownload('photoshoot-requests', [['When', 'SKU', 'Pieces', 'Asked by / taken by', 'For', 'Status', 'Rejected because']]
-    .concat(rows.map(r => [shrWhen(r.when), r.sku, fgiNum(r.pcs), r.who, r.what, shrKindName[r.kind], r.why])).map(line => line.map(csvCell).join(',')));
+  ptDownload('photoshoot-list', [['SKU', 'Article', 'Allotted', 'Asked, waiting', 'Rejected because']]
+    .concat(rows.map(r => [r.sku, `${r.master.subtype || r.master.articleType || ''} ${[r.master.brand, r.master.color, r.master.size].filter(Boolean).join(' · ')}`.trim(),
+      r.allotted, r.asked, r.why])).map(line => line.map(csvCell).join(',')));
+}
+
+/** The Issue tab's list for the people who decide (Ravi, 12 Dec): the requests waiting and the pieces at the shoot, with Open and
+ *  Receive back. Hidden when there is nothing, on other tabs, and for the photo shoot team, who only ask. */
+function shrIssueStripHtml() {
+  if (!shrCanDecide()) return '';
+  const waiting = shrAll().filter(q => q.status === 'pending').sort((a, b) => String(a.at).localeCompare(String(b.at)))
+    .map(q => `<div>${nf(fgiNum(q.pcs))} × <b>${esc(obUC(q.sku))}</b> asked by ${esc(shrWho(q.by))}${q.note ? ' for ' + esc(q.note) : ''} `
+      + `<button type="button" class="ghost" data-shropen="${esc(q.id)}">Open</button></div>`);
+  const out = shrAtShoot().map(r => `<div>${nf(fgiNum(r.qty))} × <b>${esc(obUC(r.sku))}</b> at the shoot with ${esc(r.issuedFor || '')} `
+    + `<button type="button" class="ghost" data-shrback="${esc(fgiRowId(r))}">Receive back</button></div>`);
+  if (!waiting.length && !out.length) return '';
+  const part = (title, lines) => (lines.length ? `<h4>${title}</h4>${lines.join('')}` : '');
+  return part('Photoshoot requests waiting', waiting) + part('Pieces at the shoot', out);
+}
+function shrDrawIssueStrip(on) {
+  const box = $('shrIssueStrip'); if (!box) return;
+  const here = on && typeof fgtShown === 'function' && fgtShown() && FGTAB.tab === 'issue';
+  const html = here ? shrIssueStripHtml() : '';
+  box.innerHTML = html;
+  box.classList.toggle('hide', !html);
 }
 
 /** On every redraw: the buttons, the list choice and the count follow the switch and the rights. */
@@ -79187,14 +79203,14 @@ function shrSync() {
   const on = shrOn();
   if ($('fgShootList')) $('fgShootList').classList.toggle('hide', !on);
   if (!on && shrListOpen()) shrCloseList();
-  if ($('fgShootReq')) $('fgShootReq').classList.toggle('hide', !(on && shrCanAsk()));
   ['fgShootAllot', 'fgShootIssue'].forEach(id => { if ($(id)) $(id).classList.toggle('hide', on); });
   const n = on && shrCanDecide() ? shrAll().filter(q => q.status === 'pending').length : 0;
   if ($('shrBadge')) { $('shrBadge').textContent = n ? String(n) : ''; $('shrBadge').classList.toggle('hide', !n); }
   shrRender();   // an open pop-up follows every approve, reject and receive back
+  shrDrawIssueStrip(on);
 }
 
-/** A press on a request, a Receive back or a request button, in the pop-up list or the article panel. */
+/** A press on a request, a Receive back or a Request button, in the card, the Issue tab's list or the article panel. */
 function shrClick(e) {
   const hit = attr => { const b = e.target && e.target.closest ? e.target.closest(`[${attr}]`) : null; return b ? b.getAttribute(attr) : null; };
   const open = hit('data-shropen'); if (open) return shrOpenDecide(open);
@@ -79202,8 +79218,7 @@ function shrClick(e) {
   const ask = hit('data-shrask'); if (ask) return shrOpenAsk(ask);
 }
 
-if ($('fgShootReq')) $('fgShootReq').onclick = () => shrOpenAsk('');
-['fgTable', 'fgtPanel', 'shrTable'].forEach(id => { if ($(id) && $(id).addEventListener) $(id).addEventListener('click', shrClick); });
+['fgTable', 'fgtPanel', 'shrTable', 'shrIssueStrip'].forEach(id => { if ($(id) && $(id).addEventListener) $(id).addEventListener('click', shrClick); });
 if ($('fgShootList')) $('fgShootList').onclick = shrOpenList;
 if ($('shrBadge')) $('shrBadge').onclick = shrOpenList;
 if ($('shrClose')) $('shrClose').onclick = shrCloseList;
@@ -81074,7 +81089,7 @@ const FGT_MOVES = 10;   // the article panel shows this many of the latest movem
 /** The tabs. views: the old page's views (the fgView choices) a tab holds. controls: the ids of the old page's controls it
  *  keeps. kpi: the movements it narrows to (FGI_KPI_ROWS). entry: the kind of stock entry its entry button opens on. */
 const FGT_TABS = [
-  { key: 'stock', label: 'Stock', views: ['stock'], controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgShootReq', 'fgShootAllot', 'fgShoot', 'fgExport', 'fgRefresh'] },
+  { key: 'stock', label: 'Stock', views: ['stock'], controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgShootAllot', 'fgShoot', 'fgExport', 'fgRefresh'] },
   { key: 'receive', label: 'Receive', views: ['flow', 'pending'], controls: ['fgQ', 'fgEntry', 'fgScan', 'fgOpening', 'fgExport', 'fgRefresh'] },
   { key: 'issue', label: 'Issue', views: ['ledger'], kpi: 'out', entry: 'ISSUE',
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgEntry', 'fgShootIssue', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
