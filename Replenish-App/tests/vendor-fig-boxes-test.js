@@ -91,5 +91,15 @@ function setup(o) {
   ok('boxes that can be pressed look pressable (hover, marked when on)', /\.vpfig:not\(\.vpfig-info\):hover/.test(CSS) && /\.vpfig\.on\{/.test(CSS));
 }
 
+/* ---- Custom orders and changing tab (12 Dec: "its not on this page") ---- */
+{
+  ok('a pressed box narrows Custom orders too, but never its History', /VP\.dueOnly && VP_PART !== 'hist' && !vpDueOnlyOk/.test(VPS) && !/VP\.tab !== 'shop' && !vpDueOnlyOk/.test(VPS));
+  ok('Custom orders draws the due boxes', /function vpCustKpis[\s\S]{0,1500}vpFigBox\('soon'[\s\S]{0,200}vpFigBox\('wait'/.test(VPS));
+  const tabs = ['vpTabBulk', 'vpTabShop', 'vpTabDone', 'vpTabVs', 'vpTabHist', 'vpTabRfd'];
+  ok('every tab button clears a pressed box', /const vpShowTab = tab => \{ VP\.tab = tab; VP\.dueOnly = ''; renderVp\(\); \}/.test(VPS)
+    && tabs.every(t => new RegExp("\\$\\('" + t + "'\\)\\)?\\.onclick = \\(\\) => vpShowTab\\(").test(VPS)));
+  ok('…and so does going in or out of History', /VP\.shopHist = !VP\.shopHist; VP\.dueOnly = '';/.test(VPS));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
