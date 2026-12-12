@@ -195,7 +195,7 @@ function lbrBoardRow(opt) {
   const band = opt.score === null ? 'low' : opt.score >= 70 ? 'good' : opt.score >= 40 ? 'watch' : 'low';
   const medal = opt.rank && opt.rank <= 3 ? ' m' + opt.rank : '';
   const print = opt.print ? `<span class="lbr-wm" style="background-image:url(${esc(lbrPrintOf(opt.print.colour))})"></span>
-    <span class="lbr-wmcap">Best print · ${esc(opt.print.name)}</span>` : '';
+    <span class="lbr-wmcap">${esc(opt.print.name)}</span>` : '';
   return `<button type="button" class="lbr-row${opt.on ? ' on' : ''}${opt.thin ? ' thin' : ''}" ${opt.pick}
     aria-label="${esc(opt.who)}, score ${opt.score === null ? 'not worked out' : opt.score}">
     ${print}
@@ -266,7 +266,7 @@ function lbrPrintOf(colour) { return LBR_PRINTS[String(colour || '').trim()] || 
 function lbrBestPrint(rows) {
   const by = new Map();
   rows.forEach(r => {
-    const name = [r.fabric, r.colour].filter(Boolean).join(' \u00b7 ');
+    const name = 'Best print \u00b7 ' + [r.fabric, r.colour].filter(Boolean).join(' \u00b7 ');
     if (!by.has(name)) by.set(name, { name, colour: r.colour, n: 0, qty: 0, late: 0 });
     const a = by.get(name);
     a.n++; a.qty += (r.delivered || 0);

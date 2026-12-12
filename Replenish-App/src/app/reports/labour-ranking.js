@@ -215,11 +215,19 @@ function lrkBoard(people) {
     <div class="lbr-split"><div class="lbr-boardcol">${board}</div>${picked ? lrkPersonCard(picked) : ''}</div>`;
 }
 
+/** The print behind a person's bar: the article and colour they did most of in these dates.
+ *  Nothing is shown for a colour we have no photo of (reports/labour-page.js holds the photos). */
+function lrkMostWorkPrint(person) {
+  const main = person.main;
+  if (!main || !lbrPrintOf(main.colour)) return null;
+  return { colour: main.colour, name: 'Most work \u00b7 ' + main.product + ' \u00b7 ' + main.colour };
+}
+
 function lrkPersonRow(p, i) {
   const what = [p.main ? p.main.product + ' \u00b7 ' + p.main.colour : '', nf(p.work) + ' jobs / days',
     nf(Math.round(p.pieces)) + ' pcs'].filter(Boolean).join(' \u00b7 ');
   return lbrBoardRow({ who: p.dept + ' \u00b7 ' + p.person, what, score: p.final, rank: p.final === null ? null : i + 1,
-    thin: p.final === null, on: LRK.pick === p.key, pick: `data-lrk="${esc(p.key)}"` });
+    print: lrkMostWorkPrint(p), thin: p.final === null, on: LRK.pick === p.key, pick: `data-lrk="${esc(p.key)}"` });
 }
 
 /** How one person was marked: each part, then every article and colour behind it. */
