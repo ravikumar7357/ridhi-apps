@@ -49,6 +49,34 @@ function fbaoSkus(o) {
   }).sort((a, b) => b.pending - a.pending || a.sku.localeCompare(b.sku));
 }
 
+/** What one SKU of an order is doing, for See SKUs (Ravi, 12 Dec: "isme ye kese mark hoga ki ye sku ship ho chuka to FBA").
+ *  Nothing is marked by hand. Sent comes from the FBA dispatches booked to this order — Ship on an FBA list, or a Finished Goods
+ *  dispatch naming it — and shows their shipment IDs; "On FBA list" is an open list made for this order (Make FBA list here).
+ *  Returns { text, tone, ships } — tone: done / part / list / ready / none. */
+function fbaoStatus(no, s) {
+  const fg = ordFgAt(no, s.sku) || {};
+  const seen = new Map();
+  (fg.docs || []).forEach(d => { if (d && d.type === 'FBA') { const k = d.shipment || (d.st === 'shipped' ? 'shipped' : 'with the FBA team'); seen.set(k, (seen.get(k) || 0) + (Number(d.qty) || 0)); } });
+  const ships = [...seen].map(([k, q]) => `${k} · ${nf(Math.round(q))} pcs`);
+  let onList = 0;
+  if (typeof fblLists === 'function') Object.values(fblLists()).forEach(l => {
+    if (!l || obUC(l.orderNo) !== no || !FBL_ALLOTTING.includes(l.status)) return;
+    Object.values(l.lines || {}).forEach(x => { if (obUC(x && x.sku) === s.sku) onList += Number(x.qty) || 0; });
+  });
+  if (s.pending <= 0) return { text: 'Sent — complete', tone: 'done', ships };
+  if (s.sent > 0) return { text: `Part sent · ${nf(s.pending)} to go${onList ? ` · ${nf(onList)} on an FBA list` : ''}`, tone: 'part', ships };
+  if (onList > 0) return { text: `On an FBA list · ${nf(onList)} pcs — waiting to ship`, tone: 'list', ships };
+  if (s.ready > 0) return { text: 'Ready in store — make an FBA list', tone: 'ready', ships };
+  return { text: 'Not in store yet', tone: 'none', ships };
+}
+const FBAO_TONE = { done: 'color:#15803d;font-weight:700', part: 'color:#1d4ed8;font-weight:700', list: 'color:#1d4ed8;font-weight:600',
+  ready: 'color:#15803d;font-weight:600', none: 'color:var(--muted)' };
+function fbaoStatusCell(no, s) {
+  const st = fbaoStatus(no, s);
+  return `<span style="${FBAO_TONE[st.tone]}">${esc(st.text)}</span>`
+    + (st.ships.length ? `<small>${st.ships.map(esc).join('<br>')}</small>` : '');
+}
+
 /** The approved Amazon orders with something still to send, AIR first, then the newest first. */
 function fbaoOrders() {
   return (SOX.rows || []).filter(fbaoIsAmazon).map(o => {
@@ -142,13 +170,16 @@ const fbaoFind = no => fbaoOrders().find(x => x.no === no);
 function fbaoSkusOpen(no) {
   const x = fbaoFind(no); if (!x) return fblvSay('fbaMsg', `${no} has nothing left to send — press Refresh.`, true);
   const rows = x.skus.map(s => `<tr><th scope="row">${esc(s.sku)}</th><td class="num">${nf(s.ordered)}</td><td class="num">${nf(s.ready)}</td>`
-    + `<td class="num">${nf(s.sent)}</td><td class="num"><b class="fbao-pend">${nf(s.pending)}</b></td><td class="num">${fbaoPct(s.sent, s.ordered)}</td></tr>`).join('');
+    + `<td class="num">${nf(s.sent)}</td><td class="num"><b class="fbao-pend">${nf(s.pending)}</b></td><td class="num">${fbaoPct(s.sent, s.ordered)}</td>`
+    + `<td>${fbaoStatusCell(x.no, s)}</td></tr>`).join('');
   ptOpenDialog({
     title: x.no, wide: true,
     subtitle: `${x.mode || '—'} · ${nf(x.skus.length)} SKU(s) · ${nf(x.ordered)} ordered · ${fbaoPct(x.sent, x.ordered)} complete`,
     html: '<div class="xlwrap" style="max-height:60vh"><table class="xl fbao-t"><thead><tr><th scope="col">SKU</th><th scope="col" class="num">Ordered</th>'
       + '<th scope="col" class="num">Ready in store</th><th scope="col" class="num">Sent to FBA</th><th scope="col" class="num">Pending</th>'
-      + `<th scope="col" class="num">Complete</th></tr></thead><tbody>${rows}</tbody></table></div>`,
+      + `<th scope="col" class="num">Complete</th><th scope="col">Status · shipment</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      + '<div class="muted" style="font-size:12.5px;margin-top:8px">Nothing is ticked by hand: a SKU counts as sent when the FBA team presses Ship on its FBA list'
+      + ' (or the store sends it to FBA naming this order). Pieces must first be received in Finished Goods with this order number.</div>',
   });
 }
 
