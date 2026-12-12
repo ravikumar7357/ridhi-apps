@@ -25,7 +25,26 @@ const CPF_PER_SIZE = /weight|dimension|length|width|height|depth|diameter|capaci
 const CPF_CACHE = { style: 'style#1.value', pattern: 'pattern#1.value', material: 'material#1.value', number_of_items: 'number_of_items#1.value', unit_count: 'unit_count#1.value', item_package_quantity: 'item_package_quantity#1.value' };
 const cpfEsc = s => String(s == null ? '' : s).replace(/[<>&"']/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[ch]));
 const cpfKey = (brand, pt) => `${brand}|${String(pt || '').toUpperCase()}`;
-const cpfBrand = () => (typeof CL !== 'undefined' && CL && CL.brandName) || (typeof cpyHsBrand === 'function' ? cpyHsBrand() : '') || '';
+/** (12 Dec 2026) The listing's brand — one rule for the profile, its card and Manufacturer: the Brand chosen in the steps (Brand = CPC →
+ *  CPC, also right after a CPC SKU is copied, before anything else is drawn); else the account (the Brand box of the one-SKU form); none
+ *  chosen in the steps: the account the template in use was downloaded from (a CPC template → CPC). Never a name left from before. */
+function cpfBrand() {
+  const cl = typeof CL !== 'undefined' && CL ? CL : {};
+  const B = typeof CW_BRANDS !== 'undefined' ? CW_BRANDS : [['Ridhi', 'SP'], ['Whimsical Corner', 'SP'], ['CPC', 'CPC']];
+  const named = n => B.find(b => b[0] === n) || null;
+  const steps = typeof clWizardOn === 'function' && clWizardOn();
+  const w = steps && cl.wb ? named(cl.wb.brandName) : null;
+  if (w) return w[0];
+  let acct = cl.brand === 'CPC' ? 'CPC' : 'SP';
+  if (steps) {
+    const pt = String(cl.pt || '').toUpperCase(), t = pt && typeof FF !== 'undefined' && FF.tpl ? FF.tpl[pt] : null;
+    const a = t && typeof ffTplAcct === 'function' ? ffTplAcct(t) : '';
+    if (a) acct = a;
+  }
+  const n = named(cl.brandName);
+  if (n && n[1] === acct) return n[0];
+  return acct === 'CPC' ? 'CPC' : 'Ridhi';
+}
 const cpfPt = () => String((typeof CL !== 'undefined' && CL && CL.pt) || '').toUpperCase();
 const cpfVal = v => { const x = Array.isArray(v) ? v[0] : v; return String(x && typeof x === 'object' ? (x.value != null ? x.value : '') : x == null ? '' : x).trim(); };
 const cpfCat = pt => (typeof cpyHsCat === 'function' ? cpyHsCat(pt) : String(pt || '').toLowerCase().replace(/_/g, ' ')).toLowerCase();
@@ -219,6 +238,7 @@ function cpfSrcOf(col, v, row) {
   const bySize = typeof ffBySize === 'function' && ffBySize(col);
   if (!v) return bySize ? { src: 'asked per size (Step 3)', kind: 'size' } : { src: 'missing — asked in Step 3', kind: 'missing' };
   if (bySize) return { src: 'typed per size', kind: 'typed' };
+  if (/^manufacturer#1\.value$/.test(bare) && typeof ffMaker === 'function' && v === ffMaker()) return { src: `from the brand (${cpfBrand()})`, kind: 'rule' };
   const pf = cpfFor(col);
   if (pf && pf.v === v) return { src: pf.src, kind: 'listings' };
   const multi = typeof ffMultiOf === 'function' ? ffMultiOf(col) : null;
@@ -276,6 +296,9 @@ function cpfViewHtml() {
   const pt = cpfPt(), tpl = typeof FF !== 'undefined' && FF.tpl ? FF.tpl[pt] : null;
   if (!pt || !tpl) return '';
   const brand = cpfBrand();
+  // (12 Dec 2026) another brand (or type) than last shown: its own profile — read when it has none, the last brand's message gone
+  if (CPF.shown && CPF.shown !== cpfKey(brand, pt)) CPF.msg = '';
+  CPF.shown = cpfKey(brand, pt);
   if (brand) cpfEnsure(brand, pt);
   const P = cpfProfile(brand, pt), rows = cpfRows(tpl);
   const busy = CPF.busy === cpfKey(brand, pt);

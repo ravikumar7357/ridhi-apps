@@ -300,12 +300,11 @@ function rxRowProblems(row, c) {
       if (cx) { run('the bullets', 'bullets', c.bullets || []); run('the description', 'desc', c.desc); run('the search terms', 'kw', c.kw, { ai: true }); }
       if (ffLine(c.hl) && typeof cpyCheck === 'function' && typeof clCpyCtx === 'function') { try { const hx = clCpyCtx(); if (hx) hs('Item Highlights', cpyCheck('hl', c.hl, hx)); } catch (e) { /* the rest */ } }
     }
-    // our lengths: what this row's own colour / size changed (the chosen text's lengths were step 2's)
+    // our lengths: every child's own (12 Dec 2026 — each child passes them all; its lengths are fitted first, text-model.js tmFitRow)
     if (typeof cqQuality === 'function') {
       try {
-        const g = x => cqQuality({ title: x.title, bullets: x.bullets, hl: x.hl, desc: x.desc, kw: x.kw }).miss, kind = m => m.replace(/\d+/g, 'N');
-        const was = new Set(g({ title: CL.title, bullets: CL.bullets, hl: ffHl(), desc: CL.desc, kw: CL.kw }).map(kind));
-        g(c).filter(m => !was.has(kind(m)) && !/^search terms/.test(m)).forEach(m => add('lengths', m));   // search terms: Check rows' own byte rule (lrKwBytes)
+        const g = x => cqQuality({ title: x.title, bullets: x.bullets, hl: x.hl, desc: x.desc, kw: x.kw }).miss;
+        g(c).filter(m => !/^search terms/.test(m)).forEach(m => add('lengths', m));   // search terms: Check rows' own byte rule (lrKwBytes)
       } catch (e) { /* the rest */ }
     }
   }

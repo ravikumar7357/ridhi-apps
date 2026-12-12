@@ -85,6 +85,8 @@ const REPORT = [];
   console.log('== 4 · the category profile: TABLECLOTH, CLOTH_NAPKIN, TOTE_BAG, DECORATIVE_PILLOW_COVER ==');
   for (const pt of ['TABLECLOTH', 'CLOTH_NAPKIN', 'TOTE_BAG', 'DECORATIVE_PILLOW_COVER']) {
     const C = await page(pt), T = TYPES[pt];
+    // (12 Dec 2026) the brand follows the template from the start: a CPC template's profile is read by itself at once — let it end first
+    for (let i = 0; i < 400 && C.getCPF().busy; i++) await wait(5);
     asked.length = 0;
     await C.cpfRefresh(T.brand, pt);
     const P = C.cpfProfile(T.brand, pt);

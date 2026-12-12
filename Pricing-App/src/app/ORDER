@@ -54,6 +54,7 @@ listing/aplus-audit.js
 listing/ip-guard.js
 listing/listing-ai.js
 listing/listing-priority.js
+listing/type-guard.js
 listing/create-listing.js
 listing/create-new.js
 listing/flat-file.js
@@ -66,6 +67,7 @@ listing/create-quality.js
 listing/print-method.js
 listing/colour-blocks.js
 listing/row-text.js
+listing/text-model.js
 listing/family-parent.js
 listing/create-wizard.js
 research/keywords.js

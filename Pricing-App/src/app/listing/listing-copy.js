@@ -817,8 +817,10 @@ function cpyCheck(field, value, ctx) {
     if (rep.length) add(`repeats title words: ${rep.join(', ')}`);
     cpyUntrue(t, f).forEach(add);
     // (3 Dec 2026, 2nd) ONE generic keyword phrase: no separators or bullets, no colour, size, seats, brand or gift line
-    if (/[|•·]/.test(t)) add('one phrase — no "|" separators');
-    if (/\d/.test(t)) add('names a size or a number');
+    // (12 Dec 2026) …unless the model every child copies writes them so (its own Item Highlights: separators, a size) — text-model.js
+    const hf = typeof tmHlFmt === 'function' ? tmHlFmt() : null;
+    if (/[|•·]/.test(t) && !(hf && hf.sep)) add('one phrase — no "|" separators');
+    if (/\d/.test(t) && !(hf && hf.num)) add('names a size or a number');
     if (/\bseats?\b|\bseater|\bpeople\b/i.test(t)) add('names the seating');
     if (/\bgifts?\b/i.test(t)) add('a gift line — keep it generic');
     cpyVocHits(t, ctx.voc).filter(h => h.sev === 'err').forEach(h => add(`another product type's word: "${h.said}" (${h.shape ? 'a shape word' : h.of + "'s"})`));
@@ -1742,6 +1744,8 @@ async function cpyRefUse(input) {
   }
   hit = cpyRefChild(hit);
   Object.assign(R, { asin: hit.asin || (hit.m && String(hit.m.asin || '').toUpperCase()) || '', sku: hit.sku, acct: hit.acct, via: hit.via || '', m: cpyRefTake(hit.m || {}), live: false, err: '' });
+  // (12 Dec 2026) a model that breaks our rules: its family's sibling that follows them all, said which (text-model.js tmRefPick)
+  if (typeof tmRefPick === 'function') { try { tmRefPick(R, hit); } catch (e) { /* the listing given */ } }
   R.what = (typeof cnProductOf === 'function' ? cnProductOf(R.m.pt) : R.m.pt).toLowerCase();
   if (!R.m.bl.length) R.err = `${R.asin || R.sku} has no bullet points in our listing cache — pick a listing with its text.`;
   R.busy = false;

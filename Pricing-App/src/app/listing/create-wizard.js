@@ -356,6 +356,7 @@ function cwStep3Html() {
 
 /* ----- the screen ----- */
 function cwDraw() {
+  if (typeof tgDraw === 'function' && !tgDraw.in) return tgDraw(cwDraw);         // (12 Dec 2026) type-guard.js
   const box = typeof $ === 'function' ? $('clPane') : null;
   if (!box) return;
   if (typeof cnS === 'function') cnS();
@@ -431,7 +432,7 @@ function cwRedrawSoon() {
     const pos = a && a.selectionStart;
     clDraw();
     if (sel && document.querySelector) { const n = document.querySelector(sel); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* not text */ } } }
-  }, 450);
+  }, typeof TG_IDLE === 'number' ? TG_IDLE : 600);
 }
 function cwInput(el) {
   const k = el.dataset.cwIn, wb = cwWb();

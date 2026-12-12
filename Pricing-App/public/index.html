@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 117 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 119 files of src/ joined into one page.
      The real, grouped source: Pricing-App/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, research, sales, inventory, reimb, listing, ads
@@ -5705,6 +5705,10 @@
   .fp-src{display:block;font-size:10.5px;line-height:1.3;color:var(--muted);margin-top:1px}
   .fp-src.fp-ask{color:var(--warn-ink,var(--warn))}
   .ff-usesku{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin-left:4px}
+  /* (12 Dec 2026) Create Listing — the model every child's text copies (text-model.js) */
+  .tm-why{font-size:12px;margin:4px 0;padding:4px 8px;border-radius:6px;background:var(--panel-2,rgba(0,0,0,.03))}
+  .tm-why.ff-ok{color:var(--ok)}
+  .tm-why.ff-warn{color:var(--warn-ink,var(--warn))}
   .ff-usesku button,[data-ff-paroffer]{min-height:0;padding:1px 8px;font-size:11.5px}
   [data-ff-parnote]{display:block;font-size:11px;margin-top:2px}
   .ff-skuc .ff-auto{flex:none;font-size:10.5px;padding:0 5px;border-radius:8px;border:1px solid var(--line);line-height:16px}
@@ -47330,7 +47334,137 @@ function prIm(brand, item) {
   let own = [];
   try { own = typeof imProblems === 'function' ? imProblems(item, brand).slice() : []; } catch (e) { own = []; }
   return prOf(brand, item.sku, prAmzOf(brand, item).concat(own)).k;
-}/* ============================== FILE: src/app/listing/create-listing.js ============================== */
+}/* ============================== FILE: src/app/listing/type-guard.js ============================== */
+/**
+ * Create Listing — typing is never interrupted (12 Dec 2026). Every box of Create Listing (step 3's price, measurement and weight boxes,
+ * "Fill for all rows", a row's own boxes, block price / qty, the Parent SKU box, the wizard's boxes).
+ *
+ * The cause it fixes: step 3 was drawn again 400 ms after every key (ffChanged → ffRedraw replaces #ffBox), and other reads finishing
+ * (the family's measurements, the category profile, the draft) drew the page again while a box was being typed in. A box that became
+ * complete moved into the closed "Filled automatically" fold, so the focus fell to the page, the next keys were lost and the page jumped.
+ *
+ * The rule, in one place:
+ * 1. While a key was pressed in the last TG_IDLE ms, nothing is drawn: every draw asked for waits (tgDraw queues it).
+ * 2. The waiting draws run when typing stops for TG_IDLE ms, when the box is left (blur / Tab / a click elsewhere — after the click), or
+ *    on Enter.
+ * 3. Every draw (clDraw, cwDraw, ffRedraw) goes through tgDraw: the box being typed in gets its focus, its cursor and its place on the
+ *    screen back (the page scrolls by what moved above it), so a note appearing above never moves it.
+ * 4. A half-typed number ("12.", ".5") is allowed while typing; it is tidied when the box is left or Enter is pressed (12, 0.5).
+ * The box being typed in also keeps its place in step 3's panel until it is left (flat-file.js ffFaSplit pin).
+ */
+const TG_IDLE = 600;
+const TG = { lastKey: 0, last: 0, q: new Set(), t: 0, down: false, after: false, chose: 0 };
+
+// a box text is typed in (not a tick box, a dropdown or a button)
+const tgIsText = a => !!a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|file|range|color|image|hidden)$/i.test(a.type || 'text')));
+/** A Create Listing box text is typed in (inside #clPane). */
+function tgMine(a) {
+  if (!tgIsText(a) || typeof document === 'undefined' || !document.getElementById) return false;
+  const p = document.getElementById('clPane');
+  return !!(p && p.contains && p.contains(a));
+}
+/** A key was pressed in a Create Listing box in the last TG_IDLE ms and the box still has the focus. */
+function tgTyping() {
+  if (typeof document === 'undefined') return false;
+  return Date.now() - TG.last < TG_IDLE - 15 && tgMine(document.activeElement);
+}
+const tgEsc = v => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(v) : String(v).replace(/["\\]/g, '\\$&'));
+/** How to find the same box after a draw: its tag and all its data-* attributes (and its id). */
+function tgSel(a) {
+  const parts = [];
+  [...(a.attributes || [])].forEach(at => { if (/^data-/.test(at.name)) parts.push(`[${at.name}="${tgEsc(at.value)}"]`); });
+  if (a.id) parts.push('#' + tgEsc(a.id));
+  return parts.length ? { tag: a.tagName.toLowerCase(), parts } : null;
+}
+function tgFind(s) {
+  if (!s || !document.querySelector) return null;
+  const all = document.querySelectorAll(s.tag + s.parts.join(''));
+  if (all.length === 1) return all[0];
+  if (all.length > 1) return null;
+  // an attribute that changed in the draw (a box now filling two columns): the first attribute that finds exactly one box
+  for (const p of s.parts) { const l = document.querySelectorAll(s.tag + p); if (l.length === 1) return l[0]; }
+  return null;
+}
+/** Draw through the guard: held while typing; otherwise drawn with the box being typed in kept as it was (focus, cursor, place). */
+function tgDraw(fn) {
+  if (tgDraw.in) return fn();
+  const dom = typeof document !== 'undefined' && !!document.querySelector;
+  if (dom && tgTyping()) { TG.q.add(fn); tgArm(); return null; }
+  const a = dom ? document.activeElement : null, st = dom && tgMine(a) ? tgState(a) : null;
+  let r;
+  tgDraw.in = true;
+  try { r = fn(); } finally { tgDraw.in = false; }
+  TG.q.delete(fn);
+  if (st) tgBack(st);
+  return r;
+}
+function tgState(a) {
+  let s = null, e = null, dir = 'none';
+  try { s = a.selectionStart; e = a.selectionEnd; dir = a.selectionDirection || 'none'; } catch (x) { /* not text */ }
+  // a draw from a click / a choice the person just made ("Use RTC148-001?") may change the box; a draw from typing or a read finishing never
+  const ev = typeof window !== 'undefined' ? window.event : null, chose = !!(ev && /^(?:click|change|keydown|submit)$/.test(ev.type)) || TG.chose > TG.lastKey;
+  return { sel: tgSel(a), s, e, dir, top: a.getBoundingClientRect ? a.getBoundingClientRect().top : 0, val: a.value, chose };
+}
+// the box back: focus (no scroll), the value as typed, the cursor, its place on the screen
+function tgBack(st) {
+  const n = tgFind(st.sel);
+  if (!n) return;
+  if (n !== document.activeElement) { try { n.focus({ preventScroll: true }); } catch (x) { n.focus(); } }
+  // the value as typed — the box being typed in is the person's (an emptied box never gets the automatic value back under the cursor);
+  // a value a click / a choice changed on purpose (a button's "Use RTC148-001") is kept, the cursor at its end
+  const same = !st.chose || n.value === st.val || n.value.trim() === String(st.val || '').trim();
+  if (same && n.value !== st.val) n.value = st.val;
+  if (st.s != null) { try { if (same) n.setSelectionRange(st.s, st.e, st.dir); else n.setSelectionRange(n.value.length, n.value.length); } catch (x) { /* not text */ } }
+  const dy = n.getBoundingClientRect ? n.getBoundingClientRect().top - st.top : 0;
+  if (Math.abs(dy) >= 1 && typeof window !== 'undefined' && window.scrollBy) window.scrollBy(0, dy);
+}
+/** A draw for when typing stops (TG_IDLE ms), the box is left, or Enter. */
+function tgSoon(fn) { TG.q.add(fn); tgArm(); }
+function tgArm() { clearTimeout(TG.t); TG.t = setTimeout(tgFlush, Math.max(0, TG_IDLE - (Date.now() - TG.last))); }
+function tgFlush() {
+  if (!TG.q.size) return;
+  if (tgTyping()) return tgArm();
+  if (TG.down) { TG.after = true; return; }                         // a click under way: after it (its button is not drawn away)
+  // the whole page holds step 3 too: one draw
+  const q = [...TG.q], whole = q.find(f => typeof clDraw === 'function' && f === clDraw) || q.find(f => typeof cwDraw === 'function' && f === cwDraw);
+  TG.q.clear();
+  (whole ? [whole] : q).forEach(f => { try { tgDraw(f); } catch (e) { console.error('Create Listing could not be drawn', e); } });
+}
+// "12." → "12", ".5" → "0.5" (a number only: digits and one dot)
+function tgTidy(a) {
+  if (!a || a.tagName !== 'INPUT') return false;
+  const v = String(a.value || ''), m = v.match(/^\s*(\d*)\.(\d*)\s*$/);
+  if (!m || (!m[1] && !m[2])) return false;
+  const t = m[2] ? `${m[1] || '0'}.${m[2]}` : m[1];
+  if (t === v) return false;
+  a.value = t;
+  try { a.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) { /* saved with the next key */ }
+  return true;
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('input', e => { if (tgMine(e.target)) TG.last = TG.lastKey = Date.now(); }, true);
+  // a click / a choice (a button, a tick box, a dropdown) after the last key: the draw it asks for may change the box
+  const chose = e => { if (!tgIsText(e.target)) TG.chose = Date.now() + 1; };
+  document.addEventListener('click', chose, true);
+  document.addEventListener('change', chose, true);
+  document.addEventListener('focusout', e => {
+    if (tgDraw.in || !tgMine(e.target)) return;
+    tgTidy(e.target);
+    TG.last = 0;
+    setTimeout(tgFlush, 0);                                         // the next box has the focus by then: it keeps it
+  }, true);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !tgMine(e.target) || e.target.tagName === 'TEXTAREA') return;
+    tgTidy(e.target);
+    TG.last = 0;
+    setTimeout(tgFlush, 0);
+  }, true);
+  document.addEventListener('pointerdown', () => { TG.down = true; }, true);
+  const up = () => { TG.down = false; if (TG.after) { TG.after = false; setTimeout(tgFlush, 0); } };
+  document.addEventListener('pointerup', up, true);
+  document.addEventListener('pointercancel', up, true);
+}
+/* ============================== FILE: src/app/listing/create-listing.js ============================== */
 /* ================= LISTING · CREATE LISTING & PRE-SUBMIT CHECK (roadmap #8, 20 Nov 2026) =================
  * Screen: Listing → 1 · Fix & improve → Create Listing (#paneCreate / #clPane, drawn whole here). Same cards and buttons as the
  *       other Listing pages. Nothing runs when the screen opens: every read, check and send is a person's click.
@@ -48232,6 +48366,8 @@ function clAiHtml(field) {
     + `<div class="ai-a"><button type="button" class="sp-main" data-cl="aiuse" data-cl-f="${field}">Use it</button><span class="muted ai-hint">Fills the box — the checks follow it.</span></div><div class="ai-foot muted">${clEsc(line)}</div></div>`;
 }
 function clDraw() {
+  // (12 Dec 2026) never while a box is being typed in; the box keeps its focus, cursor and place (type-guard.js)
+  if (typeof tgDraw === 'function' && !tgDraw.in) return tgDraw(clDraw);
   if (clWizardOn()) return cwDraw();
   const box = typeof $ === 'function' ? $('clPane') : null;
   if (!box) return;
@@ -48328,7 +48464,7 @@ function clInput(el) {
   clDraftSoon();
   // the checks follow at once; the box being typed in keeps its place (drawn again only when typing stops)
   clearTimeout(clInput.t);
-  clInput.t = setTimeout(() => { const a = typeof document !== 'undefined' ? document.activeElement : null; const sel = a && a.dataset ? (a.dataset.clIn ? `[data-cl-in="${a.dataset.clIn}"]${a.dataset.clI ? `[data-cl-i="${a.dataset.clI}"]` : ''}` : a.dataset.clField ? `[data-cl-field="${a.dataset.clField}"]` : '') : ''; const pos = a && a.selectionStart; clDraw(); if (sel && document.querySelector) { const n = document.querySelector(sel); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* not a text box */ } } } }, 500);
+  clInput.t = setTimeout(() => { const a = typeof document !== 'undefined' ? document.activeElement : null; const sel = a && a.dataset ? (a.dataset.clIn ? `[data-cl-in="${a.dataset.clIn}"]${a.dataset.clI ? `[data-cl-i="${a.dataset.clI}"]` : ''}` : a.dataset.clField ? `[data-cl-field="${a.dataset.clField}"]` : '') : ''; const pos = a && a.selectionStart; clDraw(); if (sel && document.querySelector) { const n = document.querySelector(sel); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* not a text box */ } } } }, typeof TG_IDLE === 'number' ? TG_IDLE : 600);
   return null;
 }
 /** SEARCH TERMS SUGGESTED (27 Nov 2026): THE ONE SUGGESTION-WORDS RULE (listing-rules.js lrSuggestWords) on the search terms in the box —
@@ -51340,6 +51476,8 @@ function ffContent(row) {
     // (11 Dec 2026, 2nd) only what we sell: a size list → this row's colour's sizes, a sentence naming another colour / size we do not sell
     // here → our own sentence for this row; the parent names no single colour or size (row-text.js rxGuard). The writing is not changed.
     if (typeof rxGuard === 'function') { try { base = rxGuard(base, row, rowSwap); } catch (e) { /* as it is; Check rows says so */ } }
+    // (12 Dec 2026) every length ours: bullets 300–450, description 800+, Item Highlights 100–125 — true sentences only (text-model.js)
+    if (typeof tmFitRow === 'function') { try { base = tmFitRow(base, row, rowSwap); } catch (e) { /* as it is; Check rows says so */ } }
     FF.cmemo.set(k, base);
     if (FF.cmemo.size > 2000) FF.cmemo.delete(FF.cmemo.keys().next().value);
   }
@@ -51967,7 +52105,8 @@ const ffNeedWords = n => (n.partial ? 'Partial update — only the filled column
 const ffParentFills = (tpl, col, cc) => col.req === 'required' && (tpl && tpl.rules ? true : FF_CORE_PARENT.includes(cc.k));
 /* ----- SMART DEFAULTS for the template's red cells (shown in "Fill for all rows", each changeable) ----- */
 const FF_MAKER = { CPC: 'Cotton Print Club', Ridhi: 'Ridhi', 'Whimsical Corner': 'The Whimsical Corner' };
-const ffMaker = () => FF_MAKER[CL.brandName] || CL.brandName || (CL.brand === 'CPC' ? 'Cotton Print Club' : '');
+// (12 Dec 2026) from the listing's brand (category-profile.js cpfBrand): CPC → Cotton Print Club, Ridhi → Ridhi — never empty
+const ffMaker = () => { const b = typeof cpfBrand === 'function' ? cpfBrand() : CL.brandName; return FF_MAKER[b] || b || (CL.brand === 'CPC' ? 'Cotton Print Club' : ''); };
 const ffProductWord = () => (typeof cwWb === 'function' && CL.wb && cwWb().product) || (typeof cnProductOf === 'function' ? cnProductOf(ffPt()) : '') || '';
 const ffPatternWord = () => (typeof cnName === 'function' ? cnName((CL.wb && CL.wb.design) || '') : String((CL.wb && CL.wb.design) || ''));
 /** A value Sellora can give a red cell by itself — never a fact it does not have (no weight, no shipping template, no theme guessed). */
@@ -52205,12 +52344,24 @@ const ffFaSizesEmpty = e => Object.values(e.sizes || {}).filter(x => !String(x.v
 // A value that does not look right: not in the template's own list (a free-text column or a price list of commands never counts)
 const ffFaOdd = e => { const c = e.col; return !e.bySize && !!c.valid && !c.loose && !ffCmdOnly(c) && [...e.vals].some(v => v !== '' && !c.valid.includes(v)); };
 const ffFaHas = e => (e.bySize ? ffFaSizesEmpty(e) < Object.keys(e.sizes || {}).length : [...e.vals].some(v => String(v).trim() !== ''));
+// The panel entry (its column) whose box has the focus
+function ffFaPinned() {
+  if (typeof document === 'undefined' || !document.activeElement || !document.activeElement.closest) return '';
+  const a = document.activeElement, i = a.closest('[data-ff-fa]');
+  return i && a.matches && a.matches('input,textarea') ? i.dataset.ffFa || '' : '';
+}
 /** The panel's entries in three: { need (the person's — on top), auto (filled by Sellora — folded), opt (not asked, empty — folded) }. */
-function ffFaSplit(F) {
+function ffFaSplit(F, o) {
   const groups = ffFillGroups(F.cols), out = { need: [], auto: [], opt: [] };
   const hasIW = groups.some(ffIsItemW);
+  // (12 Dec 2026) drawing the panel: the entry whose box is being typed in stays where it is (a box that became complete is not moved into
+  // the closed "Filled automatically" fold under the person's cursor) — it moves when the box is left (type-guard.js)
+  const pin = o && o.pin ? ffFaPinned() : '';
   groups.forEach(e => {
     let need;
+    // the entry being typed in: in the part it was in at the last draw ("needs you" or the open "Filled automatically")
+    const was = pin && pin === e.col.name && FF.faWhere ? FF.faWhere[pin] : '';
+    if (was && out[was]) { out[was].push(e); return; }
     // the package weight follows the Item Weight of its size: only the Item Weight is asked (unless the template has none)
     if (e.bySize) need = ffIsPkgW(e) && hasIW ? false : e.empty > 0 || (ffIsItemW(e) && ffFaSizesEmpty(e) > 0);
     else need = e.empty > 0 || ffFaOdd(e) || (ffCareCol(e.col) && !ffFaHas(e));
@@ -52218,6 +52369,14 @@ function ffFaSplit(F) {
     else if (ffFaHas(e)) out.auto.push(e);
     else out.opt.push(e);
   });
+  // …and the panel keeps its order while a box in it is being typed in (empty entries are listed first: a box just filled would slide down)
+  if (o && o.pin) {
+    const was = FF.faNeed || [];
+    if (pin && was.includes(pin)) { const at = n => { const k = was.indexOf(n); return k < 0 ? 1e6 : k; }; out.need = out.need.map((e, k) => [e, k]).sort((a, b) => at(a[0].col.name) - at(b[0].col.name) || a[1] - b[1]).map(x => x[0]); }
+    FF.faNeed = out.need.map(e => e.col.name);
+    FF.faWhere = {};
+    ['need', 'auto', 'opt'].forEach(k => out[k].forEach(e => { FF.faWhere[e.col.name] = k; }));
+  }
   return out;
 }
 /** Each child's value of an entry, by size: { text: "120 / 60 / 60", title } — one value per size; else "each row its own — …". */
@@ -52326,7 +52485,7 @@ function ffComboClose() {
 function ffFillAllHtml(tpl, rows, F) {
   F = F || ffFillCols(tpl, rows);
   if (!F.cols.length && !F.red) return '';
-  const s = ffS(), S = ffFaSplit(F);
+  const s = ffS(), S = ffFaSplit(F, { pin: true });
   const dot = on => (on ? '<span class="ff-dot" title="Empty — shows red in Excel"></span>' : '');
   // auto: in the folded list — rows that differ show their values per size beside the box (never "mixed")
   const ctl = (e, auto) => {
@@ -52951,7 +53110,8 @@ function ffHtml(o) {
   const sq = ffSeqPreview(s.startSku, 0);
   const field = (label, sub, box, after, attrs) => `<div class="ff-skf"${attrs || ''}><span class="ff-skf-l">${label}${sub ? ` <small class="muted">${sub}</small>` : ''}</span>${box}${after || ''}</div>`;
   const step3 = `<div class="cn-step"><div class="cn-sh">3 · SKUs</div><div class="ff-sk-grid" data-ff-skgrid>`
-    + (typeof fpStep3Html === 'function' ? fpStep3Html() : '')                     // (11 Dec 2026, 3rd) the existing parent the rows go under
+    + (typeof fpStep3Html === 'function' ? fpStep3Html() : '')
+    + (typeof tmWhyHtml === 'function' ? tmWhyHtml() : '')                         // (12 Dec 2026) the model every row's text copies (text-model.js)                     // (11 Dec 2026, 3rd) the existing parent the rows go under
     + (hasPar ? field('Parent SKU', 'exactly as typed — never part of a child SKU', inp('parentSku', parRow ? parRow.sku || '' : s.parentSku || '', 'e.g. ' + (ffParentOffer() || 'RTCMARIGOLD-P'), 200), ffParentAfterHtml(parRow)) : '')
     + (kidRows.length ? field('Starting SKU', 'optional — the rows get it, then +1 each', `<span class="ff-skf-in">${inp('startSku', s.startSku || '', 'e.g. CPCDH-003', 200)}<button type="button" class="${sq.skus.length ? 'sp-main' : 'ghost im-b'}" data-ff="seqapply"${sq.skus.length ? '' : ' disabled'} style="width:auto;padding:3px 14px">Apply</button></span>`, ffSeqLineHtml(sq) + (ffLine(s.startSku) && ffSkuNew(s.startSku) !== ffLine(s.startSku) ? ffUseSkuHtml('start', ffSkuNew(s.startSku)) : ''), ' data-ff-startsku') : '')
     + '</div>'
@@ -53003,6 +53163,7 @@ function ffHtml(o) {
 // time anything redrew it: a price typed, Check rows, a template or draft read finishing). Anything that cannot be drawn: the whole screen.
 function ffRedraw() {
   if (typeof document === 'undefined' || !document.getElementById) return null;
+  if (typeof tgDraw === 'function' && !tgDraw.in) return tgDraw(ffRedraw);       // (12 Dec 2026) type-guard.js
   const box = document.getElementById('ffBox');
   if (!box) return typeof clDraw === 'function' ? clDraw() : null;
   const wizard = typeof clWizardOn === 'function' && clWizardOn();
@@ -53034,7 +53195,13 @@ function ffPaint() {
 }
 
 /* ----- typing, clicks, keys ----- */
-function ffChanged(redraw) { FF.memo.k = ''; ffDraftSoon(); clearTimeout(ffChanged.t); ffChanged.t = setTimeout(ffRedraw, redraw ? 0 : 400); }
+// (12 Dec 2026) typing: step 3 is drawn again only when typing stops (600 ms), the box is left or Enter — never while typing, and the box
+// keeps its focus, cursor and place (type-guard.js). A click / a choice: at once.
+function ffChanged(redraw) {
+  FF.memo.k = ''; ffDraftSoon(); clearTimeout(ffChanged.t);
+  if (!redraw && typeof tgSoon === 'function') return tgSoon(ffRedraw);
+  ffChanged.t = setTimeout(ffRedraw, redraw ? 0 : 600);
+}
 function ffInput(el) {
   const s = ffS(), d = el.dataset;
   if (d.ffIn === 'round') { try { if (typeof localStorage !== 'undefined') { if (el.value.trim()) localStorage.setItem(FF_ROUND_KEY, el.value); else localStorage.removeItem(FF_ROUND_KEY); } } catch (e) { /* this draft only */ } }
@@ -53877,6 +54044,9 @@ function fySkeleton(kids, pick) {
   const gl = [...groups.values()].sort((a, b) => b.rows.length - a.rows.length || b.heads.filter(Boolean).length - a.heads.filter(Boolean).length || b.n - a.n);
   let model = pick ? rows.find(r => r.m.sku === pick) : null;
   const picked = !!model;
+  // (12 Dec 2026) the copied SKU when it follows our rules, else the sibling that follows them all — and why (text-model.js tmPick)
+  let tm = null;
+  if (!model && typeof tmPick === 'function') { try { const p = tmPick(rows, gl); if (p) { tm = p.why; model = p.model; } } catch (e) { tm = null; } }
   if (!model) {
     // the default model: the majority group — a child of it with no other product's words first, then the copied SKU, then the fullest text
     const g0 = gl[0], clean = g0.rows.filter(r => !r.wrong.length), pool = clean.length ? clean : g0.rows;
@@ -53884,7 +54054,7 @@ function fySkeleton(kids, pick) {
   }
   const group = gl.find(g => g.rows.includes(model));
   const same = k => rows.filter(r => r[k] === model[k]).length;
-  return { n: rows.length, rows, groups: gl, model, group, picked, heads: model.heads.slice(), title: { tpl: model.title, same: same('title') },
+  return { n: rows.length, rows, groups: gl, model, group, picked, tm, heads: model.heads.slice(), title: { tpl: model.title, same: same('title') },
     desc: { tpl: model.desc, same: same('desc'), paras: fyParas(model.m.d).map(p => fyGeneral(p, model.f)) },
     bullets: model.bl.map(b => { const h = fyHead(b); return { head: h ? h.raw : '', body: fyGeneral(h ? h.body : b, model.f) }; }),
     hl: fyGeneral(fyHlOf(model.m), model.f), kw: fyGeneral(model.m.kw, model.f) };
@@ -54055,7 +54225,13 @@ async function fyPrepare() {
   // the AI's when it passed the checks); without it, the model's with the facts swapped
   const hl0 = fyHlOf(md);
   CL.fyHl = '';
-  if (CL.ai && CL.ai.hl && CL.ai.hl.text) CL.fyHl = CL.ai.hl.text;
+  // (12 Dec 2026) DITTO: the model's own Item Highlights first — its parts in its order, only our values swapped (text-model.js); the
+  // writing's (below) when the model has none or its copy would repeat the title
+  let ditto = '';
+  if (hl0) { try { const F = typeof clF === 'function' ? clF() : null; ditto = F && typeof aiTextSwap === 'function' ? aiTextSwap(hl0, F, 'Item Highlights').value : hl0; } catch (e) { ditto = hl0; } }
+  if (ditto && typeof cpyHlRepeats === 'function' && cpyHlRepeats(ditto, (CL.ai && CL.ai.title && CL.ai.title.text) || CL.title).length) ditto = '';
+  if (ditto && CL.ai) { CL.fyHl = ditto; CL.ai.hl = { text: ditto, by: 'model', fixed: [], left: [] }; }
+  else if (CL.ai && CL.ai.hl && CL.ai.hl.text) CL.fyHl = CL.ai.hl.text;
   else if (CL.ai && rules.hl && rules.hl.text) { CL.ai.hl = rules.hl; CL.fyHl = rules.hl.text; }
   else if (hl0) { try { const F = typeof clF === 'function' ? clF() : null; CL.fyHl = F && typeof aiTextSwap === 'function' ? aiTextSwap(hl0, F, 'Item Highlights').value : hl0; } catch (e) { CL.fyHl = hl0; } }
   // (4 Dec 2026) Item Highlights never repeat a word of the title: the model's own (the last fallback) is not used when it does
@@ -54307,7 +54483,7 @@ function fyCardHtml() {
   const newWrong = mine.length ? `<div class="fy-wrong" data-fy-wrong-new><b>In the new child</b>${mine.map(w => `<div class="ff-warn">⚠ ${fyEsc(w.msg)} <small class="muted">"${fyEsc(w.sentence.length > 110 ? w.sentence.slice(0, 110) + '…' : w.sentence)}" → "${fyEsc(fyRulesSentence(w.f === 'bullets' ? (fyHead(fyBl(fyNewText().bullets)[w.i]) || {}).key : ''))}"</small> ${fyReplBtn(w)}</div>`).join('')}</div>` : '';
   const cmp = sk.rows.length ? `<details class="fy-cmpbox" data-fy-cmp><summary>Compare with siblings</summary>${fyCompareTable(fyStep2Cols(sk))}</details>` : '';
   return `<div class="cw-card fy-card" data-fy-card>${head}${sw}`
-    + busy + sum + srcOdd + opts + skel + heads + fam + newWrong + note + (fySeatPt() ? fySeatsHtml() : '') + cmp + '</div>';
+    + busy + sum + (typeof tmWhyHtml === 'function' ? tmWhyHtml() : '') + srcOdd + opts + skel + heads + fam + newWrong + note + (fySeatPt() ? fySeatsHtml() : '') + cmp + '</div>';
 }
 // step 2's compare: the new child's prepared (or chosen) text next to the model and one more sibling
 function fyStep2Cols(sk) {
@@ -55456,8 +55632,10 @@ function cpyCheck(field, value, ctx) {
     if (rep.length) add(`repeats title words: ${rep.join(', ')}`);
     cpyUntrue(t, f).forEach(add);
     // (3 Dec 2026, 2nd) ONE generic keyword phrase: no separators or bullets, no colour, size, seats, brand or gift line
-    if (/[|•·]/.test(t)) add('one phrase — no "|" separators');
-    if (/\d/.test(t)) add('names a size or a number');
+    // (12 Dec 2026) …unless the model every child copies writes them so (its own Item Highlights: separators, a size) — text-model.js
+    const hf = typeof tmHlFmt === 'function' ? tmHlFmt() : null;
+    if (/[|•·]/.test(t) && !(hf && hf.sep)) add('one phrase — no "|" separators');
+    if (/\d/.test(t) && !(hf && hf.num)) add('names a size or a number');
     if (/\bseats?\b|\bseater|\bpeople\b/i.test(t)) add('names the seating');
     if (/\bgifts?\b/i.test(t)) add('a gift line — keep it generic');
     cpyVocHits(t, ctx.voc).filter(h => h.sev === 'err').forEach(h => add(`another product type's word: "${h.said}" (${h.shape ? 'a shape word' : h.of + "'s"})`));
@@ -56381,6 +56559,8 @@ async function cpyRefUse(input) {
   }
   hit = cpyRefChild(hit);
   Object.assign(R, { asin: hit.asin || (hit.m && String(hit.m.asin || '').toUpperCase()) || '', sku: hit.sku, acct: hit.acct, via: hit.via || '', m: cpyRefTake(hit.m || {}), live: false, err: '' });
+  // (12 Dec 2026) a model that breaks our rules: its family's sibling that follows them all, said which (text-model.js tmRefPick)
+  if (typeof tmRefPick === 'function') { try { tmRefPick(R, hit); } catch (e) { /* the listing given */ } }
   R.what = (typeof cnProductOf === 'function' ? cnProductOf(R.m.pt) : R.m.pt).toLowerCase();
   if (!R.m.bl.length) R.err = `${R.asin || R.sku} has no bullet points in our listing cache — pick a listing with its text.`;
   R.busy = false;
@@ -57075,7 +57255,26 @@ const CPF_PER_SIZE = /weight|dimension|length|width|height|depth|diameter|capaci
 const CPF_CACHE = { style: 'style#1.value', pattern: 'pattern#1.value', material: 'material#1.value', number_of_items: 'number_of_items#1.value', unit_count: 'unit_count#1.value', item_package_quantity: 'item_package_quantity#1.value' };
 const cpfEsc = s => String(s == null ? '' : s).replace(/[<>&"']/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[ch]));
 const cpfKey = (brand, pt) => `${brand}|${String(pt || '').toUpperCase()}`;
-const cpfBrand = () => (typeof CL !== 'undefined' && CL && CL.brandName) || (typeof cpyHsBrand === 'function' ? cpyHsBrand() : '') || '';
+/** (12 Dec 2026) The listing's brand — one rule for the profile, its card and Manufacturer: the Brand chosen in the steps (Brand = CPC →
+ *  CPC, also right after a CPC SKU is copied, before anything else is drawn); else the account (the Brand box of the one-SKU form); none
+ *  chosen in the steps: the account the template in use was downloaded from (a CPC template → CPC). Never a name left from before. */
+function cpfBrand() {
+  const cl = typeof CL !== 'undefined' && CL ? CL : {};
+  const B = typeof CW_BRANDS !== 'undefined' ? CW_BRANDS : [['Ridhi', 'SP'], ['Whimsical Corner', 'SP'], ['CPC', 'CPC']];
+  const named = n => B.find(b => b[0] === n) || null;
+  const steps = typeof clWizardOn === 'function' && clWizardOn();
+  const w = steps && cl.wb ? named(cl.wb.brandName) : null;
+  if (w) return w[0];
+  let acct = cl.brand === 'CPC' ? 'CPC' : 'SP';
+  if (steps) {
+    const pt = String(cl.pt || '').toUpperCase(), t = pt && typeof FF !== 'undefined' && FF.tpl ? FF.tpl[pt] : null;
+    const a = t && typeof ffTplAcct === 'function' ? ffTplAcct(t) : '';
+    if (a) acct = a;
+  }
+  const n = named(cl.brandName);
+  if (n && n[1] === acct) return n[0];
+  return acct === 'CPC' ? 'CPC' : 'Ridhi';
+}
 const cpfPt = () => String((typeof CL !== 'undefined' && CL && CL.pt) || '').toUpperCase();
 const cpfVal = v => { const x = Array.isArray(v) ? v[0] : v; return String(x && typeof x === 'object' ? (x.value != null ? x.value : '') : x == null ? '' : x).trim(); };
 const cpfCat = pt => (typeof cpyHsCat === 'function' ? cpyHsCat(pt) : String(pt || '').toLowerCase().replace(/_/g, ' ')).toLowerCase();
@@ -57269,6 +57468,7 @@ function cpfSrcOf(col, v, row) {
   const bySize = typeof ffBySize === 'function' && ffBySize(col);
   if (!v) return bySize ? { src: 'asked per size (Step 3)', kind: 'size' } : { src: 'missing — asked in Step 3', kind: 'missing' };
   if (bySize) return { src: 'typed per size', kind: 'typed' };
+  if (/^manufacturer#1\.value$/.test(bare) && typeof ffMaker === 'function' && v === ffMaker()) return { src: `from the brand (${cpfBrand()})`, kind: 'rule' };
   const pf = cpfFor(col);
   if (pf && pf.v === v) return { src: pf.src, kind: 'listings' };
   const multi = typeof ffMultiOf === 'function' ? ffMultiOf(col) : null;
@@ -57326,6 +57526,9 @@ function cpfViewHtml() {
   const pt = cpfPt(), tpl = typeof FF !== 'undefined' && FF.tpl ? FF.tpl[pt] : null;
   if (!pt || !tpl) return '';
   const brand = cpfBrand();
+  // (12 Dec 2026) another brand (or type) than last shown: its own profile — read when it has none, the last brand's message gone
+  if (CPF.shown && CPF.shown !== cpfKey(brand, pt)) CPF.msg = '';
+  CPF.shown = cpfKey(brand, pt);
   if (brand) cpfEnsure(brand, pt);
   const P = cpfProfile(brand, pt), rows = cpfRows(tpl);
   const busy = CPF.busy === cpfKey(brand, pt);
@@ -59250,12 +59453,11 @@ function rxRowProblems(row, c) {
       if (cx) { run('the bullets', 'bullets', c.bullets || []); run('the description', 'desc', c.desc); run('the search terms', 'kw', c.kw, { ai: true }); }
       if (ffLine(c.hl) && typeof cpyCheck === 'function' && typeof clCpyCtx === 'function') { try { const hx = clCpyCtx(); if (hx) hs('Item Highlights', cpyCheck('hl', c.hl, hx)); } catch (e) { /* the rest */ } }
     }
-    // our lengths: what this row's own colour / size changed (the chosen text's lengths were step 2's)
+    // our lengths: every child's own (12 Dec 2026 — each child passes them all; its lengths are fitted first, text-model.js tmFitRow)
     if (typeof cqQuality === 'function') {
       try {
-        const g = x => cqQuality({ title: x.title, bullets: x.bullets, hl: x.hl, desc: x.desc, kw: x.kw }).miss, kind = m => m.replace(/\d+/g, 'N');
-        const was = new Set(g({ title: CL.title, bullets: CL.bullets, hl: ffHl(), desc: CL.desc, kw: CL.kw }).map(kind));
-        g(c).filter(m => !was.has(kind(m)) && !/^search terms/.test(m)).forEach(m => add('lengths', m));   // search terms: Check rows' own byte rule (lrKwBytes)
+        const g = x => cqQuality({ title: x.title, bullets: x.bullets, hl: x.hl, desc: x.desc, kw: x.kw }).miss;
+        g(c).filter(m => !/^search terms/.test(m)).forEach(m => add('lengths', m));   // search terms: Check rows' own byte rule (lrKwBytes)
       } catch (e) { /* the rest */ }
     }
   }
@@ -59362,6 +59564,314 @@ function rxCostNote() {
 }
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('click', e => { const el = e.target && e.target.closest ? e.target.closest('[data-rx="fix"]') : null; if (el && !el.disabled && !RX.busy) { const p = rxFix(); if (typeof ffRedraw === 'function') ffRedraw(); return p; } return null; });
+}
+/* ============================== FILE: src/app/listing/text-model.js ============================== */
+/* ================= LISTING · CREATE LISTING — EVERY CHILD'S TEXT = A DITTO COPY OF A GOOD MODEL (12 Dec 2026) =================
+ * New AND Existing listing, every category, every child.
+ * 1 THE MODEL: the SKU in "Copy from this SKU" (Existing listing: the family's text is written from it — family-format.js fySkeleton) or
+ *   the Reference ASIN (New listing: its format — listing-copy.js cpyRefUse / cpyFmtFor). Each child's title, bullets, description, Item
+ *   Highlights and search terms are the model's, part for part, with only OUR values swapped in (colour, size, shape, pack …): the swap
+ *   every row already has (flat-file.js ffContent: listing-ai.js aiTitleAutoFix / aiTextSwap, listing-copy.js cpyTitleShape).
+ * 2 A MODEL THAT BREAKS OUR RULES (tmBreaks: our lengths and format — create-quality.js cqQuality; the title rules — listing-ai.js aiCheck;
+ *   claims we never make; another brand's name; another product's sentences — family-format.js fyWrongOf): the sibling of its family that
+ *   follows them ALL is the model instead (the family's majority format first, then a live one, then the fullest text), and it is said:
+ *   "Model: RTC148-6090 — RTC101-6060 broke 2 rules (…)". No sibling follows them all: the usual model, and every child is fixed by our
+ *   rules (3), the checks saying what is left. A model the person picked ("Use … as the model") is kept as picked.
+ *   An empty description / Item Highlights / search terms is not counted against a sibling (the listing cache does not always hold them).
+ * 3 EVERY CHILD'S LENGTHS (tmFitRow, after its own values are swapped in): title 60–75 (create-quality.js cqShortenTitle / listing-copy.js
+ *   cpyTitleRowLong — never the brand, product, colour, shape or size), each bullet 300–450, Item Highlights 100–125, description 800+.
+ *   Only TRUE sentences are added (row-text.js rxPool: our writing's sentences of the typed facts, + the points ticked under "What's true
+ *   for OUR product?", swapped to the row, passing the row's checks); a bullet over 450 loses its last sentences. The writing is not changed.
+ * Every name starts with tm / TM. */
+
+const TM = { memo: new Map() };
+const tmLine = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+const tmEsc = s => String(s == null ? '' : s).replace(/[<>&"']/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[ch]));
+const tmHl = m => tmLine(Array.isArray(m && m.hl) ? m.hl.join(' ') : (m && m.hl) || '');
+
+/* ----- 1. A LISTING'S BREAKS OF OUR RULES ----- */
+/** m: { sku, t, bl, d, hl, kw, va } (the listing cache's / Amazon's); o: { heads (the family writes headings), wrong (fyWrongOf's) }
+ *  → [plain words], one per rule broken. */
+function tmBreaks(m, o) {
+  o = o || {};
+  m = m || {};
+  const t = tmLine(m.t), bl = (Array.isArray(m.bl) ? m.bl : []).map(tmLine).filter(Boolean), d = String(m.d || ''), hl = tmHl(m), kw = tmLine(m.kw);
+  const pt = String((typeof CL !== 'undefined' && CL && CL.pt) || m.pt || '').toUpperCase();
+  const k = JSON.stringify([t, bl, d, hl, kw, !!o.heads, pt, (o.wrong || []).length]);
+  if (TM.memo.has(k)) return TM.memo.get(k).slice();
+  const out = [];
+  const add = s => { if (s && !out.includes(s)) out.push(s); };
+  if (!t) add('no title');
+  if (!bl.length) add('no bullet points');
+  // our lengths and format: title 60–75, bullets 300–450 with a heading each (when the family writes headings), Item Highlights 100–125
+  // not repeating the title, description 800+, search terms 150–249 bytes
+  if (typeof cqQuality === 'function' && (t || bl.length)) {
+    try {
+      cqQuality({ title: t, bullets: bl, hl, desc: d, kw }, { heads: !!o.heads }).miss
+        .filter(x => !(!hl && /^Item Highlights/.test(x)) && !(!d && /^description/.test(x)) && !(!kw && /^search terms/.test(x)))
+        .forEach(add);
+    } catch (e) { /* the rest */ }
+  }
+  // the title rules (word rules, brand first, risky words …) — its own colour / size are its facts, not an old value left in
+  if (t && typeof aiCheck === 'function' && typeof clCtx === 'function') {
+    try {
+      const va = m.va || {}, c0 = clCtx();
+      const c = Object.assign({}, c0, { rows: false, row: Object.assign({}, c0.row, { title: t }), now: { title: t, bullets: bl, desc: d, kw, hl: [] },
+        facts: Object.assign({}, c0.facts, { colour: String(va.color || ''), size: String(va.size || ''), shape: '' }) });
+      aiCheck(c, 'title', t).fails.filter(f => !/characters, (?:over|under) \d+/.test(f)).forEach(f => add(`title: ${f}`));
+    } catch (e) { /* the rest */ }
+  }
+  // claims we never make, another brand's name — anywhere
+  const all = [t].concat(bl, [d, hl, kw]).join('\n');
+  if (typeof cpyBannedIn === 'function') { const b = cpyBannedIn(all); if (b) add(`says "${b}"`); }
+  try {
+    const others = typeof kwOthers === 'function' ? kwOthers((typeof LR !== 'undefined' && LR) || undefined) : [];
+    const ob = others.find(b => b && (typeof lrFind === 'function' ? lrFind(all, b) >= 0 : all.toLowerCase().includes(String(b).toLowerCase())));
+    if (ob) add(`names another brand ("${ob}")`);
+  } catch (e) { /* the rest */ }
+  (o.wrong || []).slice(0, 1).forEach(w => add(`${String(w.where || 'it').replace(/^The /, 'the ')} talks about ${w.product || 'another product'}`));
+  TM.memo.set(k, out.slice());
+  if (TM.memo.size > 1500) TM.memo.delete(TM.memo.keys().next().value);
+  return out;
+}
+
+/* ----- 2. THE MODEL: the copied SKU when it follows our rules, else the best sibling that does ----- */
+/** rows: fySkeleton's rows ({ m, f, bl, heads, wrong }); gl: its groups (the majority first). → { model, why } or null (none follows them
+ *  all: the usual model, why on the skeleton). */
+function tmPick(rows, gl) {
+  const src = (typeof CL !== 'undefined' && CL && CL.src && rows.find(r => r.m.sku === CL.src)) || null;
+  const heads = !!(gl && gl[0] && gl[0].heads.some(Boolean));
+  const br = r => (r.tm || (r.tm = tmBreaks(r.m, { heads, wrong: r.wrong })));
+  if (src && !br(src).length) return { model: src, why: { used: src.m.sku, src: src.m.sku, ok: true, breaks: [] } };
+  const g0 = (gl && gl[0] && gl[0].rows) || [], live = r => (typeof fyLive === 'function' && fyLive(r.m) ? 1 : 0);
+  const good = rows.filter(r => r !== src && !br(r).length)
+    .sort((a, b) => (g0.includes(b) ? 1 : 0) - (g0.includes(a) ? 1 : 0) || live(b) - live(a) || String(b.m.d || '').length - String(a.m.d || '').length);
+  if (good.length) return { model: good[0], why: { used: good[0].m.sku, src: src ? src.m.sku : String((CL && CL.src) || ''), breaks: src ? br(src) : [] } };
+  return { model: null, why: { none: true, src: src ? src.m.sku : String((CL && CL.src) || ''), breaks: src ? br(src) : [], n: rows.length } };
+}
+const tmRules = n => `${n} rule${n === 1 ? '' : 's'}`;
+/** The model in plain words: "Model: RTC148-6090 — RTC101-6060 broke 2 rules (title 82 characters (60–75) · says "best")". */
+function tmWhyText(why, used) {
+  if (!why) return '';
+  const list = (why.breaks || []).slice(0, 3).join(' · ') + ((why.breaks || []).length > 3 ? ' …' : '');
+  if (why.picked) return `Model: ${used} — picked by you${why.breaks && why.breaks.length ? ` (it breaks ${tmRules(why.breaks.length)}: ${list} — fixed by our rules in each child)` : ''}`;
+  if (why.ok) return `Model: ${why.used} — follows our rules ✓`;
+  if (why.none) return `Model: ${used || why.src} — ${why.src && why.breaks.length ? `${why.src} broke ${tmRules(why.breaks.length)} (${list}) and ` : ''}no child of the family follows all our rules: each new child is fixed by our rules`;
+  return `Model: ${why.used} — ${why.src} broke ${tmRules(why.breaks.length)}${list ? ` (${list})` : ''}`;
+}
+/** The line where the model is named (the family card, step 3). '' when there is no model to name. */
+function tmWhyHtml() {
+  const w = tmWhyNow();
+  return w ? `<div class="tm-why${w.ok ? ' ff-ok' : w.none ? ' ff-warn' : ''}" data-tm-why>${tmEsc(w.text)}</div>` : '';
+}
+// the model now: the family's (Existing listing, following the family) or the Reference ASIN's (New listing)
+function tmWhyNow() {
+  try {
+    if (typeof CL === 'undefined' || !CL) return null;
+    if (CL.mode !== 'new' && typeof fyActive === 'function' && fyActive()) {
+      const sk = fyFamily();
+      if (!sk || !sk.model) return null;
+      const why = sk.picked ? { picked: true, breaks: sk.model.tm || tmBreaks(sk.model.m, { heads: sk.heads.some(Boolean), wrong: sk.model.wrong }) } : sk.tm;
+      return why ? Object.assign({ text: tmWhyText(why, sk.model.m.sku) }, why) : null;
+    }
+    const R = typeof cpyRefOn === 'function' && cpyRefOn() ? CL.ref : null;
+    if (R && R.tm) return Object.assign({ text: tmWhyText(R.tm, R.sku) }, R.tm);
+  } catch (e) { /* no line */ }
+  return null;
+}
+/** New listing — the Reference ASIN: our listing given (R: cpyRefUse's, from the cache) breaks our rules → its family's sibling that
+ *  follows them all (the same parent in the listing cache), when there is one; R.tm says which was used. */
+function tmRefPick(R, hit) {
+  if (!R || !R.m || typeof LM === 'undefined' || !LM.list || typeof lmGet !== 'function') return R;
+  const acct = R.acct || (hit && hit.acct), list = LM.list[acct];
+  const own = tmBreaks({ t: R.m.t, bl: R.m.bl, d: R.m.d, hl: R.m.hl, kw: R.m.kw, va: R.m.va }, { heads: true });
+  if (!own.length) { R.tm = { used: R.sku, src: R.sku, ok: true, breaks: [] }; return R; }
+  const me = lmGet(R.sku, acct) || {}, ps = String(me.psku || '');
+  const sibs = [];
+  if (ps && list && list.forEach) list.forEach((raw, sku) => { if (sku !== R.sku && raw && String(raw.psku || '') === ps) { const m = lmGet(sku, acct); if (m && m.lvl !== 'parent' && Array.isArray(m.bl) && m.bl.filter(Boolean).length) sibs.push(Object.assign({ sku }, m)); } });
+  const good = sibs.filter(m => !tmBreaks({ t: m.t, bl: m.bl, d: m.d, hl: tmHl(m), kw: m.kw, va: m.va }, { heads: true }).length)
+    .sort((a, b) => (/BUYABLE/.test(String(b.as || '')) ? 1 : 0) - (/BUYABLE/.test(String(a.as || '')) ? 1 : 0) || String(b.d || '').length - String(a.d || '').length);
+  if (!good.length) { R.tm = { none: true, src: R.sku, breaks: own }; return R; }
+  const g = good[0], was = R.sku;
+  Object.assign(R, { sku: g.sku, asin: String(g.asin || '').toUpperCase(), m: typeof cpyRefTake === 'function' ? Object.assign(cpyRefTake(g), { pt: String(g.pt || R.m.pt || '').toUpperCase() }) : R.m });
+  R.tm = { used: g.sku, src: was, breaks: own };
+  return R;
+}
+
+/** The Item Highlights' format of the model every child copies: { num (it names a size / a number), sep (its parts split by | • ·) } or
+ *  null (no model's Item Highlights) — listing-copy.js cpyCheck lets those two format points follow the model. */
+function tmHlFmt() {
+  let hl = '';
+  try {
+    if (typeof CL === 'undefined' || !CL) return null;
+    if (CL.mode !== 'new' && typeof fyActive === 'function' && fyActive()) { const sk = fyFamily(); hl = sk && sk.model ? tmHl(sk.model.m) : ''; }
+    else if (typeof cpyRefOn === 'function' && cpyRefOn() && CL.ref && CL.ref.m) hl = tmHl(CL.ref.m);
+  } catch (e) { hl = ''; }
+  return hl ? { num: /\d/.test(hl), sep: /[|•·]/.test(hl) } : null;
+}
+
+/* ----- 3. EVERY CHILD'S LENGTHS ----- */
+const TM_SHAPES = /^(?:square|rectangle|rectangular|oblong|round|oval)$/i;
+const TM_UNIT = /^(?:inch|inches|in|cm|feet|ft)$/i;
+const TM_PHRASE = /(?:^|\s)((?:hand\s+)?block\s+print(?:ed)?|hand\s+print(?:ed)?|screen\s+print(?:ed)?|\d+%\s+[\p{L}]+)(?=\s|$)/giu;
+/** A child's title to 60–75 characters in our order (Brand · Colour · print · material · Shape · Product · Size Inch): a claim we never make
+ *  goes; over 75 → the least important words go first, from the end (never the brand, the product, its colour, its shape or its size);
+ *  under 60 → true words (how it is made, its material, its design) where our order puts them. → { text, fixed } */
+function tmTitleFit(title, row) {
+  let t = tmLine(title);
+  const fixed = [];
+  if (!t || !row || row.parent) return { text: t, fixed };
+  const cl = typeof CL !== 'undefined' && CL ? CL : {}, wb = cl.wb || {};
+  const toks = s => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const brand = new Set(toks(['Ridhi', 'CPC', 'Cotton Print Club', 'Whimsical Corner', cl.brandName, typeof cpfBrand === 'function' ? cpfBrand() : ''].join(' ')));
+  const prod = new Set(toks([wb.product, typeof cnProductOf === 'function' ? cnProductOf(cl.pt) : '', String(cl.pt || '').replace(/_/g, ' ')].join(' ')).flatMap(w => [w, w.replace(/s$/, ''), w + 's']));
+  const own = new Set(toks(row.colour));
+  const size = String(row.size || '').toLowerCase();
+  const keep = w => { const l = w.toLowerCase().replace(/[^\p{L}\p{N}%x.]/gu, ''); return !l || brand.has(l) || prod.has(l) || own.has(l) || TM_SHAPES.test(l) || TM_UNIT.test(l) || (size && (l === size || size.includes(l) && /\d/.test(l))); };
+  // a claim we never make ("Best Quality") goes first
+  for (let g = 0; g < 4 && typeof cpyBannedIn === 'function'; g++) {
+    const b = cpyBannedIn(t);
+    if (!b) break;
+    const n = tmLine(t.replace(new RegExp(`\\s*\\b${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b(?:\\s+quality)?`, 'i'), ''));
+    if (n === t) break;
+    fixed.push(`title: "${b}" taken out (a claim we never make)`); t = n;
+  }
+  // over 75: from the end, the least important first — a phrase ("Hand Block Print", "100% Cotton") goes whole
+  if (t.length > 75) {
+    const was = t.length;
+    for (let g = 0; g < 30 && t.length > 75; g++) {
+      const ws = t.split(' ');
+      let i = ws.length - 1;
+      while (i > 0 && keep(ws[i])) i--;
+      if (i <= 0) break;
+      const before = ws.slice(0, i).join(' '), after = ws.slice(i + 1).join(' ');
+      let cut = ws[i];
+      TM_PHRASE.lastIndex = 0;
+      for (const m of t.matchAll(TM_PHRASE)) { const s = m.index + m[0].indexOf(m[1]), e = s + m[1].length, at = before.length + (before ? 1 : 0); if (at >= s && at < e) { cut = m[1]; break; } }
+      t = tmLine(cut === ws[i] ? `${before} ${after}` : t.replace(cut, ' ')).replace(/\s+([,|])/g, '$1').replace(/[,|-]\s*$/, '').trim();
+    }
+    if (t.length < was) fixed.push(`title: ${was} → ${t.length} characters (least important words out)`);
+  }
+  // under 60: true words where our order puts them — after the colour: how it is made, then its material, then its design
+  if (t.length < 60) {
+    const was = t.length;
+    const pm = typeof pmNow === 'function' ? pmNow() : null;
+    const print = pm && pm.hand && pm.kinds && pm.kinds.has && pm.kinds.has('block') ? 'Hand Block Print' : tmLine(wb.print);
+    const mat = tmLine(wb.material || (cl.fields || {}).material || '');
+    const design = typeof cnName === 'function' ? cnName(wb.design || '') : tmLine(wb.design);
+    const has = w => new RegExp(`\\b${String(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(t);
+    const ci = row.colour ? t.toLowerCase().indexOf(String(row.colour).toLowerCase()) : -1;
+    let at = ci >= 0 ? ci + String(row.colour).length : (t.indexOf(' ') > 0 ? t.indexOf(' ') : t.length);
+    for (const w of [print, mat, design]) {
+      if (t.length >= 60 || !w || has(w) || (/print/i.test(w) && /\bprint/i.test(t))) continue;
+      const n = tmLine(`${t.slice(0, at)} ${w} ${t.slice(at)}`);
+      if (n.length > 75 || !tmSentOk(w, row, null)) continue;
+      t = n; at += w.length + 1;
+    }
+    if (t.length > was) fixed.push(`title: ${was} → ${t.length} characters with true words`);
+  }
+  return { text: t, fixed };
+}
+// a sentence that may be added to a row: every check a row's own text gets (row-text.js) and the writing's self-check (create-quality.js
+// cqSelfFix) — true for our product, how it is made, no claim we never make, no other product's / brand's / season's word, no seating
+// number (a size's seating is the seating table's — family-format.js), no cross-sell
+function tmSentOk(s, row, f) {
+  if (!s || /undefined|\s{2}/.test(s)) return false;
+  const pt = String((f && f.pt) || (typeof CL !== 'undefined' && CL && CL.pt) || '').toUpperCase();
+  try {
+    if (typeof rxSentLeaks === 'function' && row && rxSentLeaks(s, row).length) return false;
+    if (typeof cpyBannedIn === 'function' && cpyBannedIn(s)) return false;
+    if (/\bseats?\b|\bseater|\bpeople\b/i.test(s)) return false;
+    // how THIS row is made (its own method when it has one — print-method.js pmRowM), else the listing's
+    const pm = row && row.over && row.over.method && typeof pmRowM === 'function' ? pmRowM(row) : typeof pmNow === 'function' ? pmNow() : undefined;
+    if (typeof pmBad === 'function' && pmBad(s, pm).length) return false;
+    if (f && typeof cpyNotTicked === 'function' && cpyNotTicked(s, f).length) return false;
+    if (f && typeof cpyFeatFacts === 'function' && typeof cpyFeatClaims === 'function' && cpyFeatClaims(s, cpyFeatFacts(f)).length) return false;
+    if (typeof cpyXsellOf === 'function' && cpyXsellOf(s, pt).length) return false;
+    if (typeof cpySeasonFix === 'function' && cpySeasonFix(s).removed.length) return false;
+    if (typeof fyWrongOf === 'function' && fyWrongOf({ desc: s }, pt).length) return false;
+    if (typeof cpyVocFor === 'function' && typeof cpyVocHits === 'function') { const V = TM.voc && TM.voc.pt === pt ? TM.voc.v : (TM.voc = { pt, v: cpyVocFor(pt) }).v; if (V && cpyVocHits(s, V).length) return false; }
+  } catch (e) { return false; }
+  return true;
+}
+// the true sentences a row may get, in our writing's order (swapped to the row)
+function tmPool(row, swap) {
+  const ctx = typeof rxCtx === 'function' ? rxCtx() : null, f = ctx && ctx.f;
+  let pool = typeof rxPool === 'function' ? rxPool(row, swap) : [];
+  if (f && typeof cpyTruthSentences === 'function') { try { pool = pool.concat(cpyTruthSentences(f).map(s => tmLine(swap ? swap(s) : s))); } catch (e) { /* the writing's */ } }
+  return { pool: [...new Set(pool)].filter(s => tmSentOk(s, row, f)), f };
+}
+const tmSents = t => (typeof fySentences === 'function' ? fySentences(String(t || '')) : String(t || '').split(/(?<=[.!?])\s+/)).map(x => x.trim()).filter(Boolean);
+/** base (ffContent's) → the same text with every length ours: bullets 300–450, description 800+, Item Highlights 100–125 (the title's own
+ *  fixes run before). → base, with what was done in base.fixed. */
+function tmFitRow(base, row, swap) {
+  if (!base || !row || row.parent || row.imp) return base;
+  let P = null;
+  const pool = () => (P || (P = tmPool(row, swap))).pool;
+  const fixed = [];
+  const said = x => [x.title].concat(x.bullets || [], [x.desc, x.hl]).join(' ').toLowerCase();
+  // the title first: 60–75, our order
+  const tf = tmTitleFit(base.title, row);
+  if (tf.text && tf.text !== tmLine(base.title)) { base = Object.assign({}, base, { title: tf.text }); tf.fixed.forEach(x => fixed.push(x)); }
+  let bullets = (base.bullets || []).slice(), desc = String(base.desc || ''), hl = String(base.hl || '');
+  // bullets: under 300 → our true sentences while they fit (never over 450); over 450 → the last sentences go (the heading and the first stay)
+  bullets = bullets.map((b, i) => {
+    let t = tmLine(b);
+    if (!t) return b;
+    if (t.length > 450) {
+      const h = typeof fyHead === 'function' ? fyHead(t) : null, head = h ? t.slice(0, t.length - h.body.length) : '';
+      const ss = tmSents(h ? h.body : t);
+      // the least important first: from the end, never the first sentence, one naming this row's colour / size, or its list of sizes
+      const must = s => [row.colour, row.size].filter(Boolean).some(v => s.toLowerCase().includes(String(v).toLowerCase())) || (typeof rxLists === 'function' && rxLists(s).length > 0);
+      for (let k = ss.length - 1; k > 0 && (head + ss.join(' ')).length > 450; k--) if (!must(ss[k])) ss.splice(k, 1);
+      const n = (head + ss.join(' ')).trim();
+      if (n.length < t.length) { fixed.push(`bullet ${i + 1}: ${t.length} → ${n.length} characters (450 at most)`); t = n; }
+    } else if (t.length < 300 && pool().length) {
+      const was = t.length;
+      for (const s of pool()) {
+        if (t.length >= 300) break;
+        if (t.length + 1 + s.length > 450 || said({ title: base.title, bullets: bullets.map((x, k) => (k === i ? t : x)), desc, hl }).includes(s.toLowerCase())) continue;
+        t = `${t}${/[.!?]$/.test(t) ? '' : '.'} ${s}`;
+      }
+      if (t.length !== was) fixed.push(`bullet ${i + 1}: ${was} → ${t.length} characters with true sentences`);
+    }
+    return t;
+  });
+  // the description: under 800 → true sentences at the end of its last paragraph (never over 1,500)
+  if (desc && desc.length < 800 && pool().length) {
+    const was = desc.length;
+    for (const s of pool()) {
+      if (desc.length >= 800) break;
+      if (desc.length + 1 + s.length > 1500 || said({ title: base.title, bullets, desc, hl }).includes(s.toLowerCase())) continue;
+      desc = `${desc.replace(/\s+$/, '')}${/[.!?]$/.test(desc.trim()) ? '' : '.'} ${s}`;
+    }
+    if (desc.length !== was) fixed.push(`description: ${was} → ${desc.length} characters with true sentences`);
+  }
+  // Item Highlights: 100–125 — over: its least important parts go (never the colour, size or shape); under: a true part not in the title
+  if (hl) {
+    const sep = /\s\|\s/.test(hl) ? ' | ' : /\s[•·]\s/.test(hl) ? (hl.match(/\s([•·])\s/) || [])[0] : ', ';
+    let parts = hl.split(/\s*(?:\||•|·|,)\s*/).map(tmLine).filter(Boolean);
+    const parts0 = parts.join('\u0001');
+    const keep = p => [row.colour, row.size, row.shape].filter(Boolean).some(v => p.toLowerCase().includes(String(v).toLowerCase())) || /\b(?:square|rectangle|rectangular|oblong|round|oval)\b/i.test(p);
+    const join = () => parts.join(sep);
+    const was = hl.length;
+    for (let i = parts.length - 1; join().length > 125 && i >= 0; i--) if (!keep(parts[i]) && parts.length > 1) parts.splice(i, 1);
+    if (join().length < 100) {
+      const f = (P || (P = tmPool(row, swap))).f || {};
+      const title = String(base.title || '').toLowerCase();
+      const inTitle = p => p.toLowerCase().split(/[^\p{L}\p{N}%]+/u).filter(w => w.length > 2).some(w => title.includes(w));
+      const cand = [].concat(f.truth || [], [f.care, f.mat && `${f.mat}`, f.pack]).map(tmLine).filter(Boolean)
+        .map(p => p.replace(/\b\w/g, ch => ch.toUpperCase()));
+      for (const p of cand) {
+        if (join().length >= 100) break;
+        if (inTitle(p) || parts.some(x => x.toLowerCase() === p.toLowerCase()) || (join() + sep + p).length > 125 || !tmSentOk(p, row, f)) continue;
+        parts.push(p);
+      }
+    }
+    if (parts.join('\u0001') !== parts0) { fixed.push(`Item Highlights: ${was} → ${join().length} characters`); hl = join(); }
+  }
+  if (!fixed.length) return base;
+  return Object.assign({}, base, { bullets, desc, hl, fixed: [...new Set((base.fixed || []).concat(fixed))] });
 }
 /* ============================== FILE: src/app/listing/family-parent.js ============================== */
 /* ================= LISTING · CREATE LISTING — THE PARENT SKU + THE FAMILY'S MEASUREMENTS (11 Dec 2026, 3rd, Vansh) =================
@@ -59656,6 +60166,7 @@ function fpProgHtml() {
 }
 function fpPaint() {
   if (typeof document === 'undefined' || !document.querySelector) return;
+  if (typeof tgDraw === 'function' && !tgDraw.in) return tgDraw(fpPaint);         // (12 Dec 2026) never under the typing (type-guard.js)
   const el = document.querySelector('[data-fp-prog]');
   if (el && 'outerHTML' in el) { try { el.outerHTML = fpProgHtml() || '<div data-fp-prog></div>'; } catch (e) { /* the next draw */ } }
 }
@@ -60056,6 +60567,7 @@ function cwStep3Html() {
 
 /* ----- the screen ----- */
 function cwDraw() {
+  if (typeof tgDraw === 'function' && !tgDraw.in) return tgDraw(cwDraw);         // (12 Dec 2026) type-guard.js
   const box = typeof $ === 'function' ? $('clPane') : null;
   if (!box) return;
   if (typeof cnS === 'function') cnS();
@@ -60131,7 +60643,7 @@ function cwRedrawSoon() {
     const pos = a && a.selectionStart;
     clDraw();
     if (sel && document.querySelector) { const n = document.querySelector(sel); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* not text */ } } }
-  }, 450);
+  }, typeof TG_IDLE === 'number' ? TG_IDLE : 600);
 }
 function cwInput(el) {
   const k = el.dataset.cwIn, wb = cwWb();

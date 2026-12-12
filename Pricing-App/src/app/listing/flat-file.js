@@ -1054,6 +1054,8 @@ function ffContent(row) {
     // (11 Dec 2026, 2nd) only what we sell: a size list → this row's colour's sizes, a sentence naming another colour / size we do not sell
     // here → our own sentence for this row; the parent names no single colour or size (row-text.js rxGuard). The writing is not changed.
     if (typeof rxGuard === 'function') { try { base = rxGuard(base, row, rowSwap); } catch (e) { /* as it is; Check rows says so */ } }
+    // (12 Dec 2026) every length ours: bullets 300–450, description 800+, Item Highlights 100–125 — true sentences only (text-model.js)
+    if (typeof tmFitRow === 'function') { try { base = tmFitRow(base, row, rowSwap); } catch (e) { /* as it is; Check rows says so */ } }
     FF.cmemo.set(k, base);
     if (FF.cmemo.size > 2000) FF.cmemo.delete(FF.cmemo.keys().next().value);
   }
@@ -1681,7 +1683,8 @@ const ffNeedWords = n => (n.partial ? 'Partial update — only the filled column
 const ffParentFills = (tpl, col, cc) => col.req === 'required' && (tpl && tpl.rules ? true : FF_CORE_PARENT.includes(cc.k));
 /* ----- SMART DEFAULTS for the template's red cells (shown in "Fill for all rows", each changeable) ----- */
 const FF_MAKER = { CPC: 'Cotton Print Club', Ridhi: 'Ridhi', 'Whimsical Corner': 'The Whimsical Corner' };
-const ffMaker = () => FF_MAKER[CL.brandName] || CL.brandName || (CL.brand === 'CPC' ? 'Cotton Print Club' : '');
+// (12 Dec 2026) from the listing's brand (category-profile.js cpfBrand): CPC → Cotton Print Club, Ridhi → Ridhi — never empty
+const ffMaker = () => { const b = typeof cpfBrand === 'function' ? cpfBrand() : CL.brandName; return FF_MAKER[b] || b || (CL.brand === 'CPC' ? 'Cotton Print Club' : ''); };
 const ffProductWord = () => (typeof cwWb === 'function' && CL.wb && cwWb().product) || (typeof cnProductOf === 'function' ? cnProductOf(ffPt()) : '') || '';
 const ffPatternWord = () => (typeof cnName === 'function' ? cnName((CL.wb && CL.wb.design) || '') : String((CL.wb && CL.wb.design) || ''));
 /** A value Sellora can give a red cell by itself — never a fact it does not have (no weight, no shipping template, no theme guessed). */
@@ -1919,12 +1922,24 @@ const ffFaSizesEmpty = e => Object.values(e.sizes || {}).filter(x => !String(x.v
 // A value that does not look right: not in the template's own list (a free-text column or a price list of commands never counts)
 const ffFaOdd = e => { const c = e.col; return !e.bySize && !!c.valid && !c.loose && !ffCmdOnly(c) && [...e.vals].some(v => v !== '' && !c.valid.includes(v)); };
 const ffFaHas = e => (e.bySize ? ffFaSizesEmpty(e) < Object.keys(e.sizes || {}).length : [...e.vals].some(v => String(v).trim() !== ''));
+// The panel entry (its column) whose box has the focus
+function ffFaPinned() {
+  if (typeof document === 'undefined' || !document.activeElement || !document.activeElement.closest) return '';
+  const a = document.activeElement, i = a.closest('[data-ff-fa]');
+  return i && a.matches && a.matches('input,textarea') ? i.dataset.ffFa || '' : '';
+}
 /** The panel's entries in three: { need (the person's — on top), auto (filled by Sellora — folded), opt (not asked, empty — folded) }. */
-function ffFaSplit(F) {
+function ffFaSplit(F, o) {
   const groups = ffFillGroups(F.cols), out = { need: [], auto: [], opt: [] };
   const hasIW = groups.some(ffIsItemW);
+  // (12 Dec 2026) drawing the panel: the entry whose box is being typed in stays where it is (a box that became complete is not moved into
+  // the closed "Filled automatically" fold under the person's cursor) — it moves when the box is left (type-guard.js)
+  const pin = o && o.pin ? ffFaPinned() : '';
   groups.forEach(e => {
     let need;
+    // the entry being typed in: in the part it was in at the last draw ("needs you" or the open "Filled automatically")
+    const was = pin && pin === e.col.name && FF.faWhere ? FF.faWhere[pin] : '';
+    if (was && out[was]) { out[was].push(e); return; }
     // the package weight follows the Item Weight of its size: only the Item Weight is asked (unless the template has none)
     if (e.bySize) need = ffIsPkgW(e) && hasIW ? false : e.empty > 0 || (ffIsItemW(e) && ffFaSizesEmpty(e) > 0);
     else need = e.empty > 0 || ffFaOdd(e) || (ffCareCol(e.col) && !ffFaHas(e));
@@ -1932,6 +1947,14 @@ function ffFaSplit(F) {
     else if (ffFaHas(e)) out.auto.push(e);
     else out.opt.push(e);
   });
+  // …and the panel keeps its order while a box in it is being typed in (empty entries are listed first: a box just filled would slide down)
+  if (o && o.pin) {
+    const was = FF.faNeed || [];
+    if (pin && was.includes(pin)) { const at = n => { const k = was.indexOf(n); return k < 0 ? 1e6 : k; }; out.need = out.need.map((e, k) => [e, k]).sort((a, b) => at(a[0].col.name) - at(b[0].col.name) || a[1] - b[1]).map(x => x[0]); }
+    FF.faNeed = out.need.map(e => e.col.name);
+    FF.faWhere = {};
+    ['need', 'auto', 'opt'].forEach(k => out[k].forEach(e => { FF.faWhere[e.col.name] = k; }));
+  }
   return out;
 }
 /** Each child's value of an entry, by size: { text: "120 / 60 / 60", title } — one value per size; else "each row its own — …". */
@@ -2040,7 +2063,7 @@ function ffComboClose() {
 function ffFillAllHtml(tpl, rows, F) {
   F = F || ffFillCols(tpl, rows);
   if (!F.cols.length && !F.red) return '';
-  const s = ffS(), S = ffFaSplit(F);
+  const s = ffS(), S = ffFaSplit(F, { pin: true });
   const dot = on => (on ? '<span class="ff-dot" title="Empty — shows red in Excel"></span>' : '');
   // auto: in the folded list — rows that differ show their values per size beside the box (never "mixed")
   const ctl = (e, auto) => {
@@ -2665,7 +2688,8 @@ function ffHtml(o) {
   const sq = ffSeqPreview(s.startSku, 0);
   const field = (label, sub, box, after, attrs) => `<div class="ff-skf"${attrs || ''}><span class="ff-skf-l">${label}${sub ? ` <small class="muted">${sub}</small>` : ''}</span>${box}${after || ''}</div>`;
   const step3 = `<div class="cn-step"><div class="cn-sh">3 · SKUs</div><div class="ff-sk-grid" data-ff-skgrid>`
-    + (typeof fpStep3Html === 'function' ? fpStep3Html() : '')                     // (11 Dec 2026, 3rd) the existing parent the rows go under
+    + (typeof fpStep3Html === 'function' ? fpStep3Html() : '')
+    + (typeof tmWhyHtml === 'function' ? tmWhyHtml() : '')                         // (12 Dec 2026) the model every row's text copies (text-model.js)                     // (11 Dec 2026, 3rd) the existing parent the rows go under
     + (hasPar ? field('Parent SKU', 'exactly as typed — never part of a child SKU', inp('parentSku', parRow ? parRow.sku || '' : s.parentSku || '', 'e.g. ' + (ffParentOffer() || 'RTCMARIGOLD-P'), 200), ffParentAfterHtml(parRow)) : '')
     + (kidRows.length ? field('Starting SKU', 'optional — the rows get it, then +1 each', `<span class="ff-skf-in">${inp('startSku', s.startSku || '', 'e.g. CPCDH-003', 200)}<button type="button" class="${sq.skus.length ? 'sp-main' : 'ghost im-b'}" data-ff="seqapply"${sq.skus.length ? '' : ' disabled'} style="width:auto;padding:3px 14px">Apply</button></span>`, ffSeqLineHtml(sq) + (ffLine(s.startSku) && ffSkuNew(s.startSku) !== ffLine(s.startSku) ? ffUseSkuHtml('start', ffSkuNew(s.startSku)) : ''), ' data-ff-startsku') : '')
     + '</div>'
@@ -2717,6 +2741,7 @@ function ffHtml(o) {
 // time anything redrew it: a price typed, Check rows, a template or draft read finishing). Anything that cannot be drawn: the whole screen.
 function ffRedraw() {
   if (typeof document === 'undefined' || !document.getElementById) return null;
+  if (typeof tgDraw === 'function' && !tgDraw.in) return tgDraw(ffRedraw);       // (12 Dec 2026) type-guard.js
   const box = document.getElementById('ffBox');
   if (!box) return typeof clDraw === 'function' ? clDraw() : null;
   const wizard = typeof clWizardOn === 'function' && clWizardOn();
@@ -2748,7 +2773,13 @@ function ffPaint() {
 }
 
 /* ----- typing, clicks, keys ----- */
-function ffChanged(redraw) { FF.memo.k = ''; ffDraftSoon(); clearTimeout(ffChanged.t); ffChanged.t = setTimeout(ffRedraw, redraw ? 0 : 400); }
+// (12 Dec 2026) typing: step 3 is drawn again only when typing stops (600 ms), the box is left or Enter — never while typing, and the box
+// keeps its focus, cursor and place (type-guard.js). A click / a choice: at once.
+function ffChanged(redraw) {
+  FF.memo.k = ''; ffDraftSoon(); clearTimeout(ffChanged.t);
+  if (!redraw && typeof tgSoon === 'function') return tgSoon(ffRedraw);
+  ffChanged.t = setTimeout(ffRedraw, redraw ? 0 : 600);
+}
 function ffInput(el) {
   const s = ffS(), d = el.dataset;
   if (d.ffIn === 'round') { try { if (typeof localStorage !== 'undefined') { if (el.value.trim()) localStorage.setItem(FF_ROUND_KEY, el.value); else localStorage.removeItem(FF_ROUND_KEY); } } catch (e) { /* this draft only */ } }

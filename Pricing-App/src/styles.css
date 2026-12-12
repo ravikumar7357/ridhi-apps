@@ -5675,6 +5675,10 @@
   .fp-src{display:block;font-size:10.5px;line-height:1.3;color:var(--muted);margin-top:1px}
   .fp-src.fp-ask{color:var(--warn-ink,var(--warn))}
   .ff-usesku{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin-left:4px}
+  /* (12 Dec 2026) Create Listing — the model every child's text copies (text-model.js) */
+  .tm-why{font-size:12px;margin:4px 0;padding:4px 8px;border-radius:6px;background:var(--panel-2,rgba(0,0,0,.03))}
+  .tm-why.ff-ok{color:var(--ok)}
+  .tm-why.ff-warn{color:var(--warn-ink,var(--warn))}
   .ff-usesku button,[data-ff-paroffer]{min-height:0;padding:1px 8px;font-size:11.5px}
   [data-ff-parnote]{display:block;font-size:11px;margin-top:2px}
   .ff-skuc .ff-auto{flex:none;font-size:10.5px;padding:0 5px;border-radius:8px;border:1px solid var(--line);line-height:16px}

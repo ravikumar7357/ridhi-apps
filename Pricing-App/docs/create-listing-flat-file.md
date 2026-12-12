@@ -554,3 +554,35 @@ rules (`ffContent`, no AI call per row — step 2 says "no extra AI cost per row
 - Every clash check treats RTC-148-6090 and RTC148-6090 as the SAME SKU, both brands (`ffSkuKey`).
 - Tests: `tests/create-family-parent-test.js` (52); old-form expectations updated in the blocks, flat-file, category and quality tests.
   Nothing is sent to Amazon; no backend change.
+
+## Typing never interrupted + every child's text a ditto copy of a good model + the Category profile follows the brand (12 Dec 2026)
+
+**Typing (`type-guard.js`, `tg*`).** The cause: step 3 was drawn again 400 ms after every key (`ffChanged` → `ffRedraw` replaces
+`#ffBox`), and reads finishing (the family's measurements, the category profile, the draft) drew the page while a box was typed in. A
+box that became complete moved into the closed "Filled automatically" fold: the focus fell to the page, the next keys were lost, the
+page jumped. Now, for every Create Listing box (price, measurements, "Fill for all rows", a row's own boxes, a block's price / qty, the
+wizard's boxes):
+- nothing is drawn while a key was pressed in the last 600 ms; every draw asked for (`clDraw`, `cwDraw`, `ffRedraw`, the family read's
+  progress) waits and runs once when typing stops, the box is left (after the click), or Enter;
+- every draw gives the box back its focus, cursor and place on the screen (the page scrolls by what moved above it);
+- the entry being typed in stays in its part of the panel ("needs you" / "Filled automatically") and in its order until it is left;
+- "12." / ".5" are allowed while typing and tidied when the box is left (12, 0.5).
+
+**The model (`text-model.js`, `tm*`).** Every child's title, bullets, description, Item Highlights and search terms are the model's,
+part for part, with only our values swapped in (the swap every row already had). The model is "Copy from this SKU" (Existing listing,
+Follow the family) or the Reference ASIN (New listing). It is judged by our rules first (`tmBreaks`: `cqQuality` lengths and format,
+the title rules of `aiCheck`, claims we never make, another brand, another product's sentence). If it breaks them, the sibling of its
+family that follows them all is used ("Model: RTC501-6060 — RTC500-6060 broke 2 rules (…)", on the family card and above step 3's
+rows); none does → the usual model, each child fixed by our rules. A model picked by hand stays.
+- Item Highlights: the model's own first (its parts in its order, our values swapped). Its format decides two points of the Item
+  Highlights house style — a size / number and the separators — when the model's own Item Highlights have them.
+- Every child's lengths (`tmFitRow`, after its own values are swapped in): title 60–75 (`tmTitleFit`: a claim we never make goes; over
+  75 the least important words go from the end, never the brand, product, colour, shape or size; under 60 how it is made, its material,
+  its design after the colour), bullets 300–450, Item Highlights 100–125, description 800+ — only true sentences that pass every row
+  check (print method, word rules, seating, wrong product, seasons, cross-sell). Check rows judges every child's own lengths.
+
+**The Category profile follows the listing's brand (`cpfBrand`).** The Brand chosen in the steps (also right after a CPC SKU is copied);
+else the account; none chosen: the template in use's account. The card says "Category profile · CPC · tablecloth — learned from N CPC
+tablecloth listings", is read again for another brand, and Manufacturer comes from the brand (CPC → Cotton Print Club, Ridhi → Ridhi).
+
+Tests: `tests/create-ditto-test.js` (45); real typing in headless Chrome (15 checks). Nothing is sent to Amazon; no backend change.

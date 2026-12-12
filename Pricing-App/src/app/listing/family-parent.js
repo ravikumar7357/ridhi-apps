@@ -290,6 +290,7 @@ function fpProgHtml() {
 }
 function fpPaint() {
   if (typeof document === 'undefined' || !document.querySelector) return;
+  if (typeof tgDraw === 'function' && !tgDraw.in) return tgDraw(fpPaint);         // (12 Dec 2026) never under the typing (type-guard.js)
   const el = document.querySelector('[data-fp-prog]');
   if (el && 'outerHTML' in el) { try { el.outerHTML = fpProgHtml() || '<div data-fp-prog></div>'; } catch (e) { /* the next draw */ } }
 }
