@@ -39,6 +39,21 @@ import { rfdCoverProviders, rfdFeedPaths } from './erp/reads/rfd-cover-feed.ts';
 import { ScreenListsService } from './erp/reads/screen-lists.ts';
 import { PrinterAllocationService, printerAllocationPaths } from './erp/reads/printer-allocation.ts';
 import { PrinterGroupsService, printerAllocationGroupPaths } from './erp/reads/printer-allocation-groups.ts';
+import { AccDeskService, accDeskPaths } from './erp/reads/acc-desk.ts';
+import { StoreShelfService, storeShelfPaths } from './erp/reads/store-shelf.ts';
+import { CustomerOrdersService, customerOrdersPaths } from './erp/reads/customer-orders.ts';
+import { CuttingIssueService, cuttingIssuePaths } from './erp/reads/cutting-issue.ts';
+import { MastersUsageService, mastersUsagePaths } from './erp/reads/masters-usage.ts';
+import { ClothPerPieceService, clothPerPiecePaths } from './erp/reads/cloth-per-piece.ts';
+import { AttendanceService, attendancePaths } from './erp/reads/attendance.ts';
+import { ProductionAnalysisService, productionAnalysisPaths } from './erp/reads/production-analysis.ts';
+import { KarigarAnalysisService, karigarAnalysisPaths } from './erp/reads/karigar-analysis.ts';
+import { ReportsWeeklyService, reportsWeeklyPaths } from './erp/reads/reports-weekly.ts';
+import { FbaDispatchService, fbaDispatchPaths } from './erp/reads/fba-dispatch.ts';
+import { VendorOrdersService, vendorOrdersPaths } from './erp/reads/vendor-orders.ts';
+import { VendorOrderRequestsService, vendorOrderRequestsPaths } from './erp/reads/vendor-order-requests.ts';
+import { VendorDeliveriesService, vendorDeliveriesPaths } from './erp/reads/vendor-deliveries.ts';
+import { VendorPortalService, vendorPortalPaths } from './erp/reads/vendor-portal.ts';
 import { SAVE_ROUTES } from './saves/index.ts';
 import { JOBS } from './jobs/index.ts';
 import { TIMERS } from './jobs/timers.ts';
@@ -120,7 +135,30 @@ const READS = {
  * Goods entry, FBA lists) so those saves can run. Off (the default) = nothing changes: those saves refuse in plain words, as now. */
 const actionPagesOn = env('ERP_ACTION_PAGES') === 'on';
 const actionPageSources = [...jobWorkPageSources, ...CONSOLE_SOURCES.map(s => s.path), 'pt_fgiLedger', 'pt_salesOrders', 'pt_amzListings'];
-const anyRead = Object.values(READS).some(r => r.on);
+/* MORE SCREEN READS (12 Dec): one entry per screen read; each answers only when its switch is 'on' (all off). `guard` = the person must be
+ * allowed by the access rules to read EVERY register the read uses, else it is refused with that sentence (money / HR / staff-only data).
+ * The vendor portal is not guarded: it shows a vendor only their own branch, decided inside the read from the verified email. */
+interface MoreRead { name: string; switch: string; paths: readonly string[]; guard?: string; make: (c: RegistersCache) => { query(raw: unknown, who?: string): Promise<any> } }
+const MORE_READS: MoreRead[] = [
+  { name: 'acc-desk', switch: 'READ_ACC_DESK', paths: accDeskPaths, guard: 'Accessories is not open to you.', make: cache => new AccDeskService({ cache }) },
+  { name: 'store-shelf', switch: 'READ_STORE_SHELF', paths: storeShelfPaths, guard: 'The store desk is not open to you.', make: cache => new StoreShelfService({ cache }) },   // production-flow moves: no provider yet → typedOnly answers only
+  { name: 'customer-orders', switch: 'READ_CUSTOMER_ORDERS', paths: customerOrdersPaths, guard: 'Customer orders are not open to you.', make: cache => new CustomerOrdersService({ cache }) },   // no Amazon snapshot on the server → Amazon columns come back empty, never guessed
+  { name: 'cutting-issue', switch: 'READ_CUTTING_ISSUE', paths: cuttingIssuePaths, guard: 'Cutting is not open to you.', make: cache => new CuttingIssueService({ cache }) },
+  { name: 'masters-usage', switch: 'READ_MASTERS_USAGE', paths: mastersUsagePaths, guard: 'Masters are not open to you.', make: cache => new MastersUsageService({ cache }) },
+  { name: 'cloth-per-piece', switch: 'READ_CLOTH_PER_PIECE', paths: clothPerPiecePaths, guard: 'Cloth per piece is not open to you.', make: cache => new ClothPerPieceService({ cache }) },
+  { name: 'attendance', switch: 'READ_ATTENDANCE', paths: attendancePaths, guard: 'Attendance is not open to you.', make: cache => new AttendanceService({ cache }) },
+  { name: 'production-analysis', switch: 'READ_PRODUCTION_ANALYSIS', paths: productionAnalysisPaths, guard: 'Production analysis (labour value) is not open to you.', make: cache => new ProductionAnalysisService({ cache }) },
+  { name: 'karigar-analysis', switch: 'READ_KARIGAR_ANALYSIS', paths: karigarAnalysisPaths, guard: 'Karigar analysis (labour value) is not open to you.', make: cache => new KarigarAnalysisService({ cache }) },
+  { name: 'reports-weekly', switch: 'READ_REPORTS_WEEKLY', paths: reportsWeeklyPaths, guard: 'Reports are not open to you.', make: cache => new ReportsWeeklyService({ cache }) },
+  { name: 'fba-dispatch', switch: 'READ_FBA_DISPATCH', paths: fbaDispatchPaths, guard: 'FBA dispatch is not open to you.', make: cache => new FbaDispatchService({ cache }) },
+  { name: 'vendor-orders', switch: 'READ_VENDOR_ORDERS', paths: vendorOrdersPaths, guard: 'Vendor orders are not open to you.', make: cache => new VendorOrdersService({ cache }) },
+  { name: 'vendor-order-requests', switch: 'READ_VENDOR_ORDER_REQUESTS', paths: vendorOrderRequestsPaths, guard: 'Vendor order requests are not open to you.', make: cache => new VendorOrderRequestsService({ cache }) },
+  { name: 'vendor-deliveries', switch: 'READ_VENDOR_DELIVERIES', paths: vendorDeliveriesPaths, guard: 'Vendor history is not open to you.', make: cache => new VendorDeliveriesService({ cache }) },
+  { name: 'vendor-portal', switch: 'READ_VENDOR_PORTAL', paths: vendorPortalPaths, make: cache => new VendorPortalService({ cache }) },
+];
+// NOT wired (they need the replenishment snapshot, which is not on the server): erp/reads/india-projection.ts, erp/reads/replenishment.ts
+const moreOn = MORE_READS.filter(r => env(r.switch) === 'on');
+const anyRead = Object.values(READS).some(r => r.on) || moreOn.length > 0;
 const jobs = { ...JOBS };
 const timerList = timersOff ? [] : [...TIMERS];
 const fsPath = (rel: string) => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -129,7 +167,8 @@ const erpCache = pgdb && (alertsMode !== 'off' || linesOn || anyRead || actionPa
   ? new RegistersCache(pgdb, [...new Set([...SOURCES.map(s => s.path), 'pt_baseDone', 'pt_orderAlerts',
     ...(linesOn ? CONSOLE_SOURCES.map(s => s.path) : []),
     ...(actionPagesOn ? actionPageSources : []),
-    ...Object.values(READS).flatMap(r => (r.on ? r.paths : []))])]) : null;
+    ...Object.values(READS).flatMap(r => (r.on ? r.paths : [])),
+    ...moreOn.flatMap(r => r.paths)])]) : null;
 const pageWarn = (e: unknown) => log({ warn: 'could not read the live ERP release; using the last one', error: String((e as Error)?.message || e).slice(0, 200) });
 // the live page: ERP_PAGE (a fixed file, tests) > this repository's git (a PC with the repo) > GitHub over HTTPS (the Droplet: no git there)
 const repoRoot = fsPath('../..');
@@ -185,6 +224,17 @@ if (readDeps) {
       } });
     screenReads.payouts = guarded(payoutsPaths, new PayoutsService({ cache: readDeps.cache }));
     screenReads['payout-lists'] = guarded(payoutListsPaths, new PayoutListsService({ cache: readDeps.cache }));
+  }
+  for (const r of moreOn) {
+    const svc = r.make(readDeps.cache);
+    screenReads[r.name] = !r.guard ? svc : {
+      async query(raw: unknown, who?: string) {
+        const ctx = who ? await contextOf(who, erpRulesDeps) : null;
+        if (!ctx) return { ok: false, error: 'Your access could not be checked just now.' };
+        // pt_vendorByEmail is only used by the staff vendor reads to turn a vendor login away; staff need not be allowed to read it
+        if (r.paths.some(p => p !== 'pt_vendorByEmail' && !canRead(ctx, p).ok)) return { ok: false, error: r.guard };
+        return svc.query(raw, who);
+      } };
   }
   if (READS['printer-allocation'].on) screenReads['printer-allocation'] = new PrinterAllocationService({ cache: readDeps.cache, groups: new PrinterGroupsService({ cache: readDeps.cache, page: readDeps.page, storage: readDeps.storage }).provide });
 }
