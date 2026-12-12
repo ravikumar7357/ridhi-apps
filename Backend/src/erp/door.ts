@@ -8,7 +8,8 @@
  * Later: the rules move into this file and the server talks to the database with its own key; then the database is
  * closed to browsers. Nothing here changes the ERP until a page is switched to send through the door (layer.js). */
 
-import { checkSave } from './rules/check.ts';
+import { checkSave, REFUSING, refusalText } from './rules/check.ts';
+import { accessRefusals, accessReadRefusal, accessRefusalText, type AccessMode } from './access-gate.ts';
 import { publicError, RateLimiter } from '../lib/guard.ts';
 import { OWNER_EMAIL } from './rules-biz/access.ts';
 import { makeRfdChallan, RepeatGuard } from './actions/rfd-challan.ts';
@@ -168,6 +169,12 @@ export interface DoorDeps {
   rules?: { getRecord: (path: string) => Promise<unknown>; isAdmin: (email: string) => Promise<boolean>; isVendor?: (email: string) => Promise<boolean>;
     /** one Firestore-style document as ERP data holds it (perms/<email>), read with the server key */
     fsDoc?: (coll: string, id: string) => Promise<unknown> };
+  /** ERP_RULES: 'notes' (default) = the business rules (month lock, required, ranges, add-only …) are logged and never stop a save;
+   *  'enforce' = a save they refuse is refused, in plain words, and a rule check that cannot finish refuses too. Needs `rules`. */
+  ruleMode?: 'notes' | 'enforce';
+  /** ERP_ACCESS: 'off' (default) = the server does not ask the access rules; 'notes' = it asks and logs where it disagrees with
+   *  the database; 'enforce' = it refuses first, in plain words. Needs `rules` (its getRecord and fsDoc). */
+  accessMode?: AccessMode;
   fetch?: typeof fetch;
   /** remembers action answers by requestId so a repeated request writes nothing twice */
   repeat?: RepeatGuard;
@@ -243,13 +250,40 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
     return { ok: false, error: 'Too many requests from your account in the last minute — wait a moment and try again.' };
   }
 
-  // RULES, NOTES ONLY: look before saving (the old record is needed), at most 2 s, and never stop the save.
+  // RULES: look before saving (the old record is needed). Notes mode (default): at most 2 s, logged, never stops the save.
+  // ERP_RULES=enforce: the checker must finish (5 s); a save the rules refuse is refused in plain words, and a checker that
+  // fails or times out refuses too (nothing is saved on a guess). Needs d.rules; without it enforce refuses.
+  const enforceRules = d.ruleMode === 'enforce';
   const noteRules = async (changes: any[], screen: unknown) => {
-    if (!d.rules) return;
-    const check = checkSave(email, changes, { ...d.rules, now: now() })
-      .then(notes => notes.forEach(n => d.log?.({ ruleNote: n.rule, who: email, path: n.path, detail: n.detail, screen })))
-      .catch(e => d.log?.({ ruleNote: 'checker_error', who: email, detail: String((e as Error)?.message || e).slice(0, 200) }));
-    await Promise.race([check, new Promise(r => setTimeout(r, 2000))]);
+    if (!d.rules) { if (enforceRules) throw new Error('The rules cannot be checked on this server, so nothing was saved.'); return; }
+    if (!enforceRules) {
+      const check = checkSave(email, changes, { ...d.rules, now: now() })
+        .then(notes => notes.forEach(n => d.log?.({ ruleNote: n.rule, who: email, path: n.path, detail: n.detail, screen })))
+        .catch(e => d.log?.({ ruleNote: 'checker_error', who: email, detail: String((e as Error)?.message || e).slice(0, 200) }));
+      await Promise.race([check, new Promise(r => setTimeout(r, 2000))]);
+      return;
+    }
+    let notes;
+    try {
+      notes = await Promise.race([checkSave(email, changes, { ...d.rules, now: now() }),
+        new Promise<never>((_, rej) => setTimeout(() => rej(new Error('the rule check took too long')), 5000))]);
+    } catch (e) {
+      d.log?.({ ruleNote: 'checker_error', who: email, detail: String((e as Error)?.message || e).slice(0, 200), screen });
+      throw new Error('The rules could not be checked just now, so nothing was saved. Try again in a moment.');
+    }
+    notes.forEach(n => d.log?.({ ruleNote: n.rule, who: email, path: n.path, detail: n.detail, screen, enforced: REFUSING.has(n.rule) }));
+    const bad = notes.filter(n => REFUSING.has(n.rule));
+    if (bad.length) throw new Error(refusalText(bad));
+  };
+  // ACCESS: the server's own look at who may save / read this path (access.ts), before the database is asked. See access-gate.ts.
+  const accessMode: AccessMode = d.accessMode || 'off';
+  const accessSave = async (changes: any[], screen: unknown) => {
+    if (accessMode === 'off') return;
+    if (!d.rules) { if (accessMode === 'enforce') throw new Error('Your access cannot be checked on this server, so nothing was saved.'); return; }
+    const refused = await accessRefusals(email, changes, d.rules).catch(() => [{ path: '', why: 'Your access could not be checked just now.' }]);
+    if (!refused.length) return;
+    refused.slice(0, 5).forEach(r => d.log?.({ accessNote: 'save', who: email, path: r.path, why: r.why, screen, enforced: accessMode === 'enforce' }));
+    if (accessMode === 'enforce') throw new Error(accessRefusalText(refused));
   };
 
   try {
@@ -288,11 +322,19 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
       try { out = await run; } catch (e) { d.repeat?.forget(id); throw e; }   // a failed try may be sent again
     } else if (action === 'save') {
       if (!Array.isArray(p.changes) || !p.changes.length) return { ok: false, error: 'Nothing to save (changes must be a list).' };
+      await accessSave(p.changes, p.screen);
       await noteRules(p.changes, p.screen);
       const saved = await asPerson(d, token, 'rt_save', { p_changes: p.changes, p_screen: p.screen ? String(p.screen).slice(0, 60) : null });
       out = { ok: true, saved };
     } else if (action === 'read') {
       if (typeof p.path !== 'string' || !p.path.trim()) return { ok: false, error: 'Which list? (path is missing)' };
+      if (accessMode !== 'off' && d.rules) {
+        const why = await accessReadRefusal(email, p.path, d.rules).catch(() => 'Your access could not be checked just now.');
+        if (why) {
+          d.log?.({ accessNote: 'read', who: email, path: String(p.path).slice(0, 120), why, enforced: accessMode === 'enforce' });
+          if (accessMode === 'enforce') throw new Error(why);
+        }
+      } else if (accessMode === 'enforce') throw new Error('Your access cannot be checked on this server.');
       const value = await asPerson(d, token, 'rt_get', {
         p_path: p.path, p_order_by: p.orderBy ?? null, p_equal_to: p.equalTo ?? null, p_limit_last: p.limitLast ?? null,
       });
