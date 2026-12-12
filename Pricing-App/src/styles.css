@@ -1192,6 +1192,10 @@
   #paneNew .settings-grid{gap:11px 14px}
   #paneNew .sec{margin:14px 0 2px}
   #paneNew .sec:first-child{margin-top:0}
+  /* The Find my cost | Find my price and ₹ | $ switches sit right under Fetch details, lined up on the right
+     (Ravi, 12 Dec 2026). */
+  .np-switches{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:8px}
+  .np-rate{font-size:12px;margin-right:4px}
   #paneNew label{margin-bottom:4px}
   #paneNew input{padding:9px 12px}
   #paneNew select{padding:9px 34px 9px 12px}

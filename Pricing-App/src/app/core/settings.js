@@ -217,7 +217,8 @@ $('accessSave').onclick = async () => {
 
 /* ---------- the Settings fields ---------- */
 // Read settings/default over the defaults into SET, then fill the Settings fields, the category and size-tier
-// tables and the New Product form's defaults.
+// tables and the New Product form's defaults — and start New Product's ask for today's dollar rate, whose backup
+// (the USD → INR box) is now filled.
 async function loadSettings() {
   try {
     const snap = await getDoc(doc(db, 'settings', 'default'));
@@ -228,6 +229,7 @@ async function loadSettings() {
   drawTiers(SET.tiers && SET.tiers.length ? SET.tiers : DEF_TIERS);
   fillNewDefaults();
   noteMult();
+  npLoadRate();   // background: never throws, the screen says which rate it uses
 }
 // The Settings fields as a settings object — a field that is not a number falls back to its default — plus the
 // category and size-tier tables as drawn.
