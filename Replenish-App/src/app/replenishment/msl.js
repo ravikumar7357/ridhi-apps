@@ -102,6 +102,7 @@ function mslRowRedraw(inp) {
   const tot = $('rTable').querySelector('thead tr.subtot');
   if (tot && ti >= 0 && tot.children[ti]) tot.children[ti].textContent = nf(R_RENDER.rows.reduce((s, x) => s + mslOf(x), 0));
 }
+let MSL_SEQ = 0;                 // typing fast down the column: only the newest save says "saved" (an error always shows)
 async function mslSaveOne(inp) {
   const k = mslKey(inp.dataset.sku), was = Number(MSL[k]) || 0;
   if (!mslCan()) { renderRepl(); return; }
@@ -115,9 +116,10 @@ async function mslSaveOne(inp) {
   if (n > 0) MSL[k] = n; else delete MSL[k];
   inp.value = n || '';
   mslRowRedraw(inp);
+  const seq = ++MSL_SEQ;
   try {
     await fsSetDoc(doc(db, 'repl', 'prodstatus'), { msl: { [k]: n > 0 ? n : null } }, { merge: true });
-    rMsg(n > 0 ? `MSL of ${k} saved: ${nf(n)}.` : `MSL of ${k} removed.`);
+    if (seq === MSL_SEQ) rMsg(n > 0 ? `MSL of ${k} saved: ${nf(n)}.` : `MSL of ${k} removed.`);
   } catch (err) {
     if (was) MSL[k] = was; else delete MSL[k];
     renderRepl();

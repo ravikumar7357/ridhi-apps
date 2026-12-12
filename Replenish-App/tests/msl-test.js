@@ -105,6 +105,11 @@ function suite(MSRC, GSRC, quiet) {
       const B = load({ saveFails: 1 }); B.mslTake({ msl: { A: 10 } });
       await B.mslSaveOne({ dataset: { sku: 'A' }, value: '30', closest: () => null });
       ok('a save that fails puts the old MSL back and says so', B.ctx.MSL.A === 10 && B.said.some(s => s.bad && /Could not save the MSL/.test(s.t)));
+      const E = load(); let free = [];
+      E.ctx.fsSetDoc = () => new Promise(res => free.push(res));
+      const p1 = E.mslSaveOne({ dataset: { sku: 'A' }, value: '300', closest: () => null }), p2 = E.mslSaveOne({ dataset: { sku: 'B' }, value: '40', closest: () => null });
+      free[1](); await p2; free[0](); await p1;
+      ok('two typed fast, saved out of order: the message names the last one typed', E.said.length === 1 && /MSL of B saved: 40/.test(E.said[0].t), JSON.stringify(E.said));
       const C = load({ edit: false }); C.mslTake({ msl: { A: 10 } });
       await C.mslSaveOne({ dataset: { sku: 'A' }, value: '30', closest: () => null });
       ok('no right: nothing saved', C.saved.length === 0 && C.ctx.MSL.A === 10);
@@ -247,6 +252,7 @@ function suite(MSRC, GSRC, quiet) {
     ['msl', "!/^\\d+(\\.0+)?$/.test(raw)", "!isFinite(n)"],
     ['msl', "if (prev && prev.now === it.now) return;", ''],
     ['msl', "next = boxes[i + by];", "next = boxes[i + 1];"],
+    ['msl', "if (seq === MSL_SEQ) rMsg(", "rMsg("],
     ['msl', "if (!next) { inp.blur(); return; }", "if (!next) return;"],
     ['msl', "prev.kind = 'skip'; prev.why = why; ", ''],
     ['msl', "else if (it.kind === 'remove') patch[it.sku] = null;", ''],
