@@ -1,11 +1,12 @@
 /* Create Listing — EVERY CHILD'S TEXT = A DITTO COPY OF A GOOD MODEL + the Category profile follows the brand + typing (12 Dec 2026):
  * src/app/listing/text-model.js (tm*), type-guard.js (tg*), category-profile.js cpfBrand, flat-file.js ffMaker / ffFaSplit pin.
- *   1 THE MODEL: the copied SKU when it follows our rules; one that breaks them → the sibling that follows them all, said ("Model:
- *     RTC501-6060 — RTC500-6060 broke 2 rules (…)"); none follows them → the copied SKU, every child fixed by our rules.
+ *   1 THE MODEL = the Copy-from SKU, always (13 Dec 2026): one that breaks our rules stays the model — what breaks is shown with a fix
+ *     in Check rows ("best" → Take it out; a title under 60 → Make it longer); the sibling that follows them all is only OFFERED
+ *     ("Use RTC501-6060 as the model?", one click). Only the title is cut to 74 by itself.
  *   2 DITTO: the model's shape word in the title → every child's own shape in the same place; the size in its Item Highlights → every
  *     child's own size in the same part; the same headings in the same order.
- *   3 LENGTHS for every child: title 60–74 (52 → 60–74; 82 → 60–74 keeping brand, product, colour, shape, size), bullets 300–450, Item
- *     Highlights 100–125, description 800+; "Text ✓" per row after Check rows.
+ *   3 LENGTHS for every child: title never over 74 by itself (82 → 74 keeping brand, product, colour, shape, size); a title under 60,
+ *     bullets outside 300–450, a short description → a button in Check rows (each fit only after its click); "Text ✓" per row.
  *   4 THREE CATEGORIES: tablecloth, rug, cushion (pillow cover); a before / after of one child.
  *   5 THE CATEGORY PROFILE follows the listing's brand: CPC → "CPC · tablecloth, learned from … CPC tablecloth listings", Manufacturer
  *     Cotton Print Club; Ridhi → Ridhi; a copied CPC SKU with an old "Ridhi" name left → CPC; refreshed when the brand changes.
@@ -97,14 +98,15 @@ async function prepared(X) {
   return C.ffRows().filter(r => !r.parent && !r.imp);
 }
 const lens = c => ({ title: c.title.length, bullets: c.bullets.map(b => b.length), hl: String(c.hl || '').length, desc: String(c.desc || '').length });
-const inLen = c => { const L = lens(c); return L.title >= 60 && L.title <= 74 && L.bullets.length >= 5 && L.bullets.every(n => n >= 300 && n <= 450) && (!L.hl || (L.hl >= 100 && L.hl <= 125)) && L.desc >= 800; };
+const inLen = c => { const L = lens(c); return L.title <= 74 && L.bullets.length >= 5 && L.bullets.every(n => n >= 300 && n <= 450) && (!L.hl || (L.hl >= 100 && L.hl <= 125)) && L.desc >= 800; };
 const shapeAt = (t, word) => { const ws = t.split(' '), w0 = word.split(' ')[0], i = ws.indexOf(w0); return i > 0 ? ws[i - 1] : ''; };
 // the word the shape follows in a title ("Print" in "… Hand Block Print Square …"): the same place = after the same word
 const shapeAfter = t => { const ws = t.split(' '), i = ws.findIndex(w => /^(?:Square|Rectangle|Round|Oval)$/.test(w)); return i > 0 ? [ws[i - 1], ws[i]] : ['', '']; };
 const hlParts = h => String(h || '').split(/\s*,\s*/);
+const kidsOfC = C => (C.getFF().memo.k = '', C.getFF().cmemo.clear(), C.ffRows().filter(r => !r.parent && !r.imp));
 
 (async () => {
-  console.log('== 1 · the model: the copied SKU breaks our rules → the sibling that follows them all ==');
+  console.log('== 1 · THE MODEL = the Copy-from SKU, even when it breaks our rules; the sibling that follows them all only offered ==');
   {
     const X = await family('TABLECLOTH', { bad: 'long' }), { C, F } = X;
     const good = C.lmGet(F.good, 'SP'), bad = C.lmGet(F.bad, 'SP');
@@ -112,46 +114,67 @@ const hlParts = h => String(h || '').split(/\s*,\s*/);
     ok(`the good sibling ${F.good} follows every rule (title 60–75, bullets 300–450 with headings, Item Highlights 100–125, description 800+)`, bg.length === 0, bg);
     ok(`the copied SKU ${F.bad} breaks them: its 82-character title, "best"`, bb.some(x => /title 82 characters/.test(x)) && bb.some(x => /says "best"/i.test(x)), bb);
     const sk = C.fyFamily();
-    ok(`Follow the family: the model is ${F.good}, not the copied ${F.bad}`, sk && sk.model.m.sku === F.good && sk.tm && sk.tm.used === F.good && sk.tm.src === F.bad, sk && [sk.model.m.sku, sk.tm]);
+    ok(`the model is the Copy-from ${F.bad} (never swapped by itself); ${F.good} offered`, sk && sk.model.m.sku === F.bad && !sk.picked && sk.tm && sk.tm.used === F.bad && sk.tm.offer === F.good, sk && [sk.model.m.sku, sk.tm]);
     const w = C.tmWhyNow();
-    ok(`said: "Model: ${F.good} — ${F.bad} broke N rules (…)"`, w && new RegExp(`^Model: ${F.good} — ${F.bad} broke ${bb.length} rules \\(title 82 characters`).test(w.text), w && w.text);
+    ok(`said: "Model: ${F.bad} (the Copy-from SKU) — it breaks N rules (…): shown with a fix in each row · ${F.good} follows all our rules"`, w && new RegExp(`^Model: ${F.bad} \\(the Copy-from SKU\\) — it breaks ${bb.length} rules \\(title 82 characters`).test(w.text) && w.text.endsWith(`· ${F.good} follows all our rules`), w && w.text);
     C.getCL().step = 2; C.clDraw();
-    ok('…on the family card (step 2)', /data-tm-why/.test(C.el('clPane').innerHTML) && strip(C.el('clPane').innerHTML).includes(`Model: ${F.good} — ${F.bad} broke`), strip(C.el('clPane').innerHTML).match(/Model: [^)]*\)/));
+    let h = C.el('clPane').innerHTML;
+    ok(`…on the family card (step 2), with the one-click offer "Use ${F.good} as the model?"`, /data-tm-why/.test(h) && strip(h).includes(`Model: ${F.bad} (the Copy-from SKU)`) && new RegExp(`data-fy="model" data-fy-v="${F.good}" data-tm-offer>Use ${F.good} as the model\\?`).test(h), strip(h).match(/Model: .{0,300}/));
     const rows = await prepared(X);
     C.clDraw();
-    ok('…and on step 3, above the rows', strip(C.el('clPane').innerHTML).includes(`Model: ${F.good} — ${F.bad} broke`), strip(C.el('clPane').innerHTML).match(/Model: [^)]*\)/));
-    const cs = rows.map(r => C.ffContent(r));
-    ok(`${rows.length} children written from ${F.good}: no "best", no 82-character title`, rows.length === 4 && cs.every(c => !/\bbest\b/i.test([c.title].concat(c.bullets, [c.desc]).join(' '))), cs.map(c => c.title));
+    ok('…and on step 3, above the rows', strip(C.el('clPane').innerHTML).includes(`Model: ${F.bad} (the Copy-from SKU)`), strip(C.el('clPane').innerHTML).match(/Model: [^)]*\)/));
+    let cs = rows.map(r => C.ffContent(r));
+    ok(`${rows.length} children from ${F.bad}: its 82-character title cut to 74 or less (the one length fixed by itself), its own colour and size`, rows.length === 4 && cs.every((c, i) => c.title.length <= 74 && c.title.includes(rows[i].colour) && c.title.includes(rows[i].size)), cs.map(c => `${c.title.length} ${c.title}`));
+    // "best" (a claim we never make) copied as it is — never rewritten silently: Check rows says so on every child, with "Take it out"
+    C.ffCheck();
+    const bw = () => C.getFF().checked.warns.filter(x => /says "best"/.test(x.msg));
+    ok('"best" in bullet 2: copied as it is, shown on every child in Check rows with "Take it out" (never rewritten silently)', cs.every(c => /\bbest\b/i.test(c.bullets[1])) && bw().length === 4 && bw().every(x => x.act && x.act.drop && x.act.drop.f === 'bullets' && x.act.drop.i === 1), bw().map(x => x.sku + ': ' + x.msg + ' ' + JSON.stringify(x.act)));
+    C.clDraw();
+    h = C.el('clPane').innerHTML;
+    ok('…its button on the line', /data-ff="drop"[^>]*>Take it out/.test(h), (h.match(/says “?"?best[^]{0,400}/) || [''])[0]);
+    const a0 = bw()[0].act.drop;
+    C.ffClick({ dataset: { ff: 'drop', ffKeys: JSON.stringify(rows.map(r => r.key)), ffF: a0.f, ffI: String(a0.i), ffS: JSON.stringify(a0.s) }, closest: () => null });
+    cs = C.ffRows().filter(r => !r.parent && !r.imp).map(r => C.ffContent(r));
+    ok('…[Take it out] (every row) → no "best" in any child, the warning gone; the rest of bullet 2 kept', cs.every(c => !/\bbest\b/i.test(c.bullets.join(' ')) && /^MATERIAL: Made from 100% cotton/.test(c.bullets[1])) && !bw().length, cs.map(c => c.bullets[1].slice(-60)));
+    // the offer, one click: the sibling becomes the model
+    C.fyClick({ dataset: { fy: 'model', fyV: F.good } });
+    const rows2 = await prepared(X), cs2 = rows2.map(r => C.ffContent(r));
+    ok(`"Use ${F.good} as the model?" (one click) → the model ${F.good}, picked by you; Prepare again: no "best", every title the sibling's with its own colour and size (74 or less)`, C.fyFamily().model.m.sku === F.good && C.fyFamily().picked && C.tmWhyNow().picked && cs2.every((c, i) => !/\bbest\b/i.test([c.title].concat(c.bullets, [c.desc]).join(' ')) && c.title === `Ridhi ${rows2[i].colour} Hand Block Print ${shapeOf(rows2[i].size)} Tablecloth ${rows2[i].size} Inch` && c.title.length <= 74), cs2.map(c => c.title));
   }
   {
     const X = await family('TABLECLOTH', {}), { C, F } = X;
     const sk = C.fyFamily(), w = C.tmWhyNow();
-    ok(`the copied SKU follows our rules → it is the model: "Model: ${F.bad} — follows our rules ✓"`, sk.model.m.sku === F.bad && w && w.text === `Model: ${F.bad} — follows our rules ✓`, w && w.text);
+    ok(`the copied SKU follows our rules → it is the model: "Model: ${F.bad} — follows our rules ✓"`, sk.model.m.sku === F.bad && w && w.text === `Model: ${F.bad} — follows our rules ✓` && !w.offer, w && w.text);
   }
   {
     const X = await family('TABLECLOTH', { bad: 'long', noGood: true }), { C, F } = X;
-    const sk = C.fyFamily(), w = C.tmWhyNow();
-    ok('no sibling follows them all → the usual model, said: "… no child of the family follows all our rules: each new child is fixed by our rules"', w && w.none && /no child of the family follows all our rules: each new child is fixed by our rules/.test(w.text) && new RegExp(`${F.bad} broke`).test(w.text), w && w.text);
+    const w = C.tmWhyNow();
+    ok('no sibling follows them all → still the Copy-from SKU, no offer (the other sibling\'s text is thinner): "… shown with a fix in each row"', w && w.used === F.bad && !w.offer && /^Model: \S+ \(the Copy-from SKU\) — it breaks \d+ rules .*: shown with a fix in each row$/.test(w.text), w && w.text);
     const rows = await prepared(X);
     const cs = rows.map(r => C.ffContent(r));
     const T0 = C.lmGet(F.bad, 'SP').t;
     ok(`title 82 characters ("${T0}") → every child 60–74 (never over 75: cut to 74 or less)`, T0.length === 82 && cs.every(c => c.title.length >= 60 && c.title.length <= 74), cs.map(c => `${c.title.length} ${c.title}`));
     ok('…keeping the brand, the product, its own colour, its own shape and its own size', rows.every((r, i) => { const t = cs[i].title; return /^Ridhi /.test(t) && t.includes('Tablecloth') && t.includes(r.colour) && t.includes(r.size) && t.includes(shapeOf(r.size)); }),
       rows.map((r, i) => [r.colour, r.size, cs[i].title]));
-    void sk;
   }
   {
     const X = await family('TABLECLOTH', { bad: 'short', noGood: true }), { C, F } = X;
     const T0 = C.lmGet(F.bad, 'SP').t;
     const rows = await prepared(X);
-    const cs = rows.map(r => C.ffContent(r));
-    ok(`title 52 characters ("${T0}") → every child 60–74, its own colour and size`, T0.length === 52 && cs.every((c, i) => c.title.length >= 60 && c.title.length <= 74 && c.title.includes(rows[i].colour) && c.title.includes(rows[i].size)), cs.map(c => `${c.title.length} ${c.title}`));
+    let cs = rows.map(r => C.ffContent(r));
+    ok(`title 52 characters ("${T0}") → never made longer by itself: each child the model's title with its own colour and size`, T0.length === 52 && cs.every((c, i) => c.title === T0.replace('Sage Green', rows[i].colour).replace('Square', shapeOf(rows[i].size)).replace('60x60', rows[i].size)), cs.map(c => `${c.title.length} ${c.title}`));
+    C.ffCheck();
+    const tw = C.getFF().checked.warns.filter(x => /^Lengths: title \d+ characters/.test(x.msg));
+    ok('…Check rows: "Lengths: title N characters (60–75)" on each child, with "Make it longer (true words)"', tw.length === 4 && tw.every(x => x.act && x.act.fit && x.act.fit.some(a => a.k === 'title')), C.getFF().checked.warns.map(x => x.sku + ': ' + x.msg));
+    C.ffClick({ dataset: { ff: 'fit', ffV: 'title' } });
+    cs = C.ffRows().filter(r => !r.parent && !r.imp).map(r => C.ffContent(r));
+    ok('…[Make it longer] (one click, every row) → every child 60–74, its own colour and size; the warning gone', cs.every((c, i) => c.title.length >= 60 && c.title.length <= 74 && c.title.includes(rows[i].colour) && c.title.includes(rows[i].size)) && !C.getFF().checked.warns.some(x => /^Lengths: title/.test(x.msg)), cs.map(c => `${c.title.length} ${c.title}`));
   }
 
   console.log('== 2–4 · ditto copy + our lengths in three categories (tablecloth, rug, cushion) ==');
   for (const pt of Object.keys(CAT)) {
-    const X = await family(pt, { bad: 'long' }), { C, F } = X, C0 = CAT[pt];
-    const md = C.lmGet(F.good, 'SP');
+    const X = await family(pt, {}), { C, F } = X, C0 = CAT[pt];
+    const md = C.lmGet(F.bad, 'SP');                                   // (13 Dec 2026) the Copy-from SKU is the model
     const rows = await prepared(X);
     const cs = rows.map(r => C.ffContent(r));
     const mShape = shapeAt(md.t, C0.word);
@@ -160,15 +183,20 @@ const hlParts = h => String(h || '').split(/\s*,\s*/);
     const zAt = hlParts(md.hl[0]).indexOf(C0.kidSize);
     ok(`${pt}: the model's Item Highlights have its size as part ${zAt + 1} → every child its OWN size there`, zAt >= 0 && rows.every((r, i) => hlParts(cs[i].hl)[zAt] === r.size), rows.map((r, i) => `${r.size}: ${cs[i].hl}`));
     ok(`${pt}: the same headings in the same order`, cs.every(c => c.bullets.map(b => (C.fyHead(b) || {}).raw).join('|') === C0.heads.join('|')), cs.map(c => c.bullets.map(b => (C.fyHead(b) || {}).raw).join('|')));
-    ok(`${pt}: every child — title 60–75, bullets 300–450, Item Highlights 100–125, description 800+`, cs.every(inLen), cs.map(lens));
+    ok(`${pt}: every child — title 74 or less, bullets 300–450, Item Highlights 100–125, description 800+`, cs.every(inLen), cs.map(lens));
     ok(`${pt}: no child names another child's colour or the model's (Indigo Blue, Sage Green, Mustard Yellow)`, cs.every(c => !/Indigo Blue|Sage Green|Mustard Yellow/.test([c.title, c.hl, c.desc].concat(c.bullets).join(' '))),
       cs.map(c => (c.title + ' ' + c.hl).match(/Indigo Blue|Sage Green|Mustard Yellow/)));
     C.ffCheck();
-    const warns = C.getFF().checked.warns.filter(w => w.col === 'Text');
-    ok(`${pt}: Check rows — every child "Text ✓" (no own-text warning)`, warns.length === 0 && rows.every(r => /Text ✓/.test(C.rxTagHtml(r))), warns.map(w => w.sku + ': ' + w.msg));
+    // (13 Dec 2026) a shorter colour (Olive for Sage Green) leaves the copied title under 60: never made longer by itself — "Make it longer"
+    let warns = C.getFF().checked.warns.filter(w => w.col === 'Text');
+    const shortT = rows.filter((r, i) => cs[i].title.length < 60);
+    ok(`${pt}: Check rows — only "Lengths: title N characters (60–75)" on the ${shortT.length} row(s) left under 60, each with [Make it longer]`, shortT.every(r => r.colour === 'Olive') && warns.length === shortT.length && warns.every(w => /^Lengths: title \d+ characters/.test(w.msg) && w.act && w.act.fit && w.act.fit.some(a => a.k === 'title')), warns.map(w => w.sku + ': ' + w.msg));
+    C.ffClick({ dataset: { ff: 'fit', ffV: 'title' } });
+    warns = C.getFF().checked.warns.filter(w => w.col === 'Text');
+    ok(`${pt}: …[Make it longer] (one click) → every child "Text ✓", every title 60–74`, warns.length === 0 && rows.every(r => /Text ✓/.test(C.rxTagHtml(r))) && kidsOfC(C).every(r => { const n = C.ffContent(r).title.length; return n >= 60 && n <= 74; }), warns.map(w => w.sku + ': ' + w.msg));
     if (pt === 'TABLECLOTH' || SHOW) {
       const r = rows.find(x => x.colour === 'Rust Orange' && x.size === C0.sizes[1]), c = C.ffContent(r);
-      console.log(`\n  BEFORE — the copied SKU ${F.bad} (breaks our rules):\n    title (${C.lmGet(F.bad, 'SP').t.length}): ${C.lmGet(F.bad, 'SP').t}\n  THE MODEL used — ${F.good}:\n    title (${md.t.length}): ${md.t}\n    Item Highlights: ${md.hl[0]}`);
+      console.log(`\n  THE MODEL — the Copy-from SKU ${F.bad}:\n    title (${md.t.length}): ${md.t}\n    Item Highlights: ${md.hl[0]}`);
       console.log(`  AFTER — the child Rust Orange ${r.size}:\n    title (${c.title.length}): ${c.title}\n    Item Highlights (${c.hl.length}): ${c.hl}\n    bullet 1 (${c.bullets[0].length}): ${c.bullets[0]}\n    description: ${c.desc.length} characters\n    fixed: ${(c.fixed || []).join(' · ') || '—'}\n`);
     }
   }
@@ -178,6 +206,10 @@ const hlParts = h => String(h || '').split(/\s*,\s*/);
     const X = await family('TABLECLOTH', {}), { C } = X;
     const rows = await prepared(X), r = rows[0];
     const base = C.ffContent(r), short = Object.assign({}, base, { bullets: base.bullets.map((b, i) => (i === 2 ? 'HAND BLOCK PRINTED: Printed with carved wooden blocks by artisans.' : b)), desc: 'A short description of our tablecloth.' });
+    const out0 = C.tmFitRow(short, r, null);
+    ok('before any button: nothing added (a 70-character bullet and a 38-character description stay as they are)', out0.bullets[2] === short.bullets[2] && out0.desc === short.desc && !(out0.added || []).length, [out0.bullets[2], out0.desc]);
+    C.ffClick({ dataset: { ff: 'fit', ffV: 'bullets' } }); C.ffClick({ dataset: { ff: 'fit', ffV: 'desc' } });
+    ok('…the buttons [Add true sentences] remembered for the listing (ffS().fit)', C.ffS().fit && C.ffS().fit.bullets && C.ffS().fit.desc);
     const out = C.tmFitRow(short, r, null);
     ok('a 70-character bullet → 300–450 with our true sentences (its heading and words kept first)', out.bullets[2].length >= 300 && out.bullets[2].length <= 450 && out.bullets[2].startsWith('HAND BLOCK PRINTED: Printed with carved wooden blocks by artisans.'), out.bullets[2]);
     ok('a 38-character description → 800+', out.desc.length >= 800 && out.desc.startsWith('A short description of our tablecloth.'), out.desc.length);
@@ -185,6 +217,8 @@ const hlParts = h => String(h || '').split(/\s*,\s*/);
     const added = out.bullets[2].slice(short.bullets[2].length) + ' ' + out.desc.slice(short.desc.length);
     ok('…never a claim we never make, another colour or another size', !/\bbest\b|Indigo|Mustard|Sage|60x60(?!\s*,)/i.test(added) || !/\bbest\b|Indigo|Mustard|Sage/i.test(added), added);
     const long = Object.assign({}, base, { bullets: base.bullets.map((b, i) => (i === 0 ? b + ' ' + 'It is cut true to size and the hems are stitched twice so they stay flat. '.repeat(3).trim() : b)) });
+    ok('a bullet over 450 before [Shorten]: kept as it is', C.tmFitRow(long, r, null).bullets[0] === long.bullets[0]);
+    C.ffClick({ dataset: { ff: 'fit', ffV: 'bshort' } });
     const o2 = C.tmFitRow(long, r, null);
     ok('a bullet over 450 → its last sentences go (450 at most), its first and its size sentence kept', o2.bullets[0].length <= 450 && o2.bullets[0].length >= 300 && o2.bullets[0].startsWith(base.bullets[0].slice(0, 60)), [o2.bullets[0].length, o2.bullets[0]]);
   }
@@ -194,10 +228,10 @@ const hlParts = h => String(h || '').split(/\s*,\s*/);
   const firstDiff = (a, b) => { a = lc(a); b = lc(b); let i = 0; while (i < a.length && a[i] === b[i]) i++; return i >= a.length && a.length === b.length ? '' : `at ${i}: «${a.slice(Math.max(0, i - 30), i + 50)}» vs «${b.slice(Math.max(0, i - 30), i + 50)}»`; };
   // 7a · tablecloth, rug, cushion: bullets / description / search terms word for word, only our values
   for (const pt of Object.keys(CAT)) {
-    const X = await family(pt, { bad: 'long' }), { C, F, CL } = X, C0 = CAT[pt];
+    const X = await family(pt, {}), { C, F, CL } = X, C0 = CAT[pt];
     const rows = await prepared(X);
-    const md = C.lmGet(F.good, 'SP');
-    ok(`${pt}: Prepare copies the model ${F.good}'s own bullets, description and search terms ("Copied from the model"), never rewritten`, ['bullets', 'desc', 'kw'].every(k => CL.ai[k] && CL.ai[k].by === 'model'), ['bullets', 'desc', 'kw'].map(k => CL.ai[k] && CL.ai[k].by));
+    const md = C.lmGet(F.bad, 'SP');
+    ok(`${pt}: Prepare copies the Copy-from ${F.bad}'s own bullets, description and search terms ("Copied from the model"), never rewritten`, ['bullets', 'desc', 'kw'].every(k => CL.ai[k] && CL.ai[k].by === 'model'), ['bullets', 'desc', 'kw'].map(k => CL.ai[k] && CL.ai[k].by));
     const bad = [];
     rows.forEach(r => {
       const c = C.ffContent(r), e = goodOf(C0, r.colour, r.size);
@@ -207,7 +241,7 @@ const hlParts = h => String(h || '').split(/\s*,\s*/);
       if (c.kw !== md.kw) bad.push(`${r.sku} search terms: ${c.kw}`);
     });
     ok(`${pt}: every child's bullets, description and search terms = the model's word for word — the same order, headings and sentences; only its colour, size and shape`, !bad.length, bad.slice(0, 4));
-    ok(`${pt}: nothing added (the model is our length) — every title 60–74`, rows.every(r => !(C.ffContent(r).added || []).length) && rows.every(r => { const n = C.ffContent(r).title.length; return n >= 60 && n <= 74; }), rows.map(r => C.ffContent(r).title));
+    ok(`${pt}: nothing added (the model is our length) — every title the model's with its own colour and size, never over 74, never made longer by itself`, rows.every(r => !(C.ffContent(r).added || []).length) && rows.every(r => { const t = C.ffContent(r).title; return t.length <= 74 && t.includes(r.colour) && t.includes(r.size) && t.startsWith('Ridhi ') && !/Cotton/.test(t); }), rows.map(r => C.ffContent(r).title));
   }
   // 7b · a basket: "Strawberry Pink" 19.7 x 14.6 x 6.7 — longer than the model's colour and size → over 75 → 74 or less, colour and size kept
   {
@@ -265,7 +299,13 @@ const hlParts = h => String(h || '').split(/\s*,\s*/);
     const md = C.lmGet(F.bad, 'SP');
     const rows = await prepared(X);
     ok(`the model ${F.bad} (description ${md.d.length} characters) is still the model — a length is fitted, never a reason to rewrite`, C.fyFamily().model.m.sku === F.bad && CL.ai.desc.by === 'model', [C.fyFamily().model.m.sku, CL.ai.desc && CL.ai.desc.by]);
-    const r = rows[0], c = C.ffContent(r), e = goodOf(CAT.TABLECLOTH, r.colour, r.size, { shortDesc: true });
+    const r0 = rows[0], e = goodOf(CAT.TABLECLOTH, r0.colour, r0.size, { shortDesc: true });
+    ok('…its description copied as it is (nothing added before the button)', C.ffContent(r0).desc.toLowerCase() === e.d.toLowerCase() && !(C.ffContent(r0).added || []).length, C.ffContent(r0).desc);
+    C.ffCheck();
+    const dw = C.getFF().checked.warns.filter(x => /^Lengths: description \d+ characters/.test(x.msg));
+    ok('…Check rows: "Lengths: description N characters (800+)" with [Add true sentences]', dw.length === rows.length && dw.every(x => x.act && x.act.fit && x.act.fit.some(a => a.k === 'desc')), C.getFF().checked.warns.map(x => x.sku + ': ' + x.msg));
+    C.ffClick({ dataset: { ff: 'fit', ffV: 'desc' } });
+    const r = C.ffRows().find(x => x.key === r0.key), c = C.ffContent(r);
     const add = (c.added || []).filter(a => a.where === 'description');
     ok(`a child's description: the model's own (${e.d.length}) first, then true sentences → ${c.desc.length} (800+)`, c.desc.length >= 800 && lc(c.desc).startsWith(lc(e.d)), c.desc.slice(0, 200));
     ok(`…the ${add.length} sentences added are listed one by one ("description: … — added: “…”") and are all in it`, add.length > 0 && add.every(a => c.desc.includes(a.s)) && (c.fixed || []).some(f => /^description: \d+ → \d+ characters with true sentences — added: “/.test(f) && add.every(a => f.includes(`“${a.s}”`))), c.fixed);

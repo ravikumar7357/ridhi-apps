@@ -67,11 +67,11 @@ const TABLE_WORDS = /\b(?:tables?|drapes?|place setting|seats?|plates?|dining|ta
     C.clDraw();
     let h = strip(C.el('clPane').innerHTML);
     ok('step 2: "Format from B0REFTOTE1 (our tote bag)"', /Format from B0REFTOTE1 \(our tote bag\)/.test(h), (h.match(/Reference ASIN[^]{0,400}/) || [''])[0]);
-    ok('…and the format line: 5 bullets "Heading: paragraph", the title order', /Format: 5 bullets · "Heading: paragraph" · description 3 paragraphs/.test(h) && /title Brand · Colour · Print · Material · Product · Size/.test(h) && /no shape word/.test(h), (h.match(/Format: [^]{0,260}/) || [''])[0]);
+    ok('…and the format line: 5 bullets "Heading: paragraph", the title order', /Format: 5 bullets \(always 5\) · "Heading: paragraph" · description 3 paragraphs/.test(h) && /title Brand · Colour · Print · Material · Product · Size/.test(h) && /no shape word/.test(h), (h.match(/Format: [^]{0,260}/) || [''])[0]);
     const fm = C.cpyFmtFor({ pt: 'TOTE_BAG' });
     ok('cpyFmtFor: from the reference — 5 headings exactly, count 5 (not 7), no shape', fm.from === 'ref' && fm.count === 5 && fm.heads.join('|') === REF_HEADS.join('|') && !fm.shapeOk, JSON.stringify({ from: fm.from, count: fm.count, heads: fm.heads }));
 
-    await C.cnGenerate();
+    await C.cnGenerate({ ai: true });
     const g = C.cnS().gen, bl = g.bullets.filter((b, i) => g.on[i]).map(b => b.text), title = g.titles[g.pick].text;
     after = { title, bullets: bl, hl: g.hl.text, desc: g.desc.text };
     ok('5 bullets ticked, each with the reference\'s heading in its order', bl.length === 5 && C.fyHeadsOf(bl).join('|') === REF_HEADS.join('|'), C.fyHeadsOf(bl).join(' | '));
@@ -97,7 +97,7 @@ const TABLE_WORDS = /\b(?:tables?|drapes?|place setting|seats?|plates?|dining|ta
   {
     const C = await setup(Object.assign({ tab: 'new' }, OPTS));
     await totePage(C);
-    await C.cnGenerate();
+    await C.cnGenerate({ ai: true });
     const g = C.cnS().gen, bl = g.bullets.filter((b, i) => g.on[i]).map(b => b.text), title = g.titles[g.pick].text;
     ok('5 bullets (our tote bags have 5 — not a tablecloth\'s 7), in their headings', bl.length === 5 && C.fyHeadsOf(bl).join('|') === TOTE_LEARNED.join('|'), C.fyHeadsOf(bl).join(' | '));
     ok('the title in our tote bags\' order: Brand · Product - Colour · Print · Material · Size; no shape', /^Ridhi Tote Bag - Indigo Hand Block Print (?:100% )?Cotton 15x16 Inch$/.test(title), title);
@@ -115,7 +115,7 @@ const TABLE_WORDS = /\b(?:tables?|drapes?|place setting|seats?|plates?|dining|ta
     C.getCL().step = 2;
     const fm = C.cpyFmtFor({ pt: 'APRON' });
     ok('no apron of ours: the default — 5 headings, Title Case + colon', fm.from === 'default' && fm.count === 5 && fm.heads.every(x => /^[A-Z][a-z]+(?: (?:&|[A-Z][a-z]+))*:$/.test(x)), fm.heads.join(' | '));
-    await C.cnGenerate();
+    await C.cnGenerate({ ai: true });
     const g = C.cnS().gen, bl = g.bullets.filter((b, i) => g.on[i]).map(b => b.text), title = g.titles[g.pick].text;
     ok('5 bullets "Heading: paragraph"', bl.length === 5 && bl.every(b => /^[A-Z][A-Za-z &]+: \S/.test(b)), bl.map(b => b.slice(0, 30)).join(' | '));
     ok('…no shape word in its title (the template\'s Item Shape is not required, no apron of ours names one)', !/\b(?:rectangle|square|round)\b/i.test(title), title);
@@ -140,14 +140,14 @@ const TABLE_WORDS = /\b(?:tables?|drapes?|place setting|seats?|plates?|dining|ta
     Object.assign(C.cwWb(), { method: 'block', brandName: 'CPC', product: 'Tablecloth', material: '100% Cotton', colours: 'Amalfi Blue = 512', sizes: '90 Round', price: '54.99', print: 'Hand Block Print' });
     C.cwSync(); C.cnS().comps = [];
     const fm = C.cpyFmtFor({ pt: 'TABLECLOTH' });
-    ok('CPC tablecloth: learned, 7 (their 5 + ours), nothing else from the listings (lengths, description, title as before)', fm.from === 'learned' && fm.count === 7 && fm.linen && !fm.write.bmax && !fm.write.paras && !fm.write.title && fm.shapeOk, JSON.stringify(fm.write));
-    await C.cnGenerate();
+    ok('CPC tablecloth: learned, 5 (13 Dec 2026: exactly 5, linens too — their 5), nothing else from the listings (lengths, description, title as before)', fm.from === 'learned' && fm.count === 5 && fm.linen && !fm.write.bmax && !fm.write.paras && !fm.write.title && fm.shapeOk, JSON.stringify(fm.write));
+    await C.cnGenerate({ ai: true });
     const g = C.cnS().gen, bl = g.bullets.filter((b, i) => g.on[i]).map(b => b.text), title = g.titles[g.pick].text;
-    ok('…7 bullets, CPC\'s headings first; the title in our order with its shape', bl.length === 7 && C.fyHeadsOf(bl).slice(0, 5).join('|') === CPC_STYLE.join('|') && /^CPC Amalfi Blue Hand Block Print Round (?:100% Cotton )?Tablecloth 90 Inch$/.test(title), title + ' / ' + C.fyHeadsOf(bl).join(' | '));
+    ok('…5 bullets, CPC\'s 5 headings; the title in our order with its shape', bl.length === 5 && C.fyHeadsOf(bl).join('|') === CPC_STYLE.join('|') && /^CPC Amalfi Blue Hand Block Print Round (?:100% Cotton )?Tablecloth 90 Inch$/.test(title), title + ' / ' + C.fyHeadsOf(bl).join(' | '));
     const fp = C.cpyFmtFor({ brand: 'CPC', pt: 'PILLOW' });
     // (5 Dec 2026) a heading naming a feature this product has no fact for ("HIDDEN ZIPPER -", no zipper typed) → our neutral one, same style
-    ok('CPC PILLOW: its own 6 headings "HEADING - …", no shape (their titles name none); "HIDDEN ZIPPER -" only with a zipper fact', fp.from === 'learned' && fp.count === 6 && fp.learnedHeads.join('|') === PIL.join('|')
-      && fp.heads.join('|') === PIL.map(h => (h === 'HIDDEN ZIPPER -' ? 'FOR EVERY OCCASION -' : h)).join('|') && /no zipper in this product/.test(fp.fit[0].why) && !fp.shapeOk, JSON.stringify({ from: fp.from, count: fp.count, heads: fp.heads, fit: fp.fit }));
+    ok('CPC PILLOW: its own first 5 headings "HEADING - …" (of 6 — exactly 5), no shape (their titles name none); "HIDDEN ZIPPER -" only with a zipper fact', fp.from === 'learned' && fp.count === 5 && fp.learnedHeads.join('|') === PIL.slice(0, 5).join('|')
+      && fp.heads.join('|') === PIL.slice(0, 5).map(h => (h === 'HIDDEN ZIPPER -' ? 'FOR EVERY OCCASION -' : h)).join('|') && /no zipper in this product/.test(fp.fit[0].why) && !fp.shapeOk, JSON.stringify({ from: fp.from, count: fp.count, heads: fp.heads, learned: fp.learnedHeads, shapeOk: fp.shapeOk }));
   }
 
   console.log('== 5 · Existing listing: the reference comes before the family; live read ==');
@@ -162,12 +162,13 @@ const TABLE_WORDS = /\b(?:tables?|drapes?|place setting|seats?|plates?|dining|ta
     C.getCL().step = 2;
     await C.cpyRefUse('B0REFTOTE1');
     const R = C.getCL().ref;
-    ok('the live read is used when the backend answers ("read live from Amazon"): its 4 bullets', R.live && R.m.bl.length === 4 && C.cpyFmtFor({ pt: 'TOTE_BAG' }).count === 4, JSON.stringify(R && { live: R.live, n: R.m && R.m.bl.length }));
+    ok('the live read is used when the backend answers ("read live from Amazon"): its 4 bullets — the format writes 5 (its 4 + one of ours)', R.live && R.m.bl.length === 4 && C.cpyFmtFor({ pt: 'TOTE_BAG' }).count === 5, JSON.stringify(R && { live: R.live, n: R.m && R.m.bl.length }));
     ok('Follow the family steps aside while a reference is set', !C.fyActive());
     await C.clPrepare();
     const b = C.getCL().ai.bullets.text, t = C.getCL().ai.title.text;
-    ok('Prepare: 4 bullets in the reference\'s headings', b.length === 4 && C.fyHeadsOf(b).join('|') === REF_HEADS.slice(0, 4).join('|'), C.fyHeadsOf(b).join(' | '));
-    ok('…the copied tote\'s title put in the reference\'s order: … Cotton Tote Bag | 15x16 Inch', /^Ridhi Teal Hand Block Print Cotton Tote Bag \| 15x16 Inch$/.test(t), t);
+    // (13 Dec 2026) THE MODEL = the Copy-from SKU (an Existing listing): its own text, only our values changed — the reference is a format only
+    ok('Prepare: the Copy-from SKU RTB01 is the model — its 5 bullets in its own headings', b.length === 5 && C.fyHeadsOf(b).join('|') === TOTE_LEARNED.join('|') && C.getCL().ai.bullets.by === 'model', C.fyHeadsOf(b).join(' | '));
+    ok('…its title word for word, only the colour changed: "Ridhi Tote Bag - Teal Hand Block Print Cotton 15x16 Inch"', t === 'Ridhi Tote Bag - Teal Hand Block Print Cotton 15x16 Inch', t);
     await C.cpyClick({ dataset: { cpy: 'refclear' } });
     ok('cleared: the family / learned format again', !C.cpyRefOn() && C.cpyFmtFor({ pt: 'TOTE_BAG' }).from === 'learned');
   }

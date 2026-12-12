@@ -74,7 +74,7 @@ async function page(pt, o) {
 }
 async function step3(C, pt) {
   C.getCL().step = 2;
-  await C.cnGenerate(); await C.cnUse();
+  await C.cnGenerate({ ai: true }); await C.cnUse();
   await click(C, { cw: 'next' });
   Object.assign(C.ffS(), { prefix: TYPES[pt].prefix, exempt: true, fulfil: 'FBA', parentSku: TYPES[pt].prefix + '-P' }); C.ffChanged(); await wait(10);
 }

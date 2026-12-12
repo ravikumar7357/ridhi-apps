@@ -109,7 +109,7 @@ const report = (name, fm) => console.log(`    ${name}\n      learned: ${fm.learn
     };
     const C = await page('Set of 4'), fm = C.cpyFmtFor({ pt: 'CLOTH_NAPKIN' });
     report('napkins, set of 4', fm);
-    ok('a set of 4: "SET OF 4 NAPKINS -" kept (a table linen: 7 headings, ours added in the same style)', fm.heads[0] === 'SET OF 4 NAPKINS -' && fm.heads.length === 7 && !fm.fit.length, fm.heads.join(' | '));
+    ok('a set of 4: "SET OF 4 NAPKINS -" kept (a table linen: exactly 5 headings since 13 Dec 2026, ours added in the same style)', fm.heads[0] === 'SET OF 4 NAPKINS -' && fm.heads.length === 5 && !fm.fit.length, fm.heads.join(' | '));
     const D = await page(''), fd = D.cpyFmtFor({ pt: 'CLOTH_NAPKIN' });
     ok('no pack typed: our napkins are sets of 4 (category profile, 3 of 5) → the set heading kept', fd.heads[0] === 'SET OF 4 NAPKINS -', fd.heads.join(' | '));
     const S = await page('1'), fs1 = S.cpyFmtFor({ pt: 'CLOTH_NAPKIN' });

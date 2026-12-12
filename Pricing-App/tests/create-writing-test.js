@@ -44,7 +44,7 @@ async function tote(o) {
   if (o.ref) await C.cpyRefUse('B0REFTOTE1');
   return C;
 }
-const gen = async C => { await C.cnGenerate(); const g = C.cnS().gen; return { g, title: g.titles[g.pick].text, bl: g.bullets.filter((b, i) => g.on[i]).map(b => b.text), hl: g.hl.text, desc: g.desc.text }; };
+const gen = async C => { await C.cnGenerate({ ai: true }); const g = C.cnS().gen; return { g, title: g.titles[g.pick].text, bl: g.bullets.filter((b, i) => g.on[i]).map(b => b.text), hl: g.hl.text, desc: g.desc.text }; };
 
 (async () => {
   console.log('== 1 · a tote bag with the reference (5 headings): rich bullets in its own words ==');
@@ -112,18 +112,22 @@ const gen = async C => { await C.cnGenerate(); const g = C.cnS().gen; return { g
     const C = await setup({ tab: 'new', items: its });
     Object.assign(C.cwWb(), { method: 'block', brandName: 'CPC', product: 'Tablecloth', material: '100% Cotton', colours: 'Amalfi Blue = 512', sizes: '90 Round', price: '54.99', print: 'Hand Block Print' });
     C.cwSync(); C.cnS().comps = [];
-    await C.cnGenerate();
+    await C.cnGenerate({ ai: true });
     const g = C.cnS().gen;
     const now = { titles: g.titles.map(t => t.text), bullets: g.bullets.filter((b, i) => g.on[i]).map(b => b.text), hl: g.hl.text, desc: g.desc.text, kw: g.kw.text };
-    ok('CPC tablecloth (New listing): title, 7 bullets, highlights, description, keywords — exactly as before', JSON.stringify(now) === JSON.stringify(golden.cpcNew), JSON.stringify(now).slice(0, 300));
+    // (13 Dec 2026) exactly 5 bullets for every category, linens too: the same writing, its first 5 bullets
+    const diff = (a, b) => Object.keys(b).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map(k => `${k}: ${Array.isArray(a[k]) && Array.isArray(b[k]) ? a[k].map((x, i) => { if (x === b[k][i]) return i + " same"; let j = 0; while (x[j] === (b[k][i] || "")[j]) j++; return i + " @" + j + ": " + x.slice(Math.max(0, j - 30), j + 120) + " ≠ " + String(b[k][i] || "").slice(Math.max(0, j - 30), j + 120); }).join(" ## ") : JSON.stringify(a[k]).slice(0, 300) + " ≠ " + JSON.stringify(b[k]).slice(0, 300)}`).join(' || ');
+    ok('CPC tablecloth (New listing): title, 5 bullets, highlights, description, keywords — exactly as before (the golden: 5 bullets since 13 Dec 2026)', JSON.stringify(now) === JSON.stringify(golden.cpcNew), diff(now, golden.cpcNew));
     const D = await setup({ tab: 'clone', items: its });
     Object.assign(D.cwWb(), { method: 'block', brandName: 'Ridhi' }); D.cwSync();
     await D.clClone('RTC211-6090');
     Object.assign(D.cwWb(), { colours: 'Rose = 410', sizes: '60x60' }); D.cwSync();
-    await D.clPrepare();
+    // (13 Dec 2026) a Copy-from SKU with text is copied (the ditto — create-copyfrom-test.js); OUR writing runs where the model has none:
+    // the same writing as before: Prepare without the ditto
+    await D.clAiWrite({ prep: true }); D.pmFixCl(); D.cqSelfFixCl();
     const a = D.getCL().ai;
     const cl = { title: a.title && a.title.text, bullets: a.bullets && a.bullets.text, hl: a.hl && a.hl.text, desc: a.desc && a.desc.text, kw: a.kw && a.kw.text };
-    ok('Ridhi tablecloth (Existing listing, RTC211-6090 → Rose 60x60): exactly as before', JSON.stringify(cl) === JSON.stringify(golden.ridhiClone), JSON.stringify(cl).slice(0, 300));
+    ok('Ridhi tablecloth (Existing listing, RTC211-6090 → Rose 60x60, our writing): exactly as before (5 bullets)', JSON.stringify(cl) === JSON.stringify(golden.ridhiClone), diff(cl, golden.ridhiClone));
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

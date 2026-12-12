@@ -147,7 +147,9 @@ const textOf = g => ({ bullets: g.bullets.filter((b, i) => g.on[i]).map(b => b.t
     console.log(`    ${k.pt}: "${items[k.brand === 'CPC' ? 'CPC' : 'SP'][k.sku].t}" (colour attribute "${items[k.brand === 'CPC' ? 'CPC' : 'SP'][k.sku].va.color}") → "${t}"`);
     ok(`${k.pt}: only the new colour in the title`, k.want.test(t), t);
     ok(`${k.pt}: the old colour gone from the bullets and the description too`, !k.old.test(bl) && !k.old.test(d), bl + ' || ' + d);
-    ok(`${k.pt}: no out-of-season name left anywhere (the copied tote named Valentine's Day, Mother's Day, Easter, Halloween)`, !OUT.test(bl + ' ' + d + ' ' + t), bl);
+    // (13 Dec 2026) the ditto: the Copy-from SKU's sentences are never rewritten — each out-of-season name is shown in Check rows with its fix
+    const sp = C.cpySeasonProblems({ title: t, bullets: L.ai.bullets.text, desc: d, hl: L.ai.hl ? L.ai.hl.text : '' });
+    ok(`${k.pt}: no out-of-season name in the title; any in the copied sentences (the tote names Valentine's Day, Mother's Day, Easter, Halloween) shown in Check rows with its fix — never rewritten`, !OUT.test(t) && (!OUT.test(bl + ' ' + d) || (sp.length > 0 && sp.every(p => p.col !== 'Title'))), sp.map(p => p.msg).join(' | ') || bl);
   }
   {
     // Check rows: another row's colour in a title / a bullet, the copied listing's colour — errors

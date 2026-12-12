@@ -69,7 +69,8 @@ const TABLE_WORDS = /\b(?:tables?|drap(?:e|es|ed|ing)|place settings?|seats?|sea
     const g = C.cnS().gen, bl = g.bullets.filter((b, i) => g.on[i]).map(b => b.text), title = g.titles[g.pick].text;
     const c = { title, bullets: bl, desc: g.desc.text, hl: g.hl.text };
     if (SHOW) console.log(`\n--- ${pt}\n${JSON.stringify(c, null, 2)}`);
-    ok(`${pt}: ${T.n} bullets (${C.cpyIsLinen(pt) ? 'a table linen: 7' : pt === 'POUCH' ? 'never listed: our default 5' : 'the count our listings of it use'})`, bl.length === T.n, bl.length + ' — ' + C.fyHeadsOf(bl).join(' | '));
+    // (13 Dec 2026) exactly 5 bullets for every type, table linens too (the count our listings use only decided it before)
+    ok(`${pt}: 5 bullets (exactly 5 for every type)`, bl.length === 5, bl.length + ' — ' + C.fyHeadsOf(bl).join(' | '));
     const probs = C.cpyVocProblems(c, pt);
     ok(`${pt}: Check rows finds no other type's word in our text`, !probs.length, JSON.stringify(probs));
     if (!C.cpyIsLinen(pt)) ok(`${pt}: no table words at all (table, drape, place setting, seats, plates, dining …)`, !TABLE_WORDS.test([c.desc, c.hl].concat(bl).join(' ')), [c.desc, c.hl].concat(bl).join(' ').match(TABLE_WORDS));

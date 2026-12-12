@@ -43,7 +43,7 @@ const rule = sel => { const m = CSS.match(new RegExp('(?:^|[\\s}])' + sel.replac
 
   console.log('== 1b · "Change SKUs (advanced)": the label above each box, nothing floats; "auto" stays in its cell ==');
   h = html();
-  ok('the SKU boxes in one grid, each its label first, then the box (Parent SKU, Starting SKU)', /data-ff-skgrid><div class="ff-skf"><span class="ff-skf-l">Parent SKU/.test(h) && /<div class="ff-skf" data-ff-startsku><span class="ff-skf-l">Starting SKU <small class="muted">[^<]*<\/small><\/span><span class="ff-skf-in"><input data-ff-in="startSku"/.test(h));
+  ok('the SKU boxes in one grid, each its label first, then the box (Parent SKU, Starting SKU) — (13 Dec 2026) the rule line above them', /data-ff-skgrid>(?:<div class="ff-skp" data-ff-skp="rule">[^]*?<\/div>)?<div class="ff-skf"><span class="ff-skf-l">Parent SKU/.test(h) && /data-ff-skp="rule"><b>SKUs:<\/b> our rule — prefix RTC \+ colour code \+ “-” \+ size/.test(h) && /<div class="ff-skf" data-ff-startsku><span class="ff-skf-l">Starting SKU <small class="muted">[^<]*<\/small><\/span><span class="ff-skf-in"><input data-ff-in="startSku"/.test(h));
   ok('…Prefix and "Your own SKUs" the same way (label, then box)', /<span class="ff-skf-l">Prefix <small class="muted">by brand and product<\/small><\/span><input data-ff-in="prefix"/.test(h) && /<div class="ff-skf" data-ff-skus><span class="ff-skf-l">Your own SKUs/.test(h));
   const skf = rule('.ff-skf') || '';
   ok('the CSS: a column (label over box), left-aligned, no float anywhere in the SKU fields', /display:flex/.test(skf) && /flex-direction:column/.test(skf) && /align-items:flex-start/.test(skf) && !/float/.test((CSS.match(/\.ff-sk[^{]*\{[^}]*\}/g) || []).join('')), skf);

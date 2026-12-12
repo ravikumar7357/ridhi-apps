@@ -273,20 +273,26 @@ function fyOthers(me, more) {
 // the bullets padded to Create Listing's 5 boxes
 const fyPad = bl => fyBl(bl).concat(['', '', '', '', '']).slice(0, Math.max(5, fyBl(bl).length));
 /** ✨ PREPARE with a family: the model sibling's text is the source (its colour / size / shape swapped for the new child's); ✨ follow_family
- *  when the backend has it (else the usual AI questions, their bullets kept to the family's headings); our rules otherwise. */
-async function fyPrepare() {
+ *  when the backend has it (else the usual AI questions, their bullets kept to the family's headings); our rules otherwise.
+ *  (13 Dec 2026) Prepare copies the model's own text (the ditto); o.ai — "✨ AI write" — asks the AI in the family's format instead. */
+async function fyPrepare(o) {
+  o = o || {};
   const sk = fyFamily();
   if (!sk) return typeof clAiWrite === 'function' ? clAiWrite({ prep: true }) : null;
   const md = sk.model.m, mf = sk.model.f;
-  // the model sibling is what the new child is written from: its text, its colour / size (what the swap replaces)
-  Object.assign(CL, { srcTitle: md.t || '', srcColour: mf.colour, srcSize: mf.size, title: md.t || '', bullets: fyPad(md.bl), desc: md.d || '', kw: md.kw || '' });
+  // the model is what the new child is written from: its text, its colour / size (what the swap replaces) — (13 Dec 2026) the Copy-from
+  // SKU as copied, or the sibling picked by a click (text-model.js tmSrc)
+  const T = typeof tmSrc === 'function' ? tmSrc() : null;
+  if (T) Object.assign(CL, { srcTitle: T.t || '', srcColour: T.colour || mf.colour, srcSize: T.size || mf.size, title: T.t || '', bullets: fyPad(T.bl), desc: T.d || '', kw: T.kw || '' });
+  else Object.assign(CL, { srcTitle: md.t || '', srcColour: mf.colour, srcSize: mf.size, title: md.t || '', bullets: fyPad(md.bl), desc: md.d || '', kw: md.kw || '' });
   if (typeof clF === 'function') clF.k = '';
   const heads = fyFamHeads(sk);
   const info = { model: md.sku, by: 'rules', note: '', fixedHeads: [] };
   CL.fyFell = '';
   // (12 Dec 2026, 2nd) DITTO: a model that follows our rules (text-model.js tmPick) → its own bullets, description, search terms and Item
   // Highlights, only our values swapped — never rewritten (by our writing or the AI); none follows them → our rules' writing, as before
-  const copy = (!!(sk.tm && !sk.tm.none) || !!sk.picked) && !(typeof tmThin === 'function' && tmThin(md));
+  // (13 Dec 2026) always the model's own text (its breaks shown with a fix; a thin one gets its missing bullets from our rules — tmFive)
+  const copy = !o.ai && !!(T ? T.bl.length || T.t : fyBl(md.bl).length);
   const aiFam = !copy && typeof aiOn === 'function' && aiOn() && typeof aiHas === 'function' && aiHas('follow_family');
   // the rules' text (always: the fallback, and what a rejected AI answer is replaced by)
   await clAiWrite({ prep: true, rules: true, ditto: copy });
@@ -311,7 +317,8 @@ async function fyPrepare() {
   }
   // the headings exactly as the family writes them (a fix may have touched one)
   const bl = CL.ai.bullets;
-  if (bl && !bl.err && Array.isArray(bl.text)) { const kh = fyKeepHeads(bl.text, heads); bl.text = kh.value; info.fixedHeads = kh.fixed; }
+  // (13 Dec 2026) …the model's own headings when its text is copied (never the family's put over them)
+  if (bl && !bl.err && Array.isArray(bl.text) && !copy) { const kh = fyKeepHeads(bl.text, heads); bl.text = kh.value; info.fixedHeads = kh.fixed; }
   // seating ("fits … six to eight people") follows the new size by the seating table; no rule → the seating sentence / clause left out
   if (fySeatPt()) [['title', 'the title'], ['bullets', ''], ['desc', 'the description'], ['kw', 'the search terms']].forEach(([f, where]) => {
     const s = CL.ai[f];
@@ -327,7 +334,8 @@ async function fyPrepare() {
     if (s && !s.err) s.left = [...new Set((s.left || []).concat([w.msg]))];
   });
   // (5 Dec 2026) our tote bags never cross-sell: the family's (or the AI's) cross-sell sentences are left out, said on the field
-  if (typeof cpyNoXsellPt === 'function' && cpyNoXsellPt(CL.pt)) ['bullets', 'desc'].forEach(f => {
+  // (13 Dec 2026) …not when the model's text is copied: Check rows shows each one with "Take it out"
+  if (!copy && typeof cpyNoXsellPt === 'function' && cpyNoXsellPt(CL.pt)) ['bullets', 'desc'].forEach(f => {
     const s = CL.ai[f];
     if (!s || s.err) return;
     const was = JSON.stringify(s.text);
@@ -335,7 +343,7 @@ async function fyPrepare() {
     if (JSON.stringify(s.text) !== was) s.fixed = [...new Set((s.fixed || []).concat(['a cross-sell sentence left out — our tote bags never cross-sell']))];
   });
   // (5 Dec 2026) the family's (or the AI's) seasons: none in a use sentence, no out-of-season name (listing-copy.js cpySeasonFix)
-  if (typeof cpySeasonFixField === 'function') ['title', 'bullets', 'desc', 'hl'].forEach(f => {
+  if (!copy && typeof cpySeasonFixField === 'function') ['title', 'bullets', 'desc', 'hl'].forEach(f => {
     const s = CL.ai[f];
     if (!s || s.err || s.text == null) return;
     const r = cpySeasonFixField(s.text, f === 'title' ? { title: true } : {});
@@ -352,8 +360,10 @@ async function fyPrepare() {
   });
   // Item Highlights: (3 Dec 2026) the writing's (listing-copy.js — true benefit phrases in the family's separator, never the title again;
   // the AI's when it passed the checks); without it, the model's with the facts swapped
-  const hl0 = fyHlOf(md);
+  const hl0 = T ? T.hl || '' : fyHlOf(md);
   CL.fyHl = '';
+  // (13 Dec 2026) the model's own Item Highlights (clAiWrite's ditto), even when they repeat a title word — shown with its fix
+  if (copy && CL.ai && CL.ai.hl && CL.ai.hl.by === 'model') { CL.fyHl = CL.ai.hl.text; CL.fy = Object.assign(info, { at: Date.now(), heads }); CL.busy = ''; return CL.ai; }
   // (12 Dec 2026) DITTO: the model's own Item Highlights first — its parts in its order, only our values swapped (text-model.js); the
   // writing's (below) when the model has none or its copy would repeat the title
   let ditto = '';
@@ -906,7 +916,8 @@ const fyReplBtn = w => `<button type="button" class="ghost im-b" data-fy="repl" 
 /* ----- clicks ----- */
 function fyClick(el) {
   const act = el.dataset.fy;
-  if (act === 'model') { CL.fyModel = el.dataset.fyV || ''; CL.fy = null; FY.memo.k = ''; CL.msg = `The new child now follows ${CL.fyModel} — Prepare again to write it in that format.`; if (typeof clDraftSoon === 'function') clDraftSoon(); return typeof clDraw === 'function' ? clDraw() : null; }
+  // (13 Dec 2026) a sibling picked as the model (the one-click offer): the family's way is followed with it — Prepare writes from it
+  if (act === 'model') { CL.fyModel = el.dataset.fyV || ''; CL.fyOn = true; CL.fy = null; FY.memo.k = ''; if (typeof FF !== 'undefined') { FF.memo.k = ''; FF.cmemo.clear(); } CL.msg = `The new child now follows ${CL.fyModel} — Prepare again to write it from that listing.`; if (typeof clDraftSoon === 'function') clDraftSoon(); return typeof clDraw === 'function' ? clDraw() : null; }
   if (act === 'all') return fyAnswer(true);
   if (act === 'one') return fyAnswer(false);
   const draw = () => (typeof clDraw === 'function' ? clDraw() : null);

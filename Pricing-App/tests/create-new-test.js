@@ -293,7 +293,7 @@ const sends = C => C.posts.length + C.asked.filter(q => q.lcreate || q.lfix === 
     pmYes(D) && Object.assign(D.cnS().basics, { pt: 'TABLECLOTH', colour: 'Indigo', size: '90x60', material: '100% Cotton', design: 'Fern', print: 'Hand Block Print', pack: '1', care: 'Machine wash cold, tumble dry low' });
     await D.cnGenerate();
     const g = D.cnS().gen, bl = g.bullets.map(x => x.text);
-    ok('TABLECLOTH allows 7 bullets: 7 written from our facts (hand block, size, material, design, colour, use, care) — all 7 ticked', D.cnS().bmax === 7 && bl.length === 7 && g.on.filter(Boolean).length === 7, bl.join(' | '));
+    ok('TABLECLOTH allows 7 bullets: exactly 5 written from our facts (13 Dec 2026) — all 5 ticked', D.cnS().bmax === 7 && bl.length === 5 && g.on.filter(Boolean).length === 5, bl.join(' | '));
     ok('…from real facts only: no "printed in our own studio", no "the material is the one named here and on the label"', !/own studio|named here and on the label/i.test(JSON.stringify(g)), bl.join(' | '));
     // (3 Dec 2026) written like a copywriter (listing-copy.js): our headings, benefit → fact → use, the same facts
     ok('…the facts in them: 100% cotton, the Fern pattern in Indigo, the typed care, hand block printed', bl.some(b => /^SOFT FABRIC - Soft, breathable 100% cotton/.test(b)) && bl.some(b => /The Fern botanical pattern in Indigo/.test(b)) && bl.some(b => /^EASY CARE - .*Machine wash cold, tumble dry low\./.test(b)) && bl.some(b => /hand block printed/.test(b)), bl.join(' | '));

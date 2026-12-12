@@ -439,7 +439,9 @@ function aiTextSwap(value, F, what) {
     let s = String(s0 || '');
     const where = Array.isArray(value) ? `bullet ${i + 1}` : what || 'the description';
     // (5 Dec 2026) the old colour as this text writes it (the whole name, else a shorter form: "Steel Blue" for "Light Steel Blue")
-    const oldAt = F.old.colour && F.colour ? aiColourAt(s, F.old.colour, { now: F.colour }) : '';
+    // (13 Dec 2026) …else the form the copied title writes it in (F.old.at: "Sage" for "Natural Sage") — the same colour in its other texts
+    let oldAt = F.old.colour && F.colour ? aiColourAt(s, F.old.colour, { now: F.colour }) : '';
+    if (!oldAt && F.old.colour && F.colour && F.old.at && !aiHasPhrase(F.colour, F.old.at) && aiHasPhrase(s, F.old.at)) oldAt = s.match(aiWordRe(F.old.at))[2];
     if (oldAt) {
       s = s.replace(aiWordRe(oldAt, 'gi'), (m, p, w) => p + (w === w.toLowerCase() ? F.colour.toLowerCase() : aiCapW(F.colour)));
       // "An Indigo …" → "A Natural …" (and back): the article before the colour follows its first letter
