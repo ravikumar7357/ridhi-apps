@@ -24,7 +24,8 @@ const FGT_TABS = [
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgEntry', 'fgShootIssue', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
   { key: 'send', label: 'Send to FBA', views: ['stock'], entry: 'FBA',
     controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgFbaList', 'fgEntry', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
-  { key: 'todo', label: 'To do', views: ['alerts', 'corr', 'shoot', 'fbarep', 'over'], controls: ['fgQ', 'fgLstRefresh', 'fgExport', 'fgRefresh'] },
+  { key: 'shoot', label: 'Photoshoot', views: ['shoot'], controls: ['fgQ', 'fgExport', 'fgRefresh'] },
+  { key: 'todo', label: 'To do', views: ['alerts', 'corr', 'fbarep', 'over'], controls: ['fgQ', 'fgLstRefresh', 'fgExport', 'fgRefresh'] },
   { key: 'history', label: 'History', views: ['ledger'],
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgKpis', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
 ];
@@ -134,13 +135,16 @@ const fgtViewsOf = tab => tab.views.filter(v => (v !== 'flow' || (typeof FLOW_ON
 const fgtViewName = view => $('fgView').querySelector(`option[value="${view}"]`).textContent;
 const fgtCountTag = count => (count ? ` <b class="fgt-count">${esc(count)}</b>` : '');
 
+/** The Photoshoot tab (photoshoot requests, fg-shoot-requests.js) is offered only with that switch on. */
+const fgtTabOffered = t => t.key !== 'shoot' || (typeof shrOn === 'function' && shrOn());
+
 /** The tabs, and under them the choice of list for a tab that holds more than one. */
 function fgtDrawBar() {
   const bar = $('fgtBar'), choice = $('fgtViews'); if (!bar || !choice) return;
   const on = fgtShown();
   bar.classList.toggle('hide', !on);
-  bar.innerHTML = on ? FGT_TABS.map(t => `<button type="button" role="tab" aria-selected="${t.key === FGTAB.tab}" class="fgt-tab${t.key === FGTAB.tab ? ' on' : ''}" data-fgttab="${t.key}">`
-    + `${t.label}${['receive', 'todo'].includes(t.key) ? fgtCountTag(fgtCount(t)) : ''}</button>`).join('') : '';
+  bar.innerHTML = on ? FGT_TABS.filter(fgtTabOffered).map(t => `<button type="button" role="tab" aria-selected="${t.key === FGTAB.tab}" class="fgt-tab${t.key === FGTAB.tab ? ' on' : ''}" data-fgttab="${t.key}">`
+    + `${t.label}${['receive', 'shoot', 'todo'].includes(t.key) ? fgtCountTag(fgtCount(t)) : ''}</button>`).join('') : '';
   const views = on ? fgtViewsOf(fgtTab()) : [];
   choice.classList.toggle('hide', views.length < 2);
   choice.innerHTML = views.length < 2 ? '' : views.map(v => `<button type="button" class="ghost${v === $('fgView').value ? ' on' : ''}" aria-pressed="${v === $('fgView').value}" data-fgtview="${v}">`

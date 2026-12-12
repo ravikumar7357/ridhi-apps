@@ -78974,12 +78974,18 @@ async function shrReject(id, why) {
 /** Change a waiting request only if nobody decided it since this screen read it (two approvers, one request). '' when changed. */
 async function shrClaim(q, next) {
   let said;
-  try { said = await ptCas(SHR_PATH + '/' + q.id, shrAsStored(q), next); }
+  try { said = await shrCasFresh(SHR_PATH + '/' + q.id, q, next); }
   catch (e) { console.warn('Photoshoot request ' + q.id + ': the decision could not be saved —', e); return 'The decision could not be saved. Nothing was changed. Try again.'; }
   return said ? 'Somebody else decided this request first. Refresh the screen to see what they did.' : '';
 }
-/** The database hands a record back with its fields in name order; the check compares it as text, so it is written the same way. */
-const shrAsStored = q => Object.fromEntries(Object.keys(q).sort().map(k => [k, q[k]]));
+/** The check-and-write compares the stored record with the one it is given as text, and the database may hand a record back with its
+ *  fields in any order (12 Dec: on the test site every approval said "Somebody else decided this first"). So the record is read
+ *  again from the database and that copy is what is given; if it no longer says what this screen holds, somebody else decided first. */
+async function shrCasFresh(path, seen, next) {
+  const fresh = await ptGetFresh(path);
+  if (!fresh || !ptSame(fresh, seen)) return 'changed';
+  return ptCas(path, fresh, next);
+}
 /** Put a claimed request back to waiting after its issue failed. '' when back; else what an admin has to do. */
 async function shrUnclaim(q, claimed) {
   try { await ptPatch({ [SHR_PATH + '/' + q.id]: q }, { timeoutMs: SHR_SAVE_MS }); return ' The request still waits.'; }
@@ -81018,7 +81024,8 @@ const FGT_TABS = [
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgEntry', 'fgShootIssue', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
   { key: 'send', label: 'Send to FBA', views: ['stock'], entry: 'FBA',
     controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgFbaList', 'fgEntry', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
-  { key: 'todo', label: 'To do', views: ['alerts', 'corr', 'shoot', 'fbarep', 'over'], controls: ['fgQ', 'fgLstRefresh', 'fgExport', 'fgRefresh'] },
+  { key: 'shoot', label: 'Photoshoot', views: ['shoot'], controls: ['fgQ', 'fgExport', 'fgRefresh'] },
+  { key: 'todo', label: 'To do', views: ['alerts', 'corr', 'fbarep', 'over'], controls: ['fgQ', 'fgLstRefresh', 'fgExport', 'fgRefresh'] },
   { key: 'history', label: 'History', views: ['ledger'],
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgKpis', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
 ];
@@ -81128,13 +81135,16 @@ const fgtViewsOf = tab => tab.views.filter(v => (v !== 'flow' || (typeof FLOW_ON
 const fgtViewName = view => $('fgView').querySelector(`option[value="${view}"]`).textContent;
 const fgtCountTag = count => (count ? ` <b class="fgt-count">${esc(count)}</b>` : '');
 
+/** The Photoshoot tab (photoshoot requests, fg-shoot-requests.js) is offered only with that switch on. */
+const fgtTabOffered = t => t.key !== 'shoot' || (typeof shrOn === 'function' && shrOn());
+
 /** The tabs, and under them the choice of list for a tab that holds more than one. */
 function fgtDrawBar() {
   const bar = $('fgtBar'), choice = $('fgtViews'); if (!bar || !choice) return;
   const on = fgtShown();
   bar.classList.toggle('hide', !on);
-  bar.innerHTML = on ? FGT_TABS.map(t => `<button type="button" role="tab" aria-selected="${t.key === FGTAB.tab}" class="fgt-tab${t.key === FGTAB.tab ? ' on' : ''}" data-fgttab="${t.key}">`
-    + `${t.label}${['receive', 'todo'].includes(t.key) ? fgtCountTag(fgtCount(t)) : ''}</button>`).join('') : '';
+  bar.innerHTML = on ? FGT_TABS.filter(fgtTabOffered).map(t => `<button type="button" role="tab" aria-selected="${t.key === FGTAB.tab}" class="fgt-tab${t.key === FGTAB.tab ? ' on' : ''}" data-fgttab="${t.key}">`
+    + `${t.label}${['receive', 'shoot', 'todo'].includes(t.key) ? fgtCountTag(fgtCount(t)) : ''}</button>`).join('') : '';
   const views = on ? fgtViewsOf(fgtTab()) : [];
   choice.classList.toggle('hide', views.length < 2);
   choice.innerHTML = views.length < 2 ? '' : views.map(v => `<button type="button" class="ghost${v === $('fgView').value ? ' on' : ''}" aria-pressed="${v === $('fgView').value}" data-fgtview="${v}">`

@@ -169,12 +169,18 @@ async function shrReject(id, why) {
 /** Change a waiting request only if nobody decided it since this screen read it (two approvers, one request). '' when changed. */
 async function shrClaim(q, next) {
   let said;
-  try { said = await ptCas(SHR_PATH + '/' + q.id, shrAsStored(q), next); }
+  try { said = await shrCasFresh(SHR_PATH + '/' + q.id, q, next); }
   catch (e) { console.warn('Photoshoot request ' + q.id + ': the decision could not be saved —', e); return 'The decision could not be saved. Nothing was changed. Try again.'; }
   return said ? 'Somebody else decided this request first. Refresh the screen to see what they did.' : '';
 }
-/** The database hands a record back with its fields in name order; the check compares it as text, so it is written the same way. */
-const shrAsStored = q => Object.fromEntries(Object.keys(q).sort().map(k => [k, q[k]]));
+/** The check-and-write compares the stored record with the one it is given as text, and the database may hand a record back with its
+ *  fields in any order (12 Dec: on the test site every approval said "Somebody else decided this first"). So the record is read
+ *  again from the database and that copy is what is given; if it no longer says what this screen holds, somebody else decided first. */
+async function shrCasFresh(path, seen, next) {
+  const fresh = await ptGetFresh(path);
+  if (!fresh || !ptSame(fresh, seen)) return 'changed';
+  return ptCas(path, fresh, next);
+}
 /** Put a claimed request back to waiting after its issue failed. '' when back; else what an admin has to do. */
 async function shrUnclaim(q, claimed) {
   try { await ptPatch({ [SHR_PATH + '/' + q.id]: q }, { timeoutMs: SHR_SAVE_MS }); return ' The request still waits.'; }
