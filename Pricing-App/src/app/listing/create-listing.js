@@ -248,11 +248,17 @@ function clCloneTake(sku, m, fromAmazon) {
   }
   // another product type than before: its old colour, size, material and text go first (create-wizard.js cwPtChange)
   if (typeof cwPtChange === 'function' && CL.pt && m.pt && String(m.pt).toUpperCase() !== String(CL.pt).toUpperCase()) cwPtChange(m.pt);
-  Object.assign(CL, { src: sku, cloned: sku, srcTitle: m.t || '', pt: m.pt || '', parentSku: m.psku || '', parentAsin: ((m.cat && m.cat.pa) || [])[0] || '', theme: m.theme || '', attrs, readAll: !!fromAmazon,
+  // (11 Dec 2026, 3rd) fpSrc: the copied SKU's own parent (the Parent SKU box starts with it and can go back to it — family-parent.js)
+  const fpSrc = { sku: m.psku || '', asin: ((m.cat && m.cat.pa) || [])[0] || '', theme: m.theme || '' };
+  // the same SKU read again (every attribute): a parent typed in the box stays
+  const keepPar = CL.cloned === sku && CL.fpSrc && String(CL.parentSku || '').trim() !== String(CL.fpSrc.sku || '').trim() ? { parentSku: CL.parentSku, parentAsin: CL.parentAsin } : null;
+  if (typeof fpReset === 'function') fpReset();
+  Object.assign(CL, { src: sku, cloned: sku, srcTitle: m.t || '', pt: m.pt || '', parentSku: m.psku || '', parentAsin: ((m.cat && m.cat.pa) || [])[0] || '', theme: m.theme || '', attrs, readAll: !!fromAmazon, fpSrc,
     srcColour: va.color || '', srcSize: va.size || '', title: m.t || '', bullets: (m.bl || []).concat(['', '', '', '', '']).slice(0, Math.max(5, (m.bl || []).length)), desc: m.d || '', kw: m.kw || '',
     colour: '', size: '', sku: '', amz: null, sent: null, ai: {}, schema: CL.schema && CL.schema.pt === m.pt ? CL.schema : null,
     msg: fromAmazon ? `Copied from ${sku}, read from Amazon (it is not in the listing cache): product type ${m.pt || '—'}${m.psku ? ', parent ' + m.psku : ''}${m.theme ? ', theme ' + m.theme : ''}, every attribute (pictures and the product identifier are not copied). Type the new SKU, its colour / size and price.`
       : `Copied from ${sku}: product type ${m.pt || '—'}${m.psku ? ', parent ' + m.psku : ''}${m.theme ? ', theme ' + m.theme : ''}. Type the new SKU, its colour / size and price — or read every attribute from Amazon.` });
+  if (keepPar) Object.assign(CL, keepPar);
   // the steps: our basics from THIS SKU only (brand, product name, material) — colour and size stay empty, the SKU's only as a placeholder
   if (clWizardOn() && typeof cwWb === 'function') {
     const wb = cwWb(), one = k => { const v = (attrs[k] || [])[0]; return v && v.value != null ? String(v.value) : String(va[k] || ''); };
@@ -432,7 +438,8 @@ const clFromFamily = name => !String((CL.fields || {})[name] || '').trim() && !C
 
 /* ----- THE NEW SKU FROM THE FAMILY'S PATTERN (30 Nov 2026) — RTC211-6090 (60x90) → RTC211-5454 for 54x54. Only once the new colour and
  *  size are typed and the SKU was really copied; only the size pattern — never "the next number" (that gave RTC211-80121). ----- */
-const clTaken = sku => !!sku && (['SP', 'CPC'].some(b => ((typeof HEALTH !== 'undefined' && HEALTH[b] && HEALTH[b].rows) || []).some(r => r.sku === sku)) || (typeof lmGet === 'function' && !!lmGet(sku)));
+// (11 Dec 2026, 3rd) RTC-148-6090 and RTC148-6090 are one SKU (flat-file.js ffTaken)
+const clTaken = sku => !!sku && typeof ffTaken === 'function' ? ffTaken(sku) : !!sku && (['SP', 'CPC'].some(b => ((typeof HEALTH !== 'undefined' && HEALTH[b] && HEALTH[b].rows) || []).some(r => r.sku === sku)) || (typeof lmGet === 'function' && !!lmGet(sku)));
 /** → { sku, why, taken } or null. */
 function clSkuSuggest() {
   if (!CL.src || CL.cloned !== CL.src || !CL.colour || !CL.size) return null;
@@ -452,8 +459,9 @@ function clSkuSuggest() {
       const n = F.round ? [F.nums[0]] : F.nums.slice().sort((x, y) => (smallFirst ? x - y : y - x));
       // (2 Dec 2026) a round size: our code for it (60 → 4R …), the diameter never twice
       const code = F.round && typeof ffRoundCode === 'function' ? ffRoundCode(F.nums[0]) : n.join('');
-      const sku = src.slice(0, m.index + m[1].length) + code + src.slice(m.index + m[0].length);
-      if (sku !== src) return { sku, why: `the family's pattern: ${src} is ${CL.srcSize}`, taken: clTaken(sku) };
+      // (11 Dec 2026, 3rd) a new SKU: no "-" after the prefix (RTC-211-6090's family → RTC211-…)
+      const made = src.slice(0, m.index + m[1].length) + code + src.slice(m.index + m[0].length), sku = typeof ffSkuNew === 'function' ? ffSkuNew(made) : made;
+      if (made !== src) return { sku, why: `the family's pattern: ${src} is ${CL.srcSize}`, taken: clTaken(sku) };
     }
   }
   return null;                        // no size in the clone's SKU: no suggestion (the person types it)

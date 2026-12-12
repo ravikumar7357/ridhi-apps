@@ -166,7 +166,7 @@ const textOf = g => ({ bullets: g.bullets.filter((b, i) => g.on[i]).map(b => b.t
     C.ffChanged(); await wait(10);
     chk = C.ffCheck();
     const ce = chk.errs.filter(e => /another colour/.test(e.msg)).map(e => e.msg);
-    ok('Check rows: the title naming another row\'s colour → error ("never two colours in a title")', ce.some(m => /^The title: "Rust Orange" is another colour \(row RTB-211-1516's Rust Orange\) — this row is Indigo; never two colours in a title/.test(m)), ce.join(' | '));
+    ok('Check rows: the title naming another row\'s colour → error ("never two colours in a title")', ce.some(m => /^The title: "Rust Orange" is another colour \(row RTB211-1516's Rust Orange\) — this row is Indigo; never two colours in a title/.test(m)), ce.join(' | '));
     // (5 Dec 2026, no false errors) only the TITLE's colour is an error; a bullet's: a warning
     const cw = chk.warns.filter(e => /another colour/.test(e.msg)).map(e => e.msg);
     ok('…a bullet with the copied listing\'s colour as its title wrote it ("Steel Blue") → a warning', cw.some(m => /^Bullet 1: "Steel Blue" is another colour \(the copied listing RTBZ-327's Light Steel Blue\)/.test(m)) && !ce.some(m => /^Bullet 1/.test(m)), cw.join(' | '));

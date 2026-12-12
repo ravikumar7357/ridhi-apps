@@ -99,7 +99,7 @@ const show = (name, x, q) => console.log(`    ${name}\n      title (${x.title.le
     Object.assign(C.ffS(), { prefix: 'RCN', exempt: true, fulfil: 'FBA', parentSku: 'RCN-P' }); C.ffChanged(); await wait(10);
     const tpl = C.getFF().tpl.CLOTH_NAPKIN, rows = C.ffRows(), r = rows.find(z => !z.parent), cells = C.ffCells(r, tpl, {}, rows[0].sku);
     const cell = re => cells[tpl.cols.findIndex(c => re.test(c.name))];
-    ok('the file: Colour "Assorted", Number of Items 8, Size "18x18 Inch (Set of 8)", the SKU keeps the code 308', cell(/^color\[/) === 'Assorted' && cell(/^number_of_items\[/) === '8' && cell(/^size\[/) === '18x18 Inch (Set of 8)' && r.sku === 'RCN-308-1818', JSON.stringify([cell(/^color\[/), cell(/^number_of_items\[/), cell(/^size\[/), r.sku]));
+    ok('the file: Colour "Assorted", Number of Items 8, Size "18x18 Inch (Set of 8)", the SKU keeps the code 308', cell(/^color\[/) === 'Assorted' && cell(/^number_of_items\[/) === '8' && cell(/^size\[/) === '18x18 Inch (Set of 8)' && r.sku === 'RCN308-1818', JSON.stringify([cell(/^color\[/), cell(/^number_of_items\[/), cell(/^size\[/), r.sku]));
     let chk = C.ffCheck();
     ok('Check rows: no colour error (the title says the mix phrase), no set error', !chk.errs.some(e => /colour|assorted|set size/i.test(e.msg)), chk.errs.filter(e => /colour|assorted/i.test(e.msg)).map(e => e.msg).join(' | '));
     C.cwWb().setN = ''; C.cwSync(); C.ffChanged(); await wait(10);

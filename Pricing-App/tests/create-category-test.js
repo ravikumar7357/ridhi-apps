@@ -183,11 +183,11 @@ const REPORT = [];
     C.getCL().pt = 'TOTE_BAG';
     const old = 'RCTB-507-65165175', now = C.ffAutoSku('RCTB', { colour: 'Indigo', code: '507' }, '16.5x17.5x6.5');
     console.log(`    16.5x17.5x6.5: ${old} → ${now}`);
-    ok('no tote SKU of ours writes a size: the default — the two biggest, smaller first, the dot dropped (RCTB-507-165175)', now === 'RCTB-507-165175' && C.ffAutoSku('RCTB', { colour: 'Indigo', code: '507' }, '16.5x17.5') === 'RCTB-507-165175' && C.ffSizeRule('TOTE_BAG').of === 0);
-    ok('whole sizes as before: 15x16 → 1516, 90x60 → 6090', C.ffAutoSku('RCTB', { colour: 'Indigo', code: '507' }, '15x16') === 'RCTB-507-1516' && C.ffAutoSku('RTC', { colour: 'Rose', code: '211' }, '90x60') === 'RTC-211-6090');
+    ok('no tote SKU of ours writes a size: the default — the two biggest, smaller first, the dot dropped (RCTB507-165175)', now === 'RCTB507-165175' && C.ffAutoSku('RCTB', { colour: 'Indigo', code: '507' }, '16.5x17.5') === 'RCTB507-165175' && C.ffSizeRule('TOTE_BAG').of === 0);
+    ok('whole sizes as before: 15x16 → 1516, 90x60 → 6090', C.ffAutoSku('RCTB', { colour: 'Indigo', code: '507' }, '15x16') === 'RCTB507-1516' && C.ffAutoSku('RTC', { colour: 'Rose', code: '211' }, '90x60') === 'RTC211-6090');
     C.getCL().pt = 'PLACEMAT';
     const R = C.ffSizeRule('PLACEMAT');
-    ok('our placemat SKUs write 13.5x18.5 as 1318: learned (whole numbers) — a new 16.5x17.5 → 1617', R.dec === 'whole' && R.of === 3 && C.ffAutoSku('RPM', { colour: 'Indigo', code: '305' }, '16.5x17.5') === 'RPM-305-1617', JSON.stringify(R));
+    ok('our placemat SKUs write 13.5x18.5 as 1318: learned (whole numbers) — a new 16.5x17.5 → 1617', R.dec === 'whole' && R.of === 3 && C.ffAutoSku('RPM', { colour: 'Indigo', code: '305' }, '16.5x17.5') === 'RPM305-1617', JSON.stringify(R));
   }
 
   if (process.env.CATEGORY_REPORT) REPORT.forEach(([pt, brand, rows, ask]) => { console.log(`\n### ${brand} · ${pt}`); rows.forEach(r => console.log(`| ${r.label} | ${r.v || '—'} | ${r.src} |`)); console.log(`Still asked: ${ask.join(', ')}`); });

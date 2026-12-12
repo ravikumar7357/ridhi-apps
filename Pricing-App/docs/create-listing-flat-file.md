@@ -396,7 +396,7 @@ when different) change.
 
 **SKUs** (`flat-file.js`, `ffSeq*`)
 - **Round sizes** box only when a row has a round size (tablecloth / table cover).
-- **Starting SKU + Apply:** CPC-DH-003 → the child rows, in their order, get 003, 004, 005 … The number keeps its width (099 → 100); the
+- **Starting SKU + Apply:** CPCDH-003 → the child rows, in their order, get 003, 004, 005 … The number keeps its width (099 → 100); the
   last run of digits counts (CPC043-5R → CPC043-6R). The SKUs go into "Your own SKUs", so every existing check still runs.
 - **After a SKU typed by hand** in a row that ends in a number: "Continue this sequence for the N rows below" (or No thanks).
 - **Clashes before anything changes:** the preview line under Starting SKU and under the offer names each clash — "CPC043-6R is already a
@@ -517,3 +517,40 @@ rules (`ffContent`, no AI call per row — step 2 says "no extra AI cost per row
   (the sentence, what to leave out, the row's colour and size); an answer that still fails a check is not used; asked again, it is a new
   question. A text edited by hand in a row is checked, never rewritten by itself.
 - Test: `tests/create-row-text-test.js` (39). No backend change; nothing is sent to Amazon.
+
+## The Parent SKU box, the family's measurements, the SKU rule (11–12 Dec 2026, `src/app/listing/family-parent.js`)
+
+**1. Parent SKU (Existing listing)** — a box beside "Copy from this SKU".
+- Only the parent's SKU is taken from it. The text, the attributes and everything else still come from the SKU in "Copy from".
+- Prefilled with the copied SKU's own parent; changeable. Checked against our listings, both brands (the listing cache, Listing Health):
+  "✓ RTC-148-P — a parent in our Ridhi listings · variation type Size & colour · 14 children"; another brand's parent, a child SKU, or a
+  SKU we don't have are said in words. RTC148-P finds RTC-148-P.
+- An existing parent: every new row goes under it — Parent SKU column, Child, Variation, the parent's variation type — and **no parent
+  row** is made (it is on Amazon). Step 3 shows it read only. A colour + size the family already has is skipped (as before).
+- No parent, or a new one (not in our listings): step 3 makes the parent row. An empty box is never filled by itself: step 3 offers
+  "Use RTCMARIGOLD-P?" (prefix + design + -P); with no design "Use RTCP?" and "type a design name for a clearer parent SKU
+  (e.g. RTCMARIGOLD-P)".
+
+**2. The family's measurements, by majority vote.**
+- When step 3 opens under an existing parent, its children of the sizes being made (and those whose size Sellora doesn't know) are read
+  with `?lfix=get` — the read-only route Sellora already uses; one at a time, at most 30 per parent, with the line "Reading the family's
+  measurements 7/14 (read only)…". A child read before is kept in this browser for a week (`sellora.fp.kids`). No new backend read.
+- Per size (60x90 = 90x60) and per measurement — item length / width / height / weight, package length / width / height / weight — the
+  value most children of that size have, number and unit voted together. Under each size's box in Fill for all rows: "from the family:
+  7 of 10 (60x60)".
+- A tie, or no child of that size: nothing is guessed (not from the size, not package weight = item weight) — the box is asked, with the
+  family's values: "the family is split — type it: 25 Pounds (2) · 26 Pounds (2) of 4 (60x90)" / "no 60x150 Inch child in the family —
+  the family has: 20 Pounds (60x60) · …".
+- Units only as the template's own words ("pounds" → Pounds); a unit the template doesn't list, or a number in a unit, is never used
+  (that child's value doesn't decide). A value typed in this draft (the size's box, Fill for all rows, the row's cell) always wins.
+
+**3. The SKU rule — every product, category and brand: no "-" right after the prefix.**
+- RTC-148-6090 → RTC148-6090 · RTC-305-6R → RTC305-6R · CPC-1691 → CPC1691 · CPC-909-17295 → CPC909-17295. The prefix: RTC, CPC, the one
+  in Prefix, or (another prefix) the letters before a number (RCTB-507-1516 → RCTB507-1516). Letters that run on past our prefix
+  already follow the rule and keep their dash: RTCDH-052, a parent named by its design (RTCMARIGOLD-P).
+- Every SKU Sellora makes: automatic, blocks, all combinations, Starting SKU + Apply, Continue this sequence, the one-SKU suggestion.
+- A SKU typed by hand the old way is kept as typed and offered "Use RTC148-6090?" (rows list, Starting SKU, Parent SKU, Check rows) —
+  never changed by itself. SKUs on Amazon, a family's children and the stock file's keep theirs.
+- Every clash check treats RTC-148-6090 and RTC148-6090 as the SAME SKU, both brands (`ffSkuKey`).
+- Tests: `tests/create-family-parent-test.js` (52); old-form expectations updated in the blocks, flat-file, category and quality tests.
+  Nothing is sent to Amazon; no backend change.

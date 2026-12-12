@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 116 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 117 files of src/ joined into one page.
      The real, grouped source: Pricing-App/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, research, sales, inventory, reimb, listing, ads
@@ -5696,6 +5696,17 @@
   .bk-sharel{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 2px;font-size:12px}
   .rx-tag{margin-left:6px;font-size:11px;white-space:nowrap}
   .rx-fix{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 2px}
+  /* (11 Dec 2026, 3rd) the Parent SKU box, the family's measurements, "Use RTC148-6090?" (family-parent.js, flat-file.js) */
+  .fp-box{margin-top:8px;align-items:center;gap:6px 10px}.fp-box .fp-l{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600}
+  .fp-box small{font-size:11px}
+  .fp-st{margin-top:4px;line-height:1.45}.fp-st .ok{color:var(--ok)}.fp-st .err{color:var(--bad-ink,var(--bad))}
+  .fp-prog{font-size:12px;margin:0 0 6px}
+  .ff-fa-sz label:has(.fp-src){width:180px}
+  .fp-src{display:block;font-size:10.5px;line-height:1.3;color:var(--muted);margin-top:1px}
+  .fp-src.fp-ask{color:var(--warn-ink,var(--warn))}
+  .ff-usesku{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin-left:4px}
+  .ff-usesku button,[data-ff-paroffer]{min-height:0;padding:1px 8px;font-size:11.5px}
+  [data-ff-parnote]{display:block;font-size:11px;margin-top:2px}
   .ff-skuc .ff-auto{flex:none;font-size:10.5px;padding:0 5px;border-radius:8px;border:1px solid var(--line);line-height:16px}
   /* Create Listing — Follow the family (family-format.js, 2 Dec 2026): the skeleton, the models side by side, the row marks, Compare with siblings */
   .fy-card .fy-sum{font-size:12.5px;margin:4px 0 6px}
@@ -47570,11 +47581,17 @@ function clCloneTake(sku, m, fromAmazon) {
   }
   // another product type than before: its old colour, size, material and text go first (create-wizard.js cwPtChange)
   if (typeof cwPtChange === 'function' && CL.pt && m.pt && String(m.pt).toUpperCase() !== String(CL.pt).toUpperCase()) cwPtChange(m.pt);
-  Object.assign(CL, { src: sku, cloned: sku, srcTitle: m.t || '', pt: m.pt || '', parentSku: m.psku || '', parentAsin: ((m.cat && m.cat.pa) || [])[0] || '', theme: m.theme || '', attrs, readAll: !!fromAmazon,
+  // (11 Dec 2026, 3rd) fpSrc: the copied SKU's own parent (the Parent SKU box starts with it and can go back to it — family-parent.js)
+  const fpSrc = { sku: m.psku || '', asin: ((m.cat && m.cat.pa) || [])[0] || '', theme: m.theme || '' };
+  // the same SKU read again (every attribute): a parent typed in the box stays
+  const keepPar = CL.cloned === sku && CL.fpSrc && String(CL.parentSku || '').trim() !== String(CL.fpSrc.sku || '').trim() ? { parentSku: CL.parentSku, parentAsin: CL.parentAsin } : null;
+  if (typeof fpReset === 'function') fpReset();
+  Object.assign(CL, { src: sku, cloned: sku, srcTitle: m.t || '', pt: m.pt || '', parentSku: m.psku || '', parentAsin: ((m.cat && m.cat.pa) || [])[0] || '', theme: m.theme || '', attrs, readAll: !!fromAmazon, fpSrc,
     srcColour: va.color || '', srcSize: va.size || '', title: m.t || '', bullets: (m.bl || []).concat(['', '', '', '', '']).slice(0, Math.max(5, (m.bl || []).length)), desc: m.d || '', kw: m.kw || '',
     colour: '', size: '', sku: '', amz: null, sent: null, ai: {}, schema: CL.schema && CL.schema.pt === m.pt ? CL.schema : null,
     msg: fromAmazon ? `Copied from ${sku}, read from Amazon (it is not in the listing cache): product type ${m.pt || '—'}${m.psku ? ', parent ' + m.psku : ''}${m.theme ? ', theme ' + m.theme : ''}, every attribute (pictures and the product identifier are not copied). Type the new SKU, its colour / size and price.`
       : `Copied from ${sku}: product type ${m.pt || '—'}${m.psku ? ', parent ' + m.psku : ''}${m.theme ? ', theme ' + m.theme : ''}. Type the new SKU, its colour / size and price — or read every attribute from Amazon.` });
+  if (keepPar) Object.assign(CL, keepPar);
   // the steps: our basics from THIS SKU only (brand, product name, material) — colour and size stay empty, the SKU's only as a placeholder
   if (clWizardOn() && typeof cwWb === 'function') {
     const wb = cwWb(), one = k => { const v = (attrs[k] || [])[0]; return v && v.value != null ? String(v.value) : String(va[k] || ''); };
@@ -47754,7 +47771,8 @@ const clFromFamily = name => !String((CL.fields || {})[name] || '').trim() && !C
 
 /* ----- THE NEW SKU FROM THE FAMILY'S PATTERN (30 Nov 2026) — RTC211-6090 (60x90) → RTC211-5454 for 54x54. Only once the new colour and
  *  size are typed and the SKU was really copied; only the size pattern — never "the next number" (that gave RTC211-80121). ----- */
-const clTaken = sku => !!sku && (['SP', 'CPC'].some(b => ((typeof HEALTH !== 'undefined' && HEALTH[b] && HEALTH[b].rows) || []).some(r => r.sku === sku)) || (typeof lmGet === 'function' && !!lmGet(sku)));
+// (11 Dec 2026, 3rd) RTC-148-6090 and RTC148-6090 are one SKU (flat-file.js ffTaken)
+const clTaken = sku => !!sku && typeof ffTaken === 'function' ? ffTaken(sku) : !!sku && (['SP', 'CPC'].some(b => ((typeof HEALTH !== 'undefined' && HEALTH[b] && HEALTH[b].rows) || []).some(r => r.sku === sku)) || (typeof lmGet === 'function' && !!lmGet(sku)));
 /** → { sku, why, taken } or null. */
 function clSkuSuggest() {
   if (!CL.src || CL.cloned !== CL.src || !CL.colour || !CL.size) return null;
@@ -47774,8 +47792,9 @@ function clSkuSuggest() {
       const n = F.round ? [F.nums[0]] : F.nums.slice().sort((x, y) => (smallFirst ? x - y : y - x));
       // (2 Dec 2026) a round size: our code for it (60 → 4R …), the diameter never twice
       const code = F.round && typeof ffRoundCode === 'function' ? ffRoundCode(F.nums[0]) : n.join('');
-      const sku = src.slice(0, m.index + m[1].length) + code + src.slice(m.index + m[0].length);
-      if (sku !== src) return { sku, why: `the family's pattern: ${src} is ${CL.srcSize}`, taken: clTaken(sku) };
+      // (11 Dec 2026, 3rd) a new SKU: no "-" after the prefix (RTC-211-6090's family → RTC211-…)
+      const made = src.slice(0, m.index + m[1].length) + code + src.slice(m.index + m[0].length), sku = typeof ffSkuNew === 'function' ? ffSkuNew(made) : made;
+      if (made !== src) return { sku, why: `the family's pattern: ${src} is ${CL.srcSize}`, taken: clTaken(sku) };
     }
   }
   return null;                        // no size in the clone's SKU: no suggestion (the person types it)
@@ -50792,7 +50811,7 @@ function ffSwDims(size) {
 function ffSwFill(row, tpl, out) {
   const d = ffSwDims(row.size);
   tpl.cols.forEach((c, j) => {
-    if (String(out[j] || '').trim() || ffConcept(c.name).other) return;
+    if (String(out[j] || '').trim() || ffConcept(c.name).other || (typeof fpAsk === 'function' && fpAsk(row, c))) return;
     const bare = ffBare(c.name).toLowerCase();
     if (/^size_info#1\.display_name#1\.value$/.test(bare)) { out[j] = ffSizeText(row.size); return; }
     const m = d && bare.match(/^(?:item_length_width_height|item_dimensions)#1\.(length|width|height)\.(value|unit)$/);
@@ -50912,7 +50931,7 @@ function ffSku(pattern, o) {
   const rc = ffRoundCodeOf(o.size || '');                 // a round size: its one code (4R, 6R, 120 …), never the diameter twice
   const [L, B] = rc ? [rc, ''] : ffLB(o.size || '');
   const num = v => (v === '' || v == null ? '' : rc && v === rc ? rc : String(v).replace(/\.0+$/, '').replace('.', ''));
-  return String(pattern || '').replace(/\{(PREFIX|DESIGN|L|B|SIZE|COLOR_CODE|COLOUR_CODE|COLOR|COLOUR|N)\}/gi, (m, k) => {
+  return ffSkuNew(String(pattern || '').replace(/\{(PREFIX|DESIGN|L|B|SIZE|COLOR_CODE|COLOUR_CODE|COLOR|COLOUR|N)\}/gi, (m, k) => {
     k = k.toUpperCase();
     if (k === 'PREFIX') return o.prefix || '';
     if (k === 'DESIGN') return o.code || o.design || '';
@@ -50923,17 +50942,52 @@ function ffSku(pattern, o) {
     if (k === 'COLOR' || k === 'COLOUR') return String(o.colour || '').toUpperCase().replace(/[^A-Z0-9]+/g, '');
     if (k === 'N') return String(o.n || 0).padStart(2, '0');
     return m;
-  }).replace(/\s+/g, '');
+  }).replace(/\s+/g, ''));     // (11 Dec 2026, 3rd) no "-" after the prefix
 }
-// Every SKU Sellora holds, both brands (Listing Health rows and the listing cache).
+/* (11 Dec 2026, 3rd) THE SKU RULE (Vansh), every product, category and brand: no "-" right after the prefix — RTC-148-6090 → RTC148-6090,
+ * RTC-305-6R → RTC305-6R, CPC-1691 → CPC1691, CPC-909-17295 → CPC909-17295. Every SKU Sellora MAKES is in this form (automatic, blocks,
+ * Starting SKU + Apply, Continue this sequence); a SKU typed by hand in the old form is offered "Use RTC148-6090?" (never changed by itself);
+ * SKUs that exist (on Amazon, the family's children, the stock file's) keep theirs. Both forms are ONE SKU for every clash check (ffSkuKey). */
+// The prefix is our product prefix (RTC, CPC, the one in Prefix) or the leading letters before a number: RTC-BLK-6060 → RTCBLK-6060,
+// CPC-1691 → CPC1691; a parent named by its design keeps its dash (RTCMARIGOLD-P: the letters run on past the prefix).
+const FF_PFX = { k: null, v: null };
+function ffPfxKnown() {
+  let p = '';
+  try { p = ffLine(ffS().prefix).toUpperCase(); } catch (e) { p = ''; }
+  if (FF_PFX.k === p) return FF_PFX.v;
+  const v = new Set(['RTC', 'CPC']);
+  Object.values(FF_PREFIX_DEF).forEach(m => Object.values(m).forEach(x => v.add(String(x).toUpperCase())));
+  if (/^[A-Z]+$/.test(p)) v.add(p);
+  FF_PFX.k = p; FF_PFX.v = v;
+  return v;
+}
+const ffSkuNew = sku => {
+  const t = ffLine(sku), m = t.match(/^([A-Za-z]+)-+(?=[A-Za-z0-9])/);
+  if (!m) return t;
+  const rest = t.slice(m[0].length), up = m[1].toUpperCase(), known = ffPfxKnown();
+  if (known.has(up)) return m[1] + rest;                                  // RTC-148-6090 → RTC148-6090, RTC-DH-003 → RTCDH-003
+  if ([...known].some(k => up.startsWith(k))) return t;                   // RTCDH-052, RTCMARIGOLD-P: the prefix is followed by letters already
+  return /^\d/.test(rest) ? m[1] + rest : t;                              // another prefix before a number: RCTB-507-1516 → RCTB507-1516
+};
+const ffSkuKey = sku => ffSkuNew(sku).toUpperCase();
+// Every SKU Sellora holds, both brands (Listing Health rows and the listing cache) — as clash keys (RTC-148-6090 = RTC148-6090)
+const FF_OURS = { k: '', v: null };
 function ffOurSkus() {
+  const hl = b => ((typeof HEALTH !== 'undefined' && HEALTH[b] && HEALTH[b].rows) || []);
+  const lm = b => (typeof LM !== 'undefined' && LM && LM.list && LM.list[b]) || null;
+  const k = ['SP', 'CPC'].map(b => hl(b).length + ':' + (lm(b) ? lm(b).size : 0)).join('|') + '|' + (typeof lmVersion === 'function' ? lmVersion() : 0);
+  if (FF_OURS.k === k && FF_OURS.v) return FF_OURS.v;
   const set = new Set();
-  ['SP', 'CPC'].forEach(b => ((typeof HEALTH !== 'undefined' && HEALTH[b] && HEALTH[b].rows) || []).forEach(r => set.add(String(r.sku))));
+  ['SP', 'CPC'].forEach(b => {
+    hl(b).forEach(r => { if (r && r.sku) set.add(ffSkuKey(r.sku)); });
+    try { const l = lm(b); if (l && typeof l.forEach === 'function') l.forEach((v, sku) => { if (sku) set.add(ffSkuKey(sku)); }); } catch (e) { /* Listing Health's */ }
+  });
+  FF_OURS.k = k; FF_OURS.v = set;
   return set;
 }
-const ffTaken = (sku, ours) => (ours || ffOurSkus()).has(sku) || (typeof lmGet === 'function' && !!lmGet(sku));
+const ffTaken = (sku, ours) => (ours || ffOurSkus()).has(ffSkuKey(sku)) || (typeof lmGet === 'function' && !!lmGet(sku));
 const ffKey = (colour, size) => String(colour).toLowerCase() + '|' + String(size).toLowerCase();
-/* (2 Dec 2026, the team) CHILD SKUs MADE BY THEMSELVES: {PREFIX}-{COLOR_CODE}-{SMALL}{BIG} — RTC + "Amber Gold = 305" + 140x60 → RTC-305-60140.
+/* (2 Dec 2026, the team) CHILD SKUs MADE BY THEMSELVES: {PREFIX}-{COLOR_CODE}-{SMALL}{BIG} — RTC + "Amber Gold = 305" + 140x60 → RTC305-60140 (11 Dec 2026: no "-" after the prefix).
  * The size: its numbers smaller first, no "x" (120x80 → 80120, 60x60 → 6060); a round size: its Round sizes code (90 Round → 6R). The colour
  * code: the "= 305" of the colour's line — none: no SKU, said in red. The parent SKU is never part of it. Only the SKU: the text keeps the size
  * as written. */
@@ -50970,7 +51024,7 @@ function ffAutoSku(prefix, c, size) {
   if (c && c.colour && !code) return '';
   const rc = ffRoundCodeOf(size || '');
   const sz = rc || ffSizeCode(size, ffPt());
-  return [ffLine(prefix), code, sz].filter(Boolean).join('-').replace(/\s+/g, '');
+  return ffSkuNew([ffLine(prefix), code, sz].filter(Boolean).join('-').replace(/\s+/g, ''));     // (11 Dec 2026, 3rd) RTC305-60140, CPC1691
 }
 /* (5 Dec 2026) THE SIZE IN A SKU, learned from our SKUs of the type (both brands, the listing cache): which numbers (all, or the two biggest
  * of three — the depth never: 16.5x17.5x6.5 is a 16.5x17.5 bag), their order and how a decimal is written ("drop" 16.5 → 165, "whole" 16.5 →
@@ -51060,19 +51114,20 @@ function ffSkuTyped(key, v) {
   if (!r.parent) { const kids = ffRows().filter(x => !x.parent && !x.imp), i = kids.findIndex(x => x.key === key); FF.seq = i >= 0 && i < kids.length - 1 && ffSeqParse(v) ? { key, sku: ffLine(v) } : null; }
   return true;
 }
-/* (9 Dec 2026) A SKU SEQUENCE — "Starting SKU" CPC-DH-003 + Apply → the child rows, in their order on screen (the order they were typed /
- * uploaded), get CPC-DH-003, CPC-DH-004, CPC-DH-005 … The number keeps its width (003 → 004, 099 → 100; 999 → 1000 grows only when it
- * must); the LAST run of digits counts (CPC-003-A → CPC-004-A). The SKUs go into the Child SKUs lines (one place for each SKU), so every
+/* (9 Dec 2026) A SKU SEQUENCE — "Starting SKU" CPCDH-003 + Apply → the child rows, in their order on screen (the order they were typed /
+ * uploaded), get CPCDH-003, CPCDH-004, CPCDH-005 … The number keeps its width (003 → 004, 099 → 100; 999 → 1000 grows only when it
+ * must); the LAST run of digits counts (CPC003-A → CPC004-A). The SKUs go into the Child SKUs lines (one place for each SKU), so every
  * check stays as it is: duplicates in the file and every SKU of ours (both brands). Rows from the stock file keep their own SKUs. */
 function ffSeqParse(sku) {
   const m = ffLine(sku).match(/^(.*?)(\d+)(\D*)$/);
   return m ? { pre: m[1], n: BigInt(m[2]), w: m[2].length, suf: m[3] } : null;
 }
-/** count SKUs from start: ['CPC-DH-003', 'CPC-DH-004', …]; [] when start ends in no number. */
+/** count SKUs from start: ['CPCDH-003', 'CPCDH-004', …]; [] when start ends in no number. */
 function ffSeq(start, count) {
   const p = ffSeqParse(start);
   if (!p) return [];
-  return Array.from({ length: Math.max(0, count) }, (x, i) => p.pre + (p.n + BigInt(i)).toString().padStart(p.w, '0') + p.suf);
+  // (11 Dec 2026, 3rd) the SKUs Sellora makes: no "-" after the prefix (RTC-148-001 typed → RTC148-001, RTC148-002 …)
+  return Array.from({ length: Math.max(0, count) }, (x, i) => ffSkuNew(p.pre + (p.n + BigInt(i)).toString().padStart(p.w, '0') + p.suf));
 }
 // The rows a sequence numbers: the children made from colours × sizes (never the parent, never a stock-file row)
 const ffSeqRows = () => ffRows().filter(r => !r.parent && !r.imp);
@@ -51082,11 +51137,11 @@ function ffSeqPreview(start, from) {
   from = Math.max(0, Number(from) || 0);
   const kids = ffSeqRows(), rows = kids.slice(from);
   if (!ffLine(start)) return { skus: [], from, rows, clash: [], bad: '' };
-  if (!ffSeqParse(start)) return { skus: [], from, rows, clash: [], bad: 'Type a SKU that ends in a number, e.g. CPC-DH-003' };
+  if (!ffSeqParse(start)) return { skus: [], from, rows, clash: [], bad: 'Type a SKU that ends in a number, e.g. CPCDH-003' };
   const skus = ffSeq(start, rows.length), ours = ffOurSkus();
-  const kept = new Set(ffRows().filter(r => r.sku && !rows.includes(r)).map(r => r.sku));
+  const kept = new Set(ffRows().filter(r => r.sku && !rows.includes(r)).map(r => ffSkuKey(r.sku)));
   const clash = [];
-  skus.forEach(k => { if (ffTaken(k, ours)) clash.push({ sku: k, why: 'already a listing of ours' }); else if (kept.has(k)) clash.push({ sku: k, why: 'already in the file' }); });
+  skus.forEach(k => { if (ffTaken(k, ours)) clash.push({ sku: k, why: 'already a listing of ours' }); else if (kept.has(ffSkuKey(k))) clash.push({ sku: k, why: 'already in the file' }); });
   return { skus, from, rows, clash, bad: '' };
 }
 /** Apply: the child rows from `from` get the sequence (their Child SKUs lines); a row's own old SKU gives way. → the SKUs given. */
@@ -51100,13 +51155,30 @@ function ffSeqApply(start, from) {
   FF.seq = null; FF.memo.k = '';
   return p.skus;
 }
-// The preview line in words: "CPC-DH-003, CPC-DH-004 … CPC-DH-008 (6 rows)" and every clash in red
+// The preview line in words: "CPCDH-003, CPCDH-004 … CPCDH-008 (6 rows)" and every clash in red
 function ffSeqLineHtml(p) {
   if (p.bad) return `<small class="ff-sq-bad" data-ff-seqbad>${ffEsc(p.bad)}</small>`;
   if (!p.skus.length) return '';
   const k = p.skus, list = k.length <= 3 ? k.join(', ') : `${k[0]}, ${k[1]} … ${k[k.length - 1]}`;
   return `<small class="ff-sq-prev" data-ff-seqprev>New SKUs: <span class="ui-mono">${ffEsc(list)}</span> (${k.length} row${k.length === 1 ? '' : 's'})</small>`
     + (p.clash.length ? `<small class="ff-sq-bad" data-ff-seqclash>✕ ${p.clash.slice(0, 4).map(c => `${ffEsc(c.sku)} is ${c.why}`).join(' · ')}${p.clash.length > 4 ? ` · and ${p.clash.length - 4} more` : ''} — change the Starting SKU</small>` : '');
+}
+// (11 Dec 2026, 3rd) "Use RTC148-6090?" — one click; k: a row's key, 'start' (the Starting SKU) or 'parent'
+const ffUseSkuHtml = (k, v) => `<span class="ff-usesku" data-ff-usesku><button type="button" class="ghost im-b" data-ff="usesku" data-ff-k="${ffEsc(k)}" data-ff-v="${ffEsc(v)}">Use ${ffEsc(v)}?</button> <small class="muted">our SKUs have no “-” after the prefix</small></span>`;
+/** A new family's parent SKU to offer: the prefix + the design + "-P" (RTCMARIGOLD-P); no design: the prefix + "P" (RTCP). '' with no prefix. */
+function ffParentOffer() {
+  const p = ffLine(ffPrefixOf()).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!p) return '';
+  const d = ffLine((typeof cwWb === 'function' && CL.wb ? cwWb().design : '') || ffS().design).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return d ? p + d + '-P' : p + 'P';
+}
+// beside step 3's Parent SKU box (a new family): empty → "Use RTCMARIGOLD-P?" (never filled by itself); old form → its new one
+function ffParentAfterHtml(par) {
+  const v = par ? ffLine(par.sku) : ffLine(ffS().parentSku);
+  if (v) return par && par.newForm ? ffUseSkuHtml('parent', par.newForm) : '';
+  const o = ffParentOffer(), noDesign = o && !/-P$/.test(o);
+  return '<span class="cw-fill">fill this</span>' + (o ? ` <button type="button" class="ghost im-b" data-ff="usesku" data-ff-k="parent" data-ff-v="${ffEsc(o)}" data-ff-paroffer>Use ${ffEsc(o)}?</button>` : '')
+    + (noDesign ? ' <small class="muted" data-ff-parnote>type a design name for a clearer parent SKU (e.g. RTCMARIGOLD-P)</small>' : '');
 }
 // The one-click offer after a SKU typed by hand (above the rows table)
 function ffSeqOfferHtml() {
@@ -51125,7 +51197,7 @@ function ffRows() {
   const s = ffS();
   const blocks = typeof bkOn === 'function' && bkOn();
   const famK = typeof bkFamKey === 'function' ? bkFamKey() : '';
-  const k = JSON.stringify([s.colours, s.sizes, s.prefix, s.design, s.pattern, s.parentPattern, s.parentSku, s.skus, s.b2bPct, s.round, s.price, s.qty, s.exempt, s.over, s.fills, s.bySize, s.sizeWord, s.fulfil, CL.price, CL.title, CL.colour, CL.size, CL.parentSku, CL.pt, CL.brand, CL.wb && CL.wb.product, s.imp && s.imp.at, s.impParent, blocks, blocks ? s.blocks : 0, famK]);
+  const k = JSON.stringify([s.colours, s.sizes, s.prefix, s.design, s.pattern, s.parentPattern, s.parentSku, s.skus, s.b2bPct, s.round, s.price, s.qty, s.exempt, s.over, s.fills, s.bySize, s.sizeWord, s.fulfil, CL.price, CL.title, CL.colour, CL.size, CL.parentSku, CL.pt, CL.brand, CL.wb && CL.wb.product, s.imp && s.imp.at, s.impParent, blocks, blocks ? s.blocks : 0, famK, typeof fpKey === 'function' ? fpKey() : '']);
   if (FF.memo.k === k && FF.memo.rows) return FF.memo.rows;
   let skipped = [];
   // a product without colours (or without sizes) still has its rows: the list that is missing counts as one blank value
@@ -51160,12 +51232,14 @@ function ffRows() {
     }
     // (2 Dec 2026, the team) the SKUs are the ones TYPED: the parent exactly as typed (nothing added, no "-P"), each child its line of the
     // Child SKUs list (in the rows' order). The pattern runs only on "Make SKUs for me" (ffMakeSkus).
-    const pSku = ffLine(s.parentSku);
+    // (11 Dec 2026, 3rd) Existing listing: the parent typed beside "Copy from this SKU" is step 3's until one is typed here
+    const pSku = ffLine(s.parentSku) || (CL.mode !== 'new' && CL.cloned ? ffLine(CL.parentSku) : '');
     const typed = ffSkuLines(s.skus);
     const prefix = ffPrefixOf();
     const po = s.over.parent || {};
     // one listing alone has no parent (a family needs two or more)
-    if (combos.length > 1) rows.push({ key: 'parent', parent: true, sku: po.sku || pSku, colour: '', size: '', shape: '', price: '', qty: '', upc: '', n: 0, over: po });
+    // (11 Dec 2026, 3rd) an existing parent of ours (family-parent.js fpLive): the rows go under it — no parent row is made
+    if (combos.length > 1 && !(typeof fpLive === 'function' && fpLive())) rows.push({ key: 'parent', parent: true, sku: po.sku || pSku, colour: '', size: '', shape: '', price: '', qty: '', upc: '', n: 0, over: po });
     const has = v => v != null && String(v).trim() !== '';
     combos.forEach((x, i) => {
       const n = i + 1, c = x.c, z = x.z, b = x.b || null;
@@ -51180,9 +51254,11 @@ function ffRows() {
   }
   // duplicates: within the file, and against every SKU of ours
   const ours = ffOurSkus(), seen = new Map();
-  rows.forEach(r => seen.set(r.sku, (seen.get(r.sku) || 0) + 1));
-  // (an imported row's SKU IS ours on purpose — it is the listing being updated: never "taken")
-  rows.forEach(r => { r.dup = !!r.sku && seen.get(r.sku) > 1; r.taken = !r.imp && !!r.sku && ffTaken(r.sku, ours); });
+  rows.forEach(r => { if (r.sku) seen.set(ffSkuKey(r.sku), (seen.get(ffSkuKey(r.sku)) || 0) + 1); });
+  // (an imported row's SKU IS ours on purpose — it is the listing being updated: never "taken"); RTC-148-6090 and RTC148-6090 are one SKU
+  rows.forEach(r => { r.dup = !!r.sku && seen.get(ffSkuKey(r.sku)) > 1; r.taken = !r.imp && !!r.sku && ffTaken(r.sku, ours); });
+  // (11 Dec 2026, 3rd) a SKU typed by hand in the old form: "Use RTC148-6090?" (one click, never by itself)
+  rows.forEach(r => { r.newForm = !r.imp && !r.auto && !r.parentLive && r.sku && ffSkuNew(r.sku) !== ffLine(r.sku) ? ffSkuNew(r.sku) : ''; });
   FF.memo = { k, rows, skipped };
   return rows;
 }
@@ -51381,6 +51457,9 @@ function ffTheme(col) {
   const own = CL.theme && list.length && CL.mode !== 'new' && !CL.newFamily ? list.find(v => v.toLowerCase().replace(/[^a-z]/g, '') === String(CL.theme).toLowerCase().replace(/[^a-z]/g, '')) : '';
   const both = exact(['size', 'color']) || list.find(v => /size.*colou?r|colou?r.*size/i.test(v) && !/[^a-z\-_/ ]/i.test(v)) || list.find(v => /size.*colou?r|colou?r.*size/i.test(v));
   const colOnly = exact(['color']), sizeOnly = exact(['size']);
+  // (11 Dec 2026, 3rd) the existing parent the rows go under: its variation type
+  const live = typeof fpLive === 'function' ? fpLive() : null, lp = live && live.theme ? parts(live.theme) : [];
+  if (lp.length) { const hit = list.length ? exact(lp) || list.find(v => v.toLowerCase().replace(/[^a-z]/g, '') === String(live.theme).toLowerCase().replace(/[^a-z]/g, '')) : live.theme; if (hit) return hit; }
   if (own) return own;                                  // a new colour / size in our family: the family's theme (the parent's) stays
   if (nc > 1 && nz > 1) return both || 'SizeColor';
   if (nc > 1) return colOnly || both || 'Color';
@@ -51414,6 +51493,8 @@ function ffCells(row, tpl, plain, parentSku) {
     if (own != null && own !== '') v = own;
     else if (s.fills[col.name] != null && s.fills[col.name] !== '' && cc.k !== 'sku' && (!row.parent || ffParentFills(tpl, col, cc))) v = s.fills[col.name];
     else if (!row.parent && s.bySize && s.bySize[col.name] && s.bySize[col.name][String(row.size).toLowerCase()]) v = s.bySize[col.name][String(row.size).toLowerCase()];
+    // (11 Dec 2026, 3rd) Existing listing under an existing parent: the value most of the family's children of this size have (family-parent.js)
+    else if (!row.parent && typeof fpCell === 'function' && fpCell(col, row) != null) v = fpCell(col, row);
     else if (!row.parent && ffBySize(col) && ffSizeMemOf(col.name, row.size)) v = ffSizeMemOf(col.name, row.size);   // (2 Dec 2026) remembered for this size and product type   // one value per size (package, weight)   // typed for the whole file wins (a parent: where Amazon asks it)
     else if (cc.k === 'sku') v = row.sku;
     else if (cc.k === 'pt') v = ffPick(col, [tpl.pt, ffPt(), ffPt().toLowerCase()]);
@@ -51483,7 +51564,7 @@ function ffCells(row, tpl, plain, parentSku) {
   if (!row.parent && !(row.imp && typeof sfPartial === 'function' && sfPartial(row))) {
     const at = re => tpl.cols.findIndex(x => re.test(ffBare(x.name).toLowerCase()) && !ffConcept(x.name).other);
     const iv = at(/^item_weight#1\.value$/), iu = at(/^item_weight#1\.unit$/), pv = at(/^item_package_weight#1\.value$/), pu = at(/^item_package_weight#1\.unit$/);
-    if (pv >= 0 && iv >= 0 && !ffTypedHere(row, tpl.cols[pv].name)) {
+    if (pv >= 0 && iv >= 0 && !ffTypedHere(row, tpl.cols[pv].name) && !ffFamHere(row, tpl.cols[pv]) && !(typeof fpAsk === 'function' && fpAsk(row, tpl.cols[pv]))) {
       out[pv] = String(out[iv] || '').trim();
       if (out[pv] && pu >= 0 && iu >= 0 && String(out[iu] || '').trim() && !ffTypedHere(row, tpl.cols[pu].name)) out[pu] = ffPick(tpl.cols[pu], [out[iu]]);
     }
@@ -51495,7 +51576,7 @@ function ffCells(row, tpl, plain, parentSku) {
     const vals = {};
     // our textiles' own facts go in on every child even where Excel does not mark them (Unit Count, Item Length …), each changeable
     if (!row.parent) tpl.cols.forEach((c, j) => {
-      if (String(out[j] || '').trim() || !ffSmartAll(c)) return;
+      if (String(out[j] || '').trim() || !ffSmartAll(c) || (typeof fpAsk === 'function' && fpAsk(row, c))) return;
       const fl = ffS().fills[c.name];
       out[j] = (fl != null && fl !== '' ? fl : '') || ffSmartOf(c, row, t) || '';
     });
@@ -51504,7 +51585,7 @@ function ffCells(row, tpl, plain, parentSku) {
       let more = false;
       ffRedUs(tpl, vals).us.forEach(r => {
         const j = tpl.cols.findIndex(c => c.i === r.i);
-        if (j < 0 || String(out[j] || '').trim()) return;
+        if (j < 0 || String(out[j] || '').trim() || (typeof fpAsk === 'function' && fpAsk(row, tpl.cols[j]))) return;
         const fl = ffS().fills[tpl.cols[j].name];                       // a parent: what was typed for all rows, where Excel marks it red
         const v = (fl != null && fl !== '' ? fl : '') || ffSmartOf(tpl.cols[j], row, t);
         if (v) { out[j] = v; vals[r.i] = v; more = true; }
@@ -51654,6 +51735,10 @@ function ffB2bOf(row) {
 }
 // Typed in this draft for this row: its own cell, Fill for all rows, or its size's box
 const ffTypedHere = (row, name) => { const s = ffS(), v = [(row.over && row.over.cells || {})[name], s.fills[name], ((s.bySize || {})[name] || {})[String(row.size).toLowerCase()]]; return v.some(x => x != null && String(x).trim() !== ''); };
+// (11 Dec 2026, 3rd) the family's own value for this row's cell (an existing parent's children of its size voted it: family-parent.js)
+const ffFamHere = (row, col) => { if (typeof fpCell !== 'function') return false; const v = fpCell(col, row); return v != null && String(v).trim() !== ''; };
+/** The parent SKU the rows' cells name: the parent row's, else (Existing listing) the existing parent they go under, else ''. */
+const ffParentOf = rows => (rows && rows[0] && rows[0].parent ? rows[0].sku : (typeof fpLive === 'function' && fpLive() ? fpLive().sku : ''));
 // The name a column shows in Fill for all rows: Special Features 1 … 5 apart (one control per value, never one for all five)
 const ffFillLabel = c => { const m = ffMultiIx(c); return (c.label || c.name) + (m ? ' ' + m.n : ''); };
 const ffBaseOf = name => ffBare(name).toLowerCase().split(/[#.]/)[0];
@@ -51871,7 +51956,7 @@ const ffNeedX = (row, parentSku, tpl, cells) => ({ pSku: row.imp && typeof sfPar
 function ffNeedOf(row, rows) {
   const tpl = FF.tpl[ffPt()];
   if (!tpl) return null;
-  const parentSku = rows && rows[0] && rows[0].parent ? rows[0].sku : '';
+  const parentSku = ffParentOf(rows);
   const cells = ffCells(row, tpl, ffAttrPlain(), parentSku);
   return ffNeedCount(row, tpl, cells, ffNeedX(row, parentSku, tpl, cells));
 }
@@ -52029,7 +52114,9 @@ function ffSafeOf(col, cc) {
 }
 /* ----- "FILL FOR ALL ROWS": every column the template asks of these rows (red when empty), its value now, changeable any time ----- */
 const FF_BYSIZE = /^(item_package_dimensions#1\.(length|width|height)\.value|item_package_weight#1\.value|item_weight#1\.value)$/;
-const ffBySize = col => FF_BYSIZE.test(ffBare(col.name).toLowerCase());
+// (11 Dec 2026, 3rd) under an existing parent the item's length / width / height are per size too (the family's vote, else asked per size)
+const FF_BYSIZE_FAM = /^(item_dimensions|item_length_width_height|item_length_width)#1\.(length|width|height)\.value$|^item_(length|width|height)#1\.value$/;
+const ffBySize = col => { const b = ffBare(col.name).toLowerCase(); return FF_BYSIZE.test(b) || (FF_BYSIZE_FAM.test(b) && typeof fpLive === 'function' && !!fpLive()); };
 /* (2 Dec 2026) THE PACKAGE PER SIZE, REMEMBERED: what was typed for a size (package length / width / height / weight, item weight) is kept in
  * this browser per product type and size, and fills that size next time (any colour, any template of the type). Storage may be blocked: then
  * this draft only. */
@@ -52061,7 +52148,7 @@ function ffFillCols(tpl, rows) {
   const out = new Map();
   let red = 0, other = 0;
   if (!tpl || !tpl.cf) return { cols: [], red: 0, other: 0, rows: 0 };
-  const plain = ffAttrPlain(), ps = rows[0] && rows[0].parent ? rows[0].sku : '';
+  const plain = ffAttrPlain(), ps = ffParentOf(rows);
   const use = rows.filter(r => !(r.imp && typeof sfPartial === 'function' && sfPartial(r)));
   use.forEach(r => {
     const cells = ffCells(r, tpl, plain, ps), vals = {};
@@ -52149,7 +52236,7 @@ function ffYouNeed(rows, F) {
   const s = ffS(), out = [];
   const kids = rows.filter(r => !r.parent), part = r => r.imp && typeof sfPartial === 'function' && sfPartial(r);
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-  if (rows.some(r => r.parent && !r.imp) && !String(s.parentSku || '').trim()) out.push('Parent SKU');
+  if (rows.some(r => r.parent && !r.imp && !String(r.sku || '').trim())) out.push('Parent SKU');
   const impPar = [...new Set(kids.filter(r => r.imp && r.pasin && typeof sfParentSku === 'function' && !sfParentSku(r)).map(r => r.pasin))];
   if (impPar.length) out.push(`Parent SKU of ${impPar.join(', ')}`);
   const noCode = [...new Set(kids.filter(r => r.noCode).map(r => r.colour))];
@@ -52267,7 +52354,7 @@ function ffFillAllHtml(tpl, rows, F) {
     const src = pf && [...e.vals].includes(pf.v) ? pf.src : auto && ffDefaultOf(c) && [...e.vals].includes(ffDefaultOf(c)) ? (c.valid && c.valid.length === 1 ? 'template default' : 'our standard')
       : cf && cf.v && [...e.vals].includes(cf.v) ? cf.src : '';
     const head = `<span class="ff-fa-l" title="${ffEsc(c.name)}">${dot(e.empty > 0)}${ffEsc(ffFillLabel(c))}${care && !pf ? ' <small class="muted">by hand</small>' : c.req === 'required' ? '' : ' <small class="muted">cond.</small>'}${src ? ` <small class="muted ff-fa-src" data-ff-src>${ffEsc(src)}</small>` : ''}</span>`;
-    if (e.bySize) return `<div class="ff-fa-i ff-fa-size${e.empty ? ' is-red' : ''}" data-ff-fa="${ffEsc(c.name)}">${head}<span class="ff-fa-sz">${Object.entries(e.sizes).map(([z, x]) => `<label><small>${dot(x.red)}${ffEsc(x.label)}</small><input data-ff-fz="${ffEsc(c.name + '|' + z)}" value="${ffEsc((s.bySize[c.name] || {})[z] || x.v || '')}" placeholder="${pkgW ? 'type the Item Weight' : 'fill this'}"${!pkgW && !(s.bySize[c.name] || {})[z] && x.v && x.v === ffSizeMemOf(c.name, z) ? ' title="Remembered from last time for this size" data-ff-mem' : ''}></label>`).join('')}</span><small class="muted">${pkgW ? 'the same as the Item Weight of the size (number and unit) — type one here only if the package weighs more' : 'one value per size — every colour of it; remembered for this size next time'}</small></div>`;
+    if (e.bySize) return `<div class="ff-fa-i ff-fa-size${e.empty ? ' is-red' : ''}" data-ff-fa="${ffEsc(c.name)}">${head}<span class="ff-fa-sz">${Object.entries(e.sizes).map(([z, x]) => `<label><small>${dot(x.red)}${ffEsc(x.label)}</small><input data-ff-fz="${ffEsc(c.name + '|' + z)}" value="${ffEsc((s.bySize[c.name] || {})[z] || x.v || '')}" placeholder="${pkgW ? 'type the Item Weight' : 'fill this'}"${!pkgW && !(s.bySize[c.name] || {})[z] && x.v && x.v === ffSizeMemOf(c.name, z) ? ' title="Remembered from last time for this size" data-ff-mem' : ''}>${typeof fpSrcHtml === 'function' ? fpSrcHtml(c, z, x.label) : ''}</label>`).join('')}</span><small class="muted">${pkgW ? 'the same as the Item Weight of the size (number and unit) — type one here only if the package weighs more' : 'one value per size — every colour of it; remembered for this size next time'}</small></div>`;
     const mixed = [...e.vals].filter(v => v !== '').length > 1;
     const per = mixed ? ffFaPer(e) : null;
     const perHtml = per ? `<small class="ff-fa-per${auto ? '' : ' muted'}" data-ff-per title="${ffEsc(per.title)}">${auto ? '' : 'now: '}${ffEsc(per.text)}</small>` : '';
@@ -52302,7 +52389,7 @@ function ffExtraBase(tpl) {
   const asked = new Set();
   try {
     const rows = ffRows(), kid = rows.find(r => !r.parent && !(r.imp && typeof sfPartial === 'function' && sfPartial(r)));
-    if (kid) { const ps = rows[0] && rows[0].parent ? rows[0].sku : ''; const cells = ffCells(kid, tpl, plain, ps), x = ffNeedX(kid, ps, tpl, cells); tpl.cols.forEach((c, j) => { const cc = ffConcept(c.name); if (!cc.k && !cells[j] && ffNeed(kid, c, cc, x)) asked.add(c.name); }); }
+    if (kid) { const ps = ffParentOf(rows); const cells = ffCells(kid, tpl, plain, ps), x = ffNeedX(kid, ps, tpl, cells); tpl.cols.forEach((c, j) => { const cc = ffConcept(c.name); if (!cc.k && !cells[j] && ffNeed(kid, c, cc, x)) asked.add(c.name); }); }
   } catch (e) { /* the table without them */ }
   return tpl.cols.filter(c => (c.req === 'required' && !ffConcept(c.name).k && !plain[ffConcept(c.name).base] && !ffDefaultOf(c) && !ffBasicOf(c)) || asked.has(c.name));
 }
@@ -52358,7 +52445,7 @@ function ffCheck() {
   const hasImp = rows.some(r => r.imp);
   // imported rows: a title is needed only where Amazon has none (said per row below)
   if (!CL.title && !hasImp) errs.push({ key: '', sku: '', col: 'title', msg: 'No title chosen yet — fill the content above first.' });
-  const plain = ffAttrPlain(), parentSku = rows[0] && rows[0].parent ? rows[0].sku : '';
+  const plain = ffAttrPlain(), parentSku = ffParentOf(rows);
   let red = 0, redPart = 0, redOther = 0;
   // more Child SKUs typed than rows: the extra lines are not used (said, never dropped silently)
   if (!hasImp) { const nTyped = ffSkuLines(ffS().skus).filter(Boolean).length, nKids = rows.filter(r => !r.parent).length; if (nTyped > nKids) warns.push({ key: '', sku: '', col: 'SKU', msg: `${nTyped} child SKUs typed for ${nKids} row${nKids === 1 ? '' : 's'} — the last ${nTyped - nKids} ${nTyped - nKids === 1 ? 'is' : 'are'} not used (line N = row N)` }); }
@@ -52379,6 +52466,8 @@ function ffCheck() {
       else if (sn < 2 && cqSetStyle().set) W(r, 'Size', `Our ${String(CL.pt || '').toLowerCase().replace(/_/g, ' ')}s are sold as sets (${cqSetStyle().from}) — type the set size in Step 2, or this is listed as one item`);
     }
     if (r.taken) E(r, 'SKU', `${r.sku} is already a listing of ours`);
+    // (11 Dec 2026, 3rd) a SKU typed in the old form (RTC-148-6090): the new one offered, one click — never changed silently
+    if (r.newForm && !r.dup && !r.taken) W(r, 'SKU', `${r.sku}: our SKUs have no "-" after the prefix — use ${r.newForm}?`, { sku: { key: r.key, v: r.newForm } });
     if (r.imp) ffImpCheck(r, E, W);
     if (!r.parent) {
       // (3 Dec 2026) the size named: "No price for 90 Round — type it in Prices"
@@ -52512,7 +52601,8 @@ function ffActHtml(x) {
   return (a.allow || []).slice(0, 2).map(w => ` <button type="button" class="ghost im-b" data-ff="allow" data-ff-w="${ffEsc(w)}">Allow “${ffEsc(w)}”</button>`).join('')
     + (a.drop && (a.drop.s || []).length ? ` <button type="button" class="ghost im-b" data-ff="drop" data-ff-keys="${keys}" data-ff-f="${ffEsc(a.drop.f)}" data-ff-i="${a.drop.i}" data-ff-s="${ffEsc(JSON.stringify(a.drop.s))}">Take it out</button>` : '')
     + (a.season ? ` <button type="button" class="ghost im-b" data-ff="seasonfix" data-ff-keys="${keys}" data-ff-f="${ffEsc(a.season)}">Fix</button>` : '')
-    + (a.pm && typeof pmActHtml === 'function' ? pmActHtml(a.pm, keys) : '');
+    + (a.pm && typeof pmActHtml === 'function' ? pmActHtml(a.pm, keys) : '')
+    + (a.sku ? ` <button type="button" class="ghost im-b" data-ff="usesku" data-ff-k="${ffEsc(a.sku.key)}" data-ff-v="${ffEsc(a.sku.v)}">Use ${ffEsc(a.sku.v)}</button>` : '');
 }
 function ffWarnFix(act, d) {
   const s = ffS(), rows = ffRows();
@@ -52575,7 +52665,7 @@ async function ffZip(entries) {
 /** The output rows (parent first) as cells aligned to the template's columns. */
 function ffMatrix(tpl) {
   const rows = ffRows(), plain = ffAttrPlain();
-  return rows.map(r => ffCells(r, tpl, plain, rows[0] && rows[0].parent ? rows[0].sku : ''));
+  return rows.map(r => ffCells(r, tpl, plain, ffParentOf(rows)));
 }
 // The numbers the template takes as numbers (price, quantity); every other cell as text.
 const ffIsNum = (col, v) => (/^(price|qty)$/.test(ffConcept(col.name).k) || ffB2bCol(col) || /minimum_seller_allowed_price/.test(ffBare(col.name).toLowerCase())) && /^\d+(\.\d+)?$/.test(String(v));
@@ -52779,7 +52869,7 @@ function ffNeedPanelHtml(r, rows) {
   if (!tpl) return '';
   let n = null, list = [];
   try {
-    const ps = rows && rows[0] && rows[0].parent ? rows[0].sku : '';
+    const ps = ffParentOf(rows);
     const cells = ffCells(r, tpl, ffAttrPlain(), ps), x = ffNeedX(r, ps, tpl, cells);
     n = ffNeedCount(r, tpl, cells, x);
     list = tpl.cols.map((c, j) => { const cc = ffConcept(c.name), need = ffNeed(r, c, cc, x); return need ? { c, cc, need, v: cells[j] } : null; }).filter(Boolean);
@@ -52843,12 +52933,12 @@ function ffHtml(o) {
     + `<div><label>Price per size (US $)</label><div class="ff-prices">${sizes.map(z => `<label><span>${ffEsc(z)}</span><input data-ff-price="${ffEsc(z.toLowerCase())}" value="${ffEsc(s.price[z.toLowerCase()] || '')}" placeholder="${ffEsc(CL.price || '0.00')}" style="width:70px"></label>`).join('') || '<span class="muted">sizes first</span>'}</div>`
     + `<div class="cn-row"><label>Quantity ${inp('qty', s.qty, '0', 60)}</label><label class="ff-chk"><input type="checkbox" data-ff-in="exempt"${s.exempt ? ' checked' : ''}> No UPC (GTIN-exempt)</label></div></div></div></div>`;
   const prev = rows.slice(0, 3).map(r => r.sku).filter(Boolean).join(' · ');
-  const kidRows = rows.filter(r => !r.parent && !r.imp), hasPar = rows.some(r => r.parent && !r.imp);
+  const kidRows = rows.filter(r => !r.parent && !r.imp), hasPar = rows.some(r => r.parent && !r.imp), parRow = rows.find(r => r.parent && !r.imp);
   // (2 Dec 2026, the team) child SKUs made by themselves ({PREFIX}-{COLOR_CODE}-{SMALL}{BIG}, "auto"); one typed for a row wins; the parent
   // SKU only asked, never part of a child's
-  const autoTag = '<small class="muted ff-auto" title="Made by itself: Prefix-colour code-size">auto</small>';
+  const autoTag = '<small class="muted ff-auto" title="Made by itself: prefix + colour code, then -size (RTC305-60140)">auto</small>';
   const codeMiss = r => `<span class="err">${ffEsc(r.colour)}: add the colour code (e.g. ${ffEsc(r.colour)} = 305)</span>`;
-  const order = kidRows.map((r, i) => `<li>${i + 1}. ${ffEsc([r.colour, ffSizeText(r.size)].filter(Boolean).join(' · ') || 'row ' + (i + 1))} — ${r.sku ? `<span class="ui-mono">${ffEsc(r.sku)}</span>${r.auto ? ' ' + autoTag : ''}` : r.noCode ? codeMiss(r) : '<span class="cw-fill">type its SKU</span>'}</li>`).join('')
+  const order = kidRows.map((r, i) => `<li>${i + 1}. ${ffEsc([r.colour, ffSizeText(r.size)].filter(Boolean).join(' · ') || 'row ' + (i + 1))} — ${r.sku ? `<span class="ui-mono">${ffEsc(r.sku)}</span>${r.auto ? ' ' + autoTag : ''}${r.newForm ? ' ' + ffUseSkuHtml(r.key, r.newForm) : ''}` : r.noCode ? codeMiss(r) : '<span class="cw-fill">type its SKU</span>'}</li>`).join('')
     // (11 Dec 2026) a colour + size the family already has: greyed, not a row
     + (FF.memo.skipped || []).map(x => `<li class="bk-skipli" data-bk-skiprow>— ${ffEsc([x.c.colour, ffSizeText(x.z)].filter(Boolean).join(' · '))} — already in the family <span class="ui-mono">(${ffEsc(x.m.sku)})</span>, skipped</li>`).join('');
   const pfx = ffPrefixDef();
@@ -52861,12 +52951,13 @@ function ffHtml(o) {
   const sq = ffSeqPreview(s.startSku, 0);
   const field = (label, sub, box, after, attrs) => `<div class="ff-skf"${attrs || ''}><span class="ff-skf-l">${label}${sub ? ` <small class="muted">${sub}</small>` : ''}</span>${box}${after || ''}</div>`;
   const step3 = `<div class="cn-step"><div class="cn-sh">3 · SKUs</div><div class="ff-sk-grid" data-ff-skgrid>`
-    + (hasPar ? field('Parent SKU', 'exactly as typed — never part of a child SKU', inp('parentSku', s.parentSku || '', CL.parentSku ? 'e.g. ' + CL.parentSku : 'type the parent SKU', 200), String(s.parentSku || '').trim() ? '' : '<span class="cw-fill">fill this</span>') : '')
-    + (kidRows.length ? field('Starting SKU', 'optional — the rows get it, then +1 each', `<span class="ff-skf-in">${inp('startSku', s.startSku || '', 'e.g. CPC-DH-003', 200)}<button type="button" class="${sq.skus.length ? 'sp-main' : 'ghost im-b'}" data-ff="seqapply"${sq.skus.length ? '' : ' disabled'} style="width:auto;padding:3px 14px">Apply</button></span>`, ffSeqLineHtml(sq), ' data-ff-startsku') : '')
+    + (typeof fpStep3Html === 'function' ? fpStep3Html() : '')                     // (11 Dec 2026, 3rd) the existing parent the rows go under
+    + (hasPar ? field('Parent SKU', 'exactly as typed — never part of a child SKU', inp('parentSku', parRow ? parRow.sku || '' : s.parentSku || '', 'e.g. ' + (ffParentOffer() || 'RTCMARIGOLD-P'), 200), ffParentAfterHtml(parRow)) : '')
+    + (kidRows.length ? field('Starting SKU', 'optional — the rows get it, then +1 each', `<span class="ff-skf-in">${inp('startSku', s.startSku || '', 'e.g. CPCDH-003', 200)}<button type="button" class="${sq.skus.length ? 'sp-main' : 'ghost im-b'}" data-ff="seqapply"${sq.skus.length ? '' : ' disabled'} style="width:auto;padding:3px 14px">Apply</button></span>`, ffSeqLineHtml(sq) + (ffLine(s.startSku) && ffSkuNew(s.startSku) !== ffLine(s.startSku) ? ffUseSkuHtml('start', ffSkuNew(s.startSku)) : ''), ' data-ff-startsku') : '')
     + '</div>'
     + `<div><small class="muted">The rows, in order — their SKUs</small><ol class="muted" style="font-size:11.5px;margin:2px 0;padding-left:4px;list-style:none;max-height:180px;overflow:auto" data-ff-order>${order}</ol></div>`
     + (dups ? `<div style="font-size:11.5px;margin-top:4px"><b class="ff-sq-bad">${dups} SKU${dups === 1 ? '' : 's'} already used — change them</b></div>` : '')
-    + `<details class="ff-adv" data-ff-open="adv"${advOpen ? ' open' : ''}><summary>Change SKUs (advanced)</summary>${ffHelp(`Child SKUs are made by themselves: Prefix-colour code-size, the smaller number first (RTC + "Amber Gold = 305" + 140x60 → RTC-305-60140${hasRound ? '; round sizes by their Round sizes code: 90 Round → RTC-305-6R' : ''}). A Starting SKU, or a SKU you type for a row, is used instead. Every SKU is checked against all our SKUs (both brands) and the rest of the file.`)}`
+    + `<details class="ff-adv" data-ff-open="adv"${advOpen ? ' open' : ''}><summary>Change SKUs (advanced)</summary>${ffHelp(`Child SKUs are made by themselves: prefix + colour code, then -size, the smaller number first (RTC + "Amber Gold = 305" + 140x60 → RTC305-60140${hasRound ? '; round sizes by their Round sizes code: 90 Round → RTC305-6R' : ''}). No "-" right after the prefix (RTC148-6090, CPC1691). A SKU on Amazon keeps its own. A Starting SKU, or a SKU you type for a row, is used instead. Every SKU is checked against all our SKUs (both brands) and the rest of the file.`)}`
     + `<div class="ff-sk-grid">${field('Prefix', 'by brand and product', inp('prefix', s.prefix || pfx, pfx || 'RTC', 110))}`
     + (hasRound ? field('Round sizes', 'diameter = SKU code; a diameter not listed: its number', inp('round', s.round || '', ffRoundText(), 300), '', ' data-ff-roundrow') : '') + '</div>'
     + field('Your own SKUs', 'optional — line N = row N; an empty line keeps the automatic one; paste a list', `<textarea data-ff-in="skus" rows="${Math.min(10, Math.max(3, kidRows.length))}" placeholder="leave empty to use the automatic SKUs">${ffEsc(s.skus || '')}</textarea>`, '', ' data-ff-skus')
@@ -52903,7 +52994,7 @@ function ffHtml(o) {
     + (chk && warns.some(w => w.col === 'Text') && typeof rxFixBtnHtml === 'function' ? rxFixBtnHtml() : '')     // (11 Dec 2026, 2nd) ✨ only on a click, its cost first
     + (list ? `<ul class="ff-list">${list}${errs.length + warns.length > 40 ? `<li class="muted">… and ${errs.length + warns.length - 40} more</li>` : ''}</ul>` : '') + '</div>';
   const saved = s.savedAt ? `<span class="muted" style="font-size:11.5px">Draft saved ${new Date(s.savedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}${ffTest() ? ' (this browser — test site)' : FF.draftAt ? ' — yours, on any computer' : ''}</span>` : '';
-  if (o.wizard) return `<div id="ffBox" class="cw-ff">${ffYouNeedHtml(rows, fillF)}${fillPanel}${FF.msg ? `<div class="muted" style="font-size:12px;margin-bottom:4px" data-ff-msg>${ffEsc(FF.msg)}</div>` : ''}${step2w}${step3imp || step3.replace('3 · SKUs', 'SKUs')}${step4.replace('4 · Rows', 'Rows')}${step5.replace('5 · Check and download', 'Check and download')}${typeof jfHtml === 'function' ? jfHtml() : ''}</div>`;
+  if (o.wizard) return `<div id="ffBox" class="cw-ff">${ffYouNeedHtml(rows, fillF)}${typeof fpProgHtml === 'function' ? fpProgHtml() : ''}${fillPanel}${FF.msg ? `<div class="muted" style="font-size:12px;margin-bottom:4px" data-ff-msg>${ffEsc(FF.msg)}</div>` : ''}${step2w}${step3imp || step3.replace('3 · SKUs', 'SKUs')}${step4.replace('4 · Rows', 'Rows')}${step5.replace('5 · Check and download', 'Check and download')}${typeof jfHtml === 'function' ? jfHtml() : ''}</div>`;
   return `<div id="ffBox"><div class="card cl-card" style="padding:10px 14px;margin-bottom:10px" id="clSecBulk"><div style="font-weight:600;font-size:13px;margin-bottom:6px;display:flex;gap:8px;align-items:center">Bulk variations — flat file <span class="muted" style="font-weight:400;font-size:11.5px">every colour × size in one file for Seller Central</span><span style="margin-left:auto">${saved}</span></div>`
     + (FF.msg ? `<div class="muted" style="font-size:12px;margin-bottom:4px" data-ff-msg>${ffEsc(FF.msg)}</div>` : '') + step1 + step2 + step3 + step4 + step5 + '</div></div>';
 }
@@ -52988,6 +53079,8 @@ function ffClick(el) {
   if (act === 'fulfil') { ffS().fulfil = el.dataset.ffV; return ffChanged(true); }
   if (act === 'mkskus') { ffMakeSkus(); return ffChanged(true); }
   // (9 Dec 2026) the SKU sequence: Apply the Starting SKU to every child row; continue a SKU typed by hand for the rows below it
+  // (11 Dec 2026, 3rd) "Use RTC148-6090?": the new form of a SKU typed in the old one — a row's, the Starting SKU, the parent's
+  if (act === 'usesku') { const k = el.dataset.ffK, v = el.dataset.ffV || '', s = ffS(); if (k === 'start') s.startSku = v; else if (k === 'parent') { const pr = ffRows().find(r => r.parent && !r.imp); if (pr) ffSkuTyped(pr.key, v); else s.parentSku = v; } else ffSkuTyped(k, v); FF.memo.k = ''; return ffChanged(true); }
   if (act === 'seqapply') { const t = typeof document !== 'undefined' && document.querySelector ? document.querySelector('[data-ff-in="startSku"]') : null; if (t) ffS().startSku = t.value; const k = ffSeqApply(ffS().startSku, 0); FF.msg = k.length ? `${k.length} SKU${k.length === 1 ? '' : 's'} set: ${k[0]}${k.length > 1 ? ' … ' + k[k.length - 1] : ''}` : ''; return ffChanged(true); }
   if (act === 'seqcont' && FF.seq) { const kids = ffSeqRows(), i = kids.findIndex(r => r.key === FF.seq.key); const k = i >= 0 ? ffSeqApply(ffSeq(FF.seq.sku, 2)[1], i + 1) : []; FF.msg = k.length ? `Continued: ${k[0]}${k.length > 1 ? ' … ' + k[k.length - 1] : ''}` : ''; return ffChanged(true); }
   if (act === 'seqno') { FF.seq = null; return ffRedraw(); }
@@ -53481,7 +53574,7 @@ function jfBuild() {
   if (!tpl.cols.some(c => /#\d/.test(c.name))) return { error: "Sending needs Amazon's newer template (field codes like item_name[…]#1.value) — this one can only be downloaded." };
   const rows = ffRows();
   if (!rows.length) return { error: 'No rows yet.' };
-  const plain = ffAttrPlain(), parentSku = rows[0] && rows[0].parent ? rows[0].sku : '';
+  const plain = ffAttrPlain(), parentSku = typeof ffParentOf === 'function' ? ffParentOf(rows) : rows[0] && rows[0].parent ? rows[0].sku : '';
   let out = rows.map(r => jfRow(r, tpl, ffCells(r, tpl, plain, parentSku))).filter(r => Object.keys(r.attributes).length);
   if (JF.only && JF.only.size) out = out.filter(r => JF.only.has(r.sku));                 // a resend: only the rows Amazon did not accept
   return { productType: String(tpl.pt || ffPt()).toUpperCase(), rows: out, way: out.length > JF_ITEMS_MAX ? 'feed' : 'items' };
@@ -57167,7 +57260,7 @@ function cpfSample() {
   let rows = [];
   try { rows = typeof ffRows === 'function' ? ffRows() : []; } catch (e) { rows = []; }
   const r = rows.find(x => !x.parent && !x.imp);
-  return { row: r || { key: 'cpf-sample', colour: 'Sample', size: '10x10', sku: 'SAMPLE-1', price: '1', qty: '', sample: true }, ps: rows[0] && rows[0].parent ? rows[0].sku : 'SAMPLE-P' };
+  return { row: r || { key: 'cpf-sample', colour: 'Sample', size: '10x10', sku: 'SAMPLE-1', price: '1', qty: '', sample: true }, ps: (typeof ffParentOf === 'function' ? ffParentOf(rows) : rows[0] && rows[0].parent ? rows[0].sku : '') || 'SAMPLE-P' };
 }
 /** Where a child's value comes from → { src, kind: typed | listings | template | rule | step2 | row | size | missing | other }. */
 function cpfSrcOf(col, v, row) {
@@ -58757,7 +58850,7 @@ function bkRowHtml(x, byKey, kids) {
     st = `<span class="ui-mono">${bkEsc(r.sku)}</span>${r.auto ? ' <small class="muted">auto</small>' : ''}`;
     if (r.taken) st += ` <span class="err" data-bk-clash>✕ already a listing of ours</span>`;
     else if (r.dup) {
-      const o = kids.find(k => k !== r && k.sku === r.sku);
+      const o = kids.find(k => k !== r && k.sku && ffSkuKey(k.sku) === ffSkuKey(r.sku));     // RTC-101-6060 = RTC101-6060
       st += ` <span class="err" data-bk-clash>✕ the same SKU as ${o && o.block != null && o.block !== r.block ? `block ${o.block + 1} (${bkEsc(bkPair({ colour: o.colour }, o.size))})` : o ? bkEsc(bkPair({ colour: o.colour }, o.size)) : 'another row'}</span>`;
     }
   }
@@ -59270,6 +59363,340 @@ function rxCostNote() {
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('click', e => { const el = e.target && e.target.closest ? e.target.closest('[data-rx="fix"]') : null; if (el && !el.disabled && !RX.busy) { const p = rxFix(); if (typeof ffRedraw === 'function') ffRedraw(); return p; } return null; });
 }
+/* ============================== FILE: src/app/listing/family-parent.js ============================== */
+/* ================= LISTING · CREATE LISTING — THE PARENT SKU + THE FAMILY'S MEASUREMENTS (11 Dec 2026, 3rd, Vansh) =================
+ * Existing listing only.
+ *
+ * 1. THE PARENT SKU BOX (beside "Copy from this SKU"). Only the parent's SKU is taken from it: the text, the attributes and everything else
+ *    still come from the SKU copied. Prefilled with the copied SKU's own parent (changeable). Checked against our listings, both brands:
+ *    is it there, is it a parent, its variation type and its number of children. An existing parent (fpLive): every row Sellora makes goes
+ *    under it — Parent SKU column, child, Variation, the parent's variation type — and NO parent row is made (it is on Amazon already).
+ *    A colour + size the family already has is skipped, as before (colour-blocks.js bkFamily follows CL.parentSku).
+ *
+ * 2. THE FAMILY'S MEASUREMENTS BY MAJORITY VOTE. When step 3 opens, the parent's children of the sizes being made are read from Amazon
+ *    (?lfix=get — read only, the route Sellora already uses; at most FP_READ_MAX per parent; kept in this browser for FP_KEEP_MS). For each
+ *    size (60x90 = 90x60) and each measurement — item length / width / height / weight, package length / width / height / weight — the value
+ *    most children of that size have (number AND unit, voted together) fills the new row. A tie, or no child of that size: nothing guessed,
+ *    the cell is asked in Fill for all rows with the family's values shown. A value typed in this draft always wins (ffCells' order).
+ *    Units are written only as Amazon's own words from the template's list — never a number.
+ *
+ * Public: fpParent, fpLive, fpKey, fpSet, fpBoxHtml, fpStep3Html, fpProgHtml, fpEnsure, fpCell, fpAsk, fpSrcHtml, fpColOf, fpVote, fpMeasOf,
+ *         fpKids, fpReset.
+ * Reads: LM / lmGet / lmOk / lmVersion (listing-match.js), HEALTH, CL, ffRows / ffS / ffLine / ffSkuKey / ffPick (flat-file.js), bkZKey.
+ */
+const FP_READ_MAX = 30;                          // children read from Amazon per parent (read only)
+const FP_KEEP_MS = 7 * 86400000;                 // a child's measurements kept in this browser for a week
+const FP_STORE_KEY = 'sellora.fp.kids';
+const FP = { got: null, ver: 0, busy: false, done: 0, todo: 0, last: null, tried: new Set(), used: new Map(), pm: { k: '', v: null }, vm: new Map() };
+const fpBrandName = b => (b === 'CPC' ? 'CPC' : 'Ridhi');
+const fpEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fpHealth = b => (typeof HEALTH !== 'undefined' && HEALTH[b] && HEALTH[b].rows) || [];
+const fpList = b => (typeof LM !== 'undefined' && LM.list && LM.list[b] && (typeof lmOk !== 'function' || lmOk(b)) ? LM.list[b] : null);
+const fpGet = (sku, b) => (typeof lmGet === 'function' ? lmGet(sku, b) : null);
+
+/* ----- 1. the parent ----- */
+/** The parent typed in the box, as our listings know it: { sku, typed, found, brand, other (the other brand's), isParent, childOf, kids (count),
+ *  asin, theme } — or null (New listing, nothing copied, no parent typed). */
+function fpParent() {
+  if (CL.mode === 'new' || !CL.cloned) return null;
+  const typed = ffLine(CL.parentSku);
+  if (!typed) return null;
+  const lmN = ['SP', 'CPC'].map(b => (fpList(b) ? fpList(b).size : -1)).join(',');
+  const k = [typed, CL.brand, CL.cloned, (CL.fpSrc || {}).sku || '', typeof lmVersion === 'function' ? lmVersion() : 0, lmN, fpHealth('SP').length, fpHealth('CPC').length].join('|');
+  if (FP.pm.k === k) return FP.pm.v;
+  const pk = ffSkuKey(typed), loaded = ['SP', 'CPC'].some(b => !!fpList(b));
+  let res = null;
+  for (const b of [CL.brand, CL.brand === 'CPC' ? 'SP' : 'CPC']) {
+    const list = fpList(b);
+    let item = null;
+    const kids = new Set(), themes = new Map();
+    let asin = '';
+    if (list) {
+      item = fpGet(typed, b);
+      if (!item) list.forEach((raw, sku) => { if (!item && ffSkuKey(sku) === pk) item = fpGet(sku, b); });
+      list.forEach((raw, sku) => {
+        if (!raw || raw.lvl === 'parent' || !raw.psku || ffSkuKey(raw.psku) !== pk) return;
+        kids.add(sku);
+        const m = fpGet(sku, b);
+        if (m && m.theme) themes.set(m.theme, (themes.get(m.theme) || 0) + 1);
+        if (!asin && m && m.cat && (m.cat.pa || [])[0]) asin = m.cat.pa[0];
+      });
+    }
+    // the copied SKU's own parent: a parent by definition (the copied SKU is its child), even when the cache holds no parent item
+    const src = b === CL.brand && CL.fpSrc && CL.fpSrc.sku && ffSkuKey(CL.fpSrc.sku) === pk ? CL.fpSrc : null;
+    const pa = (item && item.lvl === 'parent' && item.asin) || asin || (src && src.asin) || '';
+    if (pa) fpHealth(b).forEach(r => { if (r.parent === pa && r.sku) kids.add(r.sku); });
+    if (!item && !kids.size && !src) continue;
+    const isParent = !item || item.lvl === 'parent' || kids.size > 0 || !!src;
+    const top = [...themes.entries()].sort((x, y) => y[1] - x[1])[0];
+    res = { sku: item ? item.sku : typed, typed, found: true, brand: b, other: b !== CL.brand, isParent, childOf: isParent ? '' : (item.psku || ''),
+      kids: kids.size, asin: pa, theme: (item && item.theme) || (top && top[0]) || (src && src.theme) || '' };
+    break;
+  }
+  FP.pm = { k, v: res || { sku: typed, typed, found: false, loaded } };
+  return FP.pm.v;
+}
+/** The parent the new rows go under, when it is ours and on Amazon already: no parent row is made then. */
+function fpLive() { const p = fpParent(); return p && p.found && p.isParent && !p.other ? p : null; }
+/** What ffRows' memo needs to know of it */
+const fpKey = () => { const p = fpLive(); return p ? p.sku : ''; };
+/** The box was typed in: the parent SKU, its ASIN (Listing Health's family) — nothing else changes. */
+function fpSet(v) {
+  if (!CL.fpSrc) CL.fpSrc = { sku: CL.parentSku || '', asin: CL.parentAsin || '', theme: CL.theme || '' };
+  CL.parentSku = ffLine(v);
+  const p = fpParent(), src = CL.fpSrc;
+  CL.parentAsin = p && p.found && !p.other && p.asin ? p.asin : (CL.parentSku && src.sku && ffSkuKey(CL.parentSku) === ffSkuKey(src.sku) ? src.asin : '');
+  // siblings read for Follow the family belong to the parent they were read for
+  if (CL.fyRead) CL.fyRead = CL.fyRead.filter(x => x.psku && CL.parentSku && ffSkuKey(x.psku) === ffSkuKey(CL.parentSku));
+  if (typeof FF !== 'undefined') FF.memo.k = '';
+  if (typeof FY !== 'undefined' && FY.memo) FY.memo.k = '';
+  FP.ver++;
+  return p;
+}
+/** After a new copy: the parent is the copied SKU's own again. */
+function fpReset() { FP.ver++; FP.pm.k = ''; FP.last = null; }
+
+/* ----- the box (beside "Copy from this SKU") ----- */
+function fpBoxHtml() {
+  if (CL.mode === 'new' || !CL.cloned) return '';
+  const v = CL.parentSku || '', p = fpParent(), theme = t => (typeof cwTheme === 'function' ? cwTheme(t) : t);
+  let st;
+  if (!ffLine(v)) st = '<span class="muted">No parent: a family of two or more new SKUs gets a new parent row in step 3.</span>';
+  else if (p.other) st = `<span class="err">✗ ${fpEsc(p.sku)} is a ${fpBrandName(p.brand)} parent — a ${fpBrandName(CL.brand)} listing can't go under it. Type a ${fpBrandName(CL.brand)} parent SKU.</span>`;
+  else if (p.found && !p.isParent) st = `<span class="err">✗ ${fpEsc(p.sku)} is a child listing, not a parent${p.childOf ? ` — its parent is ${fpEsc(p.childOf)}` : ''}.</span>`;
+  else if (p.found) st = `<span class="ok">✓ ${fpEsc(p.sku)} — a parent in our ${fpBrandName(p.brand)} listings · variation type <b>${fpEsc(p.theme ? theme(p.theme) : 'not known')}</b> · ${p.kids} ${p.kids === 1 ? 'child' : 'children'}</span>`
+    + (p.sku !== ffLine(v) ? ` <span class="muted">(typed ${fpEsc(v)})</span>` : '') + '<br><span class="muted">Every new SKU goes under it (no parent row is made). A colour + size the family already has is skipped.</span>';
+  else if (!p.loaded) st = '<span class="cw-fill">The listing cache is not loaded yet — the parent can\'t be checked.</span>';
+  else st = `<span class="cw-fill">${fpEsc(v)} is not in our listings (Ridhi or CPC) — a new parent: step 3 makes its parent row with this SKU.</span>`;
+  return `<div class="cw-row fp-box" data-fp-box><label class="fp-l">Parent SKU <input data-cw-in="parentSku" value="${fpEsc(v)}" placeholder="e.g. RTC211-P" style="max-width:200px" aria-label="Parent SKU"></label>`
+    + '<small class="muted">only the parent is taken from here — the text and attributes come from the SKU copied</small></div>'
+    + `<div class="cw-help fp-st" data-fp-st role="status">${st}</div>`;
+}
+/** Step 3's SKUs: the existing parent, read only (changed beside "Copy from this SKU"). */
+function fpStep3Html() {
+  const p = fpLive();
+  if (!p) return '';
+  const theme = p.theme ? (typeof cwTheme === 'function' ? cwTheme(p.theme) : p.theme) : '';
+  return `<div class="ff-skf" data-fp-par><span class="ff-skf-l">Parent SKU <small class="muted">the existing parent — change it beside “Copy from this SKU”</small></span>`
+    + `<span><b class="ui-mono">${fpEsc(p.sku)}</b> <small class="muted">${theme ? fpEsc(theme) + ' · ' : ''}${p.kids} ${p.kids === 1 ? 'child' : 'children'} · on Amazon — no parent row; every row goes under it</small></span></div>`;
+}
+
+/* ----- 2. the family's measurements ----- */
+// The measurements, each with its value and unit: i.* the item, p.* the package
+const FP_DIM = ['length', 'width', 'height'];
+const fpQ = x => {
+  if (!x || typeof x !== 'object' || x.value == null || x.value === '') return null;
+  const n = Number(x.value), u = ffLine(x.unit);
+  if (!isFinite(n) || n <= 0 || !u || /^[\d.,\s]+$/.test(u)) return null;               // a unit must be a word (never a number)
+  return { v: String(+n.toFixed(3)), u };
+};
+/** Amazon's attributes → { 'i.length': { v, u }, …, 'i.weight', 'p.length' …, 'p.weight' } (only what it has). */
+function fpMeasOf(A) {
+  A = A || {};
+  const out = {}, first = k => (A[k] || [])[0];
+  const dims = first('item_dimensions') || first('item_length_width_height') || first('item_length_width') || {};
+  const pkg = first('item_package_dimensions') || {};
+  // a product type that keeps each on its own (item_length, item_width, item_height)
+  FP_DIM.forEach(d => { const a = fpQ(dims[d]) || fpQ(first('item_' + d)), b = fpQ(pkg[d]); if (a) out['i.' + d] = a; if (b) out['p.' + d] = b; });
+  const iw = fpQ(first('item_weight')), pw = fpQ(first('item_package_weight'));
+  if (iw) out['i.weight'] = iw;
+  if (pw) out['p.weight'] = pw;
+  return out;
+}
+/** A template column → { k (the measurement), part: value | unit } or null */
+function fpColOf(name) {
+  const b = ffBare(name).toLowerCase();
+  let m = b.match(/^(?:item_dimensions|item_length_width_height|item_length_width)#1\.(length|width|height)\.(value|unit)$/) || b.match(/^item_(length|width|height)#1\.(value|unit)$/);
+  if (m) return { k: 'i.' + m[1], part: m[2] };
+  m = b.match(/^item_package_dimensions#1\.(length|width|height)\.(value|unit)$/);
+  if (m) return { k: 'p.' + m[1], part: m[2] };
+  m = b.match(/^item_(package_)?weight#1\.(value|unit)$/);
+  if (m) return { k: (m[1] ? 'p' : 'i') + '.weight', part: m[2] };
+  return null;
+}
+// what this browser keeps: 'brand|sku' → { at, z, label, m }
+function fpStore() {
+  if (FP.got) return FP.got;
+  FP.got = new Map();
+  try {
+    const o = typeof localStorage !== 'undefined' ? JSON.parse(localStorage.getItem(FP_STORE_KEY) || '{}') : {};
+    Object.entries(o || {}).forEach(([k, x]) => { if (x && Date.now() - (x.at || 0) < FP_KEEP_MS) FP.got.set(k, x); });
+  } catch (e) { /* this page only */ }
+  return FP.got;
+}
+function fpStoreSave() {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const all = [...fpStore().entries()].sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 800);
+    localStorage.setItem(FP_STORE_KEY, JSON.stringify(Object.fromEntries(all)));
+  } catch (e) { /* storage full or blocked: this page only */ }
+}
+/** The parent's children Sellora knows: [{ sku, z (bkZKey of its size, '' unknown), label }] — the listing cache, Listing Health (by the
+ *  parent's ASIN), Follow the family's reads and the copied SKU itself. */
+function fpKids(p) {
+  if (!p) return [];
+  const out = new Map(), b = p.brand, pk = ffSkuKey(p.sku), list = fpList(b);
+  const add = (sku, size) => {
+    if (!sku || ffSkuKey(sku) === pk) return;
+    const e = out.get(sku) || { sku, z: '', label: '' };
+    const t = ffLine(ffValOf(size));
+    if (!e.z && t) { e.z = bkZKey(t); e.label = t; }
+    out.set(sku, e);
+  };
+  const sizeOf = sku => { const m = fpGet(sku, b); return (m && m.va && m.va.size) || ''; };
+  if (list) list.forEach((raw, sku) => { if (raw && raw.lvl !== 'parent' && raw.psku && ffSkuKey(raw.psku) === pk) add(sku, sizeOf(sku) || raw.z); });
+  if (p.asin) fpHealth(b).forEach(r => { if (r.parent === p.asin && r.sku) add(r.sku, sizeOf(r.sku)); });
+  (CL.fyRead || []).forEach(x => { if (x.psku && ffSkuKey(x.psku) === pk) add(x.sku, x.va && x.va.size); });
+  if (CL.cloned && CL.brand === b && CL.fpSrc && CL.fpSrc.sku && ffSkuKey(CL.fpSrc.sku) === pk) add(CL.cloned, CL.srcSize);
+  return [...out.values()];
+}
+// the copied SKU read with every attribute (Read every attribute from Amazon): its measurements without another call
+const fpSelf = p => (CL.readAll && CL.cloned && CL.attrs && p && CL.brand === p.brand && CL.fpSrc && CL.fpSrc.sku && ffSkuKey(CL.fpSrc.sku) === ffSkuKey(p.sku) ? CL.cloned : '');
+/** The children read so far: [{ sku, z, label, m }] */
+function fpRead(p) {
+  const st = fpStore(), self = fpSelf(p);
+  return fpKids(p).map(x => {
+    if (x.sku === self) return { sku: x.sku, z: x.z, label: x.label, m: fpMeasOf(CL.attrs) };
+    const g = st.get(p.brand + '|' + x.sku);
+    return g ? { sku: x.sku, z: g.z || x.z, label: g.label || x.label, m: g.m || {} } : null;
+  }).filter(Boolean);
+}
+const fpUnitKey = u => String(u || '').toLowerCase().replace(/[^a-z]/g, '').replace(/s$/, '');
+/** The vote of the children of one size for one measurement: { v, u, n, of, label, opts } (a winner) · { tie, opts, of, label } ·
+ *  { none, of, label } (no child of that size, or none of them has it). */
+function fpVote(size, k) {
+  const p = fpLive(), zk = bkZKey(size);
+  if (!p || !zk) return null;
+  const mk = [FP.ver, p.sku, FP.pm.k, zk, k, CL.readAll ? 1 : 0, (CL.fyRead || []).length].join('|');
+  if (FP.vm.has(mk)) return FP.vm.get(mk);
+  const kids = fpRead(p).filter(x => x.z === zk);
+  const label = (kids[0] && kids[0].label) || ffSizeText(size);
+  const cnt = new Map();
+  kids.forEach(x => { const q = x.m[k]; if (!q) return; const key = q.v + '|' + fpUnitKey(q.u); const e = cnt.get(key) || { v: q.v, u: q.u, n: 0 }; e.n++; cnt.set(key, e); });
+  const opts = [...cnt.values()].sort((a, b) => b.n - a.n || Number(a.v) - Number(b.v));
+  const res = !opts.length ? { none: true, of: kids.length, label } : opts.length > 1 && opts[0].n === opts[1].n ? { tie: true, opts, of: kids.length, label }
+    : Object.assign({}, opts[0], { of: kids.length, label, opts });
+  if (FP.vm.size > 3000) FP.vm.clear();
+  FP.vm.set(mk, res);
+  return res;
+}
+// Amazon's unit word as the template's list writes it ("pounds" → "Pounds"); none in the list: '' (asked), never a number
+function fpUnitPick(col, u) {
+  if (!u || /^[\d.,\s]+$/.test(u)) return '';
+  const list = col && col.valid;
+  if (!list || !list.length) return String(u).charAt(0).toUpperCase() + String(u).slice(1);
+  return list.find(x => fpUnitKey(x) === fpUnitKey(u)) || '';
+}
+// the value column of a unit column (…length.unit → …length.value), and the unit column of a value column (in the template)
+const fpValueName = name => String(name).replace(/\.unit$/, '.value');
+const fpUnitCol = col => { const tpl = typeof FF !== 'undefined' && FF.tpl ? FF.tpl[ffPt()] : null, n = String(col.name).replace(/\.value$/, '.unit'); return tpl && tpl.cols ? tpl.cols.find(c => c.name === n) || null : null; };
+/** ffCells: the family's value for this row's cell — null when the family does not decide it (another source then). A tie: the size's
+ *  remembered value, else '' (asked, never guessed). The unit: the winner's, only when its number is the family's too (a number typed
+ *  for this row keeps our own unit). */
+function fpCell(col, row) {
+  if (!row || row.parent || row.imp) return null;
+  const c = fpColOf(col.name);
+  if (!c || !fpLive()) return null;
+  const w = fpVote(row.size, c.k);
+  if (!w || w.none) return null;
+  if (c.part === 'unit') {
+    if (w.tie || (typeof ffTypedHere === 'function' && ffTypedHere(row, fpValueName(col.name)))) return null;
+    return fpUnitPick(col, w.u);
+  }
+  if (w.tie) return (typeof ffSizeMemOf === 'function' && ffSizeMemOf(col.name, row.size)) || '';
+  // its unit must be one the template takes (the family's centimetres never go in beside "Inches"): else the family does not decide it
+  const uc = fpUnitCol(col);
+  if (uc && !fpUnitPick(uc, w.u)) return null;
+  return w.v;
+}
+/** A measurement the family is split on for this row: nothing fills it by itself (not from the size either) — it is asked. */
+function fpAsk(row, col) {
+  if (!row || row.parent || row.imp || !fpLive()) return false;
+  const c = fpColOf(col.name);
+  if (!c || c.part !== 'value') return false;
+  const w = fpVote(row.size, c.k);
+  return !!(w && w.tie);
+}
+// "20 Pounds"
+const fpVU = o => `${o.v} ${String(o.u).charAt(0).toUpperCase() + String(o.u).slice(1)}`;
+/** Fill for all rows, beside a size's box: where its value comes from — "from the family: 7 of 10 (60x60)", or the family's values when it
+ *  is a tie or the family has no child of that size. */
+function fpSrcHtml(col, size, label) {
+  const c = fpColOf(col.name), p = fpLive();
+  if (!c || c.part !== 'value' || !p) return '';
+  const w = fpVote(size, c.k);
+  if (!w) return '';
+  const typed = ((ffS().bySize || {})[col.name] || {})[String(size).toLowerCase()];
+  const t = typed != null && String(typed).trim() !== '';
+  if (w.tie) return `<small class="fp-src fp-ask" data-fp-src="tie">the family is split${t ? '' : ' — type it'}: ${fpEsc(w.opts.slice(0, 4).map(o => `${fpVU(o)} (${o.n})`).join(' · '))} of ${w.of} (${fpEsc(w.label)})</small>`;
+  if (w.none) {
+    const fam = fpFamVals(c.k);
+    return `<small class="fp-src fp-ask" data-fp-src="none">${w.of ? `the family's ${fpEsc(w.label)} children don't have it` : `no ${fpEsc(label || ffSizeText(size))} child in the family`}${fam ? ` — the family has: ${fpEsc(fam)}` : ''}</small>`;
+  }
+  return `<small class="fp-src" data-fp-src="vote">${t ? `typed — the family's: ${fpEsc(fpVU(w))}, ` : 'from the family: '}${w.n} of ${w.of} (${fpEsc(w.label)})</small>`;
+}
+// every size's winner (or its values) for one measurement: "20 Pounds (60x60) · 25 Pounds (60x90)"
+function fpFamVals(k) {
+  const p = fpLive();
+  if (!p) return '';
+  const by = new Map();
+  fpRead(p).forEach(x => { if (x.z && x.m[k] && !by.has(x.z)) by.set(x.z, x.label); });
+  return [...by.entries()].slice(0, 5).map(([z, label]) => { const w = fpVote(label, k); return w && !w.none ? (w.tie ? `${w.opts.map(fpVU).join(' / ')} (${label})` : `${fpVU(w)} (${label})`) : ''; }).filter(Boolean).join(' · ');
+}
+/** The line on step 3: "Reading the family's measurements 7/12 (read only)…" / what was read. */
+function fpProgHtml() {
+  const p = fpLive();
+  if (!p) return '';
+  if (FP.busy) return `<div class="fp-prog muted" data-fp-prog><span class="spin"></span> Reading the family's measurements ${FP.done}/${FP.todo} (read only)…</div>`;
+  const n = fpRead(p).length;
+  if (!n && !FP.last) return '';
+  const l = FP.last && FP.last.sku === p.sku ? FP.last : null;
+  return `<div class="fp-prog muted" data-fp-prog>Family measurements: ${n} ${n === 1 ? 'child' : 'children'} of ${fpEsc(p.sku)} read (read only)`
+    + (l && l.fail ? ` · ${l.fail} could not be read` : '') + (l && l.more ? ` · ${l.more} more not read (at most ${FP_READ_MAX})` : '') + '</div>';
+}
+function fpPaint() {
+  if (typeof document === 'undefined' || !document.querySelector) return;
+  const el = document.querySelector('[data-fp-prog]');
+  if (el && 'outerHTML' in el) { try { el.outerHTML = fpProgHtml() || '<div data-fp-prog></div>'; } catch (e) { /* the next draw */ } }
+}
+/** Step 3 opened (Existing listing, an existing parent): the children of the sizes being made are read from Amazon — read only, one at a
+ *  time, at most FP_READ_MAX per parent; a child read before (this week, this browser) is not read again. → how many were read. */
+async function fpEnsure() {
+  const p = fpLive();
+  if (!p || FP.busy || typeof baCall !== 'function') return 0;
+  const st = fpStore(), self = fpSelf(p);
+  const need = new Set(ffRows().filter(r => !r.parent && !r.imp).map(r => bkZKey(r.size)).filter(Boolean));
+  if (!need.size) return 0;
+  const want = fpKids(p).filter(x => (x.z ? need.has(x.z) : true) && x.sku !== self && !st.has(p.brand + '|' + x.sku) && !FP.tried.has(p.brand + '|' + x.sku))
+    .sort((a, b) => (!a.z) - (!b.z));
+  const room = Math.max(0, FP_READ_MAX - (FP.used.get(p.sku) || 0));
+  const todo = want.slice(0, room);
+  if (!todo.length) return 0;
+  Object.assign(FP, { busy: true, done: 0, todo: todo.length });
+  fpPaint();
+  let n = 0, fail = 0;
+  for (const x of todo) {
+    FP.tried.add(p.brand + '|' + x.sku);
+    try {
+      const r = await baCall({ lfix: 'get', brand: p.brand, sku: x.sku });
+      if (r && r.ok && r.attributes) {
+        const A = r.attributes, z = ffLine(ffValOf(((A.size || [])[0]) || '')) || x.label;
+        st.set(p.brand + '|' + x.sku, { at: Date.now(), z: z ? bkZKey(z) : x.z, label: z || x.label, m: fpMeasOf(A) });
+        n++;
+      } else fail++;
+    } catch (e) { fail++; }
+    FP.done++;
+    FP.used.set(p.sku, (FP.used.get(p.sku) || 0) + 1);
+    fpPaint();
+  }
+  FP.busy = false;
+  FP.ver++;
+  FP.last = { sku: p.sku, n, fail, more: want.length - todo.length };
+  fpStoreSave();
+  if (typeof FF !== 'undefined') FF.memo.k = '';
+  if (typeof ffRedraw === 'function') ffRedraw();
+  return n;
+}
 /* ============================== FILE: src/app/listing/create-wizard.js ============================== */
 /* ================= LISTING · CREATE LISTING — THE 3-STEP WIZARD (redesign, 30 Nov 2026) =================
  * The Create Listing screen, re-arranged (every working part is the same code as before — the clone, Fetch, Generate, the SKU generator,
@@ -59543,6 +59970,7 @@ function cwSkuHtml() {
   return `<div class="cw-card"><div class="cw-h">Our SKU <small class="muted">the listing to copy — its product type, parent and attributes</small></div>`
     + `<div class="cw-row"><input data-cl-in="src" value="${cwEsc(v)}" placeholder="e.g. RTC211-6090" style="max-width:240px"><button type="button" class="${v ? 'sp-main' : 'ghost im-b'}" data-cl="clone" style="width:auto;padding:5px 14px"${CL.busy === 'load' ? ' disabled' : ''}>${CL.busy === 'load' ? 'Copying…' : 'Copy from this SKU'}</button>`
     + (v ? `<button type="button" class="ghost im-b" data-cl="readall"${CL.busy ? ' disabled' : ''}>${CL.busy === 'read' ? 'Reading…' : 'Read every attribute from Amazon'}</button>` : '') + '</div>'
+    + (typeof fpBoxHtml === 'function' ? fpBoxHtml() : '')                              // (11 Dec 2026, 3rd) the Parent SKU box (family-parent.js)
     + (CL.srcMsg ? `<div class="cw-msg" data-cw-srcmsg role="status">${cwEsc(CL.srcMsg)}</div>` : '')
     + (CL.asinPick && CL.asinPick.hits ? `<div class="cw-row" data-cw-asinpick>${CL.asinPick.hits.map(h => `<button type="button" class="ghost im-b" data-cl="asinpick" data-cl-v="${cwEsc(h.sku)}" data-cl-b="${cwEsc(h.brand)}" title="${cwEsc(h.t)}">${cwEsc(h.sku)} <small class="muted">${h.brand === 'CPC' ? 'CPC' : 'Ridhi'}${h.qty ? ` · ${h.qty} in stock` : ''}</small></button>`).join('')}</div>` : '')
     + (CL.cloned ? `<div class="cw-found">✓ Copied ${cwEsc(CL.cloned)} — product type <b>${cwEsc(CL.pt || '—')}</b>${CL.parentSku ? ` · parent ${cwEsc(CL.parentSku)}` : ''}${CL.theme ? ` · variation type: ${cwEsc(cwTheme(CL.theme))}` : ''}</div>` : '') + '</div>';
@@ -59644,6 +60072,8 @@ function cwDraw() {
     + (CL.mode !== 'new' && typeof fyCardHtml === 'function' ? fyCardHtml() : '')        // Follow the family (family-format.js)
     + (typeof cpyHsCardHtml === 'function' ? cpyHsCardHtml() : '') + cwWriteHtml();     // (4 Dec 2026) the brand + category heading style (listing-copy.js)
   else body = cwStep3Html();
+  // (11 Dec 2026, 3rd) step 3 under an existing parent: its children's measurements are read (read only, at most 30) — family-parent.js
+  if (n === 3 && typeof fpEnsure === 'function') fpEnsure().catch(e => console.error('Reading the family\'s measurements', e));
   const how = CW_HOW[n] ? `<details class="cw-howto" data-cw-howto><summary>How it works — step ${n}</summary><ol>${CW_HOW[n].map(l => `<li>${cwEsc(l)}</li>`).join('')}</ol></details>` : '';
   // why Next is disabled — under it in words, each with its button; the same words when Next is hovered (a disabled button shows no title in
   // some browsers: its wrapper carries them too)
@@ -59706,6 +60136,8 @@ function cwRedrawSoon() {
 function cwInput(el) {
   const k = el.dataset.cwIn, wb = cwWb();
   if (k === 'tplpt') { CW.tplpt = el.value; return null; }
+  // (11 Dec 2026, 3rd) the Parent SKU box: only the parent changes (family-parent.js)
+  if (k === 'parentSku') { if (typeof fpSet === 'function') fpSet(el.value); else CL.parentSku = el.value; if (typeof clDraftSoon === 'function') clDraftSoon(); return cwRedrawSoon(); }
   if (k in wb) wb[k] = el.value;
   cwSync();
   if (typeof clDraftSoon === 'function') clDraftSoon();

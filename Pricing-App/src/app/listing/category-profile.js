@@ -210,7 +210,7 @@ function cpfSample() {
   let rows = [];
   try { rows = typeof ffRows === 'function' ? ffRows() : []; } catch (e) { rows = []; }
   const r = rows.find(x => !x.parent && !x.imp);
-  return { row: r || { key: 'cpf-sample', colour: 'Sample', size: '10x10', sku: 'SAMPLE-1', price: '1', qty: '', sample: true }, ps: rows[0] && rows[0].parent ? rows[0].sku : 'SAMPLE-P' };
+  return { row: r || { key: 'cpf-sample', colour: 'Sample', size: '10x10', sku: 'SAMPLE-1', price: '1', qty: '', sample: true }, ps: (typeof ffParentOf === 'function' ? ffParentOf(rows) : rows[0] && rows[0].parent ? rows[0].sku : '') || 'SAMPLE-P' };
 }
 /** Where a child's value comes from → { src, kind: typed | listings | template | rule | step2 | row | size | missing | other }. */
 function cpfSrcOf(col, v, row) {

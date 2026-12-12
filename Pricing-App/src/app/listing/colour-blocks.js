@@ -277,7 +277,7 @@ function bkRowHtml(x, byKey, kids) {
     st = `<span class="ui-mono">${bkEsc(r.sku)}</span>${r.auto ? ' <small class="muted">auto</small>' : ''}`;
     if (r.taken) st += ` <span class="err" data-bk-clash>✕ already a listing of ours</span>`;
     else if (r.dup) {
-      const o = kids.find(k => k !== r && k.sku === r.sku);
+      const o = kids.find(k => k !== r && k.sku && ffSkuKey(k.sku) === ffSkuKey(r.sku));     // RTC-101-6060 = RTC101-6060
       st += ` <span class="err" data-bk-clash>✕ the same SKU as ${o && o.block != null && o.block !== r.block ? `block ${o.block + 1} (${bkEsc(bkPair({ colour: o.colour }, o.size))})` : o ? bkEsc(bkPair({ colour: o.colour }, o.size)) : 'another row'}</span>`;
     }
   }
