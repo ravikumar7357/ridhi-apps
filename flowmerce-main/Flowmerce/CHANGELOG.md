@@ -612,6 +612,60 @@ parcels, so a parcel moving fine appeared there beside its sister parcel that ha
 - The CRO round's answer carries `journey`; the round tests fake it, so a switched-on `.env` never calls Shopify or GA4.
 - The Drop points answer carries `clarity` and `home` for the Why card's buttons (no extra request).
 
+## 2026-12-10 (SEO & Blog: article scorecard)
+
+### Added
+- **Article scorecard** (owner, managers' meeting 10 Dec 2026; plan `docs/plans/article-scorecard.md`). The old
+  "Traffic by article" page is now **SEO & Blog > Article scorecard**, in the everyday list under Articles. Each published
+  article shows what it is made of and what it earns:
+  - picture: the featured picture and the pictures in the text, as AI banner, AI lifestyle, catalogue photo or "Not
+    recorded" (uploaded in Shopify, so Flowmerce cannot say; most imported articles);
+  - products featured, links out (to articles and products) and links in (from the brand's other live articles);
+  - words, headings and the published date;
+  - GA4 visits, Search Console clicks and position, and sales.
+- Clicking an article opens its scorecard drawer, which loads only when opened (`GET /articles/{id}/scorecard`). The
+  list makes one request (`GET /analytics/scorecards`): about 0.08 s for both brands on the local app (the old traffic
+  list: 0.02 s); the drawer about 0.05 s.
+- Everything is worked out from stored rows on each request: nothing new is saved, no new job, nothing written to Shopify.
+
+### Changed
+- Sales on this page show only while `SEO_BLOG_ORDERS` is on (owner, 10 Dec 2026); before, the page showed figures
+  from any earlier read. Refunded orders still count as nothing.
+- The page shows the scorecard figures only: impressions, CTR, engagement and key events stay on the Search Console and
+  GA4 pages and in the article's Performance tab.
+- The sidebar can mark a page's default tab (`defaultTab: true` in `routes.mjs`), so Search Console stays the default
+  for `/analytics` while the scorecard sits higher in the list.
+- Undo: delete `services/scorecard.py`, `components/articleScorecard.jsx`, `lib/scorecard.js` and their tests, and
+  revert the scorecard lines in `api.py`, `analytics.py` (`articles` argument), `views/Analytics.jsx`, `routes.mjs`,
+  `globals.css` (`.sc-*`) and the demo. No stored data changed.
+
+## 2026-12-09 (SEO & Blog: calendar blogs publish themselves)
+
+### Added
+- **Calendar blogs go to Shopify with no person authorizing them** (owner, 9 Dec 2026: "every blog published on Shopify
+  automatically ... no delay and no authorization on the publishing part"). With the new switch `SEO_AUTO_PUBLISH` on, a
+  blog the automatic pipeline wrote, pictured and checked is sent to Shopify the moment it is finished, hidden until
+  10:00 on its calendar day; if that time has already passed it goes live at once. Each send is recorded as
+  "publish.authorize_auto" in the audit log, and the blog's calendar slot says what happened
+  (`services/auto_blog.py` `publishes_itself`, `services/publishing.py` `send_automatically`,
+  `services/calendar_plan.py` `run_publish_entry`).
+
+### Changed
+- **The owner's read-only rule for Shopify blogs is lifted for these blogs only.** Products, orders and shipping stay
+  read-only.
+- **What still stops a blog:**
+  - A blog whose final quality check still has open points waits for a reviewer, as before.
+  - Blogs written by a person also wait for a reviewer.
+  - `ALLOW_LIVE_PUBLISH` stays the server's master switch.
+  - A send Shopify refuses is marked failed under Publishing, where a person can retry it.
+
+### Known limits
+- **Off by default.** Turn it on locally first, then on the Droplet. The Droplet also needs `SCHEDULER=true` before it
+  writes any blog.
+- **Blogs already waiting are not sent.** They were finished before the switch existed and still need one click under
+  Publishing.
+- **Undo:** set `SEO_AUTO_PUBLISH=false`; blogs go back to waiting for a reviewer.
+
 ## 2026-12-10 (CRO Site health in plain words, with Google's lab tests and visitor report)
 
 ### Added

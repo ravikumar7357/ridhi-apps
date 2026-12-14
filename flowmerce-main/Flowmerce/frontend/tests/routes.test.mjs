@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { REDIRECTS } from '../redirects.mjs';
 import {
-  NAV, NAV_ITEMS, SECTION_MODULES, SETTINGS, firstAllowedPath, hrefOf, itemActive, moduleAllowed, moduleChangeable, moduleOf,
+  NAV, NAV_ITEMS, SECTION_MODULES, SETTINGS, defaultTab, firstAllowedPath, hrefOf, itemActive, moduleAllowed, moduleChangeable, moduleOf,
   navItemShown, pageAllowed, parentOf, pathMatches, settingsItems, showsSearch, tabLabel, usesRange,
 } from '../src/lib/routes.mjs';
 
@@ -18,7 +18,7 @@ test('the menu has exactly the agreed modules and pages, in order, with rarely u
     const labels = (list) => (list ?? []).map((i) => i.label);
     assert.deepEqual(NAV.map((e) => [e.label, e.kind === 'module' ? labels(e.items) : null, e.kind === 'module' ? labels(e.advanced) : null]), [
         ['Home', null, null],
-        ['SEO & Blog', ['Overview', 'Blog pipeline', 'Content calendar', 'Publishing', 'Articles'], ['Topics', 'Keywords', 'Search Console', 'GA4 traffic', 'Traffic by article', 'Automation', 'Learning']],
+        ['SEO & Blog', ['Overview', 'Blog pipeline', 'Content calendar', 'Publishing', 'Articles', 'Article scorecard'], ['Topics', 'Keywords', 'Search Console', 'GA4 traffic', 'Automation', 'Learning']],
         ['Shipping', ['Overview', 'In production', 'Shipments', 'Hand checks'], ['Analytics']],
         ['Conversion (CRO)', ['Overview', 'Site health', 'Action plan', 'Experiments', 'Drop points', 'Visitor journey', 'Page attention', 'Homepage ideas', 'Conversion', 'Landing pages', 'Cart & checkout', 'Products', 'Sales'], ['Alarms', 'Change log']],
         ['Ads', ['Overview', 'Campaigns', 'Creatives', 'Funnel', 'Diagnosis', 'Actions'], ['Search terms', 'ABO to CBO gap', 'Rules']],
@@ -125,6 +125,15 @@ test('a tab in the menu links to that tab and is highlighted only while it is op
     assert.ok(itemActive(overview, '/shipping', '') && !itemActive(checks, '/shipping', ''));
     assert.ok(itemActive(checks, '/shipping', 'checks') && !itemActive(overview, '/shipping', 'checks'));
     assert.ok(itemActive(NAV.find((e) => e.id === 'seo').items.find((i) => i.to === '/articles'), '/articles/4', ''));
+});
+
+test('the Article scorecard sits under Articles while Search Console stays the analytics page default (owner, 10 Dec 2026)', () => {
+    const scorecard = NAV.find((e) => e.id === 'seo').items.find((i) => i.label === 'Article scorecard');
+    assert.equal(hrefOf(scorecard), '/analytics?tab=articles');
+    assert.equal(defaultTab('/analytics'), 'gsc');
+    assert.ok(itemActive(scorecard, '/analytics', 'articles') && !itemActive(scorecard, '/analytics', ''));
+    assert.equal(tabLabel('/analytics', ''), 'Search Console');
+    assert.equal(tabLabel('/analytics', 'articles'), 'Article scorecard');
 });
 
 test('a page with tabs opens on its first listed tab, and the menu names the tab on screen (no tab strips on pages)', () => {

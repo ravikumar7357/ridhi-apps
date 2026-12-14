@@ -16,6 +16,8 @@
  *
  * `perm` hides an item from roles that cannot use it. `badge: 'publishing'` shows the number of publish requests that
  * need attention next to the item; `badge: 'newAds'` the ads made in the last days that have no tags yet.
+ * `defaultTab: true` marks a page's default tab when an everyday item lists a later tab of that page first (owner, 10 Dec
+ * 2026: Article scorecard, /analytics?tab=articles, sits under Articles while Search Console stays the page's default).
  * `switch` hides an item while the server lists that name in `pagesOff` (/api/auth/me): a page still behind a setting
  * (owner, 7 Dec 2026: In production stays out of the sidebar until SHIPPING_PRODUCTION_PAGE is on).
  */
@@ -27,12 +29,12 @@ export const NAV = [
         { to: '/calendar', label: 'Content calendar', icon: 'calendar' },
         { to: '/publishing', label: 'Publishing', icon: 'publish', badge: 'publishing' },
         { to: '/articles', label: 'Articles', icon: 'blogs' },
+        { to: '/analytics', tab: 'articles', label: 'Article scorecard', icon: 'trend' },
     ], advanced: [
         { to: '/topics', tab: 'topics', label: 'Topics', icon: 'topics' },
         { to: '/topics', tab: 'keywords', label: 'Keywords', icon: 'target' },
-        { to: '/analytics', tab: 'gsc', label: 'Search Console', icon: 'google' },
+        { to: '/analytics', tab: 'gsc', label: 'Search Console', icon: 'google', defaultTab: true },
         { to: '/analytics', tab: 'ga4', label: 'GA4 traffic', icon: 'analytics' },
-        { to: '/analytics', tab: 'articles', label: 'Traffic by article', icon: 'trend' },
         { to: '/automation', label: 'Automation', icon: 'automation' },
         { to: '/learning', label: 'Learning', icon: 'sparkle' },
     ] },
@@ -92,11 +94,8 @@ export const NAV = [
 
 /** A page's default tab: the first of its tabs listed in the menu (shown when the address has no ?tab=). */
 export function defaultTab(to) {
-    for (const e of NAV)
-        for (const i of e.kind === 'module' ? [...e.items, ...(e.advanced ?? [])] : [])
-            if (i.to === to && i.tab)
-                return i.tab;
-    return 'overview';
+    const tabs = NAV.flatMap((e) => (e.kind === 'module' ? [...e.items, ...(e.advanced ?? [])] : [])).filter((i) => i.to === to && i.tab);
+    return (tabs.find((i) => i.defaultTab) ?? tabs[0])?.tab ?? 'overview';
 }
 
 /** Where a menu item goes: its page, plus `?tab=` for a tab other than the page's first one. */
