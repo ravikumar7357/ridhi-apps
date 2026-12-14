@@ -16,6 +16,9 @@
  *   Search words  the words that brought sales — the Listing Optimiser's own reading of the ads search-term cache (ListingOptimiser.gs
  *                 listingKeywords_ over the nightly srchTerm / adGroup caches): only terms from single-product ad groups (clean), with
  *                 orders. The SQP cache is not used: nothing writes it yet.
+ *   Winning words (task kw, 27 Nov 2026) &win=a|b|c — words of the Brand Analytics searches other brands win for this product type,
+ *                 best first, worked out in Sellora (listing/kw-win.js) from the uploaded reports: single words only, never a brand,
+ *                 never a title word. Sellora runs its own search-terms rule on the answer before showing it.
  *
  * TASKS (whitelist — any other name is refused; the prompts live here, never in the app):
  *   title, bullets, description, kw   Claude Sonnet (Script Property AI_MODEL, default claude-sonnet-5-5)
@@ -24,6 +27,8 @@
  *   ip_rewrite                        Claude Haiku (AI_MODEL_FAST, default claude-haiku-5-5) — only the sentence with &word=, in &field=
  *   error_explain                     Haiku — Amazon's issue &code= in simple English, and the fix in Sellora's screens
  *   image_check                       Sonnet — the MAIN picture only: white background? text or watermark? does the product fill ~85%?
+ *   follow_family                     Sonnet — Create Listing (2 Dec 2026): a NEW child written in its family's format from a model
+ *                                     sibling's text (&d=): only the facts change; the bullet headings and their order exactly kept.
  * Every task answers ONLY as JSON (structured outputs), parsed safely.
  * PART 2 (20 Nov 2026) — read-only answers from the facts the page sends in &d= (JSON numbers, ids and rule names — never listing text):
  *   fix_first                         Haiku — the best 10 of the top 20 Critical / Important listings for today, one line each
@@ -113,6 +118,17 @@ AI_TASKS.bsr_why = { fast: true, effort: 'low', page: true, schema: aiObj_({ sum
 AI_TASKS.category_suggest = { fast: false, effort: 'low', page: true, schema: aiObj_({ id: AI_STR, reason: AI_STR, why: AI_STR }) };
 AI_TASKS.change_result = { fast: true, effort: 'low', page: true, schema: aiObj_({ verdict: { type: 'string', enum: ['better', 'worse', 'no change', 'not enough data yet'] }, line: AI_STR, why: AI_STR }) };
 AI_TASKS.bundle_ideas = { fast: true, effort: 'low', page: true, schema: aiObj_({ pairs: { type: 'array', items: aiObj_({ a: AI_STR, b: AI_STR, why: AI_STR }) }, others: { type: 'array', items: aiObj_({ asin: AI_STR, why: AI_STR }) }, why: AI_STR }) };
+// Create Listing "B · New — from competitors" (30 Nov 2026): a NEW product of ours written from scratch — 3 titles, 7 bullets, Item Highlights,
+// a description and search terms in one answer; the competitors' text (&d=) is inspiration only. Sellora checks and fixes every option.
+// (3 Dec 2026) THE WRITING: options for Sellora to judge — 3 Item Highlights, 2 options per bullet, 2 descriptions, 1 keyword set
+AI_TASKS.new_listing = { fast: false, effort: 'medium', page: true, style: true, schema: aiObj_({ titles: { type: 'array', items: AI_STR }, bullets: { type: 'array', items: { type: 'array', items: AI_STR } },
+  highlights: { type: 'array', items: AI_STR }, descriptions: { type: 'array', items: AI_STR }, kw: AI_STR, why: AI_STR }) };
+// Create Listing — THE MIX (9 Dec 2026): the page's sentences that came out too close to a competitor's, rewritten in new words (one small
+// question, the fast model) — { items: [{ id, text }] } with the ids sent; the page checks each again and uses its own rules' if still close
+AI_TASKS.mix_rewrite = { fast: true, effort: 'low', page: true, schema: aiObj_({ items: { type: 'array', items: aiObj_({ id: AI_STR, text: AI_STR }) }, why: AI_STR }) };
+// Create Listing "Follow the family" (2 Dec 2026): a new child in its family's format — the model sibling's text with only this child's facts
+AI_TASKS.follow_family = { fast: false, effort: 'medium', page: true, schema: aiObj_({ title: AI_STR, bullets: { type: 'array', items: { type: 'array', items: AI_STR } }, descriptions: { type: 'array', items: AI_STR }, kw: AI_STR,
+  highlights: { type: 'array', items: AI_STR }, why: AI_STR }) };
 // the writing tasks that follow an approved house style guide
 ['title', 'bullets', 'description', 'kw', 'season', 'aplus_text', 'ip_rewrite'].forEach(function (t) { AI_TASKS[t].style = true; });
 var AI_LEARN = {
@@ -143,8 +159,8 @@ var AI_SYSTEM = [
   '   chemical-free, sustainable, biodegradable, FDA, certified, #1, best seller, best, guaranteed, cures, prevents.',
   '4. Never write sale or price words: Black Friday, Cyber Monday, Prime Day, deal, sale, discount, offer, clearance, % off, free shipping.',
   '5. Keep every word or phrase in FACTS.words (the protected words: brand, product, real shape, material, the listing\'s own colour,',
-  '   size, "Hand Block Print") — spelled the same, at least once. A size may be written "54 x 54 Inch" or, only in a title of 74–75',
-  '   characters, "54x54 Inch".',
+  '   size, "Hand Block Print") — spelled the same, at least once. KEEP EVERY SIZE EXACTLY AS GIVEN (2 Dec 2026): its order (60x90',
+  '   stays 60x90, 120x80 stays 120x80), "x" or "×", spaces and unit — never turn it round, never reformat it.',
   '6. No emojis, no HTML, no ALL-CAPS words (except sizes and units), no exclamation marks, no repeated word three times.',
   '7. Answer ONLY with the JSON object the task asks for. "why" is one short plain-English sentence for the person reviewing.',
   '8. FACTS.productType (and FACTS.itemType, FACTS.category) say what the product IS — write for that kind of product, in the words its',
@@ -155,18 +171,29 @@ var AI_SYSTEM = [
   '',
   'TITLE (task title, and season with field title): KEEP THIS LISTING\'S OWN TITLE FORMAT AND WORD ORDER (FACTS.title); only correct real',
   '   mistakes, with the smallest change, every other word kept word-for-word: a spelling mistake, a shape the size contradicts (Square on',
-  '   60x90 → Rectangle), a missing part (colour, size, product, "Inch" after the size — added in its place), a word said twice, another',
+  '   60x90 → Rectangle), a missing part (colour, size, product — added in its place), a word said twice, another',
   '   brand\'s name, over FACTS.max characters (75 unless told otherwise). NEVER remove "Inch". NEVER put the words in another order. Our',
   '   format is Brand · Colour · Hand Block Print · Shape · Product · Size Inch, e.g. "Ridhi Amber Marigold Hand Block Print Square',
   '   Tablecloth 54x54 Inch" — a title already like that needs no change. FACTS.template only names the parts; it is not an order to',
-  '   follow. Write the size the way the title (or its family) already does ("54x54 Inch" or "54 x 54 Inch"), the smaller number first.',
+  '   follow. Keep the size EXACTLY as the title writes it — its order, "x" or "×", spaces and unit — never turned round or reformatted,',
+  '   in the title, bullets, description and search terms alike (2 Dec 2026).',
   'BULLETS (task bullets): exactly 5 bullets, each 150–250 characters, each a different point (size and what is included; material and',
   '   feel; the hand block print; care as FACTS states it; uses and occasions). Start each with a short capitalised lead phrase and a colon.',
   'DESCRIPTION (task description): 600–1500 characters of plain sentences in 2–4 short paragraphs separated by a blank line; no bullet marks.',
   'SEARCH TERMS (task kw): backend keywords, at most FACTS.kwMax bytes counting only the words (spaces and ; , . do not count).',
-  '   Lower case, words separated by single spaces, no commas. NO word that is already in the title, no word twice, no brand names (ours or',
-  '   anyone\'s), no ASINs, no filler (and, the, for, with). Put first the customer search words that brought sales and are not in the',
-  '   title; then synonyms, uses, occasions, rooms, other spellings (table cloth / tablecloth), sizes written another way.',
+  '   Lower case, words separated by single spaces, no commas. Start from FACTS.searchTermsNow. KEEP, ONE time each, our brand names',
+  '   (ridhi, whimsical corner, cpc, cotton print club) and the important words (hand, block print, hand block print, blockprint,',
+  '   handmade, hand printed, the product, its real shape, material, own colour, size, use words such as kitchen, dining, washable,',
+  '   wrinkle free) when they are in FACTS.searchTermsNow. No word twice (singular and plural are the same word). NEVER another brand\'s',
+  '   name (Angry Orange, Etopia, Maison or any other), no ASINs, no filler (and, the, for, with), no new word that is already in the',
+  '   title. Then add the words of FACTS.winningWords (searches other brands win; best first) that are missing, then the customer search',
+  '   words that brought sales and are not in the title; then synonyms, uses, rooms, other spellings (table cloth / tablecloth).',
+  '   No season words (the season planner adds those).',
+  '   CORRECT, NOT REWRITE (30 Nov 2026): FACTS.searchTermsNow are the CURRENT search terms (for a new listing: the cloned ones with the',
+  '   new colour / size / shape already in). Change as few words as possible: keep every word that breaks no rule, in its order; take out',
+  '   only what breaks a rule; add new words at the end. Keep phrases together (hand block print, block print, hand printed, a colour',
+  '   phrase). The important words (print, block print, hand block print, blockprint, hand, handmade, hand printed) and our brands may',
+  '   repeat the title, once each. Never a shape the size does not say (FACTS.shape: 54x54 is Square — no "rectangular" or "oblong").',
   'SEASON (task season): field hl = Item Highlights for the season FACTS.season: one text of at most FACTS.hlMax characters that names',
   '   the season once and keeps the product\'s own facts; field title = a title as above that also names the season once. Never a sale word.',
   'A+ TEXT (task aplus_text): a headline (at most 80 characters) and 3 or 4 blocks, each a heading (at most 60 characters) and a body',
@@ -186,6 +213,117 @@ var AI_SYSTEM = [
 '',
 'NEW LISTING: when FACTS.newListing is given, write for a NEW listing made from this one (the same product in its own colour or',
 '   size): use FACTS.colour and FACTS.size — never the old listing\'s colour or size — and every other fact as it is.',
+'TITLE FACTS (30 Nov 2026): FACTS.shape is the shape the size says (equal sides = Square, a round size = Round, else the family\'s',
+'   word) — write that shape, never another. FACTS.sizeFormat is the new size exactly as typed — write it exactly',
+'   so, never turned round or reformatted. FACTS.titleOrder is our title in this family\'s word order (Brand · Colour · Hand Block Print · Shape · Product · Size Inch) —',
+'   keep that order. FACTS.neverUse are the OLD colour / size / shape — never write them, and never write "was …" or "(old …)".',
+'   In bullets and the description use the same new colour, size and shape.',
+'',
+'NEW LISTING FROM COMPETITORS (task new_listing, 30 Nov 2026): a NEW product of ours, written from scratch in our house style.',
+'   FACTS.ours (brand, productType, product, colour, size, shape, material, design, pack, print, textile) are the ONLY facts you may',
+'   state about the product; a fact FACTS.ours does not give is left out — never guessed. FACTS.competitors are other sellers\' titles, bullets and attributes:',
+'   INSPIRATION ONLY for which features and benefits shoppers care about. NEVER copy their sentences or any run of 6 or more of their',
+'   words, never name their brand, never write an ASIN, never state a fact of theirs that FACTS.ours does not give (their size, colour,',
+'   material, count, origin, certificates). FACTS.common = words most of them use (no brand names) — use the true ones.',
+'   OUR TEXTILES (FACTS.ours.textile true — tablecloth, runner, napkin, placemat, cushion / pillow cover, quilt, bedding, bag…): our',
+'   house style exactly — Brand · Colour · Hand Block Print · Shape · Product · Size Inch, the size exactly as FACTS.ours.size gives it',
+'   (never turned round or reformatted), the shape the size says (ONE shape word: 60x60 / 54x54 Square, 120x80 / 90x60 Rectangle,',
+'   a plain number or "90 Round" Round; Oval only when FACTS.ours.shape is Oval), the pattern / design name when FACTS.ours.design gives it.',
+'   ANY OTHER PRODUCT (FACTS.ours.textile false, e.g. a moisture absorber): Brand · key facts (material, colour) · Product · Size in its',
+'   own unit · Pack, e.g. "Ridhi Activated Charcoal Moisture Absorber 10.5 oz, Pack of 10". The size exactly as FACTS.ours.size',
+'   writes it (oz, ml, lb — never converted, never "Inch", never turned into length x breadth); the pack as FACTS.ours.pack. NEVER',
+'   write Hand Block Print (or block print), a shape, a pattern name, cotton or any other material unless FACTS.ours gives it (print,',
+'   shape, design, material) — in the titles, bullets, description, highlights and search terms alike.',
+'   Both: our brand names and never another brand\'s name, exactly as in the absolute rules.',
+'   titles = exactly 3 different titles, each in the order FACTS.titleOrder (the order above for this product), at most FACTS.max',
+'   characters; the 3 may differ only by one useful extra word from FACTS.ours or FACTS.common (the',
+'   material, the design name, a use) — never another order. highlights, bullets, descriptions and kw: as THE WRITING below —',
+'   bullets with exactly the headings FACTS.heads, in that order and written exactly so — the brand\'s own heading style for this',
+'   category (e.g. CPC tablecloths "PACKAGE INCLUDES - …"; Ridhi and CPC each their own, never mixed), one bullet per heading.',
+'   FORMAT (FACTS.format, 4 Dec 2026): OUR listing\'s format for this product type (FACTS.format.productType) — from',
+'   FACTS.format.from: a reference listing of ours, the team\'s style, or learned from our listings of the brand + type. Write',
+'   exactly FACTS.format.bullets bullets with exactly FACTS.format.heads in their order (no headings when FACTS.format.noHeads),',
+'   each about FACTS.format.bulletChars characters when given (it replaces 300–450). Titles in FACTS.format.titleOrder when given,',
+'   with FACTS.format.titleSeps (the separator before a part, e.g. " | " before Size), our own facts only; a shape word ONLY when',
+'   FACTS.format.shapeWord is true (a tote bag, an apron: none). The description in FACTS.format.descParas paragraphs when given.',
+'   A table linen (tablecloth, runner, napkin, placemat) always 7 bullets. Sellora rejects an answer in another format (count,',
+'   headings) and writes it by its rules.',
+'   WORDS OF THE TYPE (FACTS.vocab, 4 Dec 2026): write about THIS product type only (FACTS.vocab.productType). FACTS.vocab.own =',
+'   words our listings of this type use. NEVER use a word or phrase in FACTS.vocab.never (another product type\'s words — e.g. table,',
+'   drape, place setting, seats or plates for a tote bag; zipper or insert for a tablecloth; handle or strap for a pillow cover). Our',
+'   general sentences (craft, material, gift, style) name the product itself ("this tote bag"), never "the table" unless it is a table',
+'   linen. Type-specific facts (handle drop, closure, insert included) only when FACTS gives them. Sellora rejects a text with one.',
+'   THE MIX (FACTS.mix, 9 Dec 2026): FACTS.mix.points are the selling points the competitors make and how many of them make each',
+'   (n of FACTS.mix.of). Build our bullets, highlights and description from the best of ALL of them — the most shared first, then the',
+'   strongest single ones — told in our own words, with FACTS.ours\' facts only. FACTS.competitors also give highlights and the start',
+'   of their description (their brand names already taken out). NEVER repeat a sentence of theirs, never 6 or more of their words in',
+'   a row, never most of a sentence of theirs in another order; never a name in FACTS.mix.never.',
+'   WHAT IS TRUE (9 Dec 2026, 2nd): FACTS.ours.features are the points the person ticked as TRUE of our product — the ONLY',
+'   features to claim (with the typed facts); FACTS.mix.points are then those same points. FACTS.mix.notOurs are points the',
+'   competitors make that are NOT true of ours — never claim them, not even in other words.',
+'',
+'MIX REWRITE (task mix_rewrite, 9 Dec 2026): FACTS.items are sentences Sellora wrote that came out too close to a competitor\'s (text',
+'   = ours, theirs = the competitor\'s, field = bullet / hl / desc). Rewrite each in NEW words: the same meaning and facts, about the',
+'   same length, our warm and clear tone, FACTS.ours\' facts only — never 4 of their words in a row, never a name in FACTS.avoid,',
+'   never a new claim. items = one entry per id given, with the same id; text = the new sentence only (no heading, no quotes).',
+'   An item with drop: those claims are NOT true of ours — rewrite the sentence WITHOUT them, saying a true point from',
+'   FACTS.ours.features instead when it fits; theirs is empty then.',
+'',
+'THE WRITING (tasks new_listing and follow_family, 3 Dec 2026) — Item Highlights, bullet points, description and search keywords',
+'   written like a top Amazon copywriter talking to a real buyer: warm, vivid, sensory ("soft, breathable cotton that drapes',
+'   beautifully"), specific (sizes, seating, care), confident — never childish, never repetitive, no filler ("this product is",',
+'   "it is very good"). Natural English, US spelling, no ALL CAPS except the headings.',
+'   SOURCES, in this order, FACTS ONLY — never invent: 1 FACTS.ours / FACTS.facts (material, size, shape, colour, pattern, print, care',
+'   only when given, pack, seats = the seating for this size, handBlock, madeInIndia, brandName); 2 FACTS.ppc = our PPC winning',
+'   words (searches with 2+ orders); 3 FACTS.scout = the bestseller scout\'s words (no brands); 4 FACTS.competitors / FACTS.themes =',
+'   what shoppers care about — learn the THEMES only, never copy their wording (Sellora flags 8 or more words in a row of theirs).',
+'   ITEM HIGHLIGHTS (highlights = exactly 3 options): ONE natural keyword phrase in Title Case — no "|" separators, no bullets, no',
+'   emojis. GENERIC: no colour, no size or number, no seats, no brand, no "gift for …" line. The pattern: [style / decor words] +',
+'   [product phrase] + "for" + [uses / rooms], [occasions] + "Decor", e.g. "Decorative Boho Floral Farmhouse Reusable Card Table',
+'   Cloth for Dining, Kitchen, Wedding Thanksgiving Christmas Mahjong Decor". Its words from FACTS.ppc, FACTS.scout, the competitors\'',
+'   themes and our facts (style, print, material type) — only true words. At most FACTS.hlMax (125) characters, using most of the',
+'   space (110–125); never a copy or near-copy of the title.',
+'   NEVER A WORD OF THE TITLE (any of the titles): not the brand, colour, print words (hand, block, print), material, shape,',
+'   product word or size. Case does not matter, singular = plural, joined = split ("tablecloth" = "table cloth", "blockprint" =',
+'   "block print"); only for, and, with, the, of, a, an, in, on, to may repeat. Use OTHER true words: synonyms ("table cover",',
+'   "table linen"), style / decor words (boho, farmhouse, floral, rustic), uses / rooms (dining, kitchen, patio), occasions',
+'   (party, wedding), features (reusable; washable only when the care is given). Sellora rejects a highlight that repeats one.',
+'   BULLETS (bullets = one entry per bullet, each with exactly 2 options): keep the format exactly — the headings, their order and',
+'   style. Only the sentence after the heading is written. Each bullet 300–450 characters (never over 500): BENEFIT first, then 2–3',
+'   concrete facts / details, then who / where / when it is for, then a small reassurance (the fit, the care only when given). Add',
+'   real detail: what the buyer sees and feels, how it looks on the table, which tables / rooms / occasions, which decor styles it',
+'   pairs with (boho, farmhouse, cottage, rustic, modern), what is in the pack. Each FACTS.ppc / FACTS.scout word in one bullet only.',
+'   Every bullet a different purpose: what is included / size & fit · the design and',
+'   the hand block printing story (only when handBlock) · material & feel · easy care (only when the care is given) · occasions &',
+'   decor styles · gift · our brand (only when true: madeInIndia). Talk to the buyer: hosts, families, gift-givers, farmhouse / boho',
+'   decor lovers; everyday dining, holidays, parties, weddings, housewarmings; it dresses up the table, fits it, is easy to care for,',
+'   has a unique handmade look. Weave in FACTS.ppc and FACTS.scout words naturally, once each, no stuffing — at least 2 of FACTS.ppc',
+'   across the bullets when they fit the product. A seating line uses FACTS.facts.seats exactly.',
+'   DESCRIPTION (descriptions = exactly 2 options): 2–4 short paragraphs, 800–1,500 characters, plain text with line breaks (no HTML',
+'   unless the family uses it): story → craftsmanship (hand block printing by artisans in India, only when handBlock and',
+'   madeInIndia) → material & care → sizes & fit → occasions & gifting → a closing line with the brand ("From Cotton Print Club",',
+'   "From Ridhi" — FACTS.facts.brandName). The same tone as the bullets; never a bullet repeated word for word.',
+'   SEARCH KEYWORDS (kw = one set): at most FACTS.kwMax bytes, lowercase, spaces only. Order: FACTS.ppc first → FACTS.scout →',
+'   synonyms and long-tail buyer phrases ("table cover", "dining table cloth", "rectangular oblong") → occasion / style words. NEVER:',
+'   a word already in the title, a word twice, another brand, our brands more than once, filler (enhances, charm, decor or design',
+'   alone, best, #1, cheap), care-label words, subjective claims, misspellings on purpose, ASINs, a season word.',
+'   EVERY FIELD: no prohibited or unsupported claim — no "best", "#1", "eco-friendly", "organic", "antibacterial", "non-toxic",',
+'   "100% satisfaction", prices, shipping promises, competitor names, emojis (unless the family already uses them); no other',
+'   product\'s words (pillow, zipper in a tablecloth); no other child\'s colour or size; the title format and our identity words',
+'   (Hand Block Print …) unchanged; sizes exactly as written. Sellora checks every option (headings, lengths, bytes, banned words,',
+'   the copy guard) and uses our own rules\' text for any option that fails.',
+'',
+'FOLLOW THE FAMILY (task follow_family, 2 Dec 2026): a NEW child of one of our families, written in the family\'s own format.',
+'   FACTS.model is the text of one child of the family (the model); FACTS.heads are its bullet headings in order ("" = a bullet',
+'   with no heading); FACTS.ours are the new child\'s facts (colour, size, shape, product, pattern, pack); FACTS.was are the model\'s',
+'   own colour, size and shape. The TITLE: the model\'s with ONLY the facts changed — its colour → FACTS.ours.colour, its size →',
+'   FACTS.ours.size written exactly so (never turned round), its shape → FACTS.ours.shape, its pattern or pack only when FACTS.ours',
+'   gives another one — at most FACTS.max characters. The bullets, descriptions, search terms (kw) and Item Highlights (highlights):',
+'   as THE WRITING above (3 Dec 2026) — the same number of bullets, each starting with exactly its heading from FACTS.heads in the',
+'   same order (the same capitals, punctuation and emoji); ONLY the sentence after the heading is written; a heading whose purpose',
+'   is not one THE WRITING names keeps the model\'s sentence with only the facts changed. The model\'s text tells you the family\'s',
+'   own facts (its care line, its material); FACTS.facts adds the seating, the PPC and scout words. Never add, remove, rename or',
+'   reorder a heading; never write a FACTS.was value; never invent a fact. The search terms at most FACTS.kwMax bytes.',
 '',
 'READ-ONLY ANSWERS (only from FACTS — when a fact is missing, say which one is missing; never guess a number or a cause):',
 'FIX FIRST (task fix_first): from FACTS.items pick the best 10 to fix today (Critical before Important, then the most sales or stock)',
@@ -221,7 +359,8 @@ function aiAsk_(p) {
     if (task === 'style_notes' || task === 'style_guide') def = null;          // the learning's own steps: never from the page
     if (!def && task !== 'status' && task !== 'style_get' && task !== 'learn_style') return { ok: false, reason: 'Unknown AI task "' + task.slice(0, 30) + '"' };
     // the one cheap status call (no Claude call): is the key set, and this month's spend
-    if (task === 'status') { var st = aiMonth_(); return { ok: true, ready: !!prop_('CLAUDE_API_KEY'), monthUsd: aiRound_(st.usd), limitUsd: st.limit }; }
+    // (9 Dec 2026) + the models' prices, for the page's "about $0.06" before a mix
+    if (task === 'status') { var st = aiMonth_(); return { ok: true, ready: !!prop_('CLAUDE_API_KEY'), monthUsd: aiRound_(st.usd), limitUsd: st.limit, tasks: Object.keys(AI_TASKS), price: aiPriceNow_() }; }
     if (task === 'style_get') return aiStyleGet_();
     if (task === 'learn_style') return aiLearnStart_(String(p.by || '').slice(0, 80));
     var brand = String(p.brand || '').toUpperCase() === 'CPC' ? 'CPC' : 'SP';
@@ -367,11 +506,21 @@ function aiFacts_(task, brand, sku, asin, p) {
       if (p.colour) f.colour = aiCut_(p.colour, 60);
       if (p.size) f.size = aiCut_(p.size, 40);
     }
+    // TITLE FACTS (30 Nov 2026, Sellora works them out): the shape from the size, the size as typed, our order, the old values
+    if (p.shape) f.shape = aiCut_(p.shape, 30);
+    if (p.fmt) f.sizeFormat = aiCut_(p.fmt, 40);
+    if (p.order && (task === 'title' || task === 'season')) f.titleOrder = aiCut_(p.order, 200);
+    if (p.was) f.neverUse = aiList_(p.was, 6);
+    // search terms to CORRECT (30 Nov 2026): Sellora sends the current ones (a new listing: the clone's with its new colour / size / shape)
+    if (p.now && task === 'kw') f.searchTermsNow = String(p.now).replace(/\s+/g, ' ').trim().slice(0, 600);
     if (task === 'title' || task === 'season') {
       f.max = Math.min(200, Math.max(60, Number(p.max) || 75));
       f.template = String(p.tpl || '{brand} {product} {shape} {material} {size} {pattern} - {color}').slice(0, 200);
     }
-    if (task === 'kw') f.kwMax = Math.min(500, Math.max(50, Number(p.max) || 249));
+    if (task === 'kw') {
+      f.kwMax = Math.min(500, Math.max(50, Number(p.max) || 249));
+      f.winningWords = aiList_(p.win, 40, 40);     // 27 Nov 2026: Sellora's winning words (Brand Analytics) — words only, best first
+    }
     if (task === 'season') {
       f.season = String(p.season || '').slice(0, 40);
       f.field = p.field === 'title' ? 'title' : 'hl';
@@ -548,6 +697,51 @@ function aiPageFacts_(task, brand, p) {
     if (!ours.length && !others.length) return { ok: false, reason: 'No bought-together data on the page yet' };
     return { ok: true, facts: { brand: label, asin: aiCut_(d.asin, 12), name: aiCut_(d.name, 80), ours: ours, others: others }, pt: '' };
   }
+  if (task === 'new_listing') {
+    var o = d.ours || {};
+    var our = { brand: label, productType: aiCut_(o.productType, 60), product: aiCut_(o.product, 60), colour: aiCut_(o.colour, 60), size: aiCut_(o.size, 40),
+      shape: aiCut_(o.shape, 30), material: aiCut_(o.material, 60), design: aiCut_(o.design, 60), pack: aiCut_(o.pack, 40), print: aiCut_(o.print, 40),
+      textile: o.textile !== false,          // the page says whether the product type is one of our textiles (a page from before: a textile)
+      features: (o.features || []).slice(0, 20).map(function (x) { return aiCut_(x, 60); }).filter(Boolean) };   // (9 Dec 2026, 2nd) the points ticked as TRUE of ours
+    if (our.textile && (!our.productType || !our.colour || !our.size)) return { ok: false, reason: 'Type the product type, colour and size first' };
+    if (!our.textile && (!our.productType || !our.product)) return { ok: false, reason: 'Type the product type and the product name first' };
+    var comps = (d.competitors || []).slice(0, 5).map(function (c) {
+      // (9 Dec 2026) + their Item Highlights and the start of their description (the page took their brand names out)
+      return { title: aiCut_(c.t, 160), highlights: aiCut_(c.h, 150), bullets: (c.b || []).slice(0, 5).map(function (x) { return aiCut_(x, 170); }), description: aiCut_(c.d, 300), attributes: aiCut_(c.a, 240) };
+    });
+    var mix = d.mix ? { of: aiNum_(d.mix.of), points: (d.mix.points || []).slice(0, 12).map(function (x) { return { p: aiCut_(x && x.p, 60), n: aiNum_(x && x.n) }; }).filter(function (x) { return x.p; }),
+      never: (d.mix.never || []).slice(0, 20).map(function (w) { return aiCut_(w, 60); }).filter(Boolean),
+      notOurs: (d.mix.notOurs || []).slice(0, 20).map(function (w) { return aiCut_(w, 60); }).filter(Boolean) } : null;   // (9 Dec 2026, 2nd) not true of ours
+    return { ok: true, pt: our.productType, facts: { ours: our, titleOrder: aiCut_(d.order, 200), max: Math.min(200, Math.max(60, Number(d.max) || 75)),
+      hlMax: Math.min(500, Math.max(40, Number(d.hlMax) || 125)), kwMax: Math.min(500, Math.max(50, Number(d.kwMax) || 249)),
+      words: (d.words || []).slice(0, 20).map(function (w) { return aiCut_(w, 40); }), avoid: (d.avoid || []).slice(0, 30).map(function (w) { return aiCut_(w, 40); }),
+      common: (d.common || []).slice(0, 30).map(function (w) { return aiCut_(w, 30); }), win: (d.win || []).slice(0, 25).map(function (w) { return aiCut_(w, 40); }), competitors: comps,
+      facts: aiwFacts_(d.facts), ppc: aiwWords_(d.ppc), scout: aiwWords_(d.scout), themes: aiwWords_(d.themes),
+      heads: (d.heads || []).slice(0, 10).map(function (h) { return aiCut_(h, 40); }), mix: mix } };
+  }
+  if (task === 'mix_rewrite') {
+    var mi = (d.items || []).slice(0, 12).map(function (x) { return { id: aiCut_(x && x.id, 10), text: aiCut_(x && x.text, 400), theirs: aiCut_(x && x.theirs, 300), field: aiCut_(x && x.field, 10),
+      drop: ((x && x.drop) || []).slice(0, 6).map(function (w) { return aiCut_(w, 40); }).filter(Boolean) }; })   // (9 Dec 2026, 2nd) claims not true of ours
+      .filter(function (x) { return x.id && x.text; });
+    if (!mi.length) return { ok: false, reason: 'No sentence to rewrite' };
+    var mo = d.ours || {};
+    return { ok: true, pt: '', facts: { brand: label, items: mi, ours: { product: aiCut_(mo.product, 60), colour: aiCut_(mo.colour, 60), size: aiCut_(mo.size, 40), material: aiCut_(mo.material, 60),
+      features: (mo.features || []).slice(0, 20).map(function (x) { return aiCut_(x, 60); }).filter(Boolean) },
+      avoid: (d.avoid || []).slice(0, 30).map(function (w) { return aiCut_(w, 60); }).filter(Boolean) } };
+  }
+  if (task === 'follow_family') {
+    var fm = d.model || {}, fo = d.ours || {}, fw = d.was || {};
+    var keep = function (v, n) { return String(v == null ? '' : v).replace(/[ \t]+/g, ' ').trim().slice(0, n); };      // the description's line breaks kept
+    var fbl = (fm.bullets || []).slice(0, 10).map(function (x) { return aiCut_(x, 450); }).filter(Boolean);
+    if (!fm.title || !fbl.length) return { ok: false, reason: 'No model text from the family' };
+    if (!fo.colour && !fo.size) return { ok: false, reason: 'Type the new colour or size first' };
+    return { ok: true, pt: '', facts: { brand: label, heads: (d.heads || []).slice(0, 10).map(function (h) { return aiCut_(h, 40); }),
+      model: { title: aiCut_(fm.title, 220), bullets: fbl, description: keep(fm.description, 1800), kw: aiCut_(fm.kw, 300), highlights: aiCut_(fm.highlights, 300) },
+      ours: { colour: aiCut_(fo.colour, 60), size: aiCut_(fo.size, 40), shape: aiCut_(fo.shape, 30), product: aiCut_(fo.product, 60), pattern: aiCut_(fo.pattern, 60), pack: aiCut_(fo.pack, 40) },
+      was: { colour: aiCut_(fw.colour, 60), size: aiCut_(fw.size, 40), shape: aiCut_(fw.shape, 30) },
+      max: Math.min(200, Math.max(60, Number(d.max) || 200)), kwMax: Math.min(500, Math.max(50, Number(d.kwMax) || 249)),
+      facts: aiwFacts_(d.facts), ppc: aiwWords_(d.ppc), scout: aiwWords_(d.scout), hlMax: 125 } };
+  }
   return { ok: false, reason: 'Unknown AI task' };
 }
 
@@ -578,8 +772,46 @@ function aiShapePage_(task, j, facts) {
     return { ok: true, result: { pairs: (j.pairs || []).slice(0, 8).map(function (x) { return { a: line(x.a, 80), b: line(x.b, 80), why: line(x.why, 200) }; }),
       others: (j.others || []).slice(0, 8).map(function (x) { return { asin: line(x.asin, 12), why: line(x.why, 200) }; }) } };
   }
+  if (task === 'new_listing') {
+    var titles = (j.titles || []).map(function (x) { return line(x, 200); }).filter(Boolean).slice(0, 3);
+    var bl = aiwOptions_(j.bullets, 600).slice(0, 7);
+    if (!titles.length || !bl.length) return { ok: false, reason: 'The AI gave no titles or no bullets' };
+    // (3 Dec 2026) options: Sellora judges each and uses its own rules' text for any that fails
+    return { ok: true, result: { titles: titles, bullets: bl, highlights: aiwList_(j.highlights, 600).slice(0, 3), descriptions: aiwTexts_(j.descriptions || j.description).slice(0, 2),
+      kw: line(j.kw, 600).replace(/[,;]+/g, ' ').replace(/\s+/g, ' ') } };
+  }
+  if (task === 'mix_rewrite') {
+    var ids = {};
+    (f.items || []).forEach(function (x) { ids[x.id] = 1; });
+    var mx = (j.items || []).filter(function (x) { return x && ids[String(x.id)]; }).slice(0, 12).map(function (x) { return { id: String(x.id), text: line(x.text, 450) }; })
+      .filter(function (x) { return x.text; });
+    return mx.length ? { ok: true, result: { items: mx } } : { ok: false, reason: 'The AI rewrote no sentence' };
+  }
+  if (task === 'follow_family') {
+    var hs = f.heads || [];
+    // each bullet's options that keep its heading exactly; a bullet with none is left empty (Sellora writes it by its rules)
+    var fb = aiwOptions_(j.bullets, 600).slice(0, hs.length || 10).map(function (opts, i) { return opts.filter(function (x) { return !hs[i] || x.indexOf(hs[i]) === 0; }); });
+    if (!line(j.title, 200) || !fb.length) return { ok: false, reason: 'The AI gave no title or no bullets' };
+    if (fb.length !== hs.length || !fb.some(function (o) { return o.length; })) return { ok: false, reason: 'The AI changed the family\'s headings' };
+    return { ok: true, result: { title: line(j.title, 200), bullets: fb, descriptions: aiwTexts_(j.descriptions || j.description).slice(0, 2),
+      kw: line(j.kw, 600).replace(/[,;]+/g, ' ').replace(/\s+/g, ' '), highlights: aiwList_(j.highlights, 600).slice(0, 3) } };
+  }
   return { ok: false, reason: 'Unknown AI task' };
 }
+
+/* (3 Dec 2026) THE WRITING's helpers (new_listing / follow_family): the facts it may state, a list of words, the options of an answer */
+function aiwFacts_(x) {
+  x = x || {};
+  return { material: aiCut_(x.material, 60), care: aiCut_(x.care, 160), seats: aiCut_(x.seats, 12), handBlock: !!x.handBlock, madeInIndia: !!x.madeInIndia,
+    pattern: aiCut_(x.pattern, 30), brandName: aiCut_(x.brandName, 40) };
+}
+function aiwWords_(l) { return (Array.isArray(l) ? l : []).slice(0, 15).map(function (w) { return aiCut_(w, 40); }).filter(Boolean); }
+// a list of short texts (an older answer: one text → a list of one)
+function aiwList_(v, n) { return (Array.isArray(v) ? v : [v]).map(function (x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n); }).filter(Boolean); }
+// descriptions keep their line breaks
+function aiwTexts_(v) { return (Array.isArray(v) ? v : [v]).map(function (x) { return String(x == null ? '' : x).replace(/\s+$/, '').slice(0, 2200).trim(); }).filter(Boolean); }
+// bullets: one entry per bullet, each a list of options (an older answer: one text per bullet → one option each)
+function aiwOptions_(v, n) { return (Array.isArray(v) ? v : []).map(function (x) { return aiwList_(x, n); }).filter(function (o) { return o.length; }); }
 
 /* ============================== PART 2: the house style ============================== */
 
@@ -850,6 +1082,29 @@ function aiTestWords_(brand, sku) {
   return out;
 }
 
+/** (9 Dec 2026) The models' prices now (US $ per million tokens: [input, output, cache read]) — the status reply's, for the page's cost line. */
+function aiPriceNow_() {
+  var main = prop_('AI_MODEL') || 'claude-sonnet-5-5', fast = prop_('AI_MODEL_FAST') || 'claude-haiku-5-5';
+  var at = function (m) { return AI_PRICE[m] || AI_PRICE[String(m).replace(/-\d{8}$/, '')] || AI_PRICE_UNKNOWN; };
+  return { main: at(main), fast: at(fast), models: { main: main, fast: fast } };
+}
+/** (9 Dec 2026) After pasting: the status reply has the prices and mix_rewrite; one small mix_rewrite question (about $0.002). */
+function aiMixTest() {
+  var st = aiAsk_({ task: 'status' });
+  Logger.log('status: tasks include mix_rewrite = ' + (st.tasks || []).indexOf('mix_rewrite') + ' (−1 = NOT pasted) · price = ' + JSON.stringify(st.price));
+  var d = { items: [{ id: '0', text: 'Made from soft and breathable cotton that feels gentle to the touch every day.', theirs: 'Made from soft and breathable cotton that feels gentle to the touch.', field: 'bullet' }],
+    ours: { product: 'Tablecloth', colour: 'Indigo', size: '60x90', material: '100% Cotton' }, avoid: ['Bedsure'] };
+  var r = aiAsk_({ task: 'mix_rewrite', brand: 'SP', d: JSON.stringify(d) });
+  Logger.log(JSON.stringify(r, null, 2));
+}
+/** (9 Dec 2026, 2nd) After pasting: a mix_rewrite with claims to drop (about $0.002) — the new sentence must not say them. */
+function aiTruthTest() {
+  var d = { items: [{ id: '0', text: 'The padded collar and lace-up closure hug the ankle on long walks.', theirs: '', field: 'bullet', drop: ['padded', 'lace-up closure'] }],
+    ours: { product: 'Running Shoes', colour: 'Black', size: '8', material: 'Mesh', features: ['non-slip sole', 'cushioned insole', 'arch support'] }, avoid: [] };
+  var r = aiAsk_({ task: 'mix_rewrite', brand: 'SP', d: JSON.stringify(d) });
+  var t = r && r.ok && r.result && r.result.items && r.result.items[0] ? r.result.items[0].text : '';
+  Logger.log((t && !/padded|lace/i.test(t) ? 'OK — the claims are gone: ' : 'CHECK — ') + JSON.stringify(r, null, 2));
+}
 /** Whether AI is set up, the models, and this month's spend against the limit. */
 function aiStatus() {
   var m = aiMonth_();
@@ -868,13 +1123,25 @@ var AI_PLAN = { fast: true, effort: 'low', schema: aiObj_({ moves: { type: 'arra
 var AI_PLAN_SYSTEM = [
   'You order an Amazon Sponsored Products to-do list for a seller of hand block print home textiles and clothing (brands Ridhi and CPC).',
   'FACTS.rows are the changes the seller\'s own rules already suggest (k = the row\'s key; what/type/next/kind = the change; c clicks,',
-  'sp spend $, o orders, s sales $, acos %, tgt the target ACoS %, cp the campaign, season, brandTerm = a search for our own brand).',
+  'sp spend $, o orders, s sales $, acos % (null = no sales yet), tgt the target ACoS %, be the break-even ACoS %, brandLimit the ACoS %',
+  'limit for our own brand terms, cp the campaign, season, brandTerm = a search for our own brand).',
+  'TARGETS: tgt and be are the ONLY target and break-even there are, and only for the row that carries them. A row with tgt null has no',
+  'target and a row with be null has no break-even: for such a row never mention a target ACoS, a break-even, or "under / over target",',
+  'and never assume or work one out (there is no default target). The same holds for every row of a brand listed in FACTS.noTarget.',
+  'When no row carries tgt or be, do not mention target ACoS or break-even anywhere in the answer.',
   'FACTS.rules is the seller\'s own plan, a hint. FACTS.want is what the person asked for, if anything.',
   'Answer with at most 7 moves, the most money first. Group rows by pattern (the same word, the same campaign, the season). Each move:',
   'title = a short plain name for it; why = ONE sentence in plain words with the numbers that matter; keys = the k of every row it covers.',
   'Use ONLY keys from FACTS.rows, never invent one, never a number that is not in FACTS. Never suggest pausing or negating our own brand',
   'terms (brandTerm). Answer ONLY with the JSON object.',
 ].join('\n');
+
+/** A % Sellora sent, or null when it sent none (null, '', not a number). A target or break-even of 0 or less is none too; an ACoS may be 0. */
+function aiPlanPct_(v, zeroOk) {
+  if (v == null || v === '') return null;
+  var n = Number(v);
+  return isFinite(n) && (n > 0 || (zeroOk && n === 0)) ? n : null;
+}
 
 /** Today's count of Plan my moves calls per brand (Script Property AI_PLAN_DAY: { day, n: { SP, CPC, ALL } }). add > 0 adds to it. */
 function aiPlanDay_(brand, day, add) {
@@ -908,10 +1175,15 @@ function aiPlan_(p, who) {
       if (!k || k.length > 200 || keys[k]) return;
       keys[k] = 1;
       rows.push({ k: k, brand: aiCut_(r.brand, 4), what: aiCut_(r.what, 160), type: aiCut_(r.type, 40), next: aiCut_(r.next, 80), kind: aiCut_(r.kind, 40),
-        c: aiNum_(r.c), sp: aiNum_(r.sp), o: aiNum_(r.o), s: aiNum_(r.s), acos: aiNum_(r.acos), tgt: aiNum_(r.tgt),
+        c: aiNum_(r.c), sp: aiNum_(r.sp), o: aiNum_(r.o), s: aiNum_(r.s), acos: aiPlanPct_(r.acos, true),
+        // A4 (24 Nov 2026): a target / break-even only when Sellora really sent one. aiNum_(null) is 0, which read as "target 0%".
+        tgt: aiPlanPct_(r.tgt), be: aiPlanPct_(r.be), brandLimit: r.brandTerm ? aiPlanPct_(r.brandLimit) : null,
         cp: aiCut_(r.cp, 120), season: aiCut_(r.season, 40), brandTerm: !!r.brandTerm });
     });
     if (!rows.length) return { ok: false, error: 'No rows to plan' };
+    // the brands with no target at all (Sellora's noTarget): named to Claude so it never speaks of a target for them
+    var noTarget = (Array.isArray(p.noTarget) ? p.noTarget : []).map(function (b) { return String(b).toUpperCase(); })
+      .filter(function (b, i, a) { return (b === 'SP' || b === 'CPC') && a.indexOf(b) === i; });
     var rules = (Array.isArray(p.rules) ? p.rules : []).slice(0, 20).map(function (x) {
       x = x || {};
       return { id: aiCut_(x.id, 40), title: aiCut_(x.title, 160),
@@ -921,10 +1193,10 @@ function aiPlan_(p, who) {
     if (month.usd >= month.limit) return { ok: false, error: 'Monthly AI limit reached', monthUsd: aiRound_(month.usd), limitUsd: month.limit };
     // Plan my moves has its own model setting (claude-sonnet-5-5 since 20 Nov), so the quick rewrite button stays on AI_MODEL_FAST
     var model = prop_('AI_MODEL_PLAN') || prop_('AI_MODEL_FAST') || 'claude-haiku-5-5';
-    var user = 'TASK: plan\nFACTS: ' + JSON.stringify({ brand: brand, day: day, rows: rows, rules: rules, want: aiCut_(p.want, 300) });
-    // the same rows the same day: the kept plan, free
+    var user = 'TASK: plan\nFACTS: ' + JSON.stringify({ brand: brand, day: day, rows: rows, rules: rules, noTarget: noTarget, want: aiCut_(p.want, 300) });
+    // the same rows the same day: the kept plan, free (aiplan2_: the prompt changed on 24 Nov, so a plan kept under aiplan1_ is not reused)
     var cache = CacheService.getScriptCache();
-    var ck = 'aiplan1_' + aiHash_([brand, day, model, user].join('\u0001'));
+    var ck = 'aiplan2_' + aiHash_([brand, day, model, user].join('\u0001'));
     var hit = cache.get(ck);
     if (hit) { var kept = JSON.parse(hit); return { ok: true, model: kept.model, moves: kept.moves, cached: true, costUsd: 0, monthUsd: aiRound_(month.usd), limitUsd: month.limit }; }
     var done = (aiPlanDay_(brand, today).n || {})[brand] || 0;
@@ -974,6 +1246,6 @@ function setAiPlanModel() {
   Logger.log('AI_MODEL_PLAN: ' + PropertiesService.getScriptProperties().getProperty('AI_MODEL_PLAN'));
 }
 function setFbKey() {
-  PropertiesService.getScriptProperties().setProperty('FIREBASE_WEB_KEY', 'AIzaSyCBHVKB0bXdawmz2dpAncrWonDZjfRjgqM');
+  PropertiesService.getScriptProperties().setProperty('FIREBASE_WEB_KEY', '<set in editor>');
   Logger.log(PropertiesService.getScriptProperties().getProperty('FIREBASE_WEB_KEY') ? 'set' : 'NOT set');
 }

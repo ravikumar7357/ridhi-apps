@@ -23,7 +23,7 @@ const CW_STEPS = [[1, 'pick', 'Upload template', "Amazon's file for the category
 const CW_HOW = {
   1: ["Download Amazon's flat-file template for the category from Seller Central (Catalog → Add Products via Upload), for the brand's own account.", 'Drop it here once: the whole team uses it for that product type and brand (TABLECLOTH · CPC, TABLECLOTH · Ridhi).', 'Sellora reads its columns, its required fields, its allowed values and its own rules from the file.'],
   2: ['Existing listing: copy one of our SKUs (new colour / size in its family). New listing: paste competitors to learn from. Or import "Need Listing" rows from the stock file.', 'Type only what is true for our product — brand, product, material, colours, sizes, price; for anything that is not a textile also batteries and Dangerous goods.', 'Prepare the text (our house style; ✨ AI when set up), pick and Use it.'],
-  3: ['Every colour × size is a row; each says "Required x/x · Conditionally required y/y" and what is still missing (red "fill this").', 'Check rows (errors block, warnings do not), then Download the flat file — or Check with Amazon and Send as JSON.', 'A row Amazon already has is a Partial update (only the filled columns change); Full update only on purpose.'],
+  3: ['Every colour × size is a row; each says "Required x/x · Conditionally required y/y" and what is still missing (red "fill this").', 'Check rows (errors and warnings — the download always works: "Download anyway — N errors"), then Download the flat file — or Check with Amazon and Send as JSON.', 'What you type or choose is kept exactly as typed (a value not in Amazon\'s list too — an orange note); "Undo my edit" puts the automatic value back.', 'A row Amazon already has is a Partial update (only the filled columns change); Full update only on purpose.'],
 };
 const CW_BRANDS = [['Ridhi', 'SP'], ['Whimsical Corner', 'SP'], ['CPC', 'CPC']];
 let CW = { pending: null, details: false };
@@ -32,7 +32,15 @@ const cwEsc = s => String(s == null ? '' : s).replace(/[<>&"]/g, ch => ({ '<': '
 const cwLines = s => String(s || '').split(/\n|;/).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
 const cwWb = () => { if (!CL.wb) CL.wb = cwWbBlank(); const b = cwWbBlank(); Object.keys(b).forEach(k => { if (CL.wb[k] == null) CL.wb[k] = b[k]; }); return CL.wb; };
 // batt / dg: asked of a product that is not one of our textiles (ours: No / Not Applicable by default)
-const cwWbBlank = () => ({ brandName: '', product: '', material: '', colours: '', sizes: '', pack: '', price: '', print: '', method: '', methodOther: '', design: '', batt: '', dg: '', setN: '', setDesigns: '', setMix: '', setColours: '', asTyped: {} });
+const cwWbBlank = () => ({ brandName: '', product: '', material: '', colours: '', sizes: '', pack: '', price: '', print: '', method: '', methodOther: '', design: '', batt: '', dg: '', setN: '', setDesigns: '', setMix: '', setColours: '', asTyped: {}, hand: {}, handWas: {} });
+/* (14 Dec 2026) MY HAND EDITS ALWAYS WIN — step 2: a basic the person typed or chose (wb.hand[k]) is never replaced by an automatic value
+ * (Copy-from keeps it — the brand still follows the copied SKU); wb.handWas[k]: the automatic value it replaced, put back by "Undo my edit". */
+const CW_HAND = ['product', 'material', 'colours', 'sizes', 'pack', 'price', 'design'];
+function cwHandMark(wb, k) {
+  if (!CW_HAND.includes(k)) return;
+  wb.hand = wb.hand || {}; wb.handWas = wb.handWas || {};
+  if (!wb.hand[k]) { wb.hand[k] = true; wb.handWas[k] = String(wb[k] == null ? '' : wb[k]); }
+}
 const cwTplKey = () => 'sellora.cl.tab.' + String((typeof ME !== 'undefined' && ME && ME.email) || 'me').toLowerCase();
 const cwStep = () => Math.min(3, Math.max(1, Number(CL.step) || 1));
 const cwTpl = () => (typeof FF !== 'undefined' && CL.pt ? FF.tpl[String(CL.pt).toUpperCase()] : null) || null;
@@ -72,7 +80,7 @@ function cwPtChange(pt) {
   CL.pt = pt;
   if (!had) return true;
   const wb = cwWb();
-  Object.assign(wb, { material: '', colours: '', sizes: '', pack: '', print: '', method: '', methodOther: '', design: '', product: '', batt: '', dg: '', setN: '', setDesigns: '', setMix: '', setColours: '', asTyped: {} });
+  Object.assign(wb, { material: '', colours: '', sizes: '', pack: '', print: '', method: '', methodOther: '', design: '', product: '', batt: '', dg: '', setN: '', setDesigns: '', setMix: '', setColours: '', asTyped: {}, hand: {}, handWas: {} });
   Object.assign(CL, { colour: '', size: '', title: '', bullets: ['', '', '', '', ''], desc: '', kw: '', ai: {}, amz: null, schema: null, theme: '', kwNote: null });
   CL.fields = {};
   if (CL.cn) { CL.cn.gen = null; CL.cn.used = false; Object.assign(CL.cn.basics, { colour: '', size: '', material: '', design: '', print: '', product: '', pack: '' }); }
@@ -93,7 +101,8 @@ function cwSync() {
   const cols = N.colours.map(x => x.split(/\s*=\s*/)[0]);
   const sizes = N.sizes.slice();                     // (2 Dec 2026) each size as typed (60x90 stays 60x90) — its set apart
   CL.colour = cols[0] ? (typeof lrCaps === 'function' ? lrCaps(cols[0]) : cols[0]) : '';
-  CL.size = sizes[0] || '';
+  // (14 Dec 2026) a line kept with its set ("Set of 2", "20x20 Set of 4"): the size without it, else the set itself
+  CL.size = sizes[0] ? ((typeof cqSplitSize === 'function' ? cqSplitSize(sizes[0]).core : '') || sizes[0]) : '';
   CL.price = wb.price;
   if (typeof cnS === 'function') Object.assign(cnS().basics, { pt: CL.pt || '', product: N.product, material: wb.material, colour: cols[0] || '', size: sizes[0] || '', design: wb.design, print: wb.print, price: wb.price, pack: N.pack });
   // one SKU: the first colour and the first size only (the same steps; Sellora says so in step 2)
@@ -214,7 +223,10 @@ function cwBasicsHtml() {
     o = o || {};
     const v = wb[k];
     const input = o.area ? `<textarea data-cw-in="${k}" rows="2" placeholder="${cwEsc(was(k) ? 'was ' + was(k) : ph)}">${cwEsc(v)}</textarea>` : `<input data-cw-in="${k}" value="${cwEsc(v)}" placeholder="${cwEsc(ph)}">`;
-    return `<label class="cw-f${o.wide ? ' is-wide' : ''}"><span>${label}${o.opt ? ' <small class="muted">optional</small>' : ''}</span>${input}${!String(v || '').trim() && o.need ? fill : ''}${o.sug || ''}</label>`;
+    // (14 Dec 2026) typed over an automatic value (Copy-from's, the competitors'): "Undo my edit" puts it back
+    const hw = wb.hand && wb.hand[k] && wb.handWas ? String(wb.handWas[k] || '') : '';
+    const undo = hw.trim() && hw !== String(v == null ? '' : v) ? `<button type="button" class="ghost im-b ff-undo" tabindex="-1" data-cw="undohand" data-cw-k="${k}" title="${cwEsc('Back to “' + hw.replace(/\s*\n\s*/g, ', ') + '”')}">Undo my edit</button>` : '';
+    return `<label class="cw-f${o.wide ? ' is-wide' : ''}"><span>${label}${o.opt ? ' <small class="muted">optional</small>' : ''}</span>${input}${!String(v || '').trim() && o.need ? fill : ''}${o.sug || ''}${undo}</label>`;
   };
   const brand = `<label class="cw-f"><span>Brand</span><select data-cw-in="brandName"><option value="">— choose —</option>${CW_BRANDS.map(b => `<option${wb.brandName === b[0] ? ' selected' : ''}>${b[0]}</option>`).join('')}</select>${wb.brandName ? '' : '<span class="cw-fill">fill this</span>'}</label>`;
   return `<div class="cw-card"><div class="cw-h">Our basics <small class="muted">only what is true for OUR product — empty until you type it</small></div><div class="cw-basics">${brand}`
@@ -439,7 +451,7 @@ function cwInput(el) {
   if (k === 'tplpt') { CW.tplpt = el.value; return null; }
   // (11 Dec 2026, 3rd) the Parent SKU box: only the parent changes (family-parent.js)
   if (k === 'parentSku') { if (typeof fpSet === 'function') fpSet(el.value); else CL.parentSku = el.value; if (typeof clDraftSoon === 'function') clDraftSoon(); return cwRedrawSoon(); }
-  if (k in wb) wb[k] = el.value;
+  if (k in wb) { cwHandMark(wb, k); wb[k] = el.value; }
   cwSync();
   if (typeof clDraftSoon === 'function') clDraftSoon();
   if (el.tagName === 'SELECT') return clDraw();
@@ -468,7 +480,8 @@ async function cwClick(el) {
     return clDraw();
   }
   if (act === 'tplpt') { const pt = String(CW.tplpt || '').trim().toUpperCase().replace(/[^A-Z0-9_]/g, ''); if (pt && typeof ffTemplatePending === 'function') await ffTemplatePending(pt); return clDraw(); }
-  if (act === 'sug') { const wb = cwWb(); wb[el.dataset.cwK] = el.dataset.cwV; cwSync(); if (typeof clDraftSoon === 'function') clDraftSoon(); return clDraw(); }
+  if (act === 'undohand') { const wb = cwWb(), k = el.dataset.cwK; if (wb.hand && wb.hand[k]) { wb[k] = (wb.handWas || {})[k] || ''; delete wb.hand[k]; delete wb.handWas[k]; } cwSync(); if (typeof clDraftSoon === 'function') clDraftSoon(); return clDraw(); }
+  if (act === 'sug') { const wb = cwWb(); cwHandMark(wb, el.dataset.cwK); wb[el.dataset.cwK] = el.dataset.cwV; cwSync(); if (typeof clDraftSoon === 'function') clDraftSoon(); return clDraw(); }
   return null;
 }
 if (typeof document !== 'undefined' && document.addEventListener) {

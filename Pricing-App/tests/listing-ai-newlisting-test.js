@@ -88,7 +88,9 @@ if (base) {
   const others = T => JSON.stringify(Object.fromEntries(Object.entries(T).filter(([k]) => k !== 'follow_family' && k !== 'new_listing' && k !== 'mix_rewrite')));
   ok('the task list and every other answer shape unchanged (follow_family and mix_rewrite added; new_listing / follow_family answer with options)', others(B.AI_TASKS) === others(G.AI_TASKS) && !!G.AI_TASKS.follow_family && !!G.AI_TASKS.mix_rewrite && Object.keys(B.AI_TASKS).every(k => k in G.AI_TASKS));
   // the file outside the new_listing / follow_family prompt, their facts and answer branches, their schemas and THE WRITING's helpers: the same lines
-  const strip = t => t.replace(/'NEW LISTING FROM COMPETITORS[\s\S]*?'READ-ONLY ANSWERS/, '').replace(/  if \(task === 'new_listing'\) \{\r?\n    var o = d\.ours[\s\S]*?\} \};\r?\n  \}/, '')
+  // (14 Dec 2026) the two run-once setters at the end of dev's copy (setAiPlanModel, setFbKey — Plan my moves' editor helpers) are not
+  // part of the new_listing change: left out of the comparison
+  const strip = t => t.replace(/\n\nfunction setAiPlanModel\(\) \{\n[\s\S]*?\n\}\nfunction setFbKey\(\) \{\n[\s\S]*?\n\}\n?$/, '\n').replace(/'NEW LISTING FROM COMPETITORS[\s\S]*?'READ-ONLY ANSWERS/, '').replace(/  if \(task === 'new_listing'\) \{\r?\n    var o = d\.ours[\s\S]*?\} \};\r?\n  \}/, '')
     .replace(/  if \(task === 'new_listing'\) \{\r?\n    var titles[\s\S]*?\r?\n  \}\r?\n/, '')
     .replace(/ \*   follow_family {2,}[^\n]*\n \* {30,}[^\n]*\n/, '').replace(/\/\/ Create Listing "Follow the family"[^\n]*\nAI_TASKS\.follow_family = [\s\S]*?\}\) \};\n/, '')
     .replace(/(\/\/ \(3 Dec 2026\) THE WRITING: options[^\n]*\n)?AI_TASKS\.new_listing = [\s\S]*?\}\) \};\n/, '')

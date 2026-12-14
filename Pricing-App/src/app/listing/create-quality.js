@@ -176,8 +176,8 @@ function cqSetFacts() {
   if (!assorted && n < 2) return null;
   return { assorted, n, word: cqSetStyle().word || 'Set', designs: Number(wb.setDesigns) || 0, mix: wb.setMix || '', colours: cqLine(wb.setColours) };
 }
-// the set size of a row (its size line's own, else the listing's)
-const cqRowSetN = row => { const s = typeof ffS === 'function' ? ffS() : {}; return Number(((s.setBySize || {})[String((row && row.size) || '').toLowerCase()])) || cqSetN(); };
+// the set size of a row (its size line's own, else the listing's) — (14 Dec 2026) a row knows its own (ffRows: setN)
+const cqRowSetN = row => { if (row && Number(row.setN) > 1) return Number(row.setN); const s = typeof ffS === 'function' ? ffS() : {}; return Number(((s.setBySize || {})[String((row && row.size) || '').toLowerCase()])) || cqSetN(); };
 
 /* ----- the team's typing, tidied (undo-able) ----- */
 /** → { colours: [lines], sizes: [cores], setBySize, product, pack, notes: [{ k, from, to, why }] } — wb.asTyped[k] keeps the typing. */
@@ -194,14 +194,26 @@ function cqNorm(wb) {
     return code != null && code !== '' ? `${to} = ${code}` : to;
   });
   // sizes: our style (18 × 18 → 18x18), a set in the line read apart ("18x18 Set of 8")
+  // (14 Dec 2026) A SET IS ITS OWN SIZE: a line keeps its set when the set tells two sizes apart — a size that is only a set ("Set of 2",
+  // "Set of 4") and one size typed with two sets ("20x20 Set of 4", "20x20 Set of 6"); a line typed twice is one size
   const setBySize = {};
-  const sizes = lines(wb.sizes).map(z => {
+  const parts = lines(wb.sizes).map(z => {
     const sp = cqSplitSize(z);
-    let core = keep.sizes ? sp.core : cqSizeStyle(sp.core);
+    const core = keep.sizes ? sp.core : cqSizeStyle(sp.core);
     if (!keep.sizes && core !== sp.core) notes.push({ k: 'sizes', from: sp.core, to: core, why: 'our size style' });
-    if (sp.n) setBySize[core.toLowerCase()] = sp.n;
-    return core;
+    return { core, n: sp.n, set: sp.n ? cqLine(z).slice(sp.core.length).replace(/^[\s,(]+|\)\s*$/g, '') : '' };
   });
+  const sets = new Map();
+  parts.forEach(p => { const k = p.core.toLowerCase(); if (!sets.has(k)) sets.set(k, new Set()); sets.get(k).add(p.n || 0); });
+  const seen = new Set();
+  const sizes = parts.map(p => {
+    const apart = p.n && (!p.core || sets.get(p.core.toLowerCase()).size > 1);
+    const line = apart ? cqLine(`${p.core} ${p.set}`) : p.core;
+    if (seen.has(line.toLowerCase())) return null;
+    seen.add(line.toLowerCase());
+    if (p.n) setBySize[line.toLowerCase()] = p.n;
+    return line;
+  }).filter(x => x != null);
   // the product as our listings of the type write it
   let product = cqLine(wb.product);
   const P = product && pt ? cqProduct(pt, product) : null;

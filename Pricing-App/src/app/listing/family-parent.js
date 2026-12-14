@@ -165,23 +165,25 @@ function fpStoreSave() {
     localStorage.setItem(FP_STORE_KEY, JSON.stringify(Object.fromEntries(all)));
   } catch (e) { /* storage full or blocked: this page only */ }
 }
-/** The parent's children Sellora knows: [{ sku, z (bkZKey of its size, '' unknown), label }] — the listing cache, Listing Health (by the
- *  parent's ASIN), Follow the family's reads and the copied SKU itself. */
+/** The parent's children Sellora knows: [{ sku, z (bkZKey of its size + its set's count, '' unknown), label }] — the listing cache, Listing
+ *  Health (by the parent's ASIN), Follow the family's reads and the copied SKU itself. (14 Dec 2026) Its set's count: its size's own, else
+ *  its title's — "Set of 2" and "Set of 4" are two sizes (colour-blocks.js bkZKey). */
 function fpKids(p) {
   if (!p) return [];
   const out = new Map(), b = p.brand, pk = ffSkuKey(p.sku), list = fpList(b);
-  const add = (sku, size) => {
+  const add = (sku, size, title) => {
     if (!sku || ffSkuKey(sku) === pk) return;
     const e = out.get(sku) || { sku, z: '', label: '' };
-    const t = ffLine(ffValOf(size));
-    if (!e.z && t) { e.z = bkZKey(t); e.label = t; }
+    const t = ffLine(ffValOf(size)), n = typeof bkSetInTitle === 'function' ? bkSetInTitle(ffValOf(title)) : 0;
+    if (!e.z && t) { e.z = bkZKey(t, n); e.label = n && !bkSetIn(t) ? `${t} (Set of ${n})` : t; }
     out.set(sku, e);
   };
   const sizeOf = sku => { const m = fpGet(sku, b); return (m && m.va && m.va.size) || ''; };
-  if (list) list.forEach((raw, sku) => { if (raw && raw.lvl !== 'parent' && raw.psku && ffSkuKey(raw.psku) === pk) add(sku, sizeOf(sku) || raw.z); });
-  if (p.asin) fpHealth(b).forEach(r => { if (r.parent === p.asin && r.sku) add(r.sku, sizeOf(r.sku)); });
-  (CL.fyRead || []).forEach(x => { if (x.psku && ffSkuKey(x.psku) === pk) add(x.sku, x.va && x.va.size); });
-  if (CL.cloned && CL.brand === b && CL.fpSrc && CL.fpSrc.sku && ffSkuKey(CL.fpSrc.sku) === pk) add(CL.cloned, CL.srcSize);
+  const titleOf = (sku, raw) => { const m = fpGet(sku, b); return (m && m.t) || (raw && raw.t) || ''; };
+  if (list) list.forEach((raw, sku) => { if (raw && raw.lvl !== 'parent' && raw.psku && ffSkuKey(raw.psku) === pk) add(sku, sizeOf(sku) || raw.z, titleOf(sku, raw)); });
+  if (p.asin) fpHealth(b).forEach(r => { if (r.parent === p.asin && r.sku) add(r.sku, sizeOf(r.sku), titleOf(r.sku) || r.title); });
+  (CL.fyRead || []).forEach(x => { if (x.psku && ffSkuKey(x.psku) === pk) add(x.sku, x.va && x.va.size, x.t || (x.va && x.va.item_name)); });
+  if (CL.cloned && CL.brand === b && CL.fpSrc && CL.fpSrc.sku && ffSkuKey(CL.fpSrc.sku) === pk) add(CL.cloned, CL.srcSize, CL.title);
   return [...out.values()];
 }
 // the copied SKU read with every attribute (Read every attribute from Amazon): its measurements without another call
@@ -199,12 +201,12 @@ const fpUnitKey = u => String(u || '').toLowerCase().replace(/[^a-z]/g, '').repl
 /** The vote of the children of one size for one measurement: { v, u, n, of, label, opts } (a winner) · { tie, opts, of, label } ·
  *  { none, of, label } (no child of that size, or none of them has it). */
 function fpVote(size, k) {
-  const p = fpLive(), zk = bkZKey(size);
+  const it = typeof ffItem === 'function' ? ffItem(size) : { z: size, n: 0 }, p = fpLive(), zk = bkZKey(it.z, it.n);
   if (!p || !zk) return null;
   const mk = [FP.ver, p.sku, FP.pm.k, zk, k, CL.readAll ? 1 : 0, (CL.fyRead || []).length].join('|');
   if (FP.vm.has(mk)) return FP.vm.get(mk);
-  const kids = fpRead(p).filter(x => x.z === zk);
-  const label = (kids[0] && kids[0].label) || ffSizeText(size);
+  const kids = fpRead(p).filter(x => x.z && bkZSame(x.z, zk));
+  const label = (kids[0] && kids[0].label) || (typeof ffItemText === 'function' ? ffItemText(size) : ffSizeText(size));
   const cnt = new Map();
   kids.forEach(x => { const q = x.m[k]; if (!q) return; const key = q.v + '|' + fpUnitKey(q.u); const e = cnt.get(key) || { v: q.v, u: q.u, n: 0 }; e.n++; cnt.set(key, e); });
   const opts = [...cnt.values()].sort((a, b) => b.n - a.n || Number(a.v) - Number(b.v));
@@ -231,13 +233,13 @@ function fpCell(col, row) {
   if (!row || row.parent || row.imp) return null;
   const c = fpColOf(col.name);
   if (!c || !fpLive()) return null;
-  const w = fpVote(row.size, c.k);
+  const w = fpVote(ffRowZt(row), c.k);
   if (!w || w.none) return null;
   if (c.part === 'unit') {
     if (w.tie || (typeof ffTypedHere === 'function' && ffTypedHere(row, fpValueName(col.name)))) return null;
     return fpUnitPick(col, w.u);
   }
-  if (w.tie) return (typeof ffSizeMemOf === 'function' && ffSizeMemOf(col.name, row.size)) || '';
+  if (w.tie) return (typeof ffSizeMemOf === 'function' && ffSizeMemOf(col.name, ffRowZt(row))) || '';
   // its unit must be one the template takes (the family's centimetres never go in beside "Inches"): else the family does not decide it
   const uc = fpUnitCol(col);
   if (uc && !fpUnitPick(uc, w.u)) return null;
@@ -248,7 +250,7 @@ function fpAsk(row, col) {
   if (!row || row.parent || row.imp || !fpLive()) return false;
   const c = fpColOf(col.name);
   if (!c || c.part !== 'value') return false;
-  const w = fpVote(row.size, c.k);
+  const w = fpVote(ffRowZt(row), c.k);
   return !!(w && w.tie);
 }
 // "20 Pounds"
@@ -300,9 +302,9 @@ async function fpEnsure() {
   const p = fpLive();
   if (!p || FP.busy || typeof baCall !== 'function') return 0;
   const st = fpStore(), self = fpSelf(p);
-  const need = new Set(ffRows().filter(r => !r.parent && !r.imp).map(r => bkZKey(r.size)).filter(Boolean));
-  if (!need.size) return 0;
-  const want = fpKids(p).filter(x => (x.z ? need.has(x.z) : true) && x.sku !== self && !st.has(p.brand + '|' + x.sku) && !FP.tried.has(p.brand + '|' + x.sku))
+  const need = [...new Set(ffRows().filter(r => !r.parent && !r.imp).map(r => bkZKey(r.size, r.setN)).filter(Boolean))];
+  if (!need.length) return 0;
+  const want = fpKids(p).filter(x => (x.z ? need.some(k => bkZSame(k, x.z)) : true) && x.sku !== self && !st.has(p.brand + '|' + x.sku) && !FP.tried.has(p.brand + '|' + x.sku))
     .sort((a, b) => (!a.z) - (!b.z));
   const room = Math.max(0, FP_READ_MAX - (FP.used.get(p.sku) || 0));
   const todo = want.slice(0, room);
@@ -315,7 +317,8 @@ async function fpEnsure() {
     try {
       const r = await baCall({ lfix: 'get', brand: p.brand, sku: x.sku });
       if (r && r.ok && r.attributes) {
-        const A = r.attributes, z = ffLine(ffValOf(((A.size || [])[0]) || '')) || x.label;
+        const A = r.attributes, z0 = ffLine(ffValOf(((A.size || [])[0]) || '')), tn = typeof bkSetInTitle === 'function' ? bkSetInTitle(ffValOf(((A.item_name || [])[0]) || '')) : 0;
+        const z = z0 ? (tn && !bkSetIn(z0) ? `${z0} (Set of ${tn})` : z0) : x.label;
         // (12 Dec 2026, 3rd) + a few words of its offer (Shipping Template, Skip Offer …): the family's value (template-words.js)
         st.set(p.brand + '|' + x.sku, { at: Date.now(), z: z ? bkZKey(z) : x.z, label: z || x.label, m: fpMeasOf(A), w: typeof tpwKeep === 'function' ? tpwKeep(A) : undefined });
         n++;

@@ -92,7 +92,11 @@ const ROW = (sku, extra) => Object.assign({ sku, op: 'put', requirements: 'LISTI
   supplier_declared_has_product_identifier_exemption: [E('Yes')] } }, extra || {});
 
 console.log('== the code lines and the file ==');
-ok('Code.gs: exactly three single lines (doPost send — with the signed-in person, doGet status, doGet log)', /\n {4}if \(p\.lfeed === 'send'\) return json_\(lfeedSend_\(p, who\)\);/.test(code) && /\n {4}if \(p\.lfeed === 'status'\) return json_\(lfeedStatus_\(p\)\);/.test(code) && /\n {4}if \(p\.lfeed === 'log'\) return json_\(lfeedLogRead_\(p\)\);/.test(code) && (code.match(/p\.lfeed ===/g) || []).length === 3);
+// the send line: doPost's shared `var who = writerOf_(p.idToken)` above it, or — in a Code.gs whose doPost has no shared who (dev after the
+// 14 Dec 2026 reset) — the line checks the sign-in itself, like Plan my moves: { var feedWho = writerOf_(p.idToken); delete p.idToken; … }
+const SEND_OK = (/\n {4}if \(p\.lfeed === 'send'\) return json_\(lfeedSend_\(p, who\)\);/.test(code) && code.indexOf('var who = writerOf_(p.idToken);') >= 0 && code.indexOf('var who = writerOf_(p.idToken);') < code.indexOf("if (p.lfeed === 'send')"))
+  || /\n {4}if \(p\.lfeed === 'send'\) \{ var (\w+) = writerOf_\(p\.idToken\); delete p\.idToken; return json_\(lfeedSend_\(p, \1\)\); \}/.test(code);
+ok('Code.gs: exactly three single lines (doPost send — with the signed-in person, doGet status, doGet log)', SEND_OK && /\n {4}if \(p\.lfeed === 'status'\) return json_\(lfeedStatus_\(p\)\);/.test(code) && /\n {4}if \(p\.lfeed === 'log'\) return json_\(lfeedLogRead_\(p\)\);/.test(code) && (code.match(/p\.lfeed ===/g) || []).length === 3);
 ok('ListingFeed.gs is CRLF like the other .gs files', !/(^|[^\r])\n/.test(src));
 
 console.log('== 1. every value converted with Amazon\'s schema — never the label text ==');
@@ -186,7 +190,7 @@ console.log('== only a signed-in person sends; the log names the person the back
   const M = world();
   M.lfeedSend_({ brand: 'CPC', productType: 'TABLECLOTH', rows: [ROW('CPC043-12R')], apply: true, by: 'someone-else@example.com' }, { email: 'vee@ridhihome.test' });
   ok('the browser\'s `by` is never trusted: the log and the send record carry the confirmed e-mail', M.sheet[1][1] === 'vee@ridhihome.test' && M.logs[0].by === 'vee@ridhihome.test');
-  ok('Code.gs passes the confirmed person: if (p.lfeed === \'send\') return json_(lfeedSend_(p, who)); — after `var who = writerOf_(p.idToken)`', /\n {4}if \(p\.lfeed === 'send'\) return json_\(lfeedSend_\(p, who\)\);/.test(code) && code.indexOf('var who = writerOf_(p.idToken);') < code.indexOf("if (p.lfeed === 'send')"));
+  ok('Code.gs passes the confirmed person (writerOf_(p.idToken)) to lfeedSend_ — doPost\'s shared who, or the line\'s own check', SEND_OK);
 }
 
 console.log('== parents first; the 6-minute limit; the log ==');

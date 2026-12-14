@@ -1,6 +1,8 @@
 // node drive-sz.js <Pricing-App dir> <out dir> — THE SIZE IN A NEW SKU IS WRITTEN LIKE THE COPY-FROM SKU (14 Dec 2026): real clicks in headless Chrome.
 // RTCR296-60 → RTCR…-90 / -45 / -60 (Step 2 and step 3), a model in our Round sizes codes keeps them, CPC bigger first (12060), the question
 // asked once (90R clicked, remembered after a reload, Change, Other typed), the other brand asked for itself, the clash, nothing sent.
+// (14 Dec 2026) A SET IS ITS OWN SIZE: the family's Ivory "Set of 2" never hides a new Ivory "Set of 4" (step 3, Check rows, the blocks' chips),
+// napkins 20x20 in a Set of 4 and a Set of 6, each its price; the sticky "Fill for all rows" folds when it sticks and covers nothing.
 const { spawn } = require('child_process'), fs = require('fs'), path = require('path'), http = require('http');
 const APP = path.resolve(process.argv[2]), OUT = path.resolve(process.argv[3]), H = __dirname;
 fs.mkdirSync(OUT, { recursive: true });
@@ -37,6 +39,13 @@ setTimeout(() => { console.log('WATCHDOG: stuck at ' + (global.__step || '?')); 
   const until = async (code, ms, what) => { const t0 = Date.now(); while (Date.now() - t0 < (ms || 8000)) { try { if (await ev(code)) return true; } catch (e) { /* not yet */ } await sleep(120); } throw new Error('timed out: ' + (what || code)); };
   const shot = async (name, sel, o) => {
     o = o || {};
+    if (o.view) { // what the screen shows now (the box stuck at the top): no scrolling, no style change; the clip is in page places
+      const v = await ev(`(() => { const p = ${o.pad || 0}, b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(), y = Math.max(0, b.top - p); return { y: y + scrollY, h: Math.min(innerHeight - y, b.height + p * 2 + ${o.extraH || 0}) }; })()`);
+      const p = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: v.y, width: 1366, height: v.h, scale: 1 } });
+      fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from(p.result.data, 'base64'));
+      console.log('  shot', name, '1366×' + Math.round(v.h), '(screen)');
+      return;
+    }
     await ev("(() => { if (!document.getElementById('shotcss')) { const s = document.createElement('style'); s.id = 'shotcss'; s.textContent = '.ff-fillall{position:static!important}'; document.head.appendChild(s); } })()");
     const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b0 = e.getBoundingClientRect(); window.scrollTo(0, Math.max(0, b0.top + scrollY - 130)); const b = e.getBoundingClientRect(); return { x: b.left + scrollX, y: b.top + scrollY, w: b.width, h: b.height }; })()`);
     if (!r) { console.log('  (no ' + sel + ' for ' + name + ')'); return; }
@@ -45,14 +54,18 @@ setTimeout(() => { console.log('WATCHDOG: stuck at ' + (global.__step || '?')); 
     const p = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: Math.max(0, r.x - pad), y: Math.max(0, r.y - pad), width: r.w + pad * 2, height: h, scale: 1 } });
     fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from(p.result.data, 'base64'));
     // a capture beyond the viewport resizes it for a moment: the size set back and settled before the next click
-    await send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+    await send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
+    // the page as it really is again: the sticky box sticky (only the picture had it in its place)
+    await ev("(() => { const s = document.getElementById('shotcss'); if (s) s.remove(); })()"); await sleep(250);
     console.log('  shot', name, Math.round(r.w) + '×' + Math.round(h));
   };
   // a real click on an element of the page (the page's own listeners)
   // a REAL click: the mouse pressed and released at the element's centre (Chrome's own events: mousedown, focus, mouseup, click)
-  const realClick = async (sel, block) => {
+  // (14 Dec 2026) a click whose element is covered (the sticky "Fill for all rows" box over it) is a failure, never worked around
+  const missed = [];
+  const realClick = async sel => {
     const at = () => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
-    if (!(await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.scrollIntoView({ block: '${block || 'center'}', behavior: 'instant' }); return true; })()`))) throw new Error('no element ' + sel);
+    if (!(await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.scrollIntoView({ block: 'center', behavior: 'instant' }); return true; })()`))) throw new Error('no element ' + sel);
     // until it stands still (a list that scrolls smoothly moves under the mouse)
     let r = await at();
     for (let i = 0; i < 20; i++) { await sleep(60); const r2 = await at(); if (r2 && r && Math.abs(r2.x - r.x) < 0.5 && Math.abs(r2.y - r.y) < 0.5) break; r = r2; }
@@ -60,10 +73,8 @@ setTimeout(() => { console.log('WATCHDOG: stuck at ' + (global.__step || '?')); 
     // hovering can move things: measured again under the mouse, then pressed there
     await sleep(200);
     // a point the page itself says is on the element (elementFromPoint), away from its edges (a pressed button moves 1px)
-    let pt = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); for (const fy of [0.6, 0.5, 0.7, 0.4, 0.8]) for (const fx of [0.5, 0.35, 0.65]) { const x = b.left + b.width * fx, y = b.top + b.height * fy, h = document.elementFromPoint(x, y); if (h && (h === e || e.contains(h))) return { x, y }; } return { x: b.left + b.width / 2, y: b.top + b.height / 2, miss: true }; })()`);
-    // covered (the sticky "Fill for all rows" box over the middle of the screen): scrolled to the bottom of the view instead
-    if (pt && pt.miss && !block) return realClick(sel, 'end');
-    if (pt) { r.x = pt.x; r.y = pt.y; if (pt.miss) console.log('  (no clear point on ' + sel + ')'); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y }); await sleep(120); }
+    const pt = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); for (const fy of [0.6, 0.5, 0.7, 0.4, 0.8]) for (const fx of [0.5, 0.35, 0.65]) { const x = b.left + b.width * fx, y = b.top + b.height * fy, h = document.elementFromPoint(x, y); if (h && (h === e || e.contains(h))) return { x, y }; } return { x: b.left + b.width / 2, y: b.top + b.height / 2, miss: true }; })()`);
+    if (pt) { r.x = pt.x; r.y = pt.y; if (pt.miss) { missed.push(sel); console.log('  (no clear point on ' + sel + ')'); } await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y }); await sleep(120); }
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', clickCount: 1 });
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', clickCount: 1 });
     await sleep(350);
@@ -73,6 +84,10 @@ setTimeout(() => { console.log('WATCHDOG: stuck at ' + (global.__step || '?')); 
   const asks = () => ev(`[...document.querySelectorAll('#clPane [data-ff-skzask]')].map(e => e.textContent.replace(/\\s+/g, ' ').trim())`);
   const { tablecloth2 } = require(path.join(APP, 'tests/tablecloth2-fixture.js'));
   fs.writeFileSync(path.join(H, 'tpl-sz.xlsm'), Buffer.from(tablecloth2({ brands: ['Ridhi', 'CPC'] })));
+  const ITK = 'item_type_keyword[marketplace_id=ATVPDKIKX0DER]#1.value';
+  fs.writeFileSync(path.join(H, 'tpl-sz-candle.xlsm'), Buffer.from(tablecloth2({ pt: 'CANDLE', brands: ['Ridhi', 'CPC'], valid: { [ITK]: ['Home & Kitchen > Home Décor Products > Candles & Holders > Candles (candles)'] } })));
+  fs.writeFileSync(path.join(H, 'tpl-sz-napkin.xlsm'), Buffer.from(tablecloth2({ pt: 'TABLE_NAPKIN', brands: ['Ridhi', 'CPC'], valid: { [ITK]: ['Home & Kitchen > Kitchen & Dining > Kitchen & Table Linens > Cloth Napkins (cloth-napkins)'] } })));
+  const TPL = { TABLECLOTH: 'tpl-sz.xlsm', CANDLE: 'tpl-sz-candle.xlsm', TABLE_NAPKIN: 'tpl-sz-napkin.xlsm' };
   await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
   const openApp = async r => {
@@ -82,10 +97,10 @@ setTimeout(() => { console.log('WATCHDOG: stuck at ' + (global.__step || '?')); 
     await until(`!document.getElementById('paneCreate').classList.contains('hide') && !!document.querySelector('#clPane [data-cw="tab"][data-cw-v="clone"]')`, 15000, 'Create Listing open');
   };
   // Existing listing: the template, then the Copy-from SKU typed and "Copy from this SKU" clicked (real clicks), then step 2's values
-  const copyFrom = async (r, sku, wb) => {
+  const copyFrom = async (r, sku, wb, pt) => {
     await openApp(r);
     await realClick('#clPane [data-cw="tab"][data-cw-v="clone"]');
-    await Hm(`fetch('/tpl-sz.xlsm').then(r => r.arrayBuffer()).then(b => ffTemplateUpload(new File([b], 'TABLECLOTH.xlsm')))`);
+    await Hm(`fetch('/${TPL[pt || 'TABLECLOTH']}').then(r => r.arrayBuffer()).then(b => ffTemplateUpload(new File([b], '${pt || 'TABLECLOTH'}.xlsm')))`);
     await sleep(500);
     await Hm(`CL.step = 2; clDraw()`); await sleep(300);
     await realClick('#clPane [data-cl-in="src"]');
@@ -197,9 +212,88 @@ setTimeout(() => { console.log('WATCHDOG: stuck at ' + (global.__step || '?')); 
   q = await asks();
   ok('CPC TABLECLOTH: "How should 90 Round be written in the SKU? … asked once for CPC TABLECLOTH" — Ridhi\'s answer is not CPC\'s', q.length === 1 && /^How should 90 Round be written in the SKU\? — the Copy-from SKU CPCRV-080-12060 has no round size like it; asked once for CPC TABLECLOTH, then remembered/.test(q[0]) && JSON.stringify(await kids()) === JSON.stringify(['']), [q, await kids()]);
 
+  console.log('== 7 · a set is its own size: the family has Ivory "Set of 2" → a new Ivory "Set of 4" is made ==');
+  await copyFrom(7, 'RCDS-600-S2', { brandName: 'Ridhi', product: 'Scented Candle', material: 'Soy Wax', colours: 'Ivory = 101\nRose = 102', sizes: 'Set of 2\nSet of 4' }, 'CANDLE');
+  await toStep3();
+  const k7 = await kids();
+  ok('step 3: Ivory Set of 4 → RCDS101-S4 (never "already in the family"), Rose Set of 2 → RCDS102-S2, Rose Set of 4 → RCDS102-S4', JSON.stringify(k7) === JSON.stringify(['RCDS101-S4', 'RCDS102-S2', 'RCDS102-S4']), k7);
+  const sk7 = await Hm(`JSON.stringify(bkSkipped().map(x => x.c.colour + '|' + x.z + '|' + x.m.sku))`).then(JSON.parse);
+  ok('…only Ivory Set of 2 is the family\'s (RCDS-600-S2), skipped', JSON.stringify(sk7) === JSON.stringify(['Ivory|Set of 2|RCDS-600-S2']), sk7);
+  await realClick('#clPane [data-ff="check"]');
+  await sleep(700);
+  chk = await ev(`document.getElementById('clPane').innerText`);
+  ok('Check rows (real click): "RCDS102-S4 is already a listing of ours" (CPC holds RCDS-102-S4); RCDS101-S4 and RCDS102-S2 free', /RCDS102-S4 is already a listing of ours/.test(chk) && !/RCDS101-S4 is already|RCDS102-S2 is already/.test(chk), (chk.match(/.{0,60}already a listing of ours.{0,10}/g) || []).join(' | '));
+  await shot('sz-8-sets', '#clPane [data-ff-skgrid]', { pad: 16, extraH: 80 });
+  // the blocks, by real clicks: Set of 2 and Set of 4 are two chips
+  await Hm(`CL.step = 2; clDraw()`); await sleep(400);
+  await realClick('#clPane [data-bk="mode"][data-bk-v="blocks"]');
+  await sleep(400);
+  const chips = await ev(`[...document.querySelectorAll('#clPane [data-bk="z"]')].map(e => e.dataset.bkK + '=' + e.textContent.replace(/\\s+/g, ' ').trim())`);
+  ok('blocks on (real click): block 1 (Ivory) has two chips, "Set of 2" and "Set of 4"', chips.length >= 2 && chips.some(c => /^#2=.*Set of 2/.test(c)) && chips.some(c => /^#4=.*Set of 4/.test(c)), chips);
+  await realClick('#clPane [data-bk="z"][data-bk-k="#4"]');
+  await sleep(400);
+  ok('the chip "Set of 4" (real click): Ivory Set of 4 → RCDS101-S4', JSON.stringify(await kids()) === '["RCDS101-S4"]', await kids());
+  await realClick('#clPane [data-bk="z"][data-bk-k="#2"]');
+  await sleep(400);
+  const card = await ev(`(document.querySelector('#clPane .bk-block.is-open') || document.querySelector('#clPane [data-bk-card]') || {}).innerText || ''`);
+  ok('the chip "Set of 2" (real click): the family\'s RCDS-600-S2 — greyed, still one row RCDS101-S4', JSON.stringify(await kids()) === '["RCDS101-S4"]' && /RCDS-600-S2/.test(card), [await kids(), card.replace(/\s+/g, ' ').slice(0, 300)]);
+  await shot('sz-9-set-chips', '#clPane .bk-block.is-open', { pad: 10 });
+
+  console.log('== 8 · the same size in two sets: napkins 20x20 Set of 4 (the family\'s) and Set of 6 ==');
+  await copyFrom(8, 'RNP-700-2020S4', { brandName: 'Ridhi', product: 'Cotton Napkins', colours: 'Indigo = 700\nSage = 701', sizes: '20x20 Set of 4\n20x20 Set of 6' }, 'TABLE_NAPKIN');
+  await toStep3();
+  const k8 = await kids();
+  ok('Indigo 20x20 Set of 4 is the family\'s (skipped); Indigo Set of 6 → RNP700-2020S6; Sage → RNP701-2020S4, RNP701-2020S6', JSON.stringify(k8) === JSON.stringify(['RNP700-2020S6', 'RNP701-2020S4', 'RNP701-2020S6']), k8);
+  const pr = await ev(`[...document.querySelectorAll('#clPane [data-ff-price]')].map(e => e.dataset.ffPrice + '=' + e.parentNode.textContent.replace(/\\s+/g, ' ').trim())`);
+  ok('Prices and stock: a box for each set — "20x20 Inch (Set of 4)", "20x20 Inch (Set of 6)"', JSON.stringify(pr) === JSON.stringify(['20x20 set of 4=20x20 Inch (Set of 4)', '20x20 set of 6=20x20 Inch (Set of 6)']), pr);
+  await realClick('#clPane [data-ff-price="20x20 set of 6"]');
+  await typeKeys('32.99');
+  await sleep(700);
+  const p8 = await Hm(`JSON.stringify((FF.memo.k = '', ffRows()).filter(r => !r.parent).map(r => r.sku + '=' + r.price))`).then(JSON.parse);
+  ok('typed $32.99 for Set of 6 (key by key): only the Set of 6 rows take it', JSON.stringify(p8) === JSON.stringify(['RNP700-2020S6=32.99', 'RNP701-2020S4=39.99', 'RNP701-2020S6=32.99']), p8);
+
+  console.log('== 9 · the sticky "Fill for all rows" folds when it sticks — it covers nothing ==');
+  const at = () => ev(`(() => { const g = document.querySelector('#clPane [data-ff-skgrid]'), b = document.getElementById('ffFillAll'); return { y: Math.round(g.getBoundingClientRect().top + scrollY), cls: b.className, h: Math.round(b.getBoundingClientRect().height), top: Math.round(b.getBoundingClientRect().top), sy: Math.round(scrollY) }; })()`);
+  await ev(`window.scrollTo(0, 0)`); await sleep(400);
+  const a0 = await at();
+  await ev(`window.scrollTo(0, document.querySelector('[data-ff-fapin]').getBoundingClientRect().top + scrollY + 600)`); await sleep(500);
+  const a1 = await at();
+  ok('scrolled past it: stuck at the top and folded to one line (≤ 44 px) — was ' + a0.h + ' px', /is-stuck/.test(a1.cls) && /is-fold/.test(a1.cls) && a1.h <= 44 && a0.h > 60 && a1.top >= 0 && a1.top < 140, [a0, a1]);
+  ok('…nothing below moved when it folded (the SKUs line at the same place in the page)', a0.y === a1.y, [a0.y, a1.y]);
+  const free = await ev(`(() => { const b = document.getElementById('ffFillAll').getBoundingClientRect(), x = innerWidth / 2, y = b.bottom + 12, e = document.elementFromPoint(x, y); return !!e && !document.getElementById('ffFillAll').contains(e); })()`);
+  ok('…right under its line is the page, not the box', free);
+  await shot('sz-10-folded', '#ffFillAll', { pad: 4, extraH: 160, view: true });
+  await ev(`window.scrollTo(0, document.querySelector('[data-ff-fapin]').getBoundingClientRect().top + scrollY + 600)`); await sleep(300);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 10, y: 10 });
+  const tog = await ev(`(() => { const t = document.querySelector('#ffFillAll [data-ff="faopen"]'), r = t && t.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2, t: t.textContent } : null; })()`);
+  ok('…its "Show ▾" button is on the folded line', tog && /Show/.test(tog.t), tog);
+  if (tog) {
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: tog.x, y: tog.y, button: 'left', clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: tog.x, y: tog.y, button: 'left', clickCount: 1 });
+    await sleep(400);
+  }
+  const a2 = await at();
+  ok('"Show ▾" (real click): open over the rows (whole height again), "Hide ▴"; nothing below moved', /is-open/.test(a2.cls) && a2.h > 60 && a2.top >= 0 && a2.top < 140 && a2.y === a0.y && (await text('#ffFillAll [data-ff="faopen"]')) === 'Hide ▴', [a2, await text('#ffFillAll [data-ff="faopen"]')]);
+  // a real click into a box inside it (opened): the keyboard in it keeps it open and in place — a key typed there stays there
+  const inner = await ev(`(() => { const e = [...document.querySelectorAll('#ffFillAll input:not([type=checkbox]):not([type=file]), #ffFillAll select')].find(e => e.offsetParent && !e.closest('details:not([open])') && !e.closest('.ff-fa-h')); if (!e) return ''; e.setAttribute('data-t9', '1'); return e.tagName; })()`);
+  if (inner) {
+    await realClick('#ffFillAll [data-t9]');
+    await sleep(500);
+    const a2b = await at(), foc = await ev(`(() => { const a = document.activeElement, b = document.getElementById('ffFillAll'); return !!a && !!b && b.contains(a) && a.hasAttribute('data-t9'); })()`);
+    ok('…a real click into a box inside it: it stays open at the top, the focus in that box, nothing below moved', /is-open/.test(a2b.cls) && !/is-fold/.test(a2b.cls) && a2b.top >= 0 && a2b.top < 140 && a2b.y === a0.y && foc, [a2b, foc, inner]);
+  } else ok('…a box to click inside it', false, 'none');
+  await realClick('#clPane [data-ff="check"]');
+  await sleep(600);
+  const a3 = await at();
+  ok('a real click on "Check rows" below it: it folds again, and Check rows ran', /is-fold/.test(a3.cls) && !/is-open/.test(a3.cls) && a3.top >= 0 && a3.top < 140 && a3.y === a0.y && (await Hm(`!!FF.checked`)), [a3, await Hm(`!!FF.checked`)]);
+  await ev(`window.scrollTo(0, 0)`); await sleep(400);
+  const a4 = await at();
+  ok('back at the top: unfolded in its place, no Show button', !/is-stuck|is-fold/.test(a4.cls) && a4.h === a0.h && a4.y === a0.y, [a0, a4]);
+
   const all = JSON.parse(await get('http://127.0.0.1:3126/__asked'));
   const sends = all.filter(x => x.method !== 'GET' || !(x.cache || x.lfix === 'get' || x.lfix === 'schema' || x.task === 'status' || x.daily));
   ok('nothing sent to Amazon: every call a GET read (cache, schema, ?lfix=get, AI status)', sends.length === 0, sends.slice(0, 5));
+  ok('every real click landed on its own element — nothing covered it (the sticky \'Fill for all rows\' box folds when it sticks)', !missed.length, missed);
   ok('no page errors', !errs.length, errs);
   console.log(`\n${pass} passed, ${fail} failed`);
   console.log('PAGE ERRORS:', errs.length ? '\n' + errs.join('\n') : 'none');

@@ -62,9 +62,10 @@ function skzWithCount(z, title) {
 /** A row's size as its SKU sees it: + its set's count (step 2 reads "18x18 Set of 6" as 18x18 + a set of 6; else the listing's Set / Pack of
  *  N) — written in the SKU only when the Copy-from SKU writes its own count (2020S4). No size: the count alone, only after a model that is
  *  a set (Set of 2 → S2). */
-function skzRowSize(z) {
+function skzRowSize(z, own) {
   const t = ffLine(z), s = typeof ffS === 'function' ? ffS() : {};
-  const n = Number((s.setBySize || {})[t.toLowerCase()]) || (typeof cqSetN === 'function' ? Number(cqSetN()) || 0 : 0);
+  // (14 Dec 2026) the row's own count first (ffRows: "Set of 2" and "Set of 4" are two rows)
+  const n = Number(own) > 1 ? Number(own) : Number((s.setBySize || {})[t.toLowerCase()]) || (typeof cqSetN === 'function' ? Number(cqSetN()) || 0 : 0);
   if (n < 2 || skzCount(t)) return t;
   if (t) return `${t} (Set of ${n})`;
   const E = skzEv();

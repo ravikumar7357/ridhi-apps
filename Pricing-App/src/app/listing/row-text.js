@@ -29,22 +29,30 @@ function rxSold() {
   const by = new Map(), typed = new Map(bkSizesAll().map(z => [bkZKey(z), ffLine(z)]));
   // a size as typed at the top ("60x60"), else as the family's listing wrote it without "Inch" ("60x60 Inch" → "60x60")
   const zText = (zk, z) => typed.get(zk) || ffLine(String(z || '').replace(/\s*\binch(?:es)?\b\.?/i, ' '));
-  const add = (c, z) => {
+  // (14 Dec 2026) a size + its set's count: "Set of 2" and "Set of 4" are two sizes we sell; a count known on one side only is one size
+  const add = (c, z, n, t) => {
     const ck = bkCKey(c);
     if (!by.has(ck)) by.set(ck, { colour: ffLine(c), sizes: new Map() });
-    const zk = bkZKey(z);
-    if (zk && !by.get(ck).sizes.has(zk)) by.get(ck).sizes.set(zk, zText(zk, z));
+    const zk = bkZKey(z, n), m = by.get(ck).sizes;
+    if (zk && ![...m.keys()].some(k => bkZSame(k, zk))) m.set(zk, t || zText(zk, z));
   };
-  rows.filter(r => !r.parent && !r.imp).forEach(r => add(r.colour, r.size));
-  fam.forEach(m => add(m.colour, m.size));
+  rows.filter(r => !r.parent && !r.imp).forEach(r => add(r.colour, r.size, r.setN, r.zt && r.zt !== r.size ? ffItemText(r.zt) : ''));
+  fam.forEach(m => add(m.colour, m.size, m.n));
   // in the order typed at the top (colours, then each colour's sizes); a family's own colour / size after them
-  const cOrd = ffColours(ffS().colours).map(c => bkCKey(c.colour)), zOrd = bkSizesAll().map(bkZKey);
+  const cOrd = ffColours(ffS().colours).map(c => bkCKey(c.colour)), zOrd = bkSizesAll().map(z => bkZKey(z));
   const at = (l, k) => { const i = l.indexOf(k); return i < 0 ? 1e6 : i; };
+  const atZ = k => { const i = zOrd.findIndex(x => bkZSame(x, k)); return i < 0 ? 1e6 : i; };
   const sorted = new Map([...by.entries()].sort((a, b) => at(cOrd, a[0]) - at(cOrd, b[0])));
-  sorted.forEach(v => { v.sizes = new Map([...v.sizes.entries()].sort((a, b) => at(zOrd, a[0]) - at(zOrd, b[0]))); });
+  sorted.forEach(v => { v.sizes = new Map([...v.sizes.entries()].sort((a, b) => atZ(a[0]) - atZ(b[0]))); });
   by.clear(); sorted.forEach((v, k) => by.set(k, v));
+  // (14 Dec 2026) one size sold in two sets (20x20 in a Set of 4 and a Set of 6): each says its set
+  by.forEach(v => {
+    const cores = new Map();
+    v.sizes.forEach((t, zk) => cores.set(bkZCore(zk), (cores.get(bkZCore(zk)) || 0) + 1));
+    v.sizes.forEach((t, zk) => { if (cores.get(bkZCore(zk)) > 1 && bkZCnt(zk) && !bkSetIn(t)) v.sizes.set(zk, `${t} (Set of ${bkZCnt(zk)})`); });
+  });
   const all = new Map();
-  [...by.values()].forEach(v => v.sizes.forEach((t, zk) => { if (!all.has(zk)) all.set(zk, t); }));
+  [...by.values()].forEach(v => v.sizes.forEach((t, zk) => { if (![...all.keys()].some(k => bkZSame(k, zk))) all.set(zk, t); }));
   const v = { by, all, sig: JSON.stringify([...by.entries()].map(([c, x]) => [c, [...x.sizes.keys()]])) };
   RX.memo = { k, v };
   return v;
@@ -138,15 +146,17 @@ function rxSentLeaks(s, row) {
   const lists = rxLists(s), inList = x => lists.some(l => l.some(y => y.at === x.at));
   rxSizesIn(s).forEach(z => {
     if (z.key === own || inList(z)) return;
-    out.push(sold.has(z.key) ? `names ${z.text} (another row's size)` : `names ${z.text} (a size we do not sell in ${row.colour || 'this colour'})`);
+    out.push([...sold.keys()].some(k => bkZCore(k) === z.key) ? `names ${z.text} (another row's size)` : `names ${z.text} (a size we do not sell in ${row.colour || 'this colour'})`);
   });
   return [...new Set(out)];
 }
 // a sentence's size lists → the sizes allowed (the row's colour's / every size we sell)
 function rxFixLists(s, allowed) {
   const lists = rxLists(s);
+  // (14 Dec 2026) a list names measurements: each size once, without its set ("20x20 (Set of 4)" and "20x20 (Set of 6)" → 20x20)
+  allowed = [...new Map(allowed.map(z => [bkZCore(bkZKey(z)), typeof bkSetIn === 'function' && bkSetIn(z) ? bkSetOff(z) : z])).entries()].filter(([k, z]) => k && z).map(([, z]) => z);
   if (!lists.length || !allowed.length) return s;
-  const want = allowed.map(bkZKey);
+  const want = allowed.map(z => bkZKey(z));
   let out = s;
   lists.slice().reverse().forEach(l => {
     const keys = l.map(x => x.key);

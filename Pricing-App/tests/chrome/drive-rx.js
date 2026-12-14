@@ -12,7 +12,7 @@ let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS ' + name); } else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? ' — ' + String(typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 700) : '')); } };
 (async () => {
   const srv = spawn(process.execPath, [path.join(H, 'serve-bk.js'), path.join(APP, 'public')], { stdio: 'ignore' }); procs.push(srv);
-  const prof = path.join(H, 'prof-bk'); fs.rmSync(prof, { recursive: true, force: true });
+  const prof = path.join(H, 'prof-rx'); fs.rmSync(prof, { recursive: true, force: true });   // its own profile: the driver before it may still be closing its Chrome (EPERM on Windows)
   const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=9334', '--user-data-dir=' + prof, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--window-size=1366,900', 'about:blank'], { stdio: 'ignore' }); procs.push(chrome);
   let target;
   for (let i = 0; i < 80 && !target; i++) { await sleep(150); try { target = JSON.parse(await get('http://127.0.0.1:9334/json/list')).find(t => t.type === 'page'); } catch (e) { /* not up yet */ } }

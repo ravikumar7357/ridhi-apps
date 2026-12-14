@@ -185,8 +185,9 @@ const click = (C, d) => C.cwClick({ dataset: d, disabled: false });
     chk.red + ' ' + chk.errs.map(e => e.msg).slice(0, 3).join(' | '));
   ok('BR / MX: one warning, not blocking', chk.warns.some(w => /8 cells in another marketplace's columns \(BR \/ MX\)/.test(w.msg)), chk.warns.map(w => w.msg).join(' | '));
   const before = C.getFF().msg;
-  await C.ffDownload('xlsm');
-  ok('… "N errors to fix first"', /to fix first/.test(C.getFF().msg) && C.getFF().msg !== before, C.getFF().msg);
+  const dlRed = await C.ffDownload('xlsm');
+  // (14 Dec 2026) the download is never blocked: the file is made, its errors said with it
+  ok('… downloaded anyway: "N errors still in it (downloaded anyway)"', !!(dlRed && dlRed.name) && /\d+ errors? still in it \(downloaded anyway\)/.test(C.getFF().msg) && C.getFF().msg !== before, C.getFF().msg);
   const shipList = (col(/^merchant_shipping_group.*ATVPDKIKX0DER.*#1\.value$/) || {}).valid || [];
   C.ffInput({ dataset: { ffFill: name(/^merchant_shipping_group.*ATVPDKIKX0DER/) }, value: shipList[0] || 'Migrated Template', tagName: 'SELECT' });
   C.ffInput({ dataset: { ffIn: 'qty' }, value: '25' });
