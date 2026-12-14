@@ -79,8 +79,9 @@ const set = async (C, re, v) => { const c = colOf(C, re); if (v == null) delete 
     ok('our defaults where nothing else says (India, No, Not Applicable, Woven, Yes, Other Hand Printed, Inches / Pounds)', val(/^country_of_origin/) === 'India' && val(/^item_package_weight.*unit$/) === 'Pounds' && val(/^item_package_dimensions.*length\.unit$/) === 'Inches' && n.req[0] === n.req[1]);
     ok('the package numbers are never invented (empty until typed) — they were the only things missing', !val(/^item_package_dimensions.*length\.value$/) || val(/^item_package_dimensions.*length\.value$/) === '18');
     await set(C, /^country_of_origin/, 'Indai');
-    const chk = C.ffCheck(), e = chk.errs.find(x => /Indai/.test(x.msg));
-    ok('a value not in the list ("Indai"): error "… the closest allowed value is "India"" — not changed by itself', e && /"Indai" is not one of the template's values for Country of Origin — the closest allowed value is "India"/.test(e.msg) && C.ffMatrix(tpl)[1][tpl.cols.findIndex(c => /^country_of_origin/.test(c.name))] === 'Indai', e && e.msg);
+    const chk = C.ffCheck(), e = chk.warns.find(x => /Indai/.test(x.msg));
+    // (14 Dec 2026) typed by hand: kept as typed and written to the file — a warning, never an error; the close value is offered
+    ok('a value typed not in the list ("Indai"): kept as typed — a WARNING "… kept as you typed" (never an error), the closest allowed value "India" offered, not changed by itself', e && /^"Indai" is not in Amazon's list for Country of Origin — kept as you typed$/.test(e.msg) && e.fix && e.fix.v === 'India' && !chk.errs.some(x => /Indai/.test(x.msg)) && C.ffMatrix(tpl)[1][tpl.cols.findIndex(c => /^country_of_origin/.test(c.name))] === 'Indai', e && e.msg);
     C.clDraw();
     const h = C.el('clPane').innerHTML;
     ok('…a button "Use "India"" beside it; clicking it puts India in', /data-ff="usev" data-ff-c="country_of_origin[^"]*" data-ff-v="India">Use "India"/.test(h));

@@ -5600,6 +5600,16 @@
   .jf-feed{margin-top:8px;font-size:12.5px}
   .ff-fillall{position:sticky;top:0;z-index:6;margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);box-shadow:0 4px 14px rgba(0,0,0,.08);max-height:46vh;overflow:auto}
   .ff-fa-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:12.5px;margin-bottom:6px}
+  /* (14 Dec 2026) folded once it sticks: one line, Show only then; what is below is scrolled clear of it */
+  .ff-fa-pin,.ff-fa-gap{height:0}
+  .ff-fa-tog{display:none;width:auto;min-height:0;padding:1px 10px;font-size:11.5px;margin-left:auto}
+  .ff-fillall.is-stuck .ff-fa-tog{display:inline-block}
+  .ff-fillall.is-fold{max-height:42px;overflow:hidden}
+  .ff-fillall.is-fold .ff-fa-h{flex-wrap:nowrap;white-space:nowrap;align-items:center}
+  .ff-fillall.is-fold .ff-fa-h small{display:none}
+  .ff-fillall.is-fold>:not(.ff-fa-h){opacity:0;pointer-events:none}
+  .ff-fillall.is-open{box-shadow:0 10px 28px rgba(0,0,0,.18)}
+  #ffBox :is(button,input,select,textarea,summary,[tabindex]):not(#ffFillAll *){scroll-margin-top:96px}
   .ff-fa-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 12px}
   .ff-fa-i{display:flex;flex-direction:column;gap:2px;font-size:12px;min-width:0}
   .ff-fa-i input,.ff-fa-i select{width:100%;min-height:0;padding:3px 6px;font-size:12px}
@@ -5614,6 +5624,10 @@
   .ff-fa-per{font-size:11.5px;color:var(--ink);word-break:break-word}.ff-fa-sub{font-size:11.5px;margin:8px 0 4px}
   /* (9 Dec 2026) Fill for all rows: a note UNDER its box (never in the label line, never over the box); the searchable dropdown */
   .ff-fa-note{display:block;font-size:11.5px;line-height:1.35;color:var(--bad-ink,var(--bad));margin-top:1px}
+  /* (14 Dec 2026) my hand edits always win: a typed value not in Amazon's list is kept (orange), Undo my edit; the download never blocked */
+  .ff-fa-note.ff-fa-kept{color:var(--warn-ink,var(--warn))}
+  .ff-undo{width:auto;min-height:0;padding:1px 8px;font-size:11px;margin-top:2px;align-self:flex-start}
+  button.ghost.ff-dl-any,button.ghost.ff-dl-any:hover{color:var(--warn-ink,var(--warn));box-shadow:inset 0 0 0 1px var(--warn)}
   .ff-fa-i.is-red .ff-combo input{border-color:var(--bad,#d33)}
   .ff-combo{position:relative;display:block;min-width:0}
   .ff-combo input{width:100%;min-height:0;padding:3px 22px 3px 6px;font-size:12px}

@@ -25,6 +25,7 @@
  *   InventoryAge.gs      FBA inventory age
  *   Notifications.gs     approval mails + two stock-column checks
  *   SalesAnalysis.gs     Sales Analysis from the Orders workbooks
+ *   SalesAI.gs           This week in plain English: Claude's summary of last week's sales movers (POST ai: 'sales_insight')
  *   ListingHealth.gs     Listing Health
  *   Research.gs          DataDive, catalogue pictures / parents, Variation explorer, Product research
  *   Setup.gs             setup helper, run once from the editor
@@ -207,6 +208,10 @@ function doGet(e) {
     }
     /* One store's per-SKU sales + stock built now, rather than waiting for the night. */
     if (p.shopSkuBuild) return json_(shopSkuBuild_(String(p.shop || ''), Date.now() + 300000));
+    // Bestseller keyword scout (KeywordScout.gs, 28 Nov 2026): "Run now" in Sellora asks for a run (read-only catalogue searches); its words
+    // are read with ?cache=kwScout below.
+    if (p.kwscout === 'run') return json_(kwsAsk_(p.types));
+    if (p.kwscout === 'status') return json_(kwsStatus_());
     // The Ads caches (AdsEntities.gs / AdsDecide.gs, listed in ADS_TABS) live in their own spreadsheet, "Sellora Ads Cache".
     if (p.cache && typeof ADS_TABS !== 'undefined' && ADS_TABS.indexOf(String(p.cache)) >= 0) {
       var ac = adsCacheRead_(String(p.cache));
@@ -214,7 +219,7 @@ function doGet(e) {
     }
     // Whatever the nightly run has already worked out. One fast read instead of the whole grind.
     if (p.cache) {
-      var c = /^lm(Meta$|Listings_|Catalog_|Aplus_)/.test(String(p.cache)) ? lmCacheRead_(String(p.cache)) : cacheRead_(String(p.cache));
+      var c = /^lm(Meta$|Listings_|Catalog_|Aplus_)/.test(String(p.cache)) ? lmCacheRead_(String(p.cache)) : cacheRead_(String(p.cache));   // lm* tabs: ListingMatch.gs's own spreadsheet
       return json_(c ? { ok: true, name: p.cache, data: c } : { ok: false, error: 'nothing cached for "' + p.cache + '" yet' });
     }
     if (p.cacheState) return json_({ ok: true, state: nState_() });
@@ -233,6 +238,9 @@ function doGet(e) {
     if (p.lfix === 'history') return json_(lfixHistory_(p.sku));
     if (p.lfix === 'content') return json_(lfixContent_(p));
     if (p.lfix === 'cat') { setBrand_(p.brand); var r = limgSp_('/catalog/2022-04-01/items?marketplaceIds=' + marketplaceId_() + '&identifiers=' + String(p.asins || '').split(',').map(function (s) { return s.trim(); }).filter(function (s) { return /^[A-Z0-9]{10}$/.test(s); }).slice(0, 20).join(',') + '&identifiersType=ASIN&pageSize=20&includedData=relationships,attributes', 'get'); return json_(r.code >= 300 ? limgErr_(r, 'Reading catalog') : { ok: true, items: r.body.items || [] }); }
+    if (p.lfix === 'comp') return json_(lcreateComp_(p));   // Create Listing B (ListingCreate.gs): competitor ASINs, READ-ONLY, nothing sent
+    if (p.lfeed === 'status') return json_(lfeedStatus_(p));   // Create Listing "Send to Amazon" (ListingFeed.gs): a feed's report, READ-ONLY
+    if (p.lfeed === 'log') return json_(lfeedLogRead_(p));   // Create Listing "Sent listings" (ListingFeed.gs): the send log, READ-ONLY
     if (p.limg === 'history') return json_(limgHistory_(p.sku));
     if (p.limg === 'page') return json_(limgPage_(p));
     if (p.listing === 'audit') { setBrand_(p.brand); return json_(listingAudit_(p.asin)); }
@@ -301,6 +309,7 @@ function doGet(e) {
     // A+ content. `aplusasin` is the authoritative one (publish records per ASIN); `aplus` is the
     // older document-first sweep, kept for diagnosis.
     if (p.lh === 'aplusasin') { setBrand_(p.brand); return json_(lhAplusAsins_(p.asins)); }
+    // One A+ document, when a person asks for it (Sellora's A+ Content screen: Preview A+, aplusAccuracyReport): ListingMatch.gs
     if (p.lh === 'aplusdoc') { setBrand_(p.brand); return json_(lmAplusDoc_(p.doc, p.asins)); }
     // Weekly BSR snapshot: sales rank + its category for a batch of child ASINs.
     if (p.lh === 'bsr') { setBrand_(p.brand); return json_(lhBsr_(p.asins)); }
@@ -366,6 +375,10 @@ function doPost(e) {
     if (p.lads === 'drop') return json_(liveAdsDrop_(p));
     if (p.limg === 'patch') return json_(limgPatch_(p));
     if (p.lfix === 'patch') return json_(lfixPatch_(p));
+    if (p.lcreate === 'put') return json_(lcreatePut_(p));   // Create Listing (ListingCreate.gs): a NEW SKU, Amazon's check first
+    /* Create Listing "Send to Amazon" (ListingFeed.gs): only a signed-in person with rights on record (writerOf_, as Plan my moves below —
+     * this doPost has no shared "who"); lfeedSend_ refuses anyone else, Amazon's check first. */
+    if (p.lfeed === 'send') { var feedWho = writerOf_(p.idToken); delete p.idToken; return json_(lfeedSend_(p, feedWho)); }
     /* The Listing Optimiser's review of one ASIN, judged on the facts Sellora sends from its ListingMatch cache (a read: nothing is
      * written). POST only because a listing's whole text does not fit in an address. (17 Nov 2026) */
     if (p.listing === 'review') { setBrand_(p.brand); return json_(listingReview_(p.asin, p.target, p.facts)); }
@@ -376,6 +389,8 @@ function doPost(e) {
       delete p.idToken;
       return json_(planWho.email ? aiPlan_(p, planWho) : { ok: false, error: 'Sign in again — the backend could not confirm who you are (' + planWho.why + ').' });
     }
+    // This week in plain English (SalesAI.gs, 23 Nov 2026): Claude writes 2–3 sentences from the movers Sellora sent — signed-in people only
+    if (p.ai === 'sales_insight') { var saiWho = writerOf_(p.idToken); delete p.idToken; return json_(saiWho.email ? saiInsight_(p, saiWho) : { ok: false, error: 'Sign in again — the backend could not confirm who you are (' + saiWho.why + ').' }); }
     if (p.limg === 'upload') return json_(limgUpload_(p));
     if (p.mcf === 'preview') return json_(mcfPreview_(p.order || {}));
     if (p.mcf === 'create')  return json_(mcfCreate_(p.order || {}));
