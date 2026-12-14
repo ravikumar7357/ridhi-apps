@@ -398,6 +398,7 @@ function shrSync() {
   const here = on && $('fgView').value === 'shoot';
   if ($('shdAdd')) $('shdAdd').classList.toggle('hide', !(here && shdCanAdd()));
   if ($('shdScope')) $('shdScope').classList.toggle('hide', !here);
+  if ($('shdSend')) $('shdSend').classList.toggle('hide', !(here && shdCanSend()));
   const n = on && shrCanDecide() ? shrAll().filter(q => q.status === 'pending').length + shdOpen().length : 0;
   if ($('shrBadge')) { $('shrBadge').textContent = n ? String(n) : ''; $('shrBadge').classList.toggle('hide', !n); }
   shrDrawIssueStrip(on);
@@ -413,5 +414,6 @@ function shrClick(e) {
 }
 
 if ($('shdAdd')) $('shdAdd').onclick = shdOpenAdd;
+if ($('shdSend')) $('shdSend').onclick = shdSend;
 if ($('shdScope')) $('shdScope').onchange = () => renderFgi();
 ['fgTable', 'fgtPanel', 'shrIssueStrip'].forEach(id => { if ($(id) && $(id).addEventListener) $(id).addEventListener('click', shrClick); });

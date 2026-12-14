@@ -94,6 +94,14 @@ const breaks = {
   'a closed demand can be closed again': [D, "if (q.status !== 'open') return shrSay(", "if (false) return shrSay("],
   'a demand not on the list shows no row': [R, "const extra = []; shdOpen().forEach(", "const extra = []; [].forEach("],
   'a demand-only SKU gets a Request button': [R, "ask && r.onList ?", "ask ?"],
+  'the order number ignores numbers in use': [D, "if (s >= n) n = s + 1;", ""],
+  'the order number has no PHOTO ending': [D, "String(n).padStart(2, '0') + '-' + SHD_PHOTO", "String(n).padStart(2, '0')"],
+  'anybody may send to production': [D, "const shdCanSend = () => !spIsVendor() && !!(ME.admin || shrCanDecide());", "const shdCanSend = () => true;"],
+  'the question is skipped': [D, "if (!confirm(", "if (false && !confirm("],
+  'sent pieces are sent again in full': [D, "Math.max(0, make - sentPcs)", "make"],
+  'the demands are not marked with the order': [D, "Object.assign({}, q, { orderNo, sentBy: ME.email, sentAt: now })", "q"],
+  'a failed send is kept on the order book': [D, "catch (e) { console.warn('Photoshoot demand: send to production failed —', e); return shrSay(", "catch (e) { console.warn('x'); recs.forEach(r => PTG.ob.push(r)); return shrSay("],
+  'the order line carries every demanded piece, not only those to make': [D, "color: String(m.color || ''), size: String(m.size || ''), qty: r.send,", "color: String(m.color || ''), size: String(m.size || ''), qty: r.dem,"],
 };
 let caught = 0, missed = [];
 for (const [name, [file, from, to]] of Object.entries(breaks)) {

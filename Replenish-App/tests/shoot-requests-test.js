@@ -364,8 +364,44 @@ const ledgerRow = (S, id) => S.writes.map(w => w['pt_fgiLedger/' + id]).filter(B
     sc2.box('shdScope').value = 'make'; sc2.run('shrRender()');
     ok('"Needs making" keeps only SKUs with pieces still to make', /Needs making/.test(sc2.box('fgTable').innerHTML) && !/data-shrask="A"/.test(sc2.box('fgTable').innerHTML));
 
+    /* ---- Send to production: AMZ-DDMMYYYY-NN-PHOTO on the order book ---- */
+    const NO = (day, taken) => shootStore({}).run('shdNextOrderNo(' + JSON.stringify(day) + ', ' + JSON.stringify(taken) + ')');
+    ok('the order number is AMZ-DDMMYYYY-01-PHOTO for a new day', NO('2026-12-14', []) === 'AMZ-14122026-01-PHOTO');
+    ok('…and the next free number after those in use, whatever their ending', NO('2026-12-14', ['AMZ-14122026-01-AIR', 'AMZ-14122026-03-SEA', 'AMZ-13122026-09']) === 'AMZ-14122026-04-PHOTO');
+    ok('no date, no number', NO('', []) === '');
+    const sendStore = (who, dems, stock) => {
+      const S = shootStore({ who }); S.ctx.confirm = () => true; S.ctx.PTG.ob = []; S.ctx.FGI.set._shootDemand = JSON.parse(JSON.stringify(dems));
+      return S;
+    };
+    const dd = { D1: Object.assign(d(5), { id: 'D1', sku: 'Q' }), D2: Object.assign(d(2), { id: 'D2', sku: 'Q', by: 'other@test' }), D3: Object.assign(d(1), { id: 'D3', sku: 'B' }) };
+    const SS = sendStore('store', dd);
+    const sendRows = SS.run('shdSendRows()');
+    ok('the SKUs with pieces to make are the ones to send, summed per SKU', sendRows.length >= 1 && sendRows.find(r => r.sku === 'Q').send === 7, JSON.stringify(sendRows.map(r => [r.sku, r.send])));
+    await SS.run('shdSend()');
+    const obw = SS.writes.map(w => Object.entries(w).filter(([k]) => k.startsWith('pt_orderBook/'))).flat();
+    const q = obw.find(([k]) => /_Q$/.test(k));
+    ok('one order-book line per SKU, keyed ob_so_<ORDER>_<SKU>, qty = pieces to make, src PHOTO', q && /^pt_orderBook\/ob_so_AMZ-\d{8}-01-PHOTO_Q$/.test(q[0]) && q[1].qty === 7 && q[1].src === 'PHOTO' && /-PHOTO$/.test(q[1].orderNo), JSON.stringify(obw.map(([k, v]) => [k, v.qty])));
+    const marked = SS.writes.map(w => w['pt_fgiSettings/_shootDemand/D1']).filter(Boolean)[0];
+    ok('the demands carry the order number', marked && marked.orderNo === q[1].orderNo && marked.sentBy === 'store@test');
+    ok('the order shows on the order book on screen at once', SS.run('PTG.ob.some(r => /-PHOTO$/.test(r.orderNo))'));
+    ok('a second press sends nothing new', SS.run('shdSendRows().length') === 0 && (await SS.run('shdSend()'), SS.writes.map(w => Object.keys(w)).flat().filter(k => /pt_orderBook\/.*_Q$/.test(k)).length) === 1);
+    ok('the SKU row says which order it is on', /on AMZ-/.test(SS.run('shdStateText(shdFields(shdOpenOf("Q"), 0))')));
+    const nope = sendStore('asker', dd); await nope.run('shdSend()');
+    ok('somebody who is not the store team or an admin cannot send', !nope.writes.some(w => Object.keys(w).some(k => k.startsWith('pt_orderBook/'))) && /Only the store team/.test(nope.box('fgMsg').textContent));
+    const no = sendStore('store', dd); no.ctx.confirm = () => false; await no.run('shdSend()');
+    ok('saying no at the question sends nothing', !no.writes.length);
+    const fail = sendStore('store', dd); fail.ctx.ptPatch = async () => { throw new Error('offline'); }; await fail.run('shdSend()');
+    ok('a failed save says so and leaves the demands unsent and off the order book', /Nothing was sent/.test(fail.box('fgMsg').textContent) && fail.run('PTG.ob.length') === 0 && fail.run('shdSendRows().length') >= 1);
+    const stocked = sendStore('store', { D1: Object.assign(d(2), { id: 'D1', sku: 'A' }) }); await stocked.run('shdSend()');
+    ok('a SKU the store holds enough of is not sent', !stocked.writes.some(w => Object.keys(w).some(k => k.startsWith('pt_orderBook/'))) && /Nothing to send/.test(stocked.box('fgMsg').textContent));
+    const later = sendStore('store', dd); await later.run('shdSend()');
+    later.ctx.FGI.set = Object.assign({}, later.ctx.FGI.set, { _shootDemand: Object.assign({}, later.ctx.FGI.set._shootDemand, { D4: Object.assign(d(3), { id: 'D4', sku: 'Q' }) }) });
+    ok('a demand added after a send: only the new pieces are sent next time', later.run('shdSendRows().find(r => r.sku === "Q").send') === 3);
+    const partial = sendStore('store', { D1: Object.assign(d(12), { id: 'D1', sku: 'A' }) }); await partial.run('shdSend()');
+    const pq = partial.writes.map(w => Object.entries(w).find(([k]) => /pt_orderBook\/.*_A$/.test(k))).filter(Boolean)[0];
+    ok('the order line is the pieces still to make (12 wanted, 10 in store: 2), not all demanded', pq && pq[1].qty === 2, JSON.stringify(pq));
     const page = SRC('index.html'), tabs = SRC('app/inventory/fg-tabs.js');
-    ok('the page has the scope choice and Add demand beside the search box; the Photoshoot tab keeps them', /id="shdScope"/.test(page) && /id="shdAdd"/.test(page) && /'shdScope', 'shdAdd'/.test(tabs));
+    ok('the page has the scope choice and Add demand beside the search box; the Photoshoot tab keeps them', /id="shdScope"/.test(page) && /id="shdAdd"/.test(page) && /id="shdSend"/.test(page) && /'shdScope', 'shdAdd', 'shdSend'/.test(tabs));
     const core = f => SRC('app/core/' + f);
     ok('the right fgshootdemand is on the Access page and named', /fgshootdemand/.test(core('access-design.js')) && /fgshootdemand/.test(core('friendly.js')) && /fgshootdemand/.test(core('setup.js')) && /fgshootdemand/.test(core('access-host.js')));
   }

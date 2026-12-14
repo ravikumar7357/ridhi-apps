@@ -34,9 +34,14 @@ function shdFields(dems, stock) {
   const make = Math.max(0, pcs - held);
   const state = !pcs ? '' : (held <= 0 ? 'make' : (make > 0 ? 'part' : 'ready'));
   const needBy = (dems || []).map(q => String(q.needBy || '')).filter(Boolean).sort()[0] || '';
-  return { dem: pcs, make, state, needBy, demands: dems || [] };
+  /* Pieces already sent to production on an order (orderNo on the demand) are not sent twice: send = what is still to hand over. */
+  const sentPcs = (dems || []).filter(q => q.orderNo).reduce((n, q) => n + (Number(q.pcs) || 0), 0);
+  const unsent = (dems || []).some(q => !q.orderNo);
+  const orderNos = [...new Set((dems || []).map(q => q.orderNo).filter(Boolean))];
+  return { dem: pcs, make, state, needBy, demands: dems || [], send: unsent ? Math.max(0, make - sentPcs) : 0, orderNos };
 }
-const shdStateText = f => ({ make: `Needs making · ${nf(f.make)} pcs`, part: `${nf(f.dem - f.make)} in store · make ${nf(f.make)} more`, ready: 'In store · ready' }[f.state] || '');
+const shdStateText = f => ({ make: `Needs making · ${nf(f.make)} pcs`, part: `${nf(f.dem - f.make)} in store · make ${nf(f.make)} more`, ready: 'In store · ready' }[f.state] || '')
+  + (f.state && f.state !== 'ready' && f.orderNos && f.orderNos.length ? ` · on ${f.orderNos.join(', ')}` : '');
 
 /** The scope choice on screen; a screen without the box (the old page) lists every SKU on the list, as before. */
 const shdScope = () => { const el = $('shdScope'); return el && el.value ? el.value : 'all'; };
@@ -105,4 +110,46 @@ function shdCellHtml(f) {
     + `${q.needBy ? ' · by ' + esc(shdDmy(q.needBy)) : ''}${q.why ? ' · ' + esc(q.why) : ''}</span>`
     + (shdMayClose(q) ? ` <button type="button" class="ghost" data-shdclose="${esc(q.id)}" data-shdhow="done" title="The photoshoot is done — close this demand" style="padding:0 6px;font-size:11px">Shot</button>`
       + `<button type="button" class="ghost" data-shdclose="${esc(q.id)}" data-shdhow="cancelled" title="Not needed any more" style="padding:0 6px;font-size:11px">✕</button>` : '') + '</div>').join('');
+}
+
+/* ---- sending the pieces to make to production (Ravi, 14 Dec: "AMZ board par photoshoot order id ke name se") ----
+ * The store team or an admin presses Send to production: every SKU with pieces still to make becomes a line of ONE new order,
+ * AMZ-DDMMYYYY-NN-PHOTO, written to the order book like an approved sales order (key ob_so_<ORDER>_<SKU>), so the AMZ board and
+ * PPC pick it up. The demands carry that order number, so a second press sends only what is new. */
+const SHD_PHOTO = 'PHOTO';
+/** The next free AMZ-DDMMYYYY-NN-PHOTO for this day, given every order number in use. */
+function shdNextOrderNo(dayIso, taken) {
+  const m = String(dayIso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return '';
+  const prefix = 'AMZ-' + m[3] + m[2] + m[1] + '-', used = new Set([...(taken || [])].map(x => String(x || '').toUpperCase()));
+  let n = 1; used.forEach(id => { if (id.indexOf(prefix) === 0) { const s = parseInt(id.slice(prefix.length), 10); if (s >= n) n = s + 1; } });
+  return prefix + String(n).padStart(2, '0') + '-' + SHD_PHOTO;
+}
+const shdCanSend = () => !spIsVendor() && !!(ME.admin || shrCanDecide());
+const shdSendRows = () => shrListRows().filter(r => r.send > 0);
+async function shdSend() {
+  if (!shdCanSend()) return shrSay('Only the store team or an admin can send photoshoot demand to production.', true);
+  const rows = shdSendRows();
+  if (!rows.length) return shrSay('Nothing to send: every SKU with demand is in store, or already on an order.', true);
+  const now = new Date().toISOString(), day = now.slice(0, 10);
+  const taken = new Set((PTG.ob || []).map(r => r && r.orderNo).filter(Boolean));
+  (typeof SOX !== 'undefined' && SOX.rows || []).forEach(o => { if (o && o._id) taken.add(o._id); });
+  const orderNo = shdNextOrderNo(day, taken);
+  if (!orderNo) return shrSay('The order number could not be made. Nothing was sent.', true);
+  const total = rows.reduce((n, r) => n + r.send, 0);
+  if (!confirm(`Send ${nf(total)} piece(s) of ${nf(rows.length)} SKU(s) to production as order ${orderNo}?`)) return;
+  const patch = {}, recs = [];
+  rows.forEach(r => {
+    const m = r.master || {}, id = 'ob_so_' + orderNo.toUpperCase() + '_' + obUC(r.sku);
+    const rec = { id, orderNo, orderDate: day, sku: obUC(r.sku), articleType: String(m.articleType || ''), articleSubtype: String(m.subtype || ''),
+      color: String(m.color || ''), size: String(m.size || ''), qty: r.send,
+      remarks: 'Photoshoot demand · ' + [...new Set(r.demands.map(q => shrWho(q.by)))].join(', '), src: SHD_PHOTO, uploadedBy: ME.email, uploadedAt: now };
+    patch['pt_orderBook/' + id] = rec; recs.push(rec);
+    r.demands.filter(q => !q.orderNo).forEach(q => { patch[SHD_PATH + '/' + q.id] = Object.assign({}, q, { orderNo, sentBy: ME.email, sentAt: now }); });
+  });
+  try { await ptPatch(patch, { timeoutMs: SHD_SAVE_MS }); }
+  catch (e) { console.warn('Photoshoot demand: send to production failed —', e); return shrSay('Could not send to production. Nothing was sent. Try again.', true); }
+  recs.forEach(r => { if (!(PTG.ob || []).some(x => x && x.id === r.id)) PTG.ob.push(r); });
+  Object.keys(patch).filter(k => k.startsWith(SHD_PATH + '/')).forEach(k => shdKeep(patch[k]));
+  renderFgi();
+  shrSay(`${orderNo}: ${nf(total)} piece(s) of ${nf(rows.length)} SKU(s) sent to production. It shows on the AMZ board of the Order Console.`);
 }
