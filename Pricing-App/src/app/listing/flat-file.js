@@ -497,8 +497,27 @@ function ffSwList(tpl) {
   return ffSwCol(col) ? col.valid : null;
 }
 const ffSwKey = z => ffLine(z).toLowerCase();
-// the sizes typed in step 2, each once (as the rows have them: our textiles by ffSizes, any other product as typed)
-const ffSwSizes = () => { const s = ffS(); return ffTextile() ? ffSizes(s.sizes) : [...new Set(String(s.sizes || '').split(/\n|;/).map(x => ffLine(x)).filter(Boolean))]; };
+/* (14 Dec 2026) A SET IS ITS OWN SIZE: a step-2 size line → { t: the line, z: the size without its set, n: its set's count — the line's own
+ * ("Set of 4"), else the size's (step 2 read "18x18 Set of 6" as 18x18 + a set of 6), else the listing's (What's in the set?); 0 none }.
+ * Step 2 keeps "Set of N" in a line only when it tells two sizes apart ("Set of 2" / "Set of 4"; 20x20 Set of 4 / 20x20 Set of 6). */
+function ffItem(t) {
+  const line = ffLine(t), own = typeof bkSetIn === 'function' ? bkSetIn(line) : 0;
+  if (own) return { t: line, z: bkSetOff(line), n: own };
+  const s = ffS(), n = Number((s.setBySize || {})[line.toLowerCase()]) || (typeof cqSetN === 'function' ? Number(cqSetN()) || 0 : 0);
+  return { t: line, z: line, n: n > 1 ? n : 0 };
+}
+// a size line as the screen writes it: "20x20 Inch (Set of 4)", "Set of 2"; a line without a set as before
+function ffItemText(t) {
+  const line = ffLine(t), m = typeof BK_SET_RE !== 'undefined' ? line.match(BK_SET_RE) : null;
+  if (!m) return ffSizeText(line);
+  const core = bkSetOff(line), set = ffLine(m[0].replace(/[()]/g, ' '));
+  return core ? `${ffSizeText(core)} (${set})` : set;
+}
+// a row's size line (its set kept when step 2 keeps it): the key of its price, its per-size boxes, its block chip
+const ffRowZt = r => ffLine(r && r.zt != null ? r.zt : (r && r.size) || '');
+// the sizes typed in step 2, each once (as the rows have them: our textiles by ffSizes, any other product as typed) — a size's word does not
+// depend on its set: "20x20 Set of 4" and "20x20 Set of 6" are one 20x20
+const ffSwSizes = () => { const s = ffS(); const l = ffTextile() ? ffSizes(s.sizes) : [...new Set(String(s.sizes || '').split(/\n|;/).map(x => ffLine(x)).filter(Boolean))]; return [...new Set(l.map(z => (typeof bkSetIn === 'function' && bkSetIn(z) ? bkSetOff(z) : z)).filter(Boolean))]; };
 /** A typed size's word for Amazon's Size: the one chosen (when the list has it), else One Size when only one size is typed (not for rows
  *  imported from the stock file), else '' — asked in step 2. */
 function ffSwOf(size, list) {
@@ -921,7 +940,7 @@ function ffRows() {
   const s = ffS();
   const blocks = typeof bkOn === 'function' && bkOn();
   const famK = typeof bkFamKey === 'function' ? bkFamKey() : '';
-  const k = JSON.stringify([s.colours, s.sizes, s.prefix, s.design, s.pattern, s.parentPattern, s.parentSku, s.skus, s.b2bPct, s.round, s.price, s.qty, s.exempt, s.over, s.fills, s.bySize, s.sizeWord, s.fulfil, CL.price, CL.title, CL.colour, CL.size, CL.parentSku, CL.pt, CL.brand, typeof skpKey === 'function' ? skpKey() : '', typeof skzVer === 'function' ? skzVer() : 0, s.setBySize, CL.wb && CL.wb.pack, CL.wb && CL.wb.setN, CL.wb && CL.wb.product, s.imp && s.imp.at, s.impParent, blocks, blocks ? s.blocks : 0, famK, typeof fpKey === 'function' ? fpKey() : '']);
+  const k = JSON.stringify([s.setBySize, CL.wb && CL.wb.setN, CL.wb && CL.wb.pack, s.colours, s.sizes, s.prefix, s.design, s.pattern, s.parentPattern, s.parentSku, s.skus, s.b2bPct, s.round, s.price, s.qty, s.exempt, s.over, s.fills, s.bySize, s.sizeWord, s.fulfil, CL.price, CL.title, CL.colour, CL.size, CL.parentSku, CL.pt, CL.brand, typeof skpKey === 'function' ? skpKey() : '', typeof skzVer === 'function' ? skzVer() : 0, s.setBySize, CL.wb && CL.wb.pack, CL.wb && CL.wb.setN, CL.wb && CL.wb.product, s.imp && s.imp.at, s.impParent, blocks, blocks ? s.blocks : 0, famK, typeof fpKey === 'function' ? fpKey() : '']);
   if (FF.memo.k === k && FF.memo.rows) return FF.memo.rows;
   let skipped = [];
   // a product without colours (or without sizes) still has its rows: the list that is missing counts as one blank value
@@ -952,7 +971,7 @@ function ffRows() {
     if (blocks) { const plan = bkPlan(); combos = plan.combos; skipped = plan.blocks.flatMap(b => b.fam); } else {
       const fam = typeof bkFamily === 'function' ? bkFamily() : new Map();
       combos = [];
-      colours.forEach(c => sizes.forEach(z => { const m = fam.size ? fam.get(bkFk(c.colour, z)) : null; if (m) skipped.push({ c, z, m }); else combos.push({ c, z, key: ffKey(c.colour, z) }); }));
+      colours.forEach(c => sizes.forEach(z => { const m = typeof bkFamHit === 'function' ? bkFamHit(fam, c.colour, z) : null; if (m) skipped.push({ c, z, m }); else combos.push({ c, z, key: ffKey(c.colour, z) }); }));
     }
     // (2 Dec 2026, the team) the SKUs are the ones TYPED: the parent exactly as typed (nothing added, no "-P"), each child its line of the
     // Child SKUs list (in the rows' order). The pattern runs only on "Make SKUs for me" (ffMakeSkus).
@@ -971,18 +990,20 @@ function ffRows() {
     const skp = typeof skpPattern === 'function' ? skpPattern() : null;
     const run = skp && skp.kind === 'run' && !skpPfxTyped() ? skpRunner(skp, new Set(combos.map((x, i) => (s.over[ffKey(x.c.colour, x.z)] || {}).sku || typed[i] || '').filter(Boolean).map(ffSkuKey))) : null;
     combos.forEach((x, i) => {
-      const n = i + 1, c = x.c, z = x.z, b = x.b || null;
-      const key = ffKey(c.colour, z), o = s.over[key] || {};
+      // (14 Dec 2026) the row's size line (zt, its set kept when step 2 keeps it), its size without the set (z), its set's count (setN)
+      const n = i + 1, c = x.c, it = ffItem(x.z), zt = it.t, z = it.z, b = x.b || null;
+      const key = ffKey(c.colour, zt), o = s.over[key] || {};
       // (2 Dec 2026, the team) a SKU typed for the row wins; else it is made by itself: {PREFIX}-{COLOR_CODE}-{SMALL}{BIG} (ffAutoSku)
       const mine = o.sku || typed[n - 1] || '', autoBy = mine ? '' : run ? 'run' : skp && skp.kind === 'cs' ? 'cs' : skp ? 'none' : '';
       // (14 Dec 2026) the size as the SKU sees it: + the row's set count, written only when the Copy-from SKU writes its own (sku-size.js)
-      const zk = typeof skzRowSize === 'function' ? skzRowSize(z) : z;
+      const zk = typeof skzRowSize === 'function' ? skzRowSize(z, it.n) : z;
       const auto = mine ? '' : autoBy === 'run' ? run() : autoBy === 'cs' ? skpSku(skp, c, zk) : ffAutoSku(prefix, c, zk);
       // the price: the row's own, else its block's, else the size's, else our basics'; the qty: the row's, else its block's, else the stock box
       // (14 Dec 2026) no SKU because how its size is written must be asked (sku-size.js): the kind of size ('' none)
       const sizeAsk = !mine && !auto && autoBy !== 'run' && zk && typeof skzOf === 'function' ? skzOf(zk).ask || '' : '';
-      rows.push({ key, parent: false, sku: mine || auto, auto: !!auto, autoBy, noCode: !mine && !!c.colour && !ffLine(c.code), sizeAsk, skuSize: zk, colour: c.colour, code: c.code, size: z,
-        shape: textile ? ffShapeOf(z, longW) : '', price: has(o.price) ? o.price : b && has(b.price) ? ffLine(b.price) : (s.price[z.toLowerCase()] != null && s.price[z.toLowerCase()] !== '' ? s.price[z.toLowerCase()] : CL.price || ''),
+      const zp = has(s.price[zt.toLowerCase()]) ? s.price[zt.toLowerCase()] : s.price[z.toLowerCase()];
+      rows.push({ key, parent: false, sku: mine || auto, auto: !!auto, autoBy, noCode: !mine && !!c.colour && !ffLine(c.code), sizeAsk, skuSize: zk, colour: c.colour, code: c.code, size: z, zt, setN: it.n,
+        shape: textile ? ffShapeOf(z, longW) : '', price: has(o.price) ? o.price : b && has(b.price) ? ffLine(b.price) : (zp != null && zp !== '' ? zp : CL.price || ''),
         qty: has(o.qty) ? o.qty : b && has(b.qty) ? ffLine(b.qty) : s.qty, upc: o.upc || '', n, over: o, block: b ? x.bi : undefined });
     });
   }
@@ -1068,6 +1089,14 @@ function ffContent(row) {
     if (typeof fySeatRow === 'function') { try { base = fySeatRow(base, row); } catch (e) { /* as it is */ } }
     // (5 Dec 2026) a row's own set size in its title ("Set of 6" for a size typed "18x18 Set of 6")
     if (!row.parent && typeof cqRowSetN === 'function') { const sn = cqRowSetN(row); if (sn > 1 && /\b(?:set|pack)\s+of\s+\d+\b/i.test(base.title)) base = Object.assign({}, base, { title: base.title.replace(/\b(set|pack)\s+of\s+\d+\b/i, (m, w) => `${w} of ${sn}`) }); }
+    // (14 Dec 2026) …and in its text: the Copy-from SKU's own set ("Set of 2") is this row's ("Set of 4") — only that count, nothing else
+    if (!row.parent && typeof cqRowSetN === 'function' && typeof bkSetIn === 'function') {
+      const sn = cqRowSetN(row), P = typeof skpPattern === 'function' ? skpPattern() : null, mn = P ? bkSetIn(P.exSize) : 0;
+      if (sn > 1 && mn > 1 && sn !== mn) {
+        const re = new RegExp(`\\b(set|pack)(\\s+of\\s+)${mn}\\b`, 'gi'), sw = v => (Array.isArray(v) ? v.map(sw) : typeof v === 'string' ? v.replace(re, (m, w, of) => `${w}${of}${sn}`) : v);
+        base = Object.assign({}, base, { bullets: sw(base.bullets), desc: sw(base.desc), hl: sw(base.hl) });
+      }
+    }
     // (5 Dec 2026) a row's title over 75 (a longer colour / size than the first row's): shortened our way (create-quality.js cqShortenTitle)
     if (!row.parent && typeof cqShortenTitle === 'function' && String(base.title || '').length > 75) { const sh = cqShortenTitle(base.title, typeof TM_MAX === 'number' ? TM_MAX : 74); if (sh.text !== base.title) base = Object.assign({}, base, { title: sh.text, fixed: [...new Set((base.fixed || []).concat(sh.fixed))] }); }
     // (5 Dec 2026) every product type: a row's title under 60 → 60–75 in our format with true words (listing-copy.js cpyTitleRowLong)
@@ -1199,7 +1228,7 @@ function ffTheme(col) {
   const s = ffS();
   let nc = ffColours(s.colours).length, nz = ffSizes(s.sizes).length;
   // (11 Dec 2026) Colour + size blocks: what the rows really vary in (2 colours in one size = Color; 1 colour in 3 sizes = Size)
-  if (typeof bkOn === 'function' && bkOn()) { const kids = ffRows().filter(r => !r.parent && !r.imp); nc = new Set(kids.map(r => bkCKey(r.colour)).filter(Boolean)).size; nz = new Set(kids.map(r => bkZKey(r.size)).filter(Boolean)).size; }
+  if (typeof bkOn === 'function' && bkOn()) { const kids = ffRows().filter(r => !r.parent && !r.imp); nc = new Set(kids.map(r => bkCKey(r.colour)).filter(Boolean)).size; nz = new Set(kids.map(r => bkZKey(ffRowZt(r), r.setN)).filter(Boolean)).size; }
   const list = (col && col.valid) || [];
   const parts = v => String(v).toLowerCase().split(/[^a-z]+|(?<=size)(?=colou?r)|(?<=colou?r)(?=size)/).filter(Boolean).map(p => p.replace(/^colou?r(_?name)?$/, 'color').replace(/^size(_?name)?$/, 'size'));
   const exact = want => list.find(v => { const p = parts(v); return p.length === want.length && want.every(w => p.includes(w)); });
@@ -1243,7 +1272,7 @@ function ffCells(row, tpl, plain, parentSku) {
     let v = '';
     if (own != null && own !== '') v = own;
     else if (s.fills[col.name] != null && s.fills[col.name] !== '' && cc.k !== 'sku' && (!row.parent || ffParentFills(tpl, col, cc))) v = s.fills[col.name];
-    else if (!row.parent && s.bySize && s.bySize[col.name] && s.bySize[col.name][String(row.size).toLowerCase()]) v = s.bySize[col.name][String(row.size).toLowerCase()];
+    else if (!row.parent && s.bySize && s.bySize[col.name] && s.bySize[col.name][ffRowZt(row).toLowerCase()]) v = s.bySize[col.name][ffRowZt(row).toLowerCase()];
     // (11 Dec 2026, 3rd) Existing listing under an existing parent: the value most of the family's children of this size have (family-parent.js)
     else if (!row.parent && typeof fpCell === 'function' && fpCell(col, row) != null) v = fpCell(col, row);
     else if (!row.parent && ffBySize(col) && ffSizeMemOf(col.name, row.size)) v = ffSizeMemOf(col.name, row.size);   // (2 Dec 2026) remembered for this size and product type   // one value per size (package, weight)   // typed for the whole file wins (a parent: where Amazon asks it)
@@ -1258,7 +1287,7 @@ function ffCells(row, tpl, plain, parentSku) {
     // (5 Dec 2026) an assorted product: the template's own value for it (Assorted / Multicolor), never the typed word
     else if (cc.k === 'colour') v = typeof cqIsMix === 'function' && cqIsMix(row.colour) ? (col.valid ? ffPick(col, ['Assorted', 'Multicolor', 'Multicolour', 'Multi']) : 'Assorted') : row.colour;
     // (5 Dec 2026) a Size that takes only words (Large, One Size …): the word chosen for this size, never the measurement
-    else if (cc.k === 'size') v = row.parent ? '' : ffSwCol(col) ? ffSwOf(row.size, col.valid) : ffSizeText(row.size) + (typeof cqRowSetN === 'function' && cqRowSetN(row) > 1 && cqSetStyle().sizeForm ? ` (${cqSetStyle().word} of ${cqRowSetN(row)})` : '');
+    else if (cc.k === 'size') v = row.parent ? '' : ffSwCol(col) ? ffSwOf(row.size, col.valid) : !ffLine(row.size) && typeof cqRowSetN === 'function' && cqRowSetN(row) > 1 ? `${cqSetStyle().word || 'Set'} of ${cqRowSetN(row)}` : ffSizeText(row.size) + (typeof cqRowSetN === 'function' && cqRowSetN(row) > 1 && cqSetStyle().sizeForm ? ` (${cqSetStyle().word} of ${cqRowSetN(row)})` : '');
     else if (cc.k === 'shape') v = row.parent ? '' : ffPick(col, [row.shape]);
     else if (cc.k === 'material') v = row.parent ? '' : ffWordsPick(col, ffMaterial(plain, col));
     else if (cc.k === 'fabric') v = !ffTextile() || (row.parent && !ffParentFills(tpl, col, cc)) ? '' : ffMaterial(plain, col);
@@ -1946,7 +1975,7 @@ function ffFillCols(tpl, rows) {
       // (3 Dec 2026) each child's value by its size — shown as "120 / 60 / 60" where the rows differ
       if (!r.parent) { const z = String(r.size).toLowerCase(), p = e.per.get(z) || { label: ffSizeText(r.size), vals: new Set() }; p.vals.add(cells[j]); e.per.set(z, p); }
       if (reds.has(c.i)) e.empty++;
-      if (e.bySize && !r.parent) { const z = String(r.size).toLowerCase(); e.sizes[z] = e.sizes[z] || { label: ffSizeText(r.size), v: cells[j], red: false }; if (reds.has(c.i)) e.sizes[z].red = true; }
+      if (e.bySize && !r.parent) { const z = ffRowZt(r).toLowerCase(); e.sizes[z] = e.sizes[z] || { label: ffItemText(ffRowZt(r)), v: cells[j], red: false }; if (reds.has(c.i)) e.sizes[z].red = true; }
       out.set(c.i, e);
     });
   });
@@ -2122,6 +2151,67 @@ function ffComboClose() {
   const pop = typeof document !== 'undefined' && document.getElementById ? document.getElementById('ffComboPop') : null;
   if (pop) pop.style.display = 'none';
 }
+/* (14 Dec 2026) THE STICKY BOX NEVER COVERS WHAT IS BELOW IT: "Fill for all rows" stays at the top of the screen while the rows scroll (1 Dec
+ * 2026), but once it sticks it folds to its one line — "Fill for all rows · 3 red cells left · Show ▾". "Show" opens it over the rows; a click
+ * or a focus anywhere below it folds it again. It keeps its whole height in the page (the folded part as a gap after it — never as its own
+ * margin, which would stop it sticking near the end of step 3), so nothing below moves
+ * when it folds or opens. It sticks under the app's menu bar when that bar stays at the top. A box focused below it ("Go to the box") is
+ * scrolled clear of it (scroll-margin, styles.css). It stays open while the keyboard is in it, and opens when something inside it is focused
+ * or brought into view (Tab, "Go to the box", the browser's Find). A redraw draws it exactly as it stands (folded, its top, its gap, its own
+ * scroll), and its whole height is measured on a hidden copy out of the page's flow — so a redraw while typing never moves the page
+ * (drive-type: the price and measurement boxes stay put). */
+const FF_FA = { stuck: false, open: false, h: 0, dirty: true, raf: 0, top: 0, gap: 0, st: 0, moved: false };
+// its whole (unfolded) height: a hidden copy beside it, out of the flow, the same width — the box itself is never unfolded to measure
+function ffFaFullH(box) {
+  if (!box.classList.contains('is-fold')) return box.offsetHeight;
+  const c = box.cloneNode(true);
+  c.removeAttribute('id');
+  c.classList.remove('is-fold', 'is-open');
+  if (c.querySelectorAll) c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+  c.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;width:' + box.offsetWidth + 'px';
+  box.parentNode.appendChild(c);
+  const h = c.offsetHeight;
+  c.remove();
+  return h;
+}
+function ffFaStick() {
+  FF_FA.raf = 0;
+  if (typeof document === 'undefined' || !document.getElementById) return;
+  const box = document.getElementById('ffFillAll'), pin = box && box.previousElementSibling, gap = box && box.nextElementSibling;
+  if (!box || !box.getBoundingClientRect || !pin || !pin.hasAttribute || !pin.hasAttribute('data-ff-fapin')) return;
+  const gapOk = !!(gap && gap.hasAttribute && gap.hasAttribute('data-ff-fagap'));
+  let top = 0;
+  try {
+    const side = document.querySelector('.side'), r = side && side.getBoundingClientRect();
+    if (r && getComputedStyle(side).position === 'sticky' && r.top <= 1 && r.width > r.height) top = Math.max(0, Math.round(r.bottom));
+  } catch (e) { top = 0; }
+  box.style.top = top + 'px';
+  FF_FA.top = top;
+  const stuck = pin.getBoundingClientRect().top < top - 1;
+  if (!stuck) FF_FA.open = false;
+  // it sticks while the keyboard is in it (a box inside it being typed in, the page scrolled), or in the same moment its own scroll moved
+  // (something inside it brought into view — that scroll is what made it stick): it stays open — never folded over it
+  else if (!FF_FA.stuck && (FF_FA.moved || ffFaKbIn(box, document.activeElement))) FF_FA.open = true;
+  FF_FA.moved = false;
+  const fold = stuck && !FF_FA.open;
+  // its whole height, measured unfolded (once after each redraw, or when it is unfolded anyway)
+  if (!box.classList.contains('is-fold') || FF_FA.dirty || !FF_FA.h) { FF_FA.h = ffFaFullH(box); FF_FA.dirty = false; }
+  FF_FA.stuck = stuck;
+  const wasFold = box.classList.contains('is-fold');
+  box.classList.toggle('is-stuck', stuck);
+  box.classList.toggle('is-open', stuck && FF_FA.open);
+  box.classList.toggle('is-fold', fold);
+  // folded = its first line: its own scroll back to the top (else the folded line would show the middle of it)
+  if (fold && !wasFold && box.scrollTop) box.scrollTop = 0;
+  if (fold) FF_FA.st = box.scrollTop;
+  FF_FA.gap = fold ? Math.max(0, FF_FA.h - box.offsetHeight) : 0;
+  if (gapOk) gap.style.height = FF_FA.gap + 'px';
+  const tog = box.querySelector('[data-ff="faopen"]');
+  if (tog) tog.textContent = FF_FA.open ? 'Hide ▴' : 'Show ▾';
+}
+// the keyboard in the box, below its folded line (its own header and "Show" button do not count)
+const ffFaKbIn = (box, a) => !!(a && a.nodeType === 1 && a !== box && box.contains(a) && !(a.closest && a.closest('.ff-fa-h')));
+const ffFaSoon = () => { if (typeof requestAnimationFrame === 'function' && !FF_FA.raf) FF_FA.raf = requestAnimationFrame(ffFaStick); };
 function ffFillAllHtml(tpl, rows, F) {
   F = F || ffFillCols(tpl, rows);
   if (!F.cols.length && !F.red) return '';
@@ -2174,11 +2264,20 @@ function ffFillAllHtml(tpl, rows, F) {
     + `<div class="ff-fa-grid" data-ff-auto>${b2b}${S.auto.map(e => item(e, true)).join('')}</div>`
     + (S.opt.length ? `<div class="muted ff-fa-sub">Not asked by Amazon for these rows — empty, fill only if you want</div><div class="ff-fa-grid" data-ff-opt>${S.opt.map(e => item(e, true)).join('')}</div>` : '')
     + '</details>' : '';
-  return `<div class="ff-fillall" id="ffFillAll" data-ff-fillall><div class="ff-fa-h"><b>Fill for all rows</b> <span class="${F.red ? 'err' : 'ff-ok'}" data-ff-redleft>${F.red ? `${F.red} red cell${F.red === 1 ? '' : 's'} left` : '✓ 0 red cells'}</span>`
+  // (14 Dec 2026) folded once it sticks (ffFaStick, after this draw): the state kept across redraws
+  FF_FA.dirty = true;
+  ffFaSoon();
+  // its own scroll (it scrolls itself, 46vh) kept across the redraw — ffAfterDraw puts it back, so a box typed in never moves
+  const faOld = typeof document !== 'undefined' && document.getElementById ? document.getElementById('ffFillAll') : null;
+  FF_FA.st = faOld ? faOld.scrollTop : 0;
+  const fa = FF_FA.stuck ? ` is-stuck${FF_FA.open ? ' is-open' : ' is-fold'}` : '';
+  const faTop = FF_FA.top ? ` style="top:${FF_FA.top}px"` : '', faGap = FF_FA.stuck && !FF_FA.open && FF_FA.gap ? ` style="height:${FF_FA.gap}px"` : '';
+  return `<div class="ff-fa-pin" data-ff-fapin></div><div class="ff-fillall${fa}" id="ffFillAll"${faTop} data-ff-fillall><div class="ff-fa-h"><b>Fill for all rows</b> <span class="${F.red ? 'err' : 'ff-ok'}" data-ff-redleft>${F.red ? `${F.red} red cell${F.red === 1 ? '' : 's'} left` : '✓ 0 red cells'}</span>`
+    + `<button type="button" class="ghost im-b ff-fa-tog" data-ff="faopen" title="Fill for all rows stays at the top folded — open it over the rows">${FF_FA.open ? 'Hide ▴' : 'Show ▾'}</button>`
     + `<small class="muted">only what still needs you — a value here goes to every row (a row's own: click the row); red dot = still empty${F.other ? ` · ${F.other} red cell${F.other === 1 ? '' : 's'} in BR / MX columns stay empty (we sell in the US only)` : ''}</small></div>`
     + (typeof pmFillHtml === 'function' ? pmFillHtml() : '')
     + (S.need.length ? `<div class="ff-fa-grid" data-ff-need-grid>${S.need.map(e => item(e, false)).join('')}</div>` : '<div class="ff-ok" style="font-size:12px;margin:2px 0 4px" data-ff-fa-none>✓ Nothing to fill here</div>')
-    + autoBox + '</div>';
+    + autoBox + `</div><div class="ff-fa-gap" data-ff-fagap${faGap}></div>`;
 }
 // The required columns the family gives no value for (a column of the table: fill all / per row).
 function ffExtraCols(tpl) {
@@ -2451,6 +2550,8 @@ function ffGoBox(name) {
   try { if (tpl.cf) { const S = ffFaSplit(ffFillCols(tpl, ffRows())); where = ['need', 'auto', 'opt'].find(k => S[k].some(x => x.col.name === name)) || ''; } } catch (x) { where = ''; }
   if (where === 'auto' || where === 'opt') FF.open = Object.assign({}, FF.open, { auto: true });
   FF.goBox = name;
+  // (14 Dec 2026) a box of "Fill for all rows" while it is folded at the top: it opens
+  if (FF_FA.stuck && where) FF_FA.open = true;
   ffRedraw();
   if (typeof document !== 'undefined' && document.querySelector) {
     const q = v => String(v).replace(/["\\]/g, '\\$&');
@@ -2891,8 +2992,8 @@ function ffHtml(o) {
   const sizes = typeof bkOn === 'function' && bkOn() ? bkSizesUsed() : ffSizes(s.sizes);
   const inp = (k, v, ph, w) => `<input data-ff-in="${k}" value="${ffEsc(v)}" placeholder="${ffEsc(ph)}" style="width:${w}px">`;
   const listed = (l, w) => l.length ? `${l.length} ${w}${l.length === 1 ? '' : 's'}: ${ffEsc(l.slice(0, 8).join(', '))}${l.length > 8 ? ' …' : ''}` : `no ${w}s yet`;
-  const step2w = `<div class="cn-step"><div class="cn-sh">Prices and stock</div>${ffHelp(`${listed(ffColours(s.colours).map(c => c.colour), 'colour')} · ${listed(sizes.map(ffSizeText), 'size')} — change them in step 2.`)}`
-    + `<div><div class="ff-prices">${sizes.map(z => `<label><span>${ffEsc(ffSizeText(z))}</span><input data-ff-price="${ffEsc(z.toLowerCase())}" value="${ffEsc(s.price[z.toLowerCase()] || '')}" placeholder="${ffEsc(CL.price || '0.00')}" style="width:70px"></label>`).join('') || '<span class="muted">sizes first (step 2)</span>'}</div>`
+  const step2w = `<div class="cn-step"><div class="cn-sh">Prices and stock</div>${ffHelp(`${listed(ffColours(s.colours).map(c => c.colour), 'colour')} · ${listed(sizes.map(ffItemText), 'size')} — change them in step 2.`)}`
+    + `<div><div class="ff-prices">${sizes.map(z => `<label><span>${ffEsc(ffItemText(z))}</span><input data-ff-price="${ffEsc(z.toLowerCase())}" value="${ffEsc(s.price[z.toLowerCase()] || '')}" placeholder="${ffEsc(CL.price || '0.00')}" style="width:70px"></label>`).join('') || '<span class="muted">sizes first (step 2)</span>'}</div>`
     + `<div class="cn-row"><label>Fulfilment <select data-ff-in="fulfil"><option value="">— choose —</option><option value="FBA"${ffFulfil() === 'FBA' ? ' selected' : ''}>FBA — Amazon ships</option><option value="FBM"${ffFulfil() === 'FBM' ? ' selected' : ''}>FBM — we ship</option></select></label>${ffFulfil() ? '' : (ffFulfilOurs() ? ` <button type="button" class="ghost im-b" data-ff="fulfil" data-ff-v="${ffFulfilOurs()}">Apply default: ${ffFulfilOurs()} (most of our ${ffEsc(CL.brandName || CL.brand)} listings)</button>` : ' <span class="cw-fill">fill this</span>')}`
     + `${ffFulfil() === 'FBM' ? `<label>Quantity ${inp('qty', s.qty, '0', 60)}</label>` : ''}<label class="ff-chk"><input type="checkbox" data-ff-in="exempt"${s.exempt ? ' checked' : ''}> No UPC (GTIN-exempt)</label></div></div></div>`;
   const step2 = `<div class="cn-step"><div class="cn-sh">2 · Colours × sizes</div>${ffHelp('One colour per line ("Natural Sage = 305" gives it its own design code for {DESIGN}); one size per line — kept exactly as typed.')}`
@@ -2995,7 +3096,8 @@ function ffRedraw() {
 function ffAfterDraw() {
   if (typeof document === 'undefined' || !document.getElementById) return;
   const fa = document.getElementById('ffFillAll');
-  if (fa && typeof getComputedStyle === 'function') { const side = document.querySelector('.side'); const top = side && getComputedStyle(side).position === 'sticky' ? Math.round(side.getBoundingClientRect().height) : 0; fa.style.top = top + 'px'; }
+  // (14 Dec 2026) "Fill for all rows": its own scroll back, then stuck / folded / its top set now — before the type guard measures the box typed in
+  if (fa) { if (FF_FA.st) fa.scrollTop = FF_FA.st; ffFaStick(); }
   const vt = document.getElementById('ffVt');
   if (vt && FF.scroll) { vt.scrollTop = FF.scroll; ffPaint(); }
 }
@@ -3062,6 +3164,7 @@ function ffClick(el) {
   if (act === 'usev' || act === 'applydef') { ffS().fills[el.dataset.ffC] = el.dataset.ffV; if (typeof tpwChosen === 'function') tpwChosen(el.dataset.ffC, el.dataset.ffV); return ffChanged(true); }
   // (12 Dec 2026, 3rd) a red line's box: open the fold it is in, then the box itself (focused, in view)
   if (act === 'gobox') return ffGoBox(el.dataset.ffC);
+  if (act === 'faopen') { FF_FA.open = !FF_FA.open; ffFaStick(); return null; }
   if (act === 'fulfil') { ffS().fulfil = el.dataset.ffV; return ffChanged(true); }
   if (act === 'mkskus') { ffMakeSkus(); return ffChanged(true); }
   // (9 Dec 2026) the SKU sequence: Apply the Starting SKU to every child row; continue a SKU typed by hand for the rows below it
@@ -3132,6 +3235,27 @@ if (typeof document !== 'undefined' && document.addEventListener) {
     } else if (e.key === 'Escape' && st) { e.preventDefault(); t.value = t.defaultValue; ffComboClose(); }
   });
   document.addEventListener('scroll', e => { if (FF.combo && !(e.target && e.target.id === 'ffComboPop')) ffComboPaint(); }, true);
+  // (14 Dec 2026) the sticky "Fill for all rows": folded once it sticks; a click or a focus outside it folds it again
+  document.addEventListener('scroll', e => {
+    const t = e && e.target;
+    if (t && t.id === 'ffFillAll') {
+      // something inside the folded box brought into view (a script's scrollIntoView, the browser's Find): it opens; its own scroll kept
+      if (t.classList.contains('is-fold')) { if (Math.abs(t.scrollTop - FF_FA.st) > 1) { FF_FA.open = true; FF_FA.st = t.scrollTop; ffFaStick(); } }
+      else { if (Math.abs(t.scrollTop - FF_FA.st) > 1) FF_FA.moved = true; FF_FA.st = t.scrollTop; }
+      return;
+    }
+    ffFaSoon();
+  }, { capture: true, passive: true });
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', () => { FF_FA.dirty = true; ffFaSoon(); });
+  // a click or a focus below it folds it; the keyboard moving into it while folded (Tab, "Go to the box") opens it
+  const ffFaOut = e => {
+    const box = document.getElementById('ffFillAll'), t = e.target;
+    if (!box || !t || t.nodeType !== 1) return;
+    if (box.contains(t)) { if (e.type === 'focusin' && FF_FA.stuck && !FF_FA.open && ffFaKbIn(box, t)) { FF_FA.open = true; ffFaStick(); } return; }
+    if (FF_FA.open) { FF_FA.open = false; ffFaStick(); }
+  };
+  document.addEventListener('pointerdown', ffFaOut, true);
+  document.addEventListener('focusin', ffFaOut, true);
   document.addEventListener('scroll', e => { if (e.target && e.target.id === 'ffVt') { FF.scroll = e.target.scrollTop; if (!ffPaint.raf) ffPaint.raf = requestAnimationFrame(() => { ffPaint.raf = 0; ffPaint(); }); } }, true);
   document.addEventListener('keydown', e => {
     const row = e.target && e.target.dataset && e.target.dataset.ffRow !== undefined ? e.target : null;

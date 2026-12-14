@@ -16,20 +16,47 @@
  * so. A colour typed at the top later gets its own block; one taken out leaves its block (an empty block goes, with a note); a colour
  * renamed (one out + one in at once, as while typing) keeps its block and ticks (bkSync, from cwSync).
  * Typed SKUs ("Your own SKUs", line N = row N) follow their colour + size whenever blocks change (bkEdit).
+ * (14 Dec 2026) A SET IS ITS OWN SIZE: "Set of 2" and "Set of 4" (or 20x20 Set of 4 and 20x20 Set of 6) are two sizes everywhere a size is
+ * compared — the family's children skipped, the same pair in two blocks, the family's measurements by size, the sizes we sell in the text;
+ * 60x90 = 90x60 stays one size. A size's key is its size + "#" + its set's count (bkZKey); a count known on one side only never makes two
+ * sizes (bkZSame): the family's 20x20 with no count in its size or title is the same as our 20x20 Set of 4.
  * Nothing is sent anywhere. Every name starts with bk / BK. */
 
 const bkCKey = c => ffLine(c).toLowerCase();
-// a size's key: its numbers smaller first (+ r when round) — 80x120 = 120x80 = "120x80 Inch"; a size with another unit (cm, oz…) as text
-function bkZKey(z) {
-  const t = ffLine(ffValOf(z)).replace(/\((?:pack|set)[^)]*\)|\b(?:pack|set)\s+of\s+\d+/gi, ' ').trim();
-  if (!t) return '';
-  if (/\b(cm|mm|ft|feet|oz|ml|lb)\b/i.test(t)) return t.toLowerCase().replace(/\s+/g, ' ');
-  const n = ffNums(t);
-  if (!n.length) return t.toLowerCase().replace(/\s+/g, ' ');
-  const round = /\b(?:round|dia(?:meter)?)\b|Ø/i.test(t) || (n.length === 1 && !/\bsquare\b/i.test(t));
-  return n.slice().sort((a, b) => a - b).join('x') + (round ? 'r' : '');
+// (14 Dec 2026) a set's count in a size: "Set of 4", "(Pack of 2)", "2 Pack", "4 Pcs", "4 Pieces" → 4 (0: none, and 1 is one item)
+const BK_SET_RE = /\(\s*(?:set|pack)\s+of\s+(\d+)\s*\)|\b(?:set|pack)\s+of\s+(\d+)\b|\b(\d+)\s*-?\s*(?:pack|pk|pcs?|pieces?)\b/i;
+const bkSetIn = z => { const m = String(z || '').match(BK_SET_RE); const n = m ? Number(m[1] || m[2] || m[3]) : 0; return n > 1 ? n : 0; };
+// …in a title: not a set that comes WITH the product ("Tablecloth with Set of 4 Napkins")
+const bkSetInTitle = t => { const m = String(t || '').match(/(?<!\b(?:with|and|plus|includes?|including)\s+(?:a\s+)?)\b(?:set|pack)\s+of\s+(\d+)\b/i); const n = m ? Number(m[1]) : 0; return n > 1 ? n : 0; };
+// a size without its set's words: "20x20 (Set of 4)" → "20x20", "Set of 2" → ""
+const bkSetOff = z => ffLine(String(z || '').replace(new RegExp(BK_SET_RE.source, 'gi'), ' ').replace(/\(\s*\)/g, ' ').replace(/[\s,;–-]+$/, ''));
+// a size's key: its numbers smaller first (+ r when round) — 80x120 = 120x80 = "120x80 Inch"; a size with another unit (cm, oz…) as text;
+// + "#" + its set's count (the size's own, else n): "Set of 2" → "#2", "20x20 (Set of 4)" → "20x20#4"
+function bkZKey(z, n) {
+  const raw = ffLine(ffValOf(z)), t = bkSetOff(raw), c = bkSetIn(raw) || (Number(n) > 1 ? Number(n) : 0), set = c ? '#' + c : '';
+  if (!t) return set;
+  if (/\b(cm|mm|ft|feet|oz|ml|lb)\b/i.test(t)) return t.toLowerCase().replace(/\s+/g, ' ') + set;
+  const nums = ffNums(t);
+  if (!nums.length) return t.toLowerCase().replace(/\s+/g, ' ') + set;
+  const round = /\b(?:round|dia(?:meter)?)\b|Ø/i.test(t) || (nums.length === 1 && !/\bsquare\b/i.test(t));
+  return nums.slice().sort((a, b) => a - b).join('x') + (round ? 'r' : '') + set;
 }
-const bkFk = (colour, size) => bkCKey(ffValOf(colour)) + '|' + bkZKey(size);
+// a key's size and its set's count; two keys are ONE size when the sizes match and the counts do — a count known on one side only matches
+const bkZCore = k => String(k || '').replace(/#\d+$/, '');
+const bkZCnt = k => { const m = String(k || '').match(/#(\d+)$/); return m ? Number(m[1]) : 0; };
+const bkZSame = (a, b) => bkZCore(a) === bkZCore(b) && (!bkZCnt(a) || !bkZCnt(b) || bkZCnt(a) === bkZCnt(b));
+const bkFk = (colour, size, n) => bkCKey(ffValOf(colour)) + '|' + bkZKey(size, n);
+/** The family's child of this colour + size line (step 2's line: its set's count read as ffItem does) — null none. A child whose count is not
+ *  known (no "Set of N" in its size or its title) is the same as a line of that size with any count, and the other way round. */
+function bkFamHit(fam, colour, line) {
+  if (!fam || !fam.size) return null;
+  const it = typeof ffItem === 'function' ? ffItem(line) : { z: line, n: 0 };
+  const fk = bkFk(colour, it.z, it.n);
+  if (fam.has(fk)) return fam.get(fk);
+  const ck = bkCKey(ffValOf(colour)) + '|', zk = fk.slice(ck.length);
+  for (const [k, m] of fam) if (k.startsWith(ck) && bkZSame(k.slice(ck.length), zk)) return m;
+  return null;
+}
 const bkEsc = s => ffEsc(s);
 // the switch: blocks only for colours × sizes typed (not one SKU, not rows from the stock file)
 const bkOn = () => { const s = ffS(); return !!s.bkOn && !CL.oneSku && !(typeof sfRows === 'function' && sfRows().length); };
@@ -51,13 +78,15 @@ function bkFamily() {
   if (!k) return new Map();
   if (BK_FAM.k === k) return BK_FAM.v;
   const b = CL.brand, ps = CL.parentSku, pa = CL.parentAsin, out = new Map();
-  const add = (sku, colour, size) => {
+  const add = (sku, colour, size, title) => {
     const c = ffLine(ffValOf(colour)), z = ffLine(ffValOf(size));
     if (!sku || (!c && !z)) return;
-    const fk = bkFk(c, z);
-    if (!out.has(fk)) out.set(fk, { sku: String(sku), colour: c, size: z });
+    // (14 Dec 2026) its set's count: its size's own ("Set of 2"), else its title's ("… Napkins 20x20 Inch Set of 4")
+    const n = bkSetIn(z) || bkSetInTitle(ffValOf(title));
+    const fk = bkFk(c, z, n);
+    if (!out.has(fk)) out.set(fk, { sku: String(sku), colour: c, size: z, n });
   };
-  const fromM = m => { if (m && m.sku && m.lvl !== 'parent') add(m.sku, (m.va || {}).color, (m.va || {}).size); };
+  const fromM = m => { if (m && m.sku && m.lvl !== 'parent') add(m.sku, (m.va || {}).color, (m.va || {}).size, m.t || (m.va || {}).item_name); };
   const get = sku => (typeof lmGet === 'function' ? lmGet(sku, b) : null);
   try {
     if (ps && typeof LM !== 'undefined' && LM.list && LM.list[b] && (typeof lmOk !== 'function' || lmOk(b))) LM.list[b].forEach((raw, sku) => { if (raw && raw.psku === ps) fromM(get(sku)); });
@@ -66,7 +95,7 @@ function bkFamily() {
   (CL.fyRead || []).forEach(fromM);
   // the copied SKU itself is one of the family (a listing alone too)
   const self = get(CL.cloned);
-  if (self) fromM(self); else add(CL.cloned, CL.srcColour, CL.srcSize);
+  if (self) fromM(self); else add(CL.cloned, CL.srcColour, CL.srcSize, CL.title);
   BK_FAM.k = k; BK_FAM.v = out;
   return out;
 }
@@ -79,7 +108,7 @@ function bkPlan() {
   const noC = !cols.length, noZ = !zs.length;
   if (noC) cols = [{ colour: '', code: '' }];
   if (noZ) zs = [''];
-  const cBy = new Set(cols.map(c => bkCKey(c.colour))), zBy = new Set(zs.map(bkZKey));
+  const cBy = new Set(cols.map(c => bkCKey(c.colour))), zBy = new Set(zs.map(z => bkZKey(z)));
   const seen = new Map(), combos = [], blocks = [];
   (s.blocks || []).forEach((b, bi) => {
     const ck = new Set(b.colours || []), zk = new Set(b.sizes || []);
@@ -89,8 +118,8 @@ function bkPlan() {
     const empty = (noC && noZ) || (!bc.length && !bz.length) ? 'both' :!bc.length ? 'colour' : !bz.length ? 'size' : '';
     const info = { b, bi, colours: bc, sizes: bz, gone, empty, rows: [], dup: [], fam: [] };
     if (!empty) bc.forEach(c => bz.forEach(z => {
-      const fk = bkFk(c.colour, z);
-      if (fam.has(fk)) info.fam.push({ c, z, m: fam.get(fk) });
+      const fk = bkFk(c.colour, z), hit = bkFamHit(fam, c.colour, z);
+      if (hit) info.fam.push({ c, z, m: hit });
       else if (seen.has(fk)) info.dup.push({ c, z, at: seen.get(fk) });
       else { seen.set(fk, bi); const x = { c, z, bi, b, key: ffKey(c.colour, z) }; info.rows.push(x); combos.push(x); }
     }));
@@ -102,7 +131,7 @@ function bkPlan() {
 const bkSkipped = () => { if (typeof ffRows === 'function') ffRows(); return (FF.memo && FF.memo.skipped) || []; };
 // the sizes the rows use, in the order typed (step 3's "Prices and stock")
 function bkSizesUsed() {
-  const used = new Set(ffRows().filter(r => !r.parent && !r.imp).map(r => bkZKey(r.size)));
+  const used = new Set(ffRows().filter(r => !r.parent && !r.imp).map(r => bkZKey(r.zt != null ? r.zt : r.size)));
   return bkSizesAll().filter(z => used.has(bkZKey(z)));
 }
 
@@ -201,7 +230,7 @@ function bkToggle(id, kind, key) {
   });
 }
 function bkAllSizes(id) {
-  bkEdit(() => { const b = bkBlock(id); if (!b) return; const all = bkSizesAll().map(bkZKey); b.sizes = b.sizes.length === all.length && all.every(k => b.sizes.includes(k)) ? [] : all; });
+  bkEdit(() => { const b = bkBlock(id); if (!b) return; const all = bkSizesAll().map(z => bkZKey(z)); b.sizes = b.sizes.length === all.length && all.every(k => b.sizes.includes(k)) ? [] : all; });
 }
 /** The colours at the top changed (cwSync): one taken out and one typed at once is the same colour renamed ("Gren" → "Green": its block and
  *  ticks stay); a colour typed later → its own block (no size ticked); a colour taken out → out of its block, and a block left with no colour

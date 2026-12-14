@@ -93,7 +93,8 @@ function cwSync() {
   const cols = N.colours.map(x => x.split(/\s*=\s*/)[0]);
   const sizes = N.sizes.slice();                     // (2 Dec 2026) each size as typed (60x90 stays 60x90) — its set apart
   CL.colour = cols[0] ? (typeof lrCaps === 'function' ? lrCaps(cols[0]) : cols[0]) : '';
-  CL.size = sizes[0] || '';
+  // (14 Dec 2026) a line kept with its set ("Set of 2", "20x20 Set of 4"): the size without it, else the set itself
+  CL.size = sizes[0] ? ((typeof cqSplitSize === 'function' ? cqSplitSize(sizes[0]).core : '') || sizes[0]) : '';
   CL.price = wb.price;
   if (typeof cnS === 'function') Object.assign(cnS().basics, { pt: CL.pt || '', product: N.product, material: wb.material, colour: cols[0] || '', size: sizes[0] || '', design: wb.design, print: wb.print, price: wb.price, pack: N.pack });
   // one SKU: the first colour and the first size only (the same steps; Sellora says so in step 2)

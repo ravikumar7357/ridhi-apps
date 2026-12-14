@@ -48,6 +48,8 @@ setTimeout(() => { console.log('WATCHDOG: stuck at ' + (global.__step || '?')); 
   };
   // a real click on an element of the page (the page's own listeners)
   // a REAL click: the mouse pressed and released at the element's centre (Chrome's own events: mousedown, focus, mouseup, click)
+  // (14 Dec 2026) a click whose element is covered or clipped (the sticky 'Fill for all rows' box) is a failure — never worked around
+  const missed = [];
   const realClick = async sel => {
     const at = () => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
     if (!(await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.scrollIntoView({ block: 'center', behavior: 'instant' }); return true; })()`))) throw new Error('no element ' + sel);
@@ -59,7 +61,7 @@ setTimeout(() => { console.log('WATCHDOG: stuck at ' + (global.__step || '?')); 
     await sleep(200);
     // a point the page itself says is on the element (elementFromPoint), away from its edges (a pressed button moves 1px)
     const pt = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); for (const fy of [0.6, 0.5, 0.7, 0.4, 0.8]) for (const fx of [0.5, 0.35, 0.65]) { const x = b.left + b.width * fx, y = b.top + b.height * fy, h = document.elementFromPoint(x, y); if (h && (h === e || e.contains(h))) return { x, y }; } return { x: b.left + b.width / 2, y: b.top + b.height / 2, miss: true }; })()`);
-    if (pt) { r.x = pt.x; r.y = pt.y; if (pt.miss) console.log('  (no clear point on ' + sel + ')'); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y }); await sleep(120); }
+    if (pt) { r.x = pt.x; r.y = pt.y; if (pt.miss) { missed.push(sel); console.log('  (no clear point on ' + sel + ')'); } await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y }); await sleep(120); }
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', clickCount: 1 });
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', clickCount: 1 });
     await sleep(350);
@@ -192,6 +194,7 @@ setTimeout(() => { console.log('WATCHDOG: stuck at ' + (global.__step || '?')); 
   const all = JSON.parse(await get('http://127.0.0.1:3125/__asked'));
   const sends = all.filter(q => q.method !== 'GET' || !(q.cache || q.lfix === 'get' || q.lfix === 'schema' || q.task === 'status' || q.daily));
   ok('nothing sent to Amazon: every call a GET read (cache, schema, ?lfix=get, AI status)', sends.length === 0, sends.slice(0, 5));
+  ok('every real click landed on its own element — nothing covered it (the sticky \'Fill for all rows\' box folds / opens)', !missed.length, missed);
   ok('no page errors', !errs.length, errs);
   console.log(`\n${pass} passed, ${fail} failed`);
   console.log('PAGE ERRORS:', errs.length ? '\n' + errs.join('\n') : 'none');
