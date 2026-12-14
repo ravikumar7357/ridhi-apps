@@ -338,20 +338,22 @@ function shrRender() {
     if (!st) return '';
     return `<span class="pill ${st.pill}">${esc(st.text)}</span>` + (st.pill ? '' : `<div class="muted" style="font-size:11px;white-space:normal">${esc(r.why)}</div>`);
   };
-  const line = r => '<tr>'
+  const tick = shdCanSend();
+  const line = r => '<tr>' + (tick ? `<td>${r.send > 0 ? `<input type="checkbox" data-shdpick="${esc(r.sku)}"${SHD_PICK.has(shdKey(r.sku)) ? ' checked' : ''} aria-label="Send ${esc(r.sku)} to production">` : ''}</td>` : '')
     + `<td class="frz" style="font-family:ui-monospace,monospace;text-align:left">${esc(obUC(r.sku))}</td>` + ptImgCell(r.sku)
     + `<td style="text-align:left">${fgtItemName(r.master)}<span class="muted"> ${fgtItemWhat(r.master)}</span></td>`
     + `<td>${shdCellHtml(r)}</td><td class="num">${nf(r.stock)}</td><td class="num">${nf(r.allotted)}</td>`
     + `<td>${r.state ? `<span class="pill ${r.state === 'ready' ? '' : 'pill-low'}">${esc(shdStateText(r))}</span> ` : ''}${status(r)}</td>`
     + `<td>${ask && r.onList ? `<button class="ghost" data-shrask="${esc(r.sku)}" style="padding:2px 9px;font-size:12px">Request</button>` : ''}</td></tr>`;
-  const num = new Set([3, 4, 5]);
-  const head = '<thead><tr>' + ['SKU', 'Image', 'Article', 'Demand', 'In store', 'Allotted', 'Status', ''].map((h, i) => `<th${i === 0 ? ' class="frz"' : (num.has(i) ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead>';
+  const num = new Set([3, 4, 5]), sendable = rows.filter(r => r.send > 0);
+  const head = '<thead><tr>' + (tick ? `<th title="Tick all the SKUs that need making">${sendable.length ? `<input type="checkbox" data-shdpickall="1"${sendable.every(r => SHD_PICK.has(shdKey(r.sku))) ? ' checked' : ''} aria-label="Tick all">` : ''}</th>` : '') + ['SKU', 'Image', 'Article', 'Demand', 'In store', 'Allotted', 'Status', ''].map((h, i) => `<th${i === 0 ? ' class="frz"' : (num.has(i) ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead>';
   const none = scope === 'demand' && !all.some(r => r.dem > 0) ? 'No demand yet. Sales adds one with Add demand; choose "All SKUs on the list" to see every SKU that can be shot.'
     : (all.length ? (scope === 'all' ? 'No SKU on the Photoshoot list matches the search.' : 'Nothing here matches. Choose "All SKUs on the list" for the rest.') : 'No SKU is on the Photoshoot list.');
-  $('fgTable').innerHTML = head + '<tbody>' + (rows.map(line).join('') || `<tr><td colspan="8" class="muted" style="padding:16px">${none}</td></tr>`) + '</tbody>';
+  $('fgTable').innerHTML = head + '<tbody>' + (rows.map(line).join('') || `<tr><td colspan="9" class="muted" style="padding:16px">${none}</td></tr>`) + '</tbody>';
   FGI.shown = rows;
   const atShoot = all.reduce((n, r) => n + r.allotted, 0), waiting = shrAll().filter(q => q.status === 'pending').length;
   const dSkus = all.filter(r => r.dem > 0), toMake = all.reduce((n, r) => n + r.make, 0);
+  shdSyncSend();
   shrSay(`${nf(dSkus.length)} SKU(s) with demand · ${nf(toMake)} piece(s) to make · ${nf(atShoot)} piece(s) at the shoot · ${nf(waiting)} request(s) waiting · ${nf(all.length)} SKU(s) can be shot`
     + (found.length > rows.length ? ` · showing the first ${nf(rows.length)} of ${nf(found.length)}: search to find the others` : ''));
   ptImgFill(rows.map(r => r.sku), false, ptImgPatch);
@@ -410,6 +412,12 @@ function shrClick(e) {
   const open = hit('data-shropen'); if (open) return shrOpenDecide(open);
   const back = hit('data-shrback'); if (back) return shrOpenBack(back);
   const ask = hit('data-shrask'); if (ask) return shrOpenAsk(ask);
+  const pk = e.target && e.target.closest ? e.target.closest('[data-shdpick]') : null;
+  if (pk) { const k = shdKey(pk.getAttribute('data-shdpick')); if (pk.checked) SHD_PICK.add(k); else SHD_PICK.delete(k); return shdSyncSend(); }
+  if (hit('data-shdpickall')) {
+    const on = !!e.target.checked, rowsNow = shdScoped(shrSought(shrListRows()), shdScope()).filter(r => r.send > 0);
+    rowsNow.forEach(r => (on ? SHD_PICK.add(shdKey(r.sku)) : SHD_PICK.delete(shdKey(r.sku)))); return renderFgi();
+  }
   const dc = hit('data-shdclose'); if (dc) { const b = e.target.closest('[data-shdclose]'); return shdClose(dc, b.getAttribute('data-shdhow') === 'done' ? 'done' : 'cancelled'); }
 }
 

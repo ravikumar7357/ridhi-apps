@@ -126,10 +126,19 @@ function shdNextOrderNo(dayIso, taken) {
 }
 const shdCanSend = () => !spIsVendor() && !!(ME.admin || shrCanDecide());
 const shdSendRows = () => shrListRows().filter(r => r.send > 0);
+/** The SKUs ticked on the screen (Ravi, 14 Dec: pick which items production should make, then send). */
+const SHD_PICK = new Set();
+const shdKey = sku => shpHoldKey(sku);
+/** The ticked SKUs that still have pieces to send. */
+const shdPicked = () => shdSendRows().filter(r => SHD_PICK.has(shdKey(r.sku)));
+function shdSyncSend() {
+  const el = $('shdSend'); if (!el) return;
+  const n = shdPicked().length; el.textContent = n ? `Send ${nf(n)} to production` : 'Send to production';
+}
 async function shdSend() {
   if (!shdCanSend()) return shrSay('Only the store team or an admin can send photoshoot demand to production.', true);
-  const rows = shdSendRows();
-  if (!rows.length) return shrSay('Nothing to send: every SKU with demand is in store, or already on an order.', true);
+  const rows = shdPicked();
+  if (!rows.length) return shrSay(shdSendRows().length ? 'Tick the SKUs production should make (the box at the start of the row), then press Send to production.' : 'Nothing to send: every SKU with demand is in store, or already on an order.', true);
   const now = new Date().toISOString(), day = now.slice(0, 10);
   const taken = new Set((PTG.ob || []).map(r => r && r.orderNo).filter(Boolean));
   (typeof SOX !== 'undefined' && SOX.rows || []).forEach(o => { if (o && o._id) taken.add(o._id); });
@@ -150,6 +159,7 @@ async function shdSend() {
   catch (e) { console.warn('Photoshoot demand: send to production failed —', e); return shrSay('Could not send to production. Nothing was sent. Try again.', true); }
   recs.forEach(r => { if (!(PTG.ob || []).some(x => x && x.id === r.id)) PTG.ob.push(r); });
   Object.keys(patch).filter(k => k.startsWith(SHD_PATH + '/')).forEach(k => shdKeep(patch[k]));
+  rows.forEach(r => SHD_PICK.delete(shdKey(r.sku)));
   renderFgi();
   shrSay(`${orderNo}: ${nf(total)} piece(s) of ${nf(rows.length)} SKU(s) sent to production. It shows on the AMZ board of the Order Console.`);
 }
