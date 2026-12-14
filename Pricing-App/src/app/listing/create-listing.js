@@ -462,9 +462,14 @@ function clSkuSuggest() {
   const skp = typeof skpPattern === 'function' ? skpPattern() : null;
   if (skp && skp.kind === 'run' && !skpPfxTyped()) { const sku = skpRunner(skp, new Set())(); if (sku) return { sku, why: `built like ${CL.src}: a running number ${skpLabel(skp)} (last ${skp.lastSku})`, taken: clTaken(sku) }; }
   if (!CL.colour || !CL.size) return null;
+  // (14 Dec 2026) the size written EXACTLY the way the Copy-from SKU writes its own (sku-size.js): one it cannot show is asked in step 3 —
+  // no suggestion until then (never our Round sizes code by itself: RTCR296-60 → 90 Round is RTCR296-90)
+  const zSku = typeof skzRowSize === 'function' ? skzRowSize(CL.size) : CL.size;
+  const zz = typeof skzOf === 'function' ? skzOf(zSku) : null;
+  if (zz && zz.ask) return null;
   if (skp && skp.kind === 'cs' && typeof skpSku === 'function') {
     const c = clColourCode(CL.colour);
-    const sku = c ? skpSku(skp, { colour: CL.colour, code: c }, CL.size) : '';
+    const sku = c ? skpSku(skp, { colour: CL.colour, code: c }, zSku) : '';
     if (sku) return { sku, why: `built like ${CL.src}: prefix + colour code ${c} + “-” + size (the dash rule)`, taken: clTaken(sku) };
   }
   const F = clF();
@@ -481,8 +486,10 @@ function clSkuSuggest() {
       // the new size in the same order the old one was written in the SKU (smaller first when it was)
       const smallFirst = old.length === 1 || f === old.slice().sort((x, y) => x - y).join('');
       const n = F.round ? [F.nums[0]] : F.nums.slice().sort((x, y) => (smallFirst ? x - y : y - x));
-      // (2 Dec 2026) a round size: our code for it (60 → 4R …), the diameter never twice
-      const code = F.round && typeof ffRoundCode === 'function' ? ffRoundCode(F.nums[0]) : n.join('');
+      // (2 Dec 2026) a round size: one number, never the diameter twice — (14 Dec 2026) written like the copied SKU writes its own: our
+      // Round sizes code only when it holds one (RTC305-6R), else the number (RTCR296-60 → 90); read by sku-size.js when it can be
+      const tableUsed = oldRound && typeof ffRoundCode === 'function' && f === ffRoundCode(old[0]) && f !== String(old[0]);
+      const code = zz && zz.code && zz.src && zz.src.from !== 'rule' ? zz.code : F.round ? (tableUsed ? ffRoundCode(F.nums[0]) : String(F.nums[0]).replace('.', '')) : n.join('');
       // (11 Dec 2026, 3rd) a new SKU: no "-" after the prefix (RTC-211-6090's family → RTC211-…)
       const made = src.slice(0, m.index + m[1].length) + code + src.slice(m.index + m[0].length), sku = typeof ffSkuNew === 'function' ? ffSkuNew(made) : made;
       if (made !== src) return { sku, why: `the family's pattern: ${src} is ${CL.srcSize}`, taken: clTaken(sku) };

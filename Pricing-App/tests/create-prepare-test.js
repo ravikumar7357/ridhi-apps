@@ -140,10 +140,16 @@ const cardOf = (h, f) => { const i = h.indexOf(`data-cl-ai="${f}"`); if (i < 0) 
     const sg2 = C.clSkuSuggest();
     ok('…a size the family already has (60x90 → RTC211-6090) is warned: "already a listing of ours"', sg2.sku === 'RTC211-6090' && sg2.taken && /already a listing of ours/.test(html(C)), JSON.stringify(sg2));
     L.size = '70 Round';
-    ok('…a round size: RTC211-70, shape Round', C.clSkuSuggest().sku === 'RTC211-70' && C.clAttributes().item_shape[0].value === 'Round');
-    // (2 Dec 2026) round: our code for the diameter (60 Round → 4R), never the diameter twice
+    // (14 Dec 2026) the copied SKU writes 120x80 — it cannot show how a ROUND size is written: asked once in step 3 (sku-size.js), never
+    // our Round sizes code by itself; no suggestion until then
+    ok('…a round size the copied SKU cannot show: no suggestion yet (asked in step 3); shape Round', C.clSkuSuggest() === null && C.skzOf('70 Round').ask === 'round' && C.clAttributes().item_shape[0].value === 'Round', JSON.stringify(C.clSkuSuggest()));
+    C.skzPick('round', { t: 'N', pre: '', suf: '', sel: 'two', ord: 'asc', sep: '', dec: 'drop', one: false, cnt: null }, '70 Round');
+    ok('…answered "the number": RTC211-70', (C.clSkuSuggest() || {}).sku === 'RTC211-70', JSON.stringify(C.clSkuSuggest()));
+    // (2 Dec 2026) round: our code for the diameter (60 Round → 4R), never the diameter twice — now only when it is the answer chosen
+    C.skzPick('round', { t: 'T' }, '60 Round');
     L.size = '60 Round';
-    ok('…60 Round: RTC211-4R (our round code); 120 Round: RTC211-120 (never RTC211-120120)', C.clSkuSuggest().sku === 'RTC211-4R' && (L.size = '120 Round', C.clSkuSuggest().sku === 'RTC211-120'), C.clSkuSuggest().sku);
+    ok('…answered "our Round sizes code": 60 Round → RTC211-4R; 120 Round → RTC211-120 (never RTC211-120120)', (C.clSkuSuggest() || {}).sku === 'RTC211-4R' && (L.size = '120 Round', (C.clSkuSuggest() || {}).sku === 'RTC211-120'), JSON.stringify(C.clSkuSuggest()));
+    C.skzForget('round');
     L.size = '54x54';
   }
 

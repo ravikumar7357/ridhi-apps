@@ -70,6 +70,7 @@ listing/row-text.js
 listing/text-model.js
 listing/family-parent.js
 listing/template-words.js
+listing/sku-size.js
 listing/sku-pattern.js
 listing/create-wizard.js
 research/keywords.js

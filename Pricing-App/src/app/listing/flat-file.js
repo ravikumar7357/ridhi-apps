@@ -575,7 +575,9 @@ function ffLB(size) {
 }
 /* (2 Dec 2026) ROUND SIZES IN SKUs — our stock file's own codes: the diameter is never repeated (never CPC305-120120). 60 Round → 4R,
  * 90 → 6R, 110 → 8R, 132 → 12R, 72 → 72, 120 → 120; a diameter not in the list: its number. Editable in the SKUs step ("Round sizes"),
- * kept with the draft and remembered in this browser. */
+ * kept with the draft and remembered in this browser.
+ * (14 Dec 2026) USED ONLY WHEN THE COPY-FROM SKU ITSELF WRITES ITS SIZE IN THESE CODES (RTC305-6R), or its family does, or it is the answer
+ * chosen in step 3 — never by itself: RTCR296-60 writes 60 Round as "60", so 90 Round is RTCR296-90 (sku-size.js skzOf). */
 const FF_ROUND_DEF = '60=4R, 90=6R, 110=8R, 132=12R, 72=72, 120=120';
 const FF_ROUND_KEY = 'sellora.ff.round';
 function ffRoundMap(text) {
@@ -740,8 +742,11 @@ const ffPrefixOf = () => ffLine(ffS().prefix) || ffPrefixDef();
 function ffAutoSku(prefix, c, size) {
   const code = ffLine((c && c.code) || '');
   if (c && c.colour && !code) return '';
-  const rc = ffRoundCodeOf(size || '');
-  const sz = rc || ffSizeCode(size, ffPt());
+  // (14 Dec 2026) the size written the way the Copy-from SKU writes its own (sku-size.js skzOf) — no Copy-from SKU: rectangles, squares and
+  // one-number sizes by our rule (60x140 → 60140); a round size, a set or a size word as answered once in step 3 — no SKU until then
+  const z = ffLine(size || '');
+  const sz = !z ? '' : typeof skzOf === 'function' ? skzOf(z).code : (ffRoundCodeOf(z) || ffSizeCode(z, ffPt()));
+  if (z && !sz) return '';
   return ffSkuNew([ffLine(prefix), code, sz].filter(Boolean).join('-').replace(/\s+/g, ''));     // (11 Dec 2026, 3rd) RTC305-60140, CPC1691
 }
 /* (5 Dec 2026) THE SIZE IN A SKU, learned from our SKUs of the type (both brands, the listing cache): which numbers (all, or the two biggest
@@ -916,7 +921,7 @@ function ffRows() {
   const s = ffS();
   const blocks = typeof bkOn === 'function' && bkOn();
   const famK = typeof bkFamKey === 'function' ? bkFamKey() : '';
-  const k = JSON.stringify([s.colours, s.sizes, s.prefix, s.design, s.pattern, s.parentPattern, s.parentSku, s.skus, s.b2bPct, s.round, s.price, s.qty, s.exempt, s.over, s.fills, s.bySize, s.sizeWord, s.fulfil, CL.price, CL.title, CL.colour, CL.size, CL.parentSku, CL.pt, CL.brand, typeof skpKey === 'function' ? skpKey() : '', CL.wb && CL.wb.product, s.imp && s.imp.at, s.impParent, blocks, blocks ? s.blocks : 0, famK, typeof fpKey === 'function' ? fpKey() : '']);
+  const k = JSON.stringify([s.colours, s.sizes, s.prefix, s.design, s.pattern, s.parentPattern, s.parentSku, s.skus, s.b2bPct, s.round, s.price, s.qty, s.exempt, s.over, s.fills, s.bySize, s.sizeWord, s.fulfil, CL.price, CL.title, CL.colour, CL.size, CL.parentSku, CL.pt, CL.brand, typeof skpKey === 'function' ? skpKey() : '', typeof skzVer === 'function' ? skzVer() : 0, s.setBySize, CL.wb && CL.wb.pack, CL.wb && CL.wb.setN, CL.wb && CL.wb.product, s.imp && s.imp.at, s.impParent, blocks, blocks ? s.blocks : 0, famK, typeof fpKey === 'function' ? fpKey() : '']);
   if (FF.memo.k === k && FF.memo.rows) return FF.memo.rows;
   let skipped = [];
   // a product without colours (or without sizes) still has its rows: the list that is missing counts as one blank value
@@ -970,9 +975,13 @@ function ffRows() {
       const key = ffKey(c.colour, z), o = s.over[key] || {};
       // (2 Dec 2026, the team) a SKU typed for the row wins; else it is made by itself: {PREFIX}-{COLOR_CODE}-{SMALL}{BIG} (ffAutoSku)
       const mine = o.sku || typed[n - 1] || '', autoBy = mine ? '' : run ? 'run' : skp && skp.kind === 'cs' ? 'cs' : skp ? 'none' : '';
-      const auto = mine ? '' : autoBy === 'run' ? run() : autoBy === 'cs' ? skpSku(skp, c, z) : ffAutoSku(prefix, c, z);
+      // (14 Dec 2026) the size as the SKU sees it: + the row's set count, written only when the Copy-from SKU writes its own (sku-size.js)
+      const zk = typeof skzRowSize === 'function' ? skzRowSize(z) : z;
+      const auto = mine ? '' : autoBy === 'run' ? run() : autoBy === 'cs' ? skpSku(skp, c, zk) : ffAutoSku(prefix, c, zk);
       // the price: the row's own, else its block's, else the size's, else our basics'; the qty: the row's, else its block's, else the stock box
-      rows.push({ key, parent: false, sku: mine || auto, auto: !!auto, autoBy, noCode: !mine && !!c.colour && !ffLine(c.code), colour: c.colour, code: c.code, size: z,
+      // (14 Dec 2026) no SKU because how its size is written must be asked (sku-size.js): the kind of size ('' none)
+      const sizeAsk = !mine && !auto && autoBy !== 'run' && zk && typeof skzOf === 'function' ? skzOf(zk).ask || '' : '';
+      rows.push({ key, parent: false, sku: mine || auto, auto: !!auto, autoBy, noCode: !mine && !!c.colour && !ffLine(c.code), sizeAsk, skuSize: zk, colour: c.colour, code: c.code, size: z,
         shape: textile ? ffShapeOf(z, longW) : '', price: has(o.price) ? o.price : b && has(b.price) ? ffLine(b.price) : (s.price[z.toLowerCase()] != null && s.price[z.toLowerCase()] !== '' ? s.price[z.toLowerCase()] : CL.price || ''),
         qty: has(o.qty) ? o.qty : b && has(b.qty) ? ffLine(b.qty) : s.qty, upc: o.upc || '', n, over: o, block: b ? x.bi : undefined });
     });
@@ -2028,7 +2037,9 @@ function ffYouNeed(rows, F) {
   if (impPar.length) out.push(`Parent SKU of ${impPar.join(', ')}`);
   const noCode = [...new Set(kids.filter(r => r.noCode).map(r => r.colour))];
   if (noCode.length) out.push(`colour code of ${noCode.join(', ')} (Step 2)`);
-  if (kids.some(r => !r.imp && !r.sku && !r.noCode)) out.push('Prefix (Change SKUs)');
+  const asks = [...new Set(kids.filter(r => !r.imp && !r.sku && !r.noCode && r.sizeAsk).map(r => (typeof skzShort === 'function' ? skzShort(r.size) : r.size)))];
+  if (asks.length) out.push(`how ${asks.join(', ')} ${asks.length === 1 ? 'is' : 'are'} written in the SKU (step 3)`);
+  if (kids.some(r => !r.imp && !r.sku && !r.noCode && !r.sizeAsk)) out.push('Prefix (Change SKUs)');
   const used = rows.filter(r => r.dup || r.taken).length;
   if (used) out.push(`${plural(used, 'SKU')} already used — change ${used === 1 ? 'it' : 'them'}`);
   const noPrice = new Set(kids.filter(r => !(Number(r.price) > 0) && !(r.imp && r.amzPrice)).map(r => String(r.size).toLowerCase()));
@@ -2250,7 +2261,7 @@ function ffCheck() {
   try { if (typeof cpyFmtFor === 'function' && !hasImp) { const fm = cpyFmtFor({ pt: CL.pt }); if (fm.from === 'default') warns.push({ key: '', sku: '', col: 'Format', msg: `${fm.brand} has no ${fm.cat} listing of ours yet — the format is our default (${fm.count} bullets), please review the text` }); } } catch (e) { /* not said */ }
   rows.forEach(r => {
     // (2 Dec 2026, the team) SKUs are typed: the parent exactly as typed, each child its line of Child SKUs
-    if (!r.sku) E(r, 'SKU', r.parent ? 'No parent SKU — type it under SKUs (exactly as it should be; nothing is added to it)' : r.noCode ? `${r.colour}: add the colour code (e.g. ${r.colour} = 305) — the SKU is made from it` : 'No SKU — type the Prefix, or type the SKU in the row');
+    if (!r.sku) E(r, 'SKU', r.parent ? 'No parent SKU — type it under SKUs (exactly as it should be; nothing is added to it)' : r.noCode ? `${r.colour}: add the colour code (e.g. ${r.colour} = 305) — the SKU is made from it` : r.sizeAsk ? `${typeof skzShort === 'function' ? skzShort(r.size) : r.size}: how should it be written in the SKU? — answer the question in step 3 (SKUs), asked once` : 'No SKU — type the Prefix, or type the SKU in the row');
     else if (/^[-_./]|[-_./]$/.test(r.sku)) E(r, 'SKU', `"${r.sku}" starts or ends with a dash — check the SKU`);
     else if (typeof CL_SKU_RE !== 'undefined' && !CL_SKU_RE.test(r.sku)) E(r, 'SKU', `"${r.sku}": letters, numbers, . _ - / only, at most 40`);
     if (r.dup) E(r, 'SKU', `${r.sku} is in the file more than once`);
@@ -2771,7 +2782,7 @@ function ffPaintHtml(rows, extra, top) {
     const impCell = () => `<span class="sf-asin">${r.asin ? `<b class="ui-mono">${ffEsc(r.asin)}</b> <select data-ff-cell="${ffEsc(r.key)}" data-ff-f="action" aria-label="Listing Action of ${ffEsc(r.sku)}" title="${ffEsc(FF_PF_TIP)}"><option value="partial"${r.action === 'partial' ? ' selected' : ''}>Partial update</option><option value="full"${r.action === 'full' ? ' selected' : ''}>Full update ⚠</option></select>` : '<span class="muted">no ASIN · new listing</span>'}</span>`;
     h += `<div class="ff-tr${r.parent ? ' is-parent' : ''}${FF.sel === r.key ? ' is-sel' : ''}" role="row" tabindex="0" data-ff-row="${ffEsc(r.key)}" data-ff-ix="${i}" style="top:${i * FF_ROW_H}px;${ffGrid(extra)}">`
       // (9 Dec 2026) the SKU cell: the box shrinks, "auto" is a small tag inside the cell — never over the Colour column
-      + `<span class="ff-skuc${r.dup || r.taken || r.noCode ? ' ff-bad' : ''}" title="${r.dup ? 'In the file more than once' : r.taken ? 'Already a listing of ours' : r.noCode ? ffEsc(`${r.colour}: add the colour code (e.g. ${r.colour} = 305)`) : r.auto ? 'Made by itself (Prefix-colour code-size) — type here to use your own' : ''}">${inp('sku', r.sku, 0, r.noCode ? 'colour code?' : '')}${r.auto ? '<small class="muted ff-auto">auto</small>' : ''}</span>`
+      + `<span class="ff-skuc${r.dup || r.taken || r.noCode || r.sizeAsk ? ' ff-bad' : ''}" title="${r.dup ? 'In the file more than once' : r.taken ? 'Already a listing of ours' : r.noCode ? ffEsc(`${r.colour}: add the colour code (e.g. ${r.colour} = 305)`) : r.sizeAsk ? 'How is this size written in the SKU? — answer in step 3' : r.auto ? 'Made by itself (Prefix-colour code-size) — type here to use your own' : ''}">${inp('sku', r.sku, 0, r.noCode ? 'colour code?' : r.sizeAsk ? 'size code?' : '')}${r.auto ? '<small class="muted ff-auto">auto</small>' : ''}</span>`
       + (r.parent ? `<span class="muted">Parent · variation type: ${ffEsc(ffThemeWord(ffTheme((FF.tpl[ffPt()] || { cols: [] }).cols.find(c => ffConcept(c.name).k === 'theme'))))}</span><span></span><span></span><span></span><span></span><span></span>`
         : `<span title="${ffEsc(r.colour)}">${ffEsc(r.colour)}</span><span>${ffEsc(ffSizeText(r.size))}</span><span>${ffEsc(r.shape)}</span><span>${inp('price', r.price, 0, r.amzPrice ? 'now ' + r.amzPrice : '0.00')}</span><span>${inp('qty', r.qty, 0)}</span><span>${r.imp ? impCell() : s.exempt ? '<span class="muted">exempt</span>' : inp('upc', r.upc, 0, '12 digits')}</span>`)
       + extra.map(c => (r.parent ? '<span></span>' : `<span>${c.valid && !ffCmdOnly(c) ? `<select data-ff-cell="${ffEsc(r.key)}" data-ff-f="cell:${ffEsc(c.name)}"><option value="">${ffEsc(s.fills[c.name] || '—')}</option>${c.valid.slice(0, 300).map(v => `<option${((r.over.cells || {})[c.name]) === v ? ' selected' : ''}>${ffEsc(v)}</option>`).join('')}</select>` : inp('cell:' + c.name, (r.over.cells || {})[c.name] || '', 0, s.fills[c.name] || (ffB2bCol(c) ? ffB2bOf(r) : ''))}</span>`)).join('')
@@ -2894,28 +2905,30 @@ function ffHtml(o) {
   // SKU only asked, never part of a child's
   const autoTag = '<small class="muted ff-auto" title="Made by itself: prefix + colour code, then -size (RTC305-60140)">auto</small>';
   const codeMiss = r => `<span class="err">${ffEsc(r.colour)}: add the colour code (e.g. ${ffEsc(r.colour)} = 305)</span>`;
-  const order = kidRows.map((r, i) => `<li>${i + 1}. ${ffEsc([r.colour, ffSizeText(r.size)].filter(Boolean).join(' · ') || 'row ' + (i + 1))} — ${r.sku ? `<span class="ui-mono">${ffEsc(r.sku)}</span>${r.auto ? ' ' + autoTag : ''}${r.newForm ? ' ' + ffUseSkuHtml(r.key, r.newForm) : ''}` : r.noCode ? codeMiss(r) : '<span class="cw-fill">type its SKU</span>'}</li>`).join('')
+  const order = kidRows.map((r, i) => `<li>${i + 1}. ${ffEsc([r.colour, ffSizeText(r.size)].filter(Boolean).join(' · ') || 'row ' + (i + 1))} — ${r.sku ? `<span class="ui-mono">${ffEsc(r.sku)}</span>${r.auto ? ' ' + autoTag : ''}${r.newForm ? ' ' + ffUseSkuHtml(r.key, r.newForm) : ''}` : r.noCode ? codeMiss(r) : r.sizeAsk ? `<span class="err">answer “How should ${ffEsc(typeof skzShort === 'function' ? skzShort(r.size) : r.size)} be written in the SKU?” above</span>` : '<span class="cw-fill">type its SKU</span>'}</li>`).join('')
     // (11 Dec 2026) a colour + size the family already has: greyed, not a row
     + (FF.memo.skipped || []).map(x => `<li class="bk-skipli" data-bk-skiprow>— ${ffEsc([x.c.colour, ffSizeText(x.z)].filter(Boolean).join(' · '))} — already in the family <span class="ui-mono">(${ffEsc(x.m.sku)})</span>, skipped</li>`).join('');
   const pfx = ffPrefixDef();
   // (3 Dec 2026) on screen: the Parent SKU box and the rows with their automatic SKUs; Prefix, Round sizes and Your own SKUs folded under
   // "Change SKUs (advanced)" — open by itself when a child has no SKU (no prefix)
-  const advOpen = (FF.open || {}).adv || kidRows.some(r => !r.sku && !r.noCode);
+  const advOpen = (FF.open || {}).adv || kidRows.some(r => !r.sku && !r.noCode && !r.sizeAsk);
   // (9 Dec 2026) every SKU box: its label ABOVE it, left-aligned (.ff-skf) — nothing floats, a long help line never pushes a box aside.
   // Round sizes only when a row has a round size (a tablecloth's diameter code); the Starting SKU (+ Apply) beside the Parent SKU.
-  const hasRound = kidRows.some(r => ffRoundCodeOf(r.size) && (!ffPt() || FF_ROUND_PT.test(ffPt())));
+  // (14 Dec 2026) …only when a row's size IS written in its codes (the Copy-from SKU, its family or the answer chosen writes them so)
+  const hasRound = kidRows.some(r => (typeof skzOf === 'function' ? skzOf(r.size).table : ffRoundCodeOf(r.size) && (!ffPt() || FF_ROUND_PT.test(ffPt()))));
   const sq = ffSeqPreview(s.startSku, 0);
   const field = (label, sub, box, after, attrs) => `<div class="ff-skf"${attrs || ''}><span class="ff-skf-l">${label}${sub ? ` <small class="muted">${sub}</small>` : ''}</span>${box}${after || ''}</div>`;
   const step3 = `<div class="cn-step"><div class="cn-sh">3 · SKUs</div><div class="ff-sk-grid" data-ff-skgrid>`
     + (typeof fpStep3Html === 'function' ? fpStep3Html() : '')
     + (typeof skpLineHtml === 'function' ? skpLineHtml(rows) : '')                 // (12 Dec 2026, 3rd) the family's SKU pattern (sku-pattern.js)
+    + (typeof skzAskHtml === 'function' ? skzAskHtml(rows) : '')                   // (14 Dec 2026) "How should 90 Round be written in the SKU?" (sku-size.js)
     + (typeof tmWhyHtml === 'function' ? tmWhyHtml() : '')                         // (12 Dec 2026) the model every row's text copies (text-model.js)                     // (11 Dec 2026, 3rd) the existing parent the rows go under
     + (hasPar ? field('Parent SKU', 'exactly as typed — never part of a child SKU', inp('parentSku', parRow ? parRow.sku || '' : s.parentSku || '', 'e.g. ' + (ffParentOffer() || 'RTCMARIGOLD-P'), 200), ffParentAfterHtml(parRow)) : '')
     + (kidRows.length ? field('Starting SKU', 'optional — the rows get it, then +1 each', `<span class="ff-skf-in">${inp('startSku', s.startSku || '', 'e.g. CPCDH-003', 200)}<button type="button" class="${sq.skus.length ? 'sp-main' : 'ghost im-b'}" data-ff="seqapply"${sq.skus.length ? '' : ' disabled'} style="width:auto;padding:3px 14px">Apply</button></span>`, ffSeqLineHtml(sq) + (ffLine(s.startSku) && ffSkuNew(s.startSku) !== ffLine(s.startSku) ? ffUseSkuHtml('start', ffSkuNew(s.startSku)) : ''), ' data-ff-startsku') : '')
     + '</div>'
     + `<div><small class="muted">The rows, in order — their SKUs</small><ol class="muted" style="font-size:11.5px;margin:2px 0;padding-left:4px;list-style:none;max-height:180px;overflow:auto" data-ff-order>${order}</ol></div>`
     + (dups ? `<div style="font-size:11.5px;margin-top:4px"><b class="ff-sq-bad">${dups} SKU${dups === 1 ? '' : 's'} already used — change them</b></div>` : '')
-    + `<details class="ff-adv" data-ff-open="adv"${advOpen ? ' open' : ''}><summary>Change SKUs (advanced)</summary>${ffHelp(`Child SKUs are made by themselves: prefix + colour code, then -size, the smaller number first (RTC + "Amber Gold = 305" + 140x60 → RTC305-60140${hasRound ? '; round sizes by their Round sizes code: 90 Round → RTC305-6R' : ''}). No "-" right after the prefix (RTC148-6090, CPC1691). A SKU on Amazon keeps its own. A Starting SKU, or a SKU you type for a row, is used instead. Every SKU is checked against all our SKUs (both brands) and the rest of the file.`)}`
+    + `<details class="ff-adv" data-ff-open="adv"${advOpen ? ' open' : ''}><summary>Change SKUs (advanced)</summary>${ffHelp(`Child SKUs are made by themselves: prefix + colour code, then -size, the size written exactly the way the Copy-from SKU writes its own (60 Round written "60" → 90 Round is "90"); a size it cannot show is asked once; no Copy-from SKU: the smaller number first (RTC + "Amber Gold = 305" + 140x60 → RTC305-60140${hasRound ? '; round sizes by their Round sizes code: 90 Round → RTC305-6R, as the Copy-from SKU writes them' : ''}). No "-" right after the prefix (RTC148-6090, CPC1691). A SKU on Amazon keeps its own. A Starting SKU, or a SKU you type for a row, is used instead. Every SKU is checked against all our SKUs (both brands) and the rest of the file.`)}`
     + `<div class="ff-sk-grid">${field('Prefix', 'by brand and product', inp('prefix', s.prefix || pfx, pfx || 'RTC', 110))}`
     + (hasRound ? field('Round sizes', 'diameter = SKU code; a diameter not listed: its number', inp('round', s.round || '', ffRoundText(), 300), '', ' data-ff-roundrow') : '') + '</div>'
     + field('Your own SKUs', 'optional — line N = row N; an empty line keeps the automatic one; paste a list', `<textarea data-ff-in="skus" rows="${Math.min(10, Math.max(3, kidRows.length))}" placeholder="leave empty to use the automatic SKUs">${ffEsc(s.skus || '')}</textarea>`, '', ' data-ff-skus')
@@ -3030,6 +3043,8 @@ function ffInput(el) {
 }
 function ffClick(el) {
   const act = el.dataset.ff;
+  // (14 Dec 2026) how a size is written in the SKU: a choice, an own code, Change (sku-size.js) — kept per brand + product type
+  if ((act === 'skzpick' || act === 'skzother' || act === 'skzchange') && typeof skzClick === 'function') { if (!skzClick(act, el.dataset)) return null; FF.memo.k = ''; if (FF.checked) ffCheck(); return ffChanged(true); }
   // (5 Dec 2026) a warning's one-click fix: allow a learned word (the team's list), take the sentence out, take a season name out
   if (act === 'allow' && typeof cpyVocAllow === 'function') return cpyVocAllow(typeof cpyHsBrand === 'function' ? cpyHsBrand() : CL.brandName, CL.pt, el.dataset.ffW).then(() => { FF.memo.k = ''; FF.cmemo.clear(); ffCheck(); return ffRedraw(); });
   if (act === 'drop' || act === 'seasonfix') { ffWarnFix(act, el.dataset); ffCheck(); return ffRedraw(); }

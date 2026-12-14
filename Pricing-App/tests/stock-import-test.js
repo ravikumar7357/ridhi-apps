@@ -76,6 +76,10 @@ const PIC = n => `https://m.media-amazon.com/images/I/cpc043-6r-${n}.jpg`;
 async function setup(o) {
   o = o || {};
   const now = Date.now(), store = o.store ? JSON.parse(JSON.stringify(o.store)) : {}, local = o.local || new Map(), errors = [];   // o.local: this browser's storage kept from another page load
+  // (14 Dec 2026) the team answered once how a ROUND tablecloth size is written in a SKU when the Copy-from SKU cannot show it: our Round
+  // sizes codes (90 Round → 6R) — the way every test written before sku-size.js expects. o.sizeway: false → a browser that never answered
+  // (tests/create-sku-size-test.js); an object → those answers.
+  if (o.sizeway !== false && !local.has('sellora.ff.sizeway')) local.set('sellora.ff.sizeway', JSON.stringify(o.sizeway || Object.fromEntries(['Ridhi', 'Whimsical Corner', 'CPC'].map(b => [`${b}|TABLECLOTH|round`, { st: { t: 'T' }, ex: '90 Round → 6R', at: 1 }]))));
   const meta = { v: 2, kind: 'full', startedAt: IST(now), finishedAt: IST(now), upTo: IST(now), lastFull: { finishedAt: IST(now), brands: ['SP', 'CPC'], gaveUp: [] }, hash: 'h1',
     parts: { listings: { SP: ['lmListings_SP_1_0'], CPC: ['lmListings_CPC_1_0'] }, catalog: { SP: ['lmCatalog_SP_1_0'], CPC: ['lmCatalog_CPC_1_0'] } } };
   const it = (sku, asin, b, pt, x) => Object.assign({ sku, asin, b, pt, t: '', bl: [], d: '', hl: [], kw: '', lvl: 'child', psku: '', theme: '', va: {}, img: {}, iss: [], readAt: now, rAt: now }, x || {});

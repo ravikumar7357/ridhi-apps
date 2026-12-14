@@ -174,6 +174,8 @@ if (require.main === module) (async () => {
       ['60 Round', '90 Inch Round', '110 Round', '132" Round', '72 Round', '120 Round'].map(rs).join());
     ok('…"120x120 Round" and {SIZE}: one code too (CPC305-120, CPC4R-IND, no "-" after the prefix); a diameter not listed: its number (70 Round → 70); rectangles unchanged',
       rs('120x120 Round') === 'CPC305-120' && C.ffSku('{PREFIX}-{SIZE}-{COLOR_CODE}', { prefix: 'CPC', size: '60 Round', colour: 'Indigo' }) === 'CPC4R-IND' && rs('70 Round') === 'CPC305-70' && rs('120x80') === 'CPC305-12080' && rs('54x54') === 'CPC305-5454' && rs('10.5 oz') === 'CPC305-105');
+    // (14 Dec 2026) the box shows only while round sizes ARE written in its codes: here the team's answer for round sizes (sku-size.js)
+    C.skzPick('round', { t: 'T' }, '90 Round'); C.getFF().memo.k = '';
     ok('…the "Round sizes" box in the SKUs step, our codes as its placeholder', /data-ff-in="round" value="" placeholder="60=4R, 90=6R, 110=8R, 132=12R, 72=72, 120=120"/.test(C.ffHtml()));
     C.ffInput({ dataset: { ffIn: 'round' }, value: '60=4R, 70=5R, 120=10R', type: 'text' }); C.ffMakeSkus();     // Make SKUs for me again
     ok('…edited ("70=5R, 120=10R"): 70 Round → CPC305-5R, 120 Round → CPC305-10R; the rows follow', rs('70 Round') === 'CPC305-5R' && rs('120 Round') === 'CPC305-10R' && (C.getFF().memo.k = '', C.ffRows().find(r => r.size === '70 Round').sku.endsWith('-5R')), rs('70 Round'));
