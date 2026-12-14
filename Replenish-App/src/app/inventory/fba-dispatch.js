@@ -218,6 +218,7 @@ function renderFba() {
       <div class="metric"><div class="v" style="color:var(--accent)">${nf(sum('shipped', s => s.open))}</div><div class="l">Shipped · ${nf(cnt('shipped'))}</div></div>
       <div class="metric"><div class="v">${nf(all.filter(s => s.st !== 'sheet').reduce((t, s) => t + s.returned, 0))}</div><div class="l">Returned to the store</div></div>
     </div></div>`;
+  if (typeof fboRender === 'function') fboRender();
 
   if (on) fbvFillBrands();
   const rows = fbaRows();

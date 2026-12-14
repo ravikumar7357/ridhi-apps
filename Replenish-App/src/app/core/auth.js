@@ -318,6 +318,8 @@ onAuthStateChanged(auth, async user => {
         if (typeof fgNewPageSaveFlag === 'function') fgNewPageSaveFlag(!(d && (d.fgNewPage === false || d.fgNewPage === 0 || d.fgNewPage === '0' || d.fgNewPage === 'off')));   // on unless switched off (1 Dec)
         /* ...and the Printer Ledger screen's switch (inventory/printer-ledger.js), also from the next page load; on unless config/flags.printerLedger is explicitly false (Ravi, 3 Dec). */
         if (typeof plgSaveFlag === 'function') plgSaveFlag(!(d && d.printerLedger === false));
+        /* ...and the FBA On the way strip (inventory/fba-onway.js), also from the next page load: true on, false off, missing = the default (on for the test website, off on live) (Ravi, 14 Dec). */
+        if (typeof fboSaveFlag === 'function') fboSaveFlag(d && (d.fbaOnway === true || d.fbaOnway === 1 || d.fbaOnway === '1' || d.fbaOnway === 'on') ? '1' : d && (d.fbaOnway === false || d.fbaOnway === 0 || d.fbaOnway === '0' || d.fbaOnway === 'off') ? '0' : '');
         if (typeof plcSaveFlag === 'function') plcSaveFlag(!(d && d.printerLedgerCard === false));   // on unless explicitly false (Ravi, 3 Dec)
         if (typeof b2bpsSaveFlag === 'function') b2bpsSaveFlag(!(d && d.printerLedgerOrders === false));   // on unless explicitly false (Ravi, 5 Dec)
         if (typeof pslSaveFlag === 'function') pslSaveFlag(!(d && d.printerLedgerLines === false));   // on unless explicitly false (Ravi, 5 Dec)
