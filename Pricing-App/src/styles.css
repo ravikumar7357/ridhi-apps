@@ -5624,6 +5624,10 @@
   .ff-fa-per{font-size:11.5px;color:var(--ink);word-break:break-word}.ff-fa-sub{font-size:11.5px;margin:8px 0 4px}
   /* (9 Dec 2026) Fill for all rows: a note UNDER its box (never in the label line, never over the box); the searchable dropdown */
   .ff-fa-note{display:block;font-size:11.5px;line-height:1.35;color:var(--bad-ink,var(--bad));margin-top:1px}
+  /* (14 Dec 2026) my hand edits always win: a typed value not in Amazon's list is kept (orange), Undo my edit; the download never blocked */
+  .ff-fa-note.ff-fa-kept{color:var(--warn-ink,var(--warn))}
+  .ff-undo{width:auto;min-height:0;padding:1px 8px;font-size:11px;margin-top:2px;align-self:flex-start}
+  button.ghost.ff-dl-any,button.ghost.ff-dl-any:hover{color:var(--warn-ink,var(--warn));box-shadow:inset 0 0 0 1px var(--warn)}
   .ff-fa-i.is-red .ff-combo input{border-color:var(--bad,#d33)}
   .ff-combo{position:relative;display:block;min-width:0}
   .ff-combo input{width:100%;min-height:0;padding:3px 22px 3px 6px;font-size:12px}

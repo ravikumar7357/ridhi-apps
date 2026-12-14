@@ -126,14 +126,14 @@ const part = (h, re) => (h.match(re) || [''])[0];
   const chk = C.ffCheck();
   ok('Check rows: no error, 0 red cells', !chk.errs.length && chk.red === 0, chk.errs.map(e => e.msg).slice(0, 4).join(' | ') + ' red ' + chk.red);
 
-  console.log('== a value not in Amazon\'s list comes back on top ==');
+  console.log('== a value typed that is not in Amazon\'s list: kept as typed (14 Dec 2026) ==');
   C.ffInput({ dataset: { ffFill: name(/^country_of_origin/) }, value: 'Indiaa', tagName: 'INPUT' });
   await wait(450);
   h = draw();
   const need2 = part(h, /data-ff-need-grid>[\s\S]*?(?=<details)/);
   you = strip(part(h, /<div class="ff-you[^"]*" data-ff-you>[\s\S]*?<\/div>/));
-  // (9 Dec 2026) the note sits UNDER the box and names the value, with the closest allowed one a click away
-  ok('Country of Origin "Indiaa" → on top, "“Indiaa” is not in Amazon\'s list — choose one" under the box, "Use “India”"; the line says "check Country of Origin"', has(need2, /^country_of_origin/) && /data-ff-combo="country_of_origin[^"]*"[^>]*><\/span><small class="ff-fa-note" data-ff-odd>“Indiaa” is not in Amazon's list — choose one<\/small><button[^>]*data-ff-v="India">Use “India”<\/button>/.test(need2) && /check Country of Origin/.test(you), you);
+  // (14 Dec 2026) MY HAND EDITS ALWAYS WIN: kept exactly as typed — only an orange note under the box; never on top, never asked again
+  ok('Country of Origin "Indiaa" typed → kept: "“Indiaa” is not in Amazon\'s list — kept as you typed" (orange) under the box, not on top; the line does not ask for it', !has(need2, /^country_of_origin/) && /data-ff-combo="country_of_origin[^"]*"[^>]*><\/span><small class="ff-fa-note ff-fa-kept" data-ff-kept>“Indiaa” is not in Amazon's list — kept as you typed<\/small>/.test(h) && !/check Country of Origin/.test(you) && !/choose one/.test(h), you);
   C.ffInput({ dataset: { ffFill: name(/^country_of_origin/) }, value: '', tagName: 'INPUT' });
 
   console.log('== the folds stay as the person left them ==');

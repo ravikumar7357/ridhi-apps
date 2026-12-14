@@ -270,11 +270,14 @@ function clCloneTake(sku, m, fromAmazon) {
     const wb = cwWb(), one = k => { const v = (attrs[k] || [])[0]; return v && v.value != null ? String(v.value) : String(va[k] || ''); };
     const br = one('brand');
     wb.brandName = /whimsical/i.test(br) ? 'Whimsical Corner' : CL.brand === 'CPC' ? 'CPC' : 'Ridhi';
-    wb.product = typeof cnProductOf === 'function' ? cnProductOf(m.pt) : wb.product;
-    wb.material = one('material') || one('fabric_type') || '';
-    Object.assign(wb, { colours: '', sizes: '', pack: '', price: '' });
+    // (14 Dec 2026) MY HAND EDITS ALWAYS WIN: a basic the person typed (create-wizard.js wb.hand) stays as typed — the copied value is what
+    // "Undo my edit" puts back; the rest: this SKU's product name and material, colour / size / pack / price empty (the brand follows the SKU)
+    const auto = { product: typeof cnProductOf === 'function' ? cnProductOf(m.pt) : wb.product, material: one('material') || one('fabric_type') || '', colours: '', sizes: '', pack: '', price: '' };
+    const hand = wb.hand || {}, kept = [];
+    wb.handWas = wb.handWas || {};
+    Object.keys(auto).forEach(k => { if (hand[k]) { wb.handWas[k] = auto[k]; if (String(wb[k] || '').trim()) kept.push(k); } else wb[k] = auto[k]; });
     if (typeof cwSync === 'function') cwSync();
-    CL.msg = `Copied ${sku}: product type ${m.pt || '—'}${m.psku ? ', parent ' + m.psku : ''}. Type the new colour(s), size(s) and price below.`;
+    CL.msg = `Copied ${sku}: product type ${m.pt || '—'}${m.psku ? ', parent ' + m.psku : ''}. ${kept.length ? `Kept as you typed: ${kept.join(', ')}.` : 'Type the new colour(s), size(s) and price below.'}`;
     if (typeof cwAutoTpl === 'function') cwAutoTpl();
   }
   // the family's format: learnt again for this copy (siblings the cache lacks are read from Amazon) — family-format.js

@@ -2,9 +2,9 @@
 // OPT-IN: never part of the normal suite (no file here is named *-test.js, and nothing runs this folder by itself).
 // Build the page first: node Replenish-App/tests/assemble.js --root Pricing-App. This runs make.js, then each driver with its own
 // out folder <out>/<name> (emptied first; default <OS temp>/sellora-chrome-checks) and saves its whole output as <out>/<name>.txt.
-// Names pick some drivers: mix bk rx fp type tw cf sz. A driver fails when it exits non-zero, prints a FAIL line, reports page errors
+// Names pick some drivers: mix bk rx fp type tw cf sz hand. A driver fails when it exits non-zero, prints a FAIL line, reports page errors
 // or does not finish within RUN_TIMEOUT ms (default 6 minutes; it is then stopped with its server and Chrome).
-// The drivers share ports (3123–3126, Chrome 9333–9337), so they never run side by side. Exit code 1 when any driver fails.
+// The drivers share ports (3123–3126, Chrome 9333–9338), so they never run side by side. Exit code 1 when any driver fails.
 const { spawn, spawnSync } = require('child_process'), fs = require('fs'), path = require('path'), os = require('os');
 const H = __dirname, APP = path.resolve(H, '..', '..');
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
@@ -17,6 +17,7 @@ const DRIVERS = [
   { name: 'tw', file: 'drive-tw.js', what: "copied values in the template's words, family SKU running number" },
   { name: 'cf', file: 'drive-cf.js', what: 'the model = the Copy-from SKU' },
   { name: 'sz', file: 'drive-sz.js', what: 'the size in a new SKU written like the Copy-from SKU' },
+  { name: 'hand', file: 'drive-hand.js', what: 'the download never blocked; hand edits kept as typed; Undo my edit' },
 ];
 
 const args = process.argv.slice(2), pick = [];

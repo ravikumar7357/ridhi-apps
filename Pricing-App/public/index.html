@@ -5654,6 +5654,10 @@
   .ff-fa-per{font-size:11.5px;color:var(--ink);word-break:break-word}.ff-fa-sub{font-size:11.5px;margin:8px 0 4px}
   /* (9 Dec 2026) Fill for all rows: a note UNDER its box (never in the label line, never over the box); the searchable dropdown */
   .ff-fa-note{display:block;font-size:11.5px;line-height:1.35;color:var(--bad-ink,var(--bad));margin-top:1px}
+  /* (14 Dec 2026) my hand edits always win: a typed value not in Amazon's list is kept (orange), Undo my edit; the download never blocked */
+  .ff-fa-note.ff-fa-kept{color:var(--warn-ink,var(--warn))}
+  .ff-undo{width:auto;min-height:0;padding:1px 8px;font-size:11px;margin-top:2px;align-self:flex-start}
+  button.ghost.ff-dl-any,button.ghost.ff-dl-any:hover{color:var(--warn-ink,var(--warn));box-shadow:inset 0 0 0 1px var(--warn)}
   .ff-fa-i.is-red .ff-combo input{border-color:var(--bad,#d33)}
   .ff-combo{position:relative;display:block;min-width:0}
   .ff-combo input{width:100%;min-height:0;padding:3px 22px 3px 6px;font-size:12px}
@@ -47751,11 +47755,14 @@ function clCloneTake(sku, m, fromAmazon) {
     const wb = cwWb(), one = k => { const v = (attrs[k] || [])[0]; return v && v.value != null ? String(v.value) : String(va[k] || ''); };
     const br = one('brand');
     wb.brandName = /whimsical/i.test(br) ? 'Whimsical Corner' : CL.brand === 'CPC' ? 'CPC' : 'Ridhi';
-    wb.product = typeof cnProductOf === 'function' ? cnProductOf(m.pt) : wb.product;
-    wb.material = one('material') || one('fabric_type') || '';
-    Object.assign(wb, { colours: '', sizes: '', pack: '', price: '' });
+    // (14 Dec 2026) MY HAND EDITS ALWAYS WIN: a basic the person typed (create-wizard.js wb.hand) stays as typed — the copied value is what
+    // "Undo my edit" puts back; the rest: this SKU's product name and material, colour / size / pack / price empty (the brand follows the SKU)
+    const auto = { product: typeof cnProductOf === 'function' ? cnProductOf(m.pt) : wb.product, material: one('material') || one('fabric_type') || '', colours: '', sizes: '', pack: '', price: '' };
+    const hand = wb.hand || {}, kept = [];
+    wb.handWas = wb.handWas || {};
+    Object.keys(auto).forEach(k => { if (hand[k]) { wb.handWas[k] = auto[k]; if (String(wb[k] || '').trim()) kept.push(k); } else wb[k] = auto[k]; });
     if (typeof cwSync === 'function') cwSync();
-    CL.msg = `Copied ${sku}: product type ${m.pt || '—'}${m.psku ? ', parent ' + m.psku : ''}. Type the new colour(s), size(s) and price below.`;
+    CL.msg = `Copied ${sku}: product type ${m.pt || '—'}${m.psku ? ', parent ' + m.psku : ''}. ${kept.length ? `Kept as you typed: ${kept.join(', ')}.` : 'Type the new colour(s), size(s) and price below.'}`;
     if (typeof cwAutoTpl === 'function') cwAutoTpl();
   }
   // the family's format: learnt again for this copy (siblings the cache lacks are read from Amazon) — family-format.js
@@ -50618,12 +50625,15 @@ if (typeof document !== 'undefined' && document.addEventListener) {
  *     (per size, editable), quantity, UPC (or GTIN-exempt), and every required column the family gives no value for (fill all / per row).
  *   3 SKU GENERATOR: a pattern with tokens {PREFIX} {DESIGN} {L} {B} {SIZE} {COLOR_CODE} {COLOR} {N} (SKU tokens only — L × B bigger first:
  *     {PREFIX}{DESIGN}-{L}{B} → RTC305-12080). Every SKU is checked against ALL our SKUs (both brands, the listing cache) and within the
- *     file: a duplicate is red and blocks the download.
+ *     file: a duplicate is red (an error — said, never blocking the download).
  *   4 CONTENT PER ROW: the chosen title / bullets / description / keywords / Item Highlights with that row's colour, size and shape swapped
  *     in (the clone's own rules: listing-ai.js aiTitleFacts → aiTitleAutoFix / aiTextSwap, sizes as typed). Click a row to change
  *     its text or any of its cells (an override, kept).
  *   5 CHECK ROWS: SKUs, the template's required columns, the valid values (exactly as the template's list), price, Amazon's 200-letter
- *     title; our house-style checks as warnings. Download is blocked only by errors.
+ *     title; our house-style checks as warnings. (14 Dec 2026) THE DOWNLOAD IS NEVER BLOCKED: with errors the button says "Download anyway —
+ *     N errors" and the file is made as it stands. MY HAND EDITS ALWAYS WIN: what the person typed or chose (Fill for all rows, a row's own
+ *     box, its size's box, the row's text) is written exactly as typed — never replaced by an automatic value, never left out for not being
+ *     in Amazon's list (an orange "kept as you typed" note and a warning, not an error); "Undo my edit" puts the automatic value back.
  *   6 DOWNLOAD: the uploaded template's own Template sheet filled (data rows under its header rows, its exact columns), every other
  *     sheet kept → .xlsx (an .xlsm's macros are left out so it opens as .xlsx), or the tab-delimited .txt Seller Central also takes.
  *     "<product type>-<design>-<date>.xlsx". NOTHING is sent to Amazon — the person uploads the file in Seller Central.
@@ -51979,6 +51989,10 @@ function ffCells(row, tpl, plain, parentSku) {
       if (!more) break;
     }
   }
+  // (14 Dec 2026) MY HAND EDITS ALWAYS WIN: a value typed or chosen for this row is written exactly as typed, whatever filled the cell above
+  // (the print method, a set's count, the size words, the weights, the template's red cells). A Partial update of a listing Amazon has keeps
+  // its own rule (ffImpCell: the row's own cells and what is typed for the file, never over Amazon's values for the rest)
+  if (!(row.imp && typeof sfPartial === 'function' && sfPartial(row))) tpl.cols.forEach((col, j) => { const h = ffTypedVal(row, tpl, col); if (h !== '') out[j] = h; });
   return out;
 }
 /** An imported row's cell (stock-import.js). A row Amazon has (an ASIN): PARTIAL UPDATE — only what we mean to change is written, an empty
@@ -52120,7 +52134,17 @@ function ffB2bOf(row) {
   return (Math.round((p * (100 - ffB2bPct()) / 100 + Number.EPSILON) * 100) / 100).toFixed(2);
 }
 // Typed in this draft for this row: its own cell, Fill for all rows, or its size's box
-const ffTypedHere = (row, name) => { const s = ffS(), v = [(row.over && row.over.cells || {})[name], s.fills[name], ((s.bySize || {})[name] || {})[String(row.size).toLowerCase()]]; return v.some(x => x != null && String(x).trim() !== ''); };
+const ffTypedHere = (row, name) => { const s = ffS(), v = [(row.over && row.over.cells || {})[name], s.fills[name], ((s.bySize || {})[name] || {})[ffRowZt(row).toLowerCase()]]; return v.some(x => x != null && String(x).trim() !== ''); };
+/** (14 Dec 2026) MY HAND EDITS ALWAYS WIN — the value the person typed or chose for this row's cell, exactly as typed ('' = none): its own
+ *  cell, else Fill for all rows (never a SKU; a parent only where Amazon asks it), else its size's box. The same order as ffCells. */
+function ffTypedVal(row, tpl, col) {
+  const s = ffS(), name = col.name, own = row && row.over && row.over.cells ? row.over.cells[name] : null;
+  if (own != null && own !== '') return String(own);
+  const f = s.fills[name];
+  if (f != null && f !== '') { const cc = ffConcept(name); if (cc.k !== 'sku' && (!row.parent || ffParentFills(tpl, col, cc))) return String(f); }
+  const z = !row.parent && s.bySize && s.bySize[name] ? s.bySize[name][ffRowZt(row).toLowerCase()] : null;
+  return z != null && z !== '' ? String(z) : '';
+}
 // (11 Dec 2026, 3rd) the family's own value for this row's cell (an existing parent's children of its size voted it: family-parent.js)
 const ffFamHere = (row, col) => { if (typeof fpCell !== 'function') return false; const v = fpCell(col, row); return v != null && String(v).trim() !== ''; };
 /** The parent SKU the rows' cells name: the parent row's, else (Existing listing) the existing parent they go under, else ''. */
@@ -52614,7 +52638,22 @@ const ffIsPkgW = e => /^item_package_weight#1\.value$/.test(ffBare(e.col.name).t
 // The sizes of a per-size entry that have no value yet
 const ffFaSizesEmpty = e => Object.values(e.sizes || {}).filter(x => !String(x.v || '').trim()).length;
 // A value that does not look right: not in the template's own list (a free-text column or a price list of commands never counts)
-const ffFaOdd = e => { const c = e.col; return !e.bySize && !!c.valid && !c.loose && !ffCmdOnly(c) && [...e.vals].some(v => v !== '' && !c.valid.includes(v)); };
+const ffFaOdd = e => { const c = e.col; return !e.bySize && !!c.valid && !c.loose && !ffCmdOnly(c) && [...e.vals].some(v => v !== '' && !c.valid.includes(v) && !ffTypedHas(e, v)); };
+// (14 Dec 2026) the person's own value of an entry: typed / chosen in Fill for all rows or in a row's own box — kept as typed, never "odd"
+function ffTypedHas(e, v) {
+  const s = ffS(), names = (e.same || [e.col]).map(c => c.name), over = Object.values(s.over || {});
+  return names.some(n => (s.fills[n] != null && s.fills[n] !== '' && String(s.fills[n]) === v) || over.some(o => o && o.cells && o.cells[n] != null && String(o.cells[n]) === v));
+}
+// …and its value not in Amazon's list ('' = none): an orange note, never red
+const ffFaKept = e => { const c = e.col; return !e.bySize && c.valid && !c.loose && !ffCmdOnly(c) ? [...e.vals].find(v => v !== '' && !c.valid.includes(v) && ffTypedHas(e, v)) || '' : ''; };
+// "Undo my edit": the automatic value back — the entry's Fill for all rows value, or its sizes' boxes
+// (never a Tab stop: Tab goes box to box while typing — the button is a click; drive-type)
+function ffUndoHtml(e) {
+  const s = ffS(), c = e.col;
+  if (e.bySize) return Object.values((s.bySize || {})[c.name] || {}).some(v => v != null && v !== '') ? `<button type="button" class="ghost im-b ff-undo" tabindex="-1" data-ff="undofz" data-ff-c="${ffEsc(c.name)}" title="Every size back to its automatic value">Undo my edit</button>` : '';
+  const names = (e.same || [c]).map(x => x.name);
+  return names.some(n => s.fills[n] != null && s.fills[n] !== '') ? `<button type="button" class="ghost im-b ff-undo" tabindex="-1" data-ff="undofill" data-ff-fills="${ffEsc(names.join('|'))}" title="Back to the automatic value">Undo my edit</button>` : '';
+}
 const ffFaHas = e => (e.bySize ? ffFaSizesEmpty(e) < Object.keys(e.sizes || {}).length : [...e.vals].some(v => String(v).trim() !== ''));
 // The panel entry (its column) whose box has the focus
 function ffFaPinned() {
@@ -52700,7 +52739,8 @@ function ffYouNeedHtml(rows, F) {
 }
 /* (9 Dec 2026) THE SEARCHABLE DROPDOWN of "Fill for all rows" — a box (role combobox) whose list is the column's allowed values from the
  * template. Typing only filters the list on screen (nothing is saved per key, nothing is redrawn); a pick, Enter or leaving the box saves
- * it: a value in the list (any capitals) in the list's spelling, another value as typed (the note under the box asks to choose). */
+ * it: a value in the list (any capitals) in the list's spelling, another value as typed. (14 Dec 2026) Enter keeps what is typed ("Hand Block"
+ * stays "Hand Block") — a value of the list is taken only when ↑ ↓ moved to it, or by a click; one not in the list: an orange note. */
 const FF_COMBO_MAX = 200;
 function ffComboHtml(c, cur, allAttr, ph) {
   return `<span class="ff-combo" data-ff-comboc><input data-ff-combo="${ffEsc(c.name)}"${allAttr || ''} value="${ffEsc(cur || '')}" placeholder="${ffEsc(ph)}" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ffComboPop" title="${ffEsc(`${c.valid.length} allowed value${c.valid.length === 1 ? '' : 's'} — type to search`)}"></span>`;
@@ -52746,8 +52786,9 @@ function ffComboPaint() {
 }
 function ffComboOpen(el, typed) {
   const list = ffComboList(el.dataset.ffCombo), items = ffComboMatch(list, typed ? el.value : '');
-  const cur = typed ? 0 : Math.max(0, items.findIndex(v => String(v).toLowerCase() === ffLine(el.value).toLowerCase()));
-  FF.combo = { el, items, hi: typed && !ffLine(el.value) ? -1 : cur, typed: !!typed, more: Math.max(0, (typed ? list.filter(v => String(v).toLowerCase().includes(ffLine(el.value).toLowerCase())).length : list.length) - items.length) };
+  // (14 Dec 2026) nothing marked unless the box holds a value of the list: Enter never swaps a typed value for the first of the list
+  const cur = typed ? -1 : items.findIndex(v => String(v).toLowerCase() === ffLine(el.value).toLowerCase());
+  FF.combo = { el, items, hi: cur, typed: !!typed, more: Math.max(0, (typed ? list.filter(v => String(v).toLowerCase().includes(ffLine(el.value).toLowerCase())).length : list.length) - items.length) };
   ffComboPaint();
 }
 function ffComboClose() {
@@ -52786,6 +52827,9 @@ function ffFaStick() {
   const box = document.getElementById('ffFillAll'), pin = box && box.previousElementSibling, gap = box && box.nextElementSibling;
   if (!box || !box.getBoundingClientRect || !pin || !pin.hasAttribute || !pin.hasAttribute('data-ff-fapin')) return;
   const gapOk = !!(gap && gap.hasAttribute && gap.hasAttribute('data-ff-fagap'));
+  // (14 Dec 2026) the page stays where it is: folding shrinks the box before its gap is set, and the browser's scroll anchoring moved the
+  // page by the folded height in between (372 px — a click pressed on a row was released on another part of the page: drive-hand.js)
+  const y0 = typeof window !== 'undefined' ? window.scrollY : 0;
   let top = 0;
   try {
     const side = document.querySelector('.side'), r = side && side.getBoundingClientRect();
@@ -52814,6 +52858,7 @@ function ffFaStick() {
   if (gapOk) gap.style.height = FF_FA.gap + 'px';
   const tog = box.querySelector('[data-ff="faopen"]');
   if (tog) tog.textContent = FF_FA.open ? 'Hide ▴' : 'Show ▾';
+  if (typeof window !== 'undefined' && window.scrollTo && Math.abs(window.scrollY - y0) >= 1) window.scrollTo(window.scrollX, y0);
 }
 // the keyboard in the box, below its folded line (its own header and "Show" button do not count)
 const ffFaKbIn = (box, a) => !!(a && a.nodeType === 1 && a !== box && box.contains(a) && !(a.closest && a.closest('.ff-fa-h')));
@@ -52840,7 +52885,11 @@ function ffFillAllHtml(tpl, rows, F) {
     const care = ffCareCol(c), pkgW = ffIsPkgW(e);
     // (9 Dec 2026) the note goes UNDER the box (it used to sit in the label line and cover the label and the box), with the closest
     // allowed value one click away
-    const oddV = !auto && ffFaOdd(e) ? [...e.vals].find(v => v !== '' && !c.valid.includes(v)) : '';
+    const oddV = !auto && ffFaOdd(e) ? [...e.vals].find(v => v !== '' && !c.valid.includes(v) && !ffTypedHas(e, v)) : '';
+    // (14 Dec 2026) the person's own value that is not in Amazon's list: kept as typed — only an orange note (and "Undo my edit")
+    const keptV = oddV ? '' : ffFaKept(e);
+    const kept = keptV ? `<small class="ff-fa-note ff-fa-kept" data-ff-kept>“${ffEsc(String(keptV).length > 40 ? String(keptV).slice(0, 37) + '…' : keptV)}” is not in Amazon's list — kept as you typed</small>` : '';
+    const undo = ffUndoHtml(e);
     const near = oddV && e.vals.size === 1 ? ffClosest(c.valid, oddV) : '';
     // (12 Dec 2026, 3rd) a copied value that is not the template's (an internal id …): the box is empty — why, and the closest one
     const cpy = !auto && !oddV && e.copied && !e.copied.v && e.ask > 0 && !(s.fills[c.name] != null && s.fills[c.name] !== '') && typeof tpwNoteHtml === 'function'
@@ -52854,11 +52903,11 @@ function ffFillAllHtml(tpl, rows, F) {
     const src = tws || (pf && [...e.vals].includes(pf.v)) ? tws || pf.src : auto && ffDefaultOf(c) && [...e.vals].includes(ffDefaultOf(c)) ? (c.valid && c.valid.length === 1 ? 'template default' : 'our standard')
       : cf && cf.v && [...e.vals].includes(cf.v) ? cf.src : '';
     const head = `<span class="ff-fa-l" title="${ffEsc(c.name)}">${dot(e.empty > 0)}${ffEsc(ffFillLabel(c))}${care && !pf ? ' <small class="muted">by hand</small>' : c.req === 'required' ? '' : ' <small class="muted">cond.</small>'}${src ? ` <small class="muted ff-fa-src" data-ff-src>${ffEsc(src)}</small>` : ''}</span>`;
-    if (e.bySize) return `<div class="ff-fa-i ff-fa-size${e.empty ? ' is-red' : ''}" data-ff-fa="${ffEsc(c.name)}">${head}<span class="ff-fa-sz">${Object.entries(e.sizes).map(([z, x]) => `<label><small>${dot(x.red)}${ffEsc(x.label)}</small><input data-ff-fz="${ffEsc(c.name + '|' + z)}" value="${ffEsc((s.bySize[c.name] || {})[z] || x.v || '')}" placeholder="${pkgW ? 'type the Item Weight' : 'fill this'}"${!pkgW && !(s.bySize[c.name] || {})[z] && x.v && x.v === ffSizeMemOf(c.name, z) ? ' title="Remembered from last time for this size" data-ff-mem' : ''}>${typeof fpSrcHtml === 'function' ? fpSrcHtml(c, z, x.label) : ''}</label>`).join('')}</span><small class="muted">${pkgW ? 'the same as the Item Weight of the size (number and unit) — type one here only if the package weighs more' : 'one value per size — every colour of it; remembered for this size next time'}</small></div>`;
+    if (e.bySize) return `<div class="ff-fa-i ff-fa-size${e.empty ? ' is-red' : ''}" data-ff-fa="${ffEsc(c.name)}">${head}<span class="ff-fa-sz">${Object.entries(e.sizes).map(([z, x]) => `<label><small>${dot(x.red)}${ffEsc(x.label)}</small><input data-ff-fz="${ffEsc(c.name + '|' + z)}" value="${ffEsc((s.bySize[c.name] || {})[z] || x.v || '')}" placeholder="${pkgW ? 'type the Item Weight' : 'fill this'}"${!pkgW && !(s.bySize[c.name] || {})[z] && x.v && x.v === ffSizeMemOf(c.name, z) ? ' title="Remembered from last time for this size" data-ff-mem' : ''}>${typeof fpSrcHtml === 'function' ? fpSrcHtml(c, z, x.label) : ''}</label>`).join('')}</span><small class="muted">${pkgW ? 'the same as the Item Weight of the size (number and unit) — type one here only if the package weighs more' : 'one value per size — every colour of it; remembered for this size next time'}</small>${undo}</div>`;
     const mixed = [...e.vals].filter(v => v !== '').length > 1;
     const per = mixed ? ffFaPer(e) : null;
     const perHtml = per ? `<small class="ff-fa-per${auto ? '' : ' muted'}" data-ff-per title="${ffEsc(per.title)}">${auto ? '' : 'now: '}${ffEsc(per.text)}</small>` : '';
-    return `<label class="ff-fa-i${e.empty || oddV || cpy ? ' is-red' : ''}" data-ff-fa="${ffEsc(c.name)}">${head}${auto ? perHtml : ''}${ctl(e, auto)}${odd}${auto ? '' : perHtml}${sug}</label>`;
+    return `<label class="ff-fa-i${e.empty || oddV || cpy ? ' is-red' : ''}" data-ff-fa="${ffEsc(c.name)}">${head}${auto ? perHtml : ''}${ctl(e, auto)}${odd}${kept}${auto ? '' : perHtml}${sug}${undo}</label>`;
   };
   // (2 Dec 2026) Business price = Your Price less this discount (every row; a row's own: its Business price cell)
   const b2b = tpl.cols.some(ffB2bCol) ? `<label class="ff-fa-i" data-ff-b2b><span class="ff-fa-l">Business discount % <small class="muted">B2B price = Your Price − ${ffEsc(ffB2bPct())}%</small></span><input data-ff-in="b2bPct" value="${ffEsc(s.b2bPct != null && s.b2bPct !== '' ? s.b2bPct : FF_B2B_PCT)}" inputmode="decimal"></label>` : '';
@@ -52906,7 +52955,7 @@ function ffExtraBase(tpl) {
 }
 
 /* ============================================================================================
- * 5. CHECK ROWS — errors block the download, warnings do not
+ * 5. CHECK ROWS — errors and warnings, said; neither blocks the download (14 Dec 2026)
  * ============================================================================================ */
 const FF_CORE_PARENT = ['sku', 'pt', 'brand', 'title', 'parentage', 'theme'];
 /* (5 Dec 2026) ANOTHER COLOUR IN A ROW'S TEXT — every product type. The colours that are not this row's: the other rows' (step 2), the
@@ -53107,6 +53156,9 @@ function ffCheck() {
           return;
         }
         if (col.valid && (!col.loose || cc.k) && !col.valid.includes(v) && !ffFreeOk(col, cc, v)) {
+          // (14 Dec 2026) typed or chosen by the person: written as typed — said as a warning, never an error
+          // (a close value of the list is offered beside it: "Use "India"" for "Indai" — never put in by itself)
+          if (ffTypedVal(r, tpl, col) === String(v)) { const nr = cc.k !== 'brand' ? ffClosest(col.valid, v) : ''; warns.push({ key: r.key, sku: r.sku, col: col.name, msg: `"${v}" is not in Amazon's list for ${label} — kept as you typed`, act: null, fix: nr ? { c: col.name, v: nr } : null }); return; }
           const near = ffClosest(col.valid, v);
           const why = cc.k === 'brand' ? ` (it lists ${col.valid.join(', ')}) — this template was downloaded from another account; download it from ${v}'s Seller Central`
             : near ? ` — the closest allowed value is "${near}"` : col.valid.length <= 8 ? ` (${col.valid.join(', ')})` : '';
@@ -53411,10 +53463,11 @@ function ffBuildTxt() {
   return { text: lines.join('\r\n') + '\r\n', name: ffFileName('txt') };
 }
 const ffFileName = ext => `${(ffPt() || 'listing').toLowerCase()}-${(ffS().design || ffS().prefix || 'new').replace(/[^A-Za-z0-9_-]+/g, '') || 'new'}-${new Date().toISOString().slice(0, 10)}.${ext}`;
-/** Download (a click): only after Check rows with no error. Nothing is sent anywhere — a file for Seller Central → Add Products via Upload. */
+/** Download (a click): NEVER BLOCKED (14 Dec 2026) — the rows are checked first and the file is made even with errors, said with it ("Download
+ *  anyway — N errors" on the button). Nothing is sent anywhere — a file for Seller Central → Add Products via Upload. */
 async function ffDownload(kind) {
   const chk = ffCheckFresh() ? FF.checked : ffCheck();
-  if (chk.errs.length) { FF.msg = `${chk.errs.length} error${chk.errs.length === 1 ? '' : 's'} to fix first — download is blocked only by errors.`; ffRedraw(); return null; }
+  const nErr = chk.errs.length;
   let blob, name, built = null;
   try {
     if (kind === 'txt') { const t = ffBuildTxt(); blob = new Blob([t.text], { type: 'text/plain;charset=utf-8' }); name = t.name; }
@@ -53430,7 +53483,7 @@ async function ffDownload(kind) {
   // (4 Dec 2026, format) a product type the brand had never listed: this file's format becomes the brand + type style (listing-copy.js)
   let first = false;
   try { first = typeof cpyFmtSaveFirst === 'function' ? await cpyFmtSaveFirst() : false; } catch (e) { first = false; }
-  FF.msg = `Downloaded ${name} — ${chk.rows} rows${chk.warns.length ? `, ${chk.warns.length} warning${chk.warns.length === 1 ? '' : 's'}` : ''}.${redLine} Upload it in Seller Central → Add Products via Upload. Nothing was sent by Sellora.${first ? ` Its format is now the ${CL.brandName || 'brand'} · ${typeof cnProductOf === 'function' ? cnProductOf(CL.pt) : CL.pt} style for the team.` : ''}`;
+  FF.msg = `Downloaded ${name} — ${chk.rows} rows${nErr ? `, ${nErr} error${nErr === 1 ? '' : 's'} still in it (downloaded anyway)` : ''}${chk.warns.length ? `, ${chk.warns.length} warning${chk.warns.length === 1 ? '' : 's'}` : ''}.${redLine} Upload it in Seller Central → Add Products via Upload. Nothing was sent by Sellora.${first ? ` Its format is now the ${CL.brandName || 'brand'} · ${typeof cnProductOf === 'function' ? cnProductOf(CL.pt) : CL.pt} style for the team.` : ''}`;
   ffRedraw();
   return { name, blob };
 }
@@ -53554,7 +53607,8 @@ function ffNeedPanelHtml(r, rows) {
   const item = o => {
     const has = String(o.v || '').trim() || (o.cc.k === 'upc' && o.need === 'cond');
     const safe = has ? null : ffSafeOf(o.c, o.cc);
-    const own = !o.cc.k ? ` <input class="ff-own" data-ff-cell="${ffEsc(r.key)}" data-ff-f="cell:${ffEsc(o.c.name)}" value="${ffEsc(((r.over || {}).cells || {})[o.c.name] || '')}" placeholder="this row only" aria-label="${ffEsc(o.c.label || o.c.name)} of ${ffEsc(r.sku)}">` : '';
+    const ownV = ((r.over || {}).cells || {})[o.c.name];
+    const own = !o.cc.k ? ` <input class="ff-own" data-ff-cell="${ffEsc(r.key)}" data-ff-f="cell:${ffEsc(o.c.name)}" value="${ffEsc(ownV || '')}" placeholder="this row only" aria-label="${ffEsc(o.c.label || o.c.name)} of ${ffEsc(r.sku)}">${ownV != null && ownV !== '' ? ` <button type="button" class="ghost im-b ff-undo" tabindex="-1" data-ff="undoover" data-ff-f="cell:${ffEsc(o.c.name)}">Undo my edit</button>` : ''}` : '';
     return `<li class="${has ? '' : 'err'}"><b>${ffEsc(o.c.label || o.c.name)}</b> <small class="muted">${o.need === 'req' ? 'required' : 'conditionally required'}</small>${own} — ${has ? `${ffEsc(String(o.v).slice(0, 90))}${String(o.v).length > 90 ? '…' : ''} <small class="muted">· ${ffEsc(ffSrcOf(r, o.c, o.cc, o.v))}</small>` : '<span class="cw-fill">fill this</span>'}`
       + (safe ? ` <button type="button" class="ghost im-b" data-ff="${safe.fulfil ? 'fulfil' : 'applydef'}" data-ff-c="${ffEsc(o.c.name)}" data-ff-v="${ffEsc(safe.v)}">Apply default: ${ffEsc(safe.how)}</button>` : '') + '</li>';
   };
@@ -53567,6 +53621,8 @@ function ffEditorHtml(rows) {
   const c = ffContent(r);
   const probs = FF.checked && ffCheckFresh() ? FF.checked.errs.filter(e => e.key === r.key).map(e => `<li class="err">✕ ${ffEsc(e.msg)}</li>`).concat(FF.checked.warns.filter(e => e.key === r.key).map(e => `<li class="ff-warn">⚠ ${ffEsc(e.msg)}</li>`)) : [];
   const ta = (f, v, rowsN) => `<textarea data-ff-over="${f}" rows="${rowsN}" style="width:100%">${ffEsc(v)}</textarea>`;
+  // (14 Dec 2026) a field changed by hand on this row: "Undo my edit" puts the chosen (automatic) text back
+  const mine = f => (r.over && r.over[f] != null ? ` <button type="button" class="ghost im-b ff-undo" tabindex="-1" data-ff="undoover" data-ff-f="${f}">Undo my edit</button>` : '');
   return `<div class="ff-ed" id="ffEd"><div class="ff-ed-h"><b>${ffEsc(r.sku)}</b> <span class="muted">${r.parent ? 'the parent row' : ffEsc(r.colour + ' · ' + ffSizeText(r.size) + ' · ' + r.shape)}</span>`
     + `<span style="margin-left:auto;display:flex;gap:6px"><button type="button" class="ghost im-b" data-ff="reset"${r.over && Object.keys(r.over).length ? '' : ' disabled'}>Back to the chosen content</button><button type="button" class="ghost im-b" data-ff="close">Close</button></span></div>`
     + ffNeedPanelHtml(r, rows)
@@ -53575,8 +53631,8 @@ function ffEditorHtml(rows) {
     + (probs.length ? `<ul class="ff-probs">${probs.join('')}</ul>` : '')
     + (r.imp ? ffImpEditorHtml(r, c) : '')
     + (c.fixed && c.fixed.length ? `<p class="ai-clean ai-fixed">Fixed for this row: ${c.fixed.map(ffEsc).join(' · ')}</p>` : '')
-    + `<label>Title <span class="muted">${c.title.length} characters</span>${ta('title', c.title, 2)}</label>`
-    + (r.parent ? '' : `<label>Bullet points <span class="muted">one per line</span>${ta('bullets', c.bullets.join('\n'), 5)}</label><label>Description${ta('desc', c.desc, 3)}</label><label>Search terms${ta('kw', c.kw, 2)}</label><label>Item Highlights${ta('hl', c.hl, 1)}</label>`)
+    + `<label>Title <span class="muted">${c.title.length} characters</span>${mine('title')}${ta('title', c.title, 2)}</label>`
+    + (r.parent ? '' : `<label>Bullet points <span class="muted">one per line</span>${mine('bullets')}${ta('bullets', c.bullets.join('\n'), 5)}</label><label>Description${mine('desc')}${ta('desc', c.desc, 3)}</label><label>Search terms${mine('kw')}${ta('kw', c.kw, 2)}</label><label>Item Highlights${mine('hl')}${ta('hl', c.hl, 1)}</label>`)
     + '</div>';
 }
 /** The whole card. */
@@ -53649,7 +53705,7 @@ function ffHtml(o) {
   const defs = ffDefaultCols(tpl);
   const b2bOld = tpl && !tpl.cf && tpl.cols.some(ffB2bCol) ? `<label>Business discount % ${inp('b2bPct', s.b2bPct != null && s.b2bPct !== '' ? s.b2bPct : FF_B2B_PCT, String(FF_B2B_PCT), 50)}</label>` : '';
   const notesOld = tpl && !tpl.cf ? ffMultiNotes(tpl) : [];
-  const defRow = (notesOld.length ? `<div class="ff-warn" style="font-size:12px" data-ff-multinote>${notesOld.map(ffEsc).join('<br>')}</div>` : '') + (defs.length || b2bOld ? `<div class="cn-row ff-fills ff-defs" data-ff-defs><span class="muted">Our defaults${ffTextile() ? ' (our textiles)' : ''} — change any that is not true:</span>${b2bOld}${ffSameLabel(defs, ffFillLabel).map(grp => { const c = grp[0], all = ffFillsAttr(grp); const cur = s.fills[c.name] || ffDefaultOf(c); return `<label>${ffEsc(ffFillLabel(c))} ${c.valid && !ffCmdOnly(c) ? `<select data-ff-fill="${ffEsc(c.name)}"${all}>${c.valid.slice(0, 300).map(v => `<option${v === cur ? ' selected' : ''}>${ffEsc(v)}</option>`).join('')}</select>` : `<input data-ff-fill="${ffEsc(c.name)}"${all} value="${ffEsc(cur)}" style="width:120px">`}</label>`; }).join('')}</div>` : '');
+  const defRow = (notesOld.length ? `<div class="ff-warn" style="font-size:12px" data-ff-multinote>${notesOld.map(ffEsc).join('<br>')}</div>` : '') + (defs.length || b2bOld ? `<div class="cn-row ff-fills ff-defs" data-ff-defs><span class="muted">Our defaults${ffTextile() ? ' (our textiles)' : ''} — change any that is not true:</span>${b2bOld}${ffSameLabel(defs, ffFillLabel).map(grp => { const c = grp[0], all = ffFillsAttr(grp); const cur = s.fills[c.name] || ffDefaultOf(c); return `<label>${ffEsc(ffFillLabel(c))} ${c.valid && !ffCmdOnly(c) ? `<select data-ff-fill="${ffEsc(c.name)}"${all}>${c.valid.slice(0, 300).map(v => `<option${v === cur ? ' selected' : ''}>${ffEsc(v)}</option>`).join('')}</select>` : `<input data-ff-fill="${ffEsc(c.name)}"${all} value="${ffEsc(cur)}" style="width:120px">`}${ffUndoHtml({ col: c, same: grp })}</label>`; }).join('')}</div>` : '');
   const fillAll = extra.length ? `<div class="cn-row ff-fills"><span class="muted">Required by the template, not in the family — fill all:</span>${extra.map(c => `<label>${ffEsc(c.label || c.name)} ${c.valid ? `<select data-ff-fill="${ffEsc(c.name)}"><option value="">—</option>${c.valid.slice(0, 300).map(v => `<option${s.fills[c.name] === v ? ' selected' : ''}>${ffEsc(v)}</option>`).join('')}</select>` : `<input data-ff-fill="${ffEsc(c.name)}" value="${ffEsc(s.fills[c.name] || '')}" style="width:120px">`}</label>`).join('')}</div>` : '';
   const chk = FF.checked && ffCheckFresh() ? FF.checked : null;
   const step4 = rows.length ? `<div class="cn-step"><div class="cn-sh">4 · Rows <span class="muted" style="font-weight:400">${rows.length}${rows.some(r => r.parent) ? ` (1 parent + ${nKids})` : ''}</span></div>${ffHelp('Each row gets the chosen title, bullets, description, keywords and Item Highlights with its own colour, size and shape. Click a row (or Enter) to change its text; ↑ ↓ move between rows.')}`
@@ -53664,10 +53720,12 @@ function ffHtml(o) {
   };
   const list = chk ? group(errs, 'err', '✕').slice(0, 30).concat(group(warns, 'ff-warn', '⚠').slice(0, 15)).join('') : '';
   const can = chk && !errs.length;
-  const step5 = `<div class="cn-step"><div class="cn-sh">5 · Check and download</div>${ffHelp('Check rows: the SKUs, the template\'s required columns and its exact values (errors — they block the download), and our house style (warnings — allowed). The file is for Seller Central → Add Products via Upload; Sellora sends nothing.')}`
+  // (14 Dec 2026) the download always works (a template and rows): with errors the button says so — "Download anyway — N errors"
+  const dlOn = !!(tpl && rows.length), nE = chk ? errs.length : 0;
+  const step5 = `<div class="cn-step"><div class="cn-sh">5 · Check and download</div>${ffHelp('Check rows: the SKUs, the template\'s required columns and its exact values (errors), and our house style (warnings). The download always works — with errors the button says "Download anyway — N errors". A value you typed that is not in Amazon\'s list is written as you typed it (a warning). The file is for Seller Central → Add Products via Upload; Sellora sends nothing.')}`
     + `<div class="cn-row"><button type="button" class="${rows.length ? 'sp-main' : 'ghost im-b'}" data-ff="check" style="width:auto;padding:4px 14px"${rows.length ? '' : ' disabled'}>Check rows</button>`
-    + `<button type="button" class="${can ? 'sp-main' : 'ghost im-b'}" data-ff="dl" style="width:auto;padding:4px 14px"${can && tpl ? '' : ' disabled'}${can ? '' : ' title="Check rows first — download opens when there is no error"'}>Download flat file (.${tpl && tpl.xlsm ? 'xlsm' : 'xlsx'})</button>`
-    + `<button type="button" class="ghost im-b" data-ff="dltxt"${can && tpl ? '' : ' disabled'}>.txt (tab-delimited)</button>`
+    + `<button type="button" class="${can ? 'sp-main' : nE ? 'ghost im-b ff-dl-any' : 'ghost im-b'}" data-ff="dl" style="width:auto;padding:4px 14px"${dlOn ? '' : ' disabled'}${nE ? ` title="The file is made as it stands — ${nE} error${nE === 1 ? '' : 's'} still in it"` : chk ? '' : ' title="Checks the rows, then downloads — even with errors"'}>${nE ? `Download anyway — ${nE} error${nE === 1 ? '' : 's'}` : `Download flat file (.${tpl && tpl.xlsm ? 'xlsm' : 'xlsx'})`}</button>`
+    + `<button type="button" class="ghost im-b${nE ? ' ff-dl-any' : ''}" data-ff="dltxt"${dlOn ? '' : ' disabled'}${nE ? ` title="Download anyway — ${nE} error${nE === 1 ? '' : 's'}"` : ''}>.txt (tab-delimited)</button>`
     + (chk ? `<span class="${errs.length ? 'err' : 'ff-ok'}" data-ff-sum>${errs.length ? `✕ ${errs.length} error${errs.length === 1 ? '' : 's'}` : '✓ No errors'}${chk.red != null ? ` · ${chk.red} red cell${chk.red === 1 ? '' : 's'} in Excel` : ''}${warns.length ? ` · ⚠ ${warns.length} warning${warns.length === 1 ? '' : 's'}` : ''} in ${chk.rows} rows</span>` : FF.checked ? '<span class="muted">Changed since the last check — check again</span>' : '') + '</div>'
     + (chk && warns.some(w => w.col === 'Text') && typeof rxFixBtnHtml === 'function' ? rxFixBtnHtml() : '')     // (11 Dec 2026, 2nd) ✨ only on a click, its cost first
     + (list ? `<ul class="ff-list">${list}${errs.length + warns.length > 40 ? `<li class="muted">… and ${errs.length + warns.length - 40} more</li>` : ''}</ul>` : '') + '</div>';
@@ -53766,6 +53824,8 @@ function ffClick(el) {
   if (act === 'dltxt') return ffDownload('txt');
   if (act === 'close') { FF.sel = ''; return ffRedraw(); }
   if (act === 'reset') { delete ffS().over[FF.sel]; FF.memo.k = ''; ffDraftSoon(); return ffRedraw(); }
+  // (14 Dec 2026) "Undo my edit": the automatic value back (Fill for all rows, a size's boxes, a row's own cell or text)
+  if (act === 'undofill' || act === 'undofz' || act === 'undoover') { ffUndo(act, el.dataset); if (FF.checked) ffCheck(); return ffChanged(true); }
   if (act === 'go') { ffSelect(el.dataset.ffK); return null; }
   if (act === 'usev' || act === 'applydef') { ffS().fills[el.dataset.ffC] = el.dataset.ffV; if (typeof tpwChosen === 'function') tpwChosen(el.dataset.ffC, el.dataset.ffV); return ffChanged(true); }
   // (12 Dec 2026, 3rd) a red line's box: open the fold it is in, then the box itself (focused, in view)
@@ -53782,6 +53842,22 @@ function ffClick(el) {
   if (act === 'img') { if (typeof showTab === 'function') showTab('img'); return null; }
   if (act === 'use' && FF.sel) { const o = ffS().over[FF.sel] || (ffS().over[FF.sel] = {}); o.use = Object.assign({}, o.use, { [el.dataset.ffF]: el.dataset.ffV }); FF.memo.k = ''; FF.cmemo.clear(); ffDraftSoon(); return ffRedraw(); }
   return null;
+}
+/** "Undo my edit" (14 Dec 2026): what the person typed is taken away — the automatic value is used again. */
+function ffUndo(act, d) {
+  const s = ffS();
+  if (act === 'undofill') String(d.ffFills || d.ffC || '').split('|').filter(Boolean).forEach(n => { delete s.fills[n]; });
+  else if (act === 'undofz') {
+    const c = d.ffC, typed = (s.bySize || {})[c] || {};
+    // the size's memory (remembered from what was typed) goes too when it holds the same value — else it would fill it again
+    Object.keys(typed).forEach(z => { if (typed[z] && ffSizeMemOf(c, z) === typed[z]) ffSizeMemPut(c, z, ''); });
+    if (s.bySize) delete s.bySize[c];
+  } else if (act === 'undoover' && FF.sel) {
+    const o = s.over[FF.sel], f = String(d.ffF || '');
+    if (o && /^cell:/.test(f)) { if (o.cells) delete o.cells[f.slice(5)]; } else if (o) delete o[f];
+    FF.cmemo.clear();
+  }
+  FF.memo.k = '';
 }
 function ffSelect(key) {
   const rows = ffRows(), i = rows.findIndex(r => r.key === key);
@@ -62038,7 +62114,7 @@ const CW_STEPS = [[1, 'pick', 'Upload template', "Amazon's file for the category
 const CW_HOW = {
   1: ["Download Amazon's flat-file template for the category from Seller Central (Catalog → Add Products via Upload), for the brand's own account.", 'Drop it here once: the whole team uses it for that product type and brand (TABLECLOTH · CPC, TABLECLOTH · Ridhi).', 'Sellora reads its columns, its required fields, its allowed values and its own rules from the file.'],
   2: ['Existing listing: copy one of our SKUs (new colour / size in its family). New listing: paste competitors to learn from. Or import "Need Listing" rows from the stock file.', 'Type only what is true for our product — brand, product, material, colours, sizes, price; for anything that is not a textile also batteries and Dangerous goods.', 'Prepare the text (our house style; ✨ AI when set up), pick and Use it.'],
-  3: ['Every colour × size is a row; each says "Required x/x · Conditionally required y/y" and what is still missing (red "fill this").', 'Check rows (errors block, warnings do not), then Download the flat file — or Check with Amazon and Send as JSON.', 'A row Amazon already has is a Partial update (only the filled columns change); Full update only on purpose.'],
+  3: ['Every colour × size is a row; each says "Required x/x · Conditionally required y/y" and what is still missing (red "fill this").', 'Check rows (errors and warnings — the download always works: "Download anyway — N errors"), then Download the flat file — or Check with Amazon and Send as JSON.', 'What you type or choose is kept exactly as typed (a value not in Amazon\'s list too — an orange note); "Undo my edit" puts the automatic value back.', 'A row Amazon already has is a Partial update (only the filled columns change); Full update only on purpose.'],
 };
 const CW_BRANDS = [['Ridhi', 'SP'], ['Whimsical Corner', 'SP'], ['CPC', 'CPC']];
 let CW = { pending: null, details: false };
@@ -62047,7 +62123,15 @@ const cwEsc = s => String(s == null ? '' : s).replace(/[<>&"]/g, ch => ({ '<': '
 const cwLines = s => String(s || '').split(/\n|;/).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
 const cwWb = () => { if (!CL.wb) CL.wb = cwWbBlank(); const b = cwWbBlank(); Object.keys(b).forEach(k => { if (CL.wb[k] == null) CL.wb[k] = b[k]; }); return CL.wb; };
 // batt / dg: asked of a product that is not one of our textiles (ours: No / Not Applicable by default)
-const cwWbBlank = () => ({ brandName: '', product: '', material: '', colours: '', sizes: '', pack: '', price: '', print: '', method: '', methodOther: '', design: '', batt: '', dg: '', setN: '', setDesigns: '', setMix: '', setColours: '', asTyped: {} });
+const cwWbBlank = () => ({ brandName: '', product: '', material: '', colours: '', sizes: '', pack: '', price: '', print: '', method: '', methodOther: '', design: '', batt: '', dg: '', setN: '', setDesigns: '', setMix: '', setColours: '', asTyped: {}, hand: {}, handWas: {} });
+/* (14 Dec 2026) MY HAND EDITS ALWAYS WIN — step 2: a basic the person typed or chose (wb.hand[k]) is never replaced by an automatic value
+ * (Copy-from keeps it — the brand still follows the copied SKU); wb.handWas[k]: the automatic value it replaced, put back by "Undo my edit". */
+const CW_HAND = ['product', 'material', 'colours', 'sizes', 'pack', 'price', 'design'];
+function cwHandMark(wb, k) {
+  if (!CW_HAND.includes(k)) return;
+  wb.hand = wb.hand || {}; wb.handWas = wb.handWas || {};
+  if (!wb.hand[k]) { wb.hand[k] = true; wb.handWas[k] = String(wb[k] == null ? '' : wb[k]); }
+}
 const cwTplKey = () => 'sellora.cl.tab.' + String((typeof ME !== 'undefined' && ME && ME.email) || 'me').toLowerCase();
 const cwStep = () => Math.min(3, Math.max(1, Number(CL.step) || 1));
 const cwTpl = () => (typeof FF !== 'undefined' && CL.pt ? FF.tpl[String(CL.pt).toUpperCase()] : null) || null;
@@ -62087,7 +62171,7 @@ function cwPtChange(pt) {
   CL.pt = pt;
   if (!had) return true;
   const wb = cwWb();
-  Object.assign(wb, { material: '', colours: '', sizes: '', pack: '', print: '', method: '', methodOther: '', design: '', product: '', batt: '', dg: '', setN: '', setDesigns: '', setMix: '', setColours: '', asTyped: {} });
+  Object.assign(wb, { material: '', colours: '', sizes: '', pack: '', print: '', method: '', methodOther: '', design: '', product: '', batt: '', dg: '', setN: '', setDesigns: '', setMix: '', setColours: '', asTyped: {}, hand: {}, handWas: {} });
   Object.assign(CL, { colour: '', size: '', title: '', bullets: ['', '', '', '', ''], desc: '', kw: '', ai: {}, amz: null, schema: null, theme: '', kwNote: null });
   CL.fields = {};
   if (CL.cn) { CL.cn.gen = null; CL.cn.used = false; Object.assign(CL.cn.basics, { colour: '', size: '', material: '', design: '', print: '', product: '', pack: '' }); }
@@ -62230,7 +62314,10 @@ function cwBasicsHtml() {
     o = o || {};
     const v = wb[k];
     const input = o.area ? `<textarea data-cw-in="${k}" rows="2" placeholder="${cwEsc(was(k) ? 'was ' + was(k) : ph)}">${cwEsc(v)}</textarea>` : `<input data-cw-in="${k}" value="${cwEsc(v)}" placeholder="${cwEsc(ph)}">`;
-    return `<label class="cw-f${o.wide ? ' is-wide' : ''}"><span>${label}${o.opt ? ' <small class="muted">optional</small>' : ''}</span>${input}${!String(v || '').trim() && o.need ? fill : ''}${o.sug || ''}</label>`;
+    // (14 Dec 2026) typed over an automatic value (Copy-from's, the competitors'): "Undo my edit" puts it back
+    const hw = wb.hand && wb.hand[k] && wb.handWas ? String(wb.handWas[k] || '') : '';
+    const undo = hw.trim() && hw !== String(v == null ? '' : v) ? `<button type="button" class="ghost im-b ff-undo" tabindex="-1" data-cw="undohand" data-cw-k="${k}" title="${cwEsc('Back to “' + hw.replace(/\s*\n\s*/g, ', ') + '”')}">Undo my edit</button>` : '';
+    return `<label class="cw-f${o.wide ? ' is-wide' : ''}"><span>${label}${o.opt ? ' <small class="muted">optional</small>' : ''}</span>${input}${!String(v || '').trim() && o.need ? fill : ''}${o.sug || ''}${undo}</label>`;
   };
   const brand = `<label class="cw-f"><span>Brand</span><select data-cw-in="brandName"><option value="">— choose —</option>${CW_BRANDS.map(b => `<option${wb.brandName === b[0] ? ' selected' : ''}>${b[0]}</option>`).join('')}</select>${wb.brandName ? '' : '<span class="cw-fill">fill this</span>'}</label>`;
   return `<div class="cw-card"><div class="cw-h">Our basics <small class="muted">only what is true for OUR product — empty until you type it</small></div><div class="cw-basics">${brand}`
@@ -62455,7 +62542,7 @@ function cwInput(el) {
   if (k === 'tplpt') { CW.tplpt = el.value; return null; }
   // (11 Dec 2026, 3rd) the Parent SKU box: only the parent changes (family-parent.js)
   if (k === 'parentSku') { if (typeof fpSet === 'function') fpSet(el.value); else CL.parentSku = el.value; if (typeof clDraftSoon === 'function') clDraftSoon(); return cwRedrawSoon(); }
-  if (k in wb) wb[k] = el.value;
+  if (k in wb) { cwHandMark(wb, k); wb[k] = el.value; }
   cwSync();
   if (typeof clDraftSoon === 'function') clDraftSoon();
   if (el.tagName === 'SELECT') return clDraw();
@@ -62484,7 +62571,8 @@ async function cwClick(el) {
     return clDraw();
   }
   if (act === 'tplpt') { const pt = String(CW.tplpt || '').trim().toUpperCase().replace(/[^A-Z0-9_]/g, ''); if (pt && typeof ffTemplatePending === 'function') await ffTemplatePending(pt); return clDraw(); }
-  if (act === 'sug') { const wb = cwWb(); wb[el.dataset.cwK] = el.dataset.cwV; cwSync(); if (typeof clDraftSoon === 'function') clDraftSoon(); return clDraw(); }
+  if (act === 'undohand') { const wb = cwWb(), k = el.dataset.cwK; if (wb.hand && wb.hand[k]) { wb[k] = (wb.handWas || {})[k] || ''; delete wb.hand[k]; delete wb.handWas[k]; } cwSync(); if (typeof clDraftSoon === 'function') clDraftSoon(); return clDraw(); }
+  if (act === 'sug') { const wb = cwWb(); cwHandMark(wb, el.dataset.cwK); wb[el.dataset.cwK] = el.dataset.cwV; cwSync(); if (typeof clDraftSoon === 'function') clDraftSoon(); return clDraw(); }
   return null;
 }
 if (typeof document !== 'undefined' && document.addEventListener) {

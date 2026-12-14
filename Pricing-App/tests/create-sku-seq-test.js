@@ -109,11 +109,11 @@ const rule = sel => { const m = CSS.match(new RegExp('(?:^|[\\s}])' + sel.replac
   const chk = C.ffCheck();
   ok('applied anyway → Check rows: RTC-DH-004 (typed) and RTCDH-004 (the sequence) are one SKU — "… is in the file more than once" on both rows', chk.errs.filter(e => e.col === 'SKU' && /^RTC-?DH-004 is in the file more than once/.test(e.msg)).length === 2, chk.errs.filter(e => e.col === 'SKU').map(e => e.msg).join(' | '));
   const dl = await C.ffDownload('xlsx');
-  ok('…the download is blocked until it is fixed ("errors to fix first")', dl === null && /to fix first/.test(C.getFF().msg || ''), C.getFF().msg);
+  ok('…the download still works (14 Dec 2026: never blocked) — "errors still in it (downloaded anyway)"', !!(dl && dl.name) && /still in it \(downloaded anyway\)/.test(C.getFF().msg || ''), C.getFF().msg);
   s.startSku = 'CPC043-5R';
   await ffClick({ ff: 'seqapply' });
   const chk2 = C.ffCheck();
-  ok('Apply a clashing Starting SKU → Check rows: "CPC043-6R is already a listing of ours"; the download blocked', chk2.errs.some(e => /CPC043-6R is already a listing of ours/.test(e.msg)) && (await C.ffDownload('xlsx')) === null, chk2.errs.filter(e => e.col === 'SKU').map(e => e.msg).join(' | '));
+  ok('Apply a clashing Starting SKU → Check rows: "CPC043-6R is already a listing of ours" (an error — the download still works)', chk2.errs.some(e => /CPC043-6R is already a listing of ours/.test(e.msg)) && (await C.ffDownload('xlsx')) !== null, chk2.errs.filter(e => e.col === 'SKU').map(e => e.msg).join(' | '));
   ok('…nothing sent at any point (no listing call, no patch, no create)', sent.length === 0 && !asked.some(x => x.lcreate || x.lfix === 'patch' || x.lfix === 'put'), JSON.stringify([sent.length, asked.map(x => x.lfix || x.lcreate || Object.keys(x)[0])]));
   s.startSku = 'RTC-DH-003';
   await ffClick({ ff: 'seqapply' });
@@ -138,10 +138,17 @@ const rule = sel => { const m = CSS.match(new RegExp('(?:^|[\\s}])' + sel.replac
   C.ffComboCommit(b);
   await wait(450);
   h = html();
-  const need = (h.match(/data-ff-need-grid>[\s\S]*?(?=<details)/) || [''])[0];
-  ok('"Indiaa" (not in the list) → kept as typed; the note UNDER the box, the closest allowed value a click away', s.fills[coo.name] === 'Indiaa'
-    && new RegExp(`data-ff-combo="${coo.name.replace(/[[\]]/g, '\\$&')}" value="Indiaa"[^>]*></span><small class="ff-fa-note" data-ff-odd>“Indiaa” is not in Amazon's list — choose one</small><button[^>]*data-ff="usev"[^>]*data-ff-v="India">Use “India”</button>`).test(need), strip(need).slice(0, 400));
-  ok('…the note is never in the label line (it covered the label and the box)', !/<span class="ff-fa-l"[^>]*>(?:(?!<\/span>).)*data-ff-odd/.test(need) && /\.ff-fa-note\{display:block/.test(CSS));
+  // (14 Dec 2026) MY HAND EDITS ALWAYS WIN: typed → kept as typed, only an orange note under the box (never "choose one"), "Undo my edit"
+  const ent = (h.match(new RegExp(`<label class="ff-fa-i[^"]*" data-ff-fa="${coo.name.replace(/[[\]]/g, '\\$&')}">[\\s\\S]*?</label>`)) || [''])[0];
+  ok('"Indiaa" (not in the list) → kept as typed; an orange note UNDER the box "kept as you typed", never "choose one", never red', s.fills[coo.name] === 'Indiaa'
+    && new RegExp(`data-ff-combo="${coo.name.replace(/[[\]]/g, '\\$&')}" value="Indiaa"[^>]*></span><small class="ff-fa-note ff-fa-kept" data-ff-kept>“Indiaa” is not in Amazon's list — kept as you typed</small>`).test(ent)
+    && !/data-ff-odd|choose one|is-red/.test(ent) && /data-ff="undofill"[^>]*>Undo my edit<\/button>/.test(ent), strip(ent).slice(0, 400));
+  ok('…the note is never in the label line (it covered the label and the box); orange', !/<span class="ff-fa-l"[^>]*>(?:(?!<\/span>).)*data-ff-kept/.test(ent) && /\.ff-fa-note\{display:block/.test(CSS) && /\.ff-fa-note\.ff-fa-kept\{color:var\(--warn/.test(CSS));
+  const chkI = C.ffCheck();
+  ok('…Check rows: a WARNING "kept as you typed", never an error', chkI.warns.some(w => w.col === coo.name && /^"Indiaa" is not in Amazon's list for Country of Origin — kept as you typed$/.test(w.msg)) && !chkI.errs.some(e => e.col === coo.name), chkI.errs.filter(e => e.col === coo.name).map(e => e.msg).join(' | '));
+  await ffClick({ ff: 'undofill', ffFills: coo.name });
+  await wait(450);
+  ok('"Undo my edit" → the automatic value back (India, our default), the note gone', (s.fills[coo.name] == null || s.fills[coo.name] === '') && !/data-ff-kept/.test(html()) && C.ffRows().filter(r => !r.parent).every(r => C.ffCells(r, tpl, C.ffAttrPlain(), '')[tpl.cols.indexOf(coo)] === 'India'));
   await ffClick({ ff: 'usev', ffC: coo.name, ffV: 'India' });
   await wait(450);
   ok('"Use “India”" → India on every row, the note gone', s.fills[coo.name] === 'India' && !/data-ff-odd/.test(html()));
