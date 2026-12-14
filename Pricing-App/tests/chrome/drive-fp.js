@@ -126,7 +126,7 @@ setTimeout(() => { console.log('WATCHDOG: stuck at ' + (global.__step || '?')); 
   console.log('== 3 · the SKU rule: built like the Copy-from SKU, the dash rule (13 Dec 2026) ==');
   ok('automatic SKUs: RTC148-6060 … RTC149-60150 (no "-" after the prefix)', JSON.stringify(await kids()) === JSON.stringify(['Marigold|60x60|RTC148-6060', 'Marigold|60x90|RTC148-6090', 'Marigold|60x150|RTC148-60150', 'Saffron|60x60|RTC149-6060', 'Saffron|60x90|RTC149-6090', 'Saffron|60x150|RTC149-60150']), await kids());
   const pl = await text('#clPane [data-ff-skp]');
-  ok('the line: "Built like RTC-200-6060 — prefix RTC + our colour code + “-” + the size … · the dash rule … → new: RTC148-6060, RTC148-6090 … RTC149-60150"', /Built like RTC-\d+-\d+ — prefix RTC \+ our colour code \+ “-” \+ the size the way it writes its \S+ → \d+ · the dash rule: no “-” after the prefix → new: RTC148-6060, RTC148-6090 … RTC149-60150/.test(pl || ''), pl);
+  ok('the line: "Built like RTC-…-6060 — prefix RTC + our colour code + “-” + size · … written like RTC-…-6060 (60x60 → 6060) … → RTC148-6060 … · the dash rule …"', /Built like (RTC-\d+-\d+) — prefix RTC \+ our colour code \+ “-” \+ size · .*written like \1 \((60x\d+) → \d+\).* → RTC148-6060.* · the dash rule: no “-” after the prefix/.test(pl || ''), pl);
   await shot('4b-built-like', '#clPane [data-ff-skgrid]', { pad: 14 });
   await typeIn('#clPane [data-ff-in="startSku"]', 'RTC-148-001');
   await Hm(`ffRedraw()`); await sleep(300);

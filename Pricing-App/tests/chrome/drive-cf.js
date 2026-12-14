@@ -122,7 +122,7 @@ setTimeout(() => { console.log('WATCHDOG: stuck at ' + (global.__step || '?')); 
 
   console.log('== 2 · step 3: the SKUs built like CPCRU-078-60120, the dash rule; every row the ditto ==');
   const line = await text('#clPane [data-ff-skp]');
-  ok('"Built like CPCRU-078-60120 — prefix CPCRU + our colour code + “-” + the size … · the dash rule … → new: CPCRU305-6090, CPCRU305-60120 … CPCRU307-60120"', /Built like CPCRU-078-60120 — prefix CPCRU \+ our colour code \+ “-” \+ the size the way it writes its \S+ → \d+ · the dash rule: no “-” after the prefix → new: CPCRU305-6090, CPCRU305-60120 … CPCRU307-60120/.test(line || ''), line);
+  ok('"Built like CPCRU-078-60120 — prefix CPCRU + our colour code + “-” + size · size written like CPCRU-078-60120 (60x120 → 60120) → CPCRU305-6090, CPCRU305-60120 … CPCRU307-60120 · the dash rule …"', /Built like CPCRU-078-60120 — prefix CPCRU \+ our colour code \+ “-” \+ size · size written like CPCRU-078-60120 \(60x120 → 60120\) → CPCRU305-6090, CPCRU305-60120 … CPCRU307-60120 · the dash rule: no “-” after the prefix/.test(line || ''), line);
   const ks = await kids();
   ok('the 6 SKUs: CPCRU305-6090 … CPCRU307-60120', JSON.stringify(ks) === JSON.stringify(['CPCRU305-6090', 'CPCRU305-60120', 'CPCRU306-6090', 'CPCRU306-60120', 'CPCRU307-6090', 'CPCRU307-60120']), ks);
   await shot('cf-3-sku-line', '#clPane [data-ff-skgrid]', { pad: 16, extraH: 120 });

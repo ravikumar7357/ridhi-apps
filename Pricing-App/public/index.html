@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 121 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 122 files of src/ joined into one page.
      The real, grouped source: Pricing-App/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, research, sales, inventory, reimb, listing, ads
@@ -47933,9 +47933,14 @@ function clSkuSuggest() {
   const skp = typeof skpPattern === 'function' ? skpPattern() : null;
   if (skp && skp.kind === 'run' && !skpPfxTyped()) { const sku = skpRunner(skp, new Set())(); if (sku) return { sku, why: `built like ${CL.src}: a running number ${skpLabel(skp)} (last ${skp.lastSku})`, taken: clTaken(sku) }; }
   if (!CL.colour || !CL.size) return null;
+  // (14 Dec 2026) the size written EXACTLY the way the Copy-from SKU writes its own (sku-size.js): one it cannot show is asked in step 3 —
+  // no suggestion until then (never our Round sizes code by itself: RTCR296-60 → 90 Round is RTCR296-90)
+  const zSku = typeof skzRowSize === 'function' ? skzRowSize(CL.size) : CL.size;
+  const zz = typeof skzOf === 'function' ? skzOf(zSku) : null;
+  if (zz && zz.ask) return null;
   if (skp && skp.kind === 'cs' && typeof skpSku === 'function') {
     const c = clColourCode(CL.colour);
-    const sku = c ? skpSku(skp, { colour: CL.colour, code: c }, CL.size) : '';
+    const sku = c ? skpSku(skp, { colour: CL.colour, code: c }, zSku) : '';
     if (sku) return { sku, why: `built like ${CL.src}: prefix + colour code ${c} + “-” + size (the dash rule)`, taken: clTaken(sku) };
   }
   const F = clF();
@@ -47952,8 +47957,10 @@ function clSkuSuggest() {
       // the new size in the same order the old one was written in the SKU (smaller first when it was)
       const smallFirst = old.length === 1 || f === old.slice().sort((x, y) => x - y).join('');
       const n = F.round ? [F.nums[0]] : F.nums.slice().sort((x, y) => (smallFirst ? x - y : y - x));
-      // (2 Dec 2026) a round size: our code for it (60 → 4R …), the diameter never twice
-      const code = F.round && typeof ffRoundCode === 'function' ? ffRoundCode(F.nums[0]) : n.join('');
+      // (2 Dec 2026) a round size: one number, never the diameter twice — (14 Dec 2026) written like the copied SKU writes its own: our
+      // Round sizes code only when it holds one (RTC305-6R), else the number (RTCR296-60 → 90); read by sku-size.js when it can be
+      const tableUsed = oldRound && typeof ffRoundCode === 'function' && f === ffRoundCode(old[0]) && f !== String(old[0]);
+      const code = zz && zz.code && zz.src && zz.src.from !== 'rule' ? zz.code : F.round ? (tableUsed ? ffRoundCode(F.nums[0]) : String(F.nums[0]).replace('.', '')) : n.join('');
       // (11 Dec 2026, 3rd) a new SKU: no "-" after the prefix (RTC-211-6090's family → RTC211-…)
       const made = src.slice(0, m.index + m[1].length) + code + src.slice(m.index + m[0].length), sku = typeof ffSkuNew === 'function' ? ffSkuNew(made) : made;
       if (made !== src) return { sku, why: `the family's pattern: ${src} is ${CL.srcSize}`, taken: clTaken(sku) };
@@ -51164,7 +51171,9 @@ function ffLB(size) {
 }
 /* (2 Dec 2026) ROUND SIZES IN SKUs — our stock file's own codes: the diameter is never repeated (never CPC305-120120). 60 Round → 4R,
  * 90 → 6R, 110 → 8R, 132 → 12R, 72 → 72, 120 → 120; a diameter not in the list: its number. Editable in the SKUs step ("Round sizes"),
- * kept with the draft and remembered in this browser. */
+ * kept with the draft and remembered in this browser.
+ * (14 Dec 2026) USED ONLY WHEN THE COPY-FROM SKU ITSELF WRITES ITS SIZE IN THESE CODES (RTC305-6R), or its family does, or it is the answer
+ * chosen in step 3 — never by itself: RTCR296-60 writes 60 Round as "60", so 90 Round is RTCR296-90 (sku-size.js skzOf). */
 const FF_ROUND_DEF = '60=4R, 90=6R, 110=8R, 132=12R, 72=72, 120=120';
 const FF_ROUND_KEY = 'sellora.ff.round';
 function ffRoundMap(text) {
@@ -51329,8 +51338,11 @@ const ffPrefixOf = () => ffLine(ffS().prefix) || ffPrefixDef();
 function ffAutoSku(prefix, c, size) {
   const code = ffLine((c && c.code) || '');
   if (c && c.colour && !code) return '';
-  const rc = ffRoundCodeOf(size || '');
-  const sz = rc || ffSizeCode(size, ffPt());
+  // (14 Dec 2026) the size written the way the Copy-from SKU writes its own (sku-size.js skzOf) — no Copy-from SKU: rectangles, squares and
+  // one-number sizes by our rule (60x140 → 60140); a round size, a set or a size word as answered once in step 3 — no SKU until then
+  const z = ffLine(size || '');
+  const sz = !z ? '' : typeof skzOf === 'function' ? skzOf(z).code : (ffRoundCodeOf(z) || ffSizeCode(z, ffPt()));
+  if (z && !sz) return '';
   return ffSkuNew([ffLine(prefix), code, sz].filter(Boolean).join('-').replace(/\s+/g, ''));     // (11 Dec 2026, 3rd) RTC305-60140, CPC1691
 }
 /* (5 Dec 2026) THE SIZE IN A SKU, learned from our SKUs of the type (both brands, the listing cache): which numbers (all, or the two biggest
@@ -51505,7 +51517,7 @@ function ffRows() {
   const s = ffS();
   const blocks = typeof bkOn === 'function' && bkOn();
   const famK = typeof bkFamKey === 'function' ? bkFamKey() : '';
-  const k = JSON.stringify([s.colours, s.sizes, s.prefix, s.design, s.pattern, s.parentPattern, s.parentSku, s.skus, s.b2bPct, s.round, s.price, s.qty, s.exempt, s.over, s.fills, s.bySize, s.sizeWord, s.fulfil, CL.price, CL.title, CL.colour, CL.size, CL.parentSku, CL.pt, CL.brand, typeof skpKey === 'function' ? skpKey() : '', CL.wb && CL.wb.product, s.imp && s.imp.at, s.impParent, blocks, blocks ? s.blocks : 0, famK, typeof fpKey === 'function' ? fpKey() : '']);
+  const k = JSON.stringify([s.colours, s.sizes, s.prefix, s.design, s.pattern, s.parentPattern, s.parentSku, s.skus, s.b2bPct, s.round, s.price, s.qty, s.exempt, s.over, s.fills, s.bySize, s.sizeWord, s.fulfil, CL.price, CL.title, CL.colour, CL.size, CL.parentSku, CL.pt, CL.brand, typeof skpKey === 'function' ? skpKey() : '', typeof skzVer === 'function' ? skzVer() : 0, s.setBySize, CL.wb && CL.wb.pack, CL.wb && CL.wb.setN, CL.wb && CL.wb.product, s.imp && s.imp.at, s.impParent, blocks, blocks ? s.blocks : 0, famK, typeof fpKey === 'function' ? fpKey() : '']);
   if (FF.memo.k === k && FF.memo.rows) return FF.memo.rows;
   let skipped = [];
   // a product without colours (or without sizes) still has its rows: the list that is missing counts as one blank value
@@ -51559,9 +51571,13 @@ function ffRows() {
       const key = ffKey(c.colour, z), o = s.over[key] || {};
       // (2 Dec 2026, the team) a SKU typed for the row wins; else it is made by itself: {PREFIX}-{COLOR_CODE}-{SMALL}{BIG} (ffAutoSku)
       const mine = o.sku || typed[n - 1] || '', autoBy = mine ? '' : run ? 'run' : skp && skp.kind === 'cs' ? 'cs' : skp ? 'none' : '';
-      const auto = mine ? '' : autoBy === 'run' ? run() : autoBy === 'cs' ? skpSku(skp, c, z) : ffAutoSku(prefix, c, z);
+      // (14 Dec 2026) the size as the SKU sees it: + the row's set count, written only when the Copy-from SKU writes its own (sku-size.js)
+      const zk = typeof skzRowSize === 'function' ? skzRowSize(z) : z;
+      const auto = mine ? '' : autoBy === 'run' ? run() : autoBy === 'cs' ? skpSku(skp, c, zk) : ffAutoSku(prefix, c, zk);
       // the price: the row's own, else its block's, else the size's, else our basics'; the qty: the row's, else its block's, else the stock box
-      rows.push({ key, parent: false, sku: mine || auto, auto: !!auto, autoBy, noCode: !mine && !!c.colour && !ffLine(c.code), colour: c.colour, code: c.code, size: z,
+      // (14 Dec 2026) no SKU because how its size is written must be asked (sku-size.js): the kind of size ('' none)
+      const sizeAsk = !mine && !auto && autoBy !== 'run' && zk && typeof skzOf === 'function' ? skzOf(zk).ask || '' : '';
+      rows.push({ key, parent: false, sku: mine || auto, auto: !!auto, autoBy, noCode: !mine && !!c.colour && !ffLine(c.code), sizeAsk, skuSize: zk, colour: c.colour, code: c.code, size: z,
         shape: textile ? ffShapeOf(z, longW) : '', price: has(o.price) ? o.price : b && has(b.price) ? ffLine(b.price) : (s.price[z.toLowerCase()] != null && s.price[z.toLowerCase()] !== '' ? s.price[z.toLowerCase()] : CL.price || ''),
         qty: has(o.qty) ? o.qty : b && has(b.qty) ? ffLine(b.qty) : s.qty, upc: o.upc || '', n, over: o, block: b ? x.bi : undefined });
     });
@@ -52617,7 +52633,9 @@ function ffYouNeed(rows, F) {
   if (impPar.length) out.push(`Parent SKU of ${impPar.join(', ')}`);
   const noCode = [...new Set(kids.filter(r => r.noCode).map(r => r.colour))];
   if (noCode.length) out.push(`colour code of ${noCode.join(', ')} (Step 2)`);
-  if (kids.some(r => !r.imp && !r.sku && !r.noCode)) out.push('Prefix (Change SKUs)');
+  const asks = [...new Set(kids.filter(r => !r.imp && !r.sku && !r.noCode && r.sizeAsk).map(r => (typeof skzShort === 'function' ? skzShort(r.size) : r.size)))];
+  if (asks.length) out.push(`how ${asks.join(', ')} ${asks.length === 1 ? 'is' : 'are'} written in the SKU (step 3)`);
+  if (kids.some(r => !r.imp && !r.sku && !r.noCode && !r.sizeAsk)) out.push('Prefix (Change SKUs)');
   const used = rows.filter(r => r.dup || r.taken).length;
   if (used) out.push(`${plural(used, 'SKU')} already used — change ${used === 1 ? 'it' : 'them'}`);
   const noPrice = new Set(kids.filter(r => !(Number(r.price) > 0) && !(r.imp && r.amzPrice)).map(r => String(r.size).toLowerCase()));
@@ -52839,7 +52857,7 @@ function ffCheck() {
   try { if (typeof cpyFmtFor === 'function' && !hasImp) { const fm = cpyFmtFor({ pt: CL.pt }); if (fm.from === 'default') warns.push({ key: '', sku: '', col: 'Format', msg: `${fm.brand} has no ${fm.cat} listing of ours yet — the format is our default (${fm.count} bullets), please review the text` }); } } catch (e) { /* not said */ }
   rows.forEach(r => {
     // (2 Dec 2026, the team) SKUs are typed: the parent exactly as typed, each child its line of Child SKUs
-    if (!r.sku) E(r, 'SKU', r.parent ? 'No parent SKU — type it under SKUs (exactly as it should be; nothing is added to it)' : r.noCode ? `${r.colour}: add the colour code (e.g. ${r.colour} = 305) — the SKU is made from it` : 'No SKU — type the Prefix, or type the SKU in the row');
+    if (!r.sku) E(r, 'SKU', r.parent ? 'No parent SKU — type it under SKUs (exactly as it should be; nothing is added to it)' : r.noCode ? `${r.colour}: add the colour code (e.g. ${r.colour} = 305) — the SKU is made from it` : r.sizeAsk ? `${typeof skzShort === 'function' ? skzShort(r.size) : r.size}: how should it be written in the SKU? — answer the question in step 3 (SKUs), asked once` : 'No SKU — type the Prefix, or type the SKU in the row');
     else if (/^[-_./]|[-_./]$/.test(r.sku)) E(r, 'SKU', `"${r.sku}" starts or ends with a dash — check the SKU`);
     else if (typeof CL_SKU_RE !== 'undefined' && !CL_SKU_RE.test(r.sku)) E(r, 'SKU', `"${r.sku}": letters, numbers, . _ - / only, at most 40`);
     if (r.dup) E(r, 'SKU', `${r.sku} is in the file more than once`);
@@ -53360,7 +53378,7 @@ function ffPaintHtml(rows, extra, top) {
     const impCell = () => `<span class="sf-asin">${r.asin ? `<b class="ui-mono">${ffEsc(r.asin)}</b> <select data-ff-cell="${ffEsc(r.key)}" data-ff-f="action" aria-label="Listing Action of ${ffEsc(r.sku)}" title="${ffEsc(FF_PF_TIP)}"><option value="partial"${r.action === 'partial' ? ' selected' : ''}>Partial update</option><option value="full"${r.action === 'full' ? ' selected' : ''}>Full update ⚠</option></select>` : '<span class="muted">no ASIN · new listing</span>'}</span>`;
     h += `<div class="ff-tr${r.parent ? ' is-parent' : ''}${FF.sel === r.key ? ' is-sel' : ''}" role="row" tabindex="0" data-ff-row="${ffEsc(r.key)}" data-ff-ix="${i}" style="top:${i * FF_ROW_H}px;${ffGrid(extra)}">`
       // (9 Dec 2026) the SKU cell: the box shrinks, "auto" is a small tag inside the cell — never over the Colour column
-      + `<span class="ff-skuc${r.dup || r.taken || r.noCode ? ' ff-bad' : ''}" title="${r.dup ? 'In the file more than once' : r.taken ? 'Already a listing of ours' : r.noCode ? ffEsc(`${r.colour}: add the colour code (e.g. ${r.colour} = 305)`) : r.auto ? 'Made by itself (Prefix-colour code-size) — type here to use your own' : ''}">${inp('sku', r.sku, 0, r.noCode ? 'colour code?' : '')}${r.auto ? '<small class="muted ff-auto">auto</small>' : ''}</span>`
+      + `<span class="ff-skuc${r.dup || r.taken || r.noCode || r.sizeAsk ? ' ff-bad' : ''}" title="${r.dup ? 'In the file more than once' : r.taken ? 'Already a listing of ours' : r.noCode ? ffEsc(`${r.colour}: add the colour code (e.g. ${r.colour} = 305)`) : r.sizeAsk ? 'How is this size written in the SKU? — answer in step 3' : r.auto ? 'Made by itself (Prefix-colour code-size) — type here to use your own' : ''}">${inp('sku', r.sku, 0, r.noCode ? 'colour code?' : r.sizeAsk ? 'size code?' : '')}${r.auto ? '<small class="muted ff-auto">auto</small>' : ''}</span>`
       + (r.parent ? `<span class="muted">Parent · variation type: ${ffEsc(ffThemeWord(ffTheme((FF.tpl[ffPt()] || { cols: [] }).cols.find(c => ffConcept(c.name).k === 'theme'))))}</span><span></span><span></span><span></span><span></span><span></span>`
         : `<span title="${ffEsc(r.colour)}">${ffEsc(r.colour)}</span><span>${ffEsc(ffSizeText(r.size))}</span><span>${ffEsc(r.shape)}</span><span>${inp('price', r.price, 0, r.amzPrice ? 'now ' + r.amzPrice : '0.00')}</span><span>${inp('qty', r.qty, 0)}</span><span>${r.imp ? impCell() : s.exempt ? '<span class="muted">exempt</span>' : inp('upc', r.upc, 0, '12 digits')}</span>`)
       + extra.map(c => (r.parent ? '<span></span>' : `<span>${c.valid && !ffCmdOnly(c) ? `<select data-ff-cell="${ffEsc(r.key)}" data-ff-f="cell:${ffEsc(c.name)}"><option value="">${ffEsc(s.fills[c.name] || '—')}</option>${c.valid.slice(0, 300).map(v => `<option${((r.over.cells || {})[c.name]) === v ? ' selected' : ''}>${ffEsc(v)}</option>`).join('')}</select>` : inp('cell:' + c.name, (r.over.cells || {})[c.name] || '', 0, s.fills[c.name] || (ffB2bCol(c) ? ffB2bOf(r) : ''))}</span>`)).join('')
@@ -53483,28 +53501,30 @@ function ffHtml(o) {
   // SKU only asked, never part of a child's
   const autoTag = '<small class="muted ff-auto" title="Made by itself: prefix + colour code, then -size (RTC305-60140)">auto</small>';
   const codeMiss = r => `<span class="err">${ffEsc(r.colour)}: add the colour code (e.g. ${ffEsc(r.colour)} = 305)</span>`;
-  const order = kidRows.map((r, i) => `<li>${i + 1}. ${ffEsc([r.colour, ffSizeText(r.size)].filter(Boolean).join(' · ') || 'row ' + (i + 1))} — ${r.sku ? `<span class="ui-mono">${ffEsc(r.sku)}</span>${r.auto ? ' ' + autoTag : ''}${r.newForm ? ' ' + ffUseSkuHtml(r.key, r.newForm) : ''}` : r.noCode ? codeMiss(r) : '<span class="cw-fill">type its SKU</span>'}</li>`).join('')
+  const order = kidRows.map((r, i) => `<li>${i + 1}. ${ffEsc([r.colour, ffSizeText(r.size)].filter(Boolean).join(' · ') || 'row ' + (i + 1))} — ${r.sku ? `<span class="ui-mono">${ffEsc(r.sku)}</span>${r.auto ? ' ' + autoTag : ''}${r.newForm ? ' ' + ffUseSkuHtml(r.key, r.newForm) : ''}` : r.noCode ? codeMiss(r) : r.sizeAsk ? `<span class="err">answer “How should ${ffEsc(typeof skzShort === 'function' ? skzShort(r.size) : r.size)} be written in the SKU?” above</span>` : '<span class="cw-fill">type its SKU</span>'}</li>`).join('')
     // (11 Dec 2026) a colour + size the family already has: greyed, not a row
     + (FF.memo.skipped || []).map(x => `<li class="bk-skipli" data-bk-skiprow>— ${ffEsc([x.c.colour, ffSizeText(x.z)].filter(Boolean).join(' · '))} — already in the family <span class="ui-mono">(${ffEsc(x.m.sku)})</span>, skipped</li>`).join('');
   const pfx = ffPrefixDef();
   // (3 Dec 2026) on screen: the Parent SKU box and the rows with their automatic SKUs; Prefix, Round sizes and Your own SKUs folded under
   // "Change SKUs (advanced)" — open by itself when a child has no SKU (no prefix)
-  const advOpen = (FF.open || {}).adv || kidRows.some(r => !r.sku && !r.noCode);
+  const advOpen = (FF.open || {}).adv || kidRows.some(r => !r.sku && !r.noCode && !r.sizeAsk);
   // (9 Dec 2026) every SKU box: its label ABOVE it, left-aligned (.ff-skf) — nothing floats, a long help line never pushes a box aside.
   // Round sizes only when a row has a round size (a tablecloth's diameter code); the Starting SKU (+ Apply) beside the Parent SKU.
-  const hasRound = kidRows.some(r => ffRoundCodeOf(r.size) && (!ffPt() || FF_ROUND_PT.test(ffPt())));
+  // (14 Dec 2026) …only when a row's size IS written in its codes (the Copy-from SKU, its family or the answer chosen writes them so)
+  const hasRound = kidRows.some(r => (typeof skzOf === 'function' ? skzOf(r.size).table : ffRoundCodeOf(r.size) && (!ffPt() || FF_ROUND_PT.test(ffPt()))));
   const sq = ffSeqPreview(s.startSku, 0);
   const field = (label, sub, box, after, attrs) => `<div class="ff-skf"${attrs || ''}><span class="ff-skf-l">${label}${sub ? ` <small class="muted">${sub}</small>` : ''}</span>${box}${after || ''}</div>`;
   const step3 = `<div class="cn-step"><div class="cn-sh">3 · SKUs</div><div class="ff-sk-grid" data-ff-skgrid>`
     + (typeof fpStep3Html === 'function' ? fpStep3Html() : '')
     + (typeof skpLineHtml === 'function' ? skpLineHtml(rows) : '')                 // (12 Dec 2026, 3rd) the family's SKU pattern (sku-pattern.js)
+    + (typeof skzAskHtml === 'function' ? skzAskHtml(rows) : '')                   // (14 Dec 2026) "How should 90 Round be written in the SKU?" (sku-size.js)
     + (typeof tmWhyHtml === 'function' ? tmWhyHtml() : '')                         // (12 Dec 2026) the model every row's text copies (text-model.js)                     // (11 Dec 2026, 3rd) the existing parent the rows go under
     + (hasPar ? field('Parent SKU', 'exactly as typed — never part of a child SKU', inp('parentSku', parRow ? parRow.sku || '' : s.parentSku || '', 'e.g. ' + (ffParentOffer() || 'RTCMARIGOLD-P'), 200), ffParentAfterHtml(parRow)) : '')
     + (kidRows.length ? field('Starting SKU', 'optional — the rows get it, then +1 each', `<span class="ff-skf-in">${inp('startSku', s.startSku || '', 'e.g. CPCDH-003', 200)}<button type="button" class="${sq.skus.length ? 'sp-main' : 'ghost im-b'}" data-ff="seqapply"${sq.skus.length ? '' : ' disabled'} style="width:auto;padding:3px 14px">Apply</button></span>`, ffSeqLineHtml(sq) + (ffLine(s.startSku) && ffSkuNew(s.startSku) !== ffLine(s.startSku) ? ffUseSkuHtml('start', ffSkuNew(s.startSku)) : ''), ' data-ff-startsku') : '')
     + '</div>'
     + `<div><small class="muted">The rows, in order — their SKUs</small><ol class="muted" style="font-size:11.5px;margin:2px 0;padding-left:4px;list-style:none;max-height:180px;overflow:auto" data-ff-order>${order}</ol></div>`
     + (dups ? `<div style="font-size:11.5px;margin-top:4px"><b class="ff-sq-bad">${dups} SKU${dups === 1 ? '' : 's'} already used — change them</b></div>` : '')
-    + `<details class="ff-adv" data-ff-open="adv"${advOpen ? ' open' : ''}><summary>Change SKUs (advanced)</summary>${ffHelp(`Child SKUs are made by themselves: prefix + colour code, then -size, the smaller number first (RTC + "Amber Gold = 305" + 140x60 → RTC305-60140${hasRound ? '; round sizes by their Round sizes code: 90 Round → RTC305-6R' : ''}). No "-" right after the prefix (RTC148-6090, CPC1691). A SKU on Amazon keeps its own. A Starting SKU, or a SKU you type for a row, is used instead. Every SKU is checked against all our SKUs (both brands) and the rest of the file.`)}`
+    + `<details class="ff-adv" data-ff-open="adv"${advOpen ? ' open' : ''}><summary>Change SKUs (advanced)</summary>${ffHelp(`Child SKUs are made by themselves: prefix + colour code, then -size, the size written exactly the way the Copy-from SKU writes its own (60 Round written "60" → 90 Round is "90"); a size it cannot show is asked once; no Copy-from SKU: the smaller number first (RTC + "Amber Gold = 305" + 140x60 → RTC305-60140${hasRound ? '; round sizes by their Round sizes code: 90 Round → RTC305-6R, as the Copy-from SKU writes them' : ''}). No "-" right after the prefix (RTC148-6090, CPC1691). A SKU on Amazon keeps its own. A Starting SKU, or a SKU you type for a row, is used instead. Every SKU is checked against all our SKUs (both brands) and the rest of the file.`)}`
     + `<div class="ff-sk-grid">${field('Prefix', 'by brand and product', inp('prefix', s.prefix || pfx, pfx || 'RTC', 110))}`
     + (hasRound ? field('Round sizes', 'diameter = SKU code; a diameter not listed: its number', inp('round', s.round || '', ffRoundText(), 300), '', ' data-ff-roundrow') : '') + '</div>'
     + field('Your own SKUs', 'optional — line N = row N; an empty line keeps the automatic one; paste a list', `<textarea data-ff-in="skus" rows="${Math.min(10, Math.max(3, kidRows.length))}" placeholder="leave empty to use the automatic SKUs">${ffEsc(s.skus || '')}</textarea>`, '', ' data-ff-skus')
@@ -53619,6 +53639,8 @@ function ffInput(el) {
 }
 function ffClick(el) {
   const act = el.dataset.ff;
+  // (14 Dec 2026) how a size is written in the SKU: a choice, an own code, Change (sku-size.js) — kept per brand + product type
+  if ((act === 'skzpick' || act === 'skzother' || act === 'skzchange') && typeof skzClick === 'function') { if (!skzClick(act, el.dataset)) return null; FF.memo.k = ''; if (FF.checked) ffCheck(); return ffChanged(true); }
   // (5 Dec 2026) a warning's one-click fix: allow a learned word (the team's list), take the sentence out, take a season name out
   if (act === 'allow' && typeof cpyVocAllow === 'function') return cpyVocAllow(typeof cpyHsBrand === 'function' ? cpyHsBrand() : CL.brandName, CL.pt, el.dataset.ffW).then(() => { FF.memo.k = ''; FF.cmemo.clear(); ffCheck(); return ffRedraw(); });
   if (act === 'drop' || act === 'seasonfix') { ffWarnFix(act, el.dataset); ffCheck(); return ffRedraw(); }
@@ -61167,13 +61189,434 @@ function tpwNoteHtml(tw) {
   return tw.id ? `<small class="ff-fa-note" data-ff-copied>The copied listing has “${ffEsc(raw)}” — Amazon's own id, not one of these: choose one (remembered for ${ffEsc(tpwBrand())} ${what})</small>`
     : `<small class="ff-fa-note" data-ff-copied>Copied “${ffEsc(raw)}” is not in Amazon's list — choose one${tw.near ? '' : ' from the list'}</small>`;
 }
+/* ============================== FILE: src/app/listing/sku-size.js ============================== */
+/* ============================================================================================
+ * THE SIZE IN A NEW SKU, WRITTEN EXACTLY LIKE THE COPY-FROM SKU WRITES ITS OWN (14 Dec 2026) — Create Listing, every category, every
+ * child, both brands, Existing AND New listing (the Reference ASIN's SKU is the Copy-from SKU there).
+ * The end of the Copy-from SKU shows how it writes its own size: RTCR296-60 is 60 Round → "60", so 90 Round → RTCR296-90 and 45 Round →
+ * RTCR296-45 (never our Round sizes code 6R); CPCRU-078-60120 is 60x120 → 60120 (smaller first), a model writing 12060 → bigger first;
+ * 60X120 keeps its "X"; 16.91 OZ → 1691OZ; Set of 2 → S2; 90 Round → 90R … Each way of writing it is a STYLE (skzCands): which numbers,
+ * their order, the separator, a decimal's dot, letters before / after, a set's count — or the Round sizes code, only when the SKU itself
+ * holds it (RTC305-6R).
+ * Where a new size's style comes from (skzOf), in this order:
+ *   1. the Copy-from SKU (a square follows its rectangles: 60x90 → 6090 gives 60x60 → 6060);
+ *   2. its family's children, for a size the model does not show (RTC-148-6090's sibling RTC-148-6R: 90 Round → 6R) — a New listing:
+ *      the Reference ASIN's siblings in our listing cache;
+ *   3. the answer given before for this brand + product type + kind of size (history/skusize, shared; the test site: this browser only);
+ *   4. asked ONCE in step 3: "How should 90 Round be written in the SKU?" (90 / 90R / 6R …, Other) — those rows wait, no SKU, in red.
+ *   No Copy-from SKU with a size in it: rectangles, squares and one number with a unit follow our rule as before (flat-file.js
+ *   ffSizeCode / ffOneCode); round sizes, sets and word sizes → 3, else 4. The Round sizes code table is never used by itself.
+ * Every name starts with skz / SKZ.
+ * ============================================================================================ */
+const SKZ = { memo: new Map(), ev: { k: null, v: null }, saved: null, read: false, ver: 0, ours: new Map() };
+const SKZ_LOCAL = 'sellora.ff.sizeway';
+const SKZ_DOC = 'skusize';
+const SKZ_DECS = ['drop', 'whole', 'round', 'keep'];
+const SKZ_UNIT = { oz: 'OZ', ounce: 'OZ', ounces: 'OZ', in: 'IN', inch: 'IN', inches: 'IN', cm: 'CM', mm: 'MM', ml: 'ML', lb: 'LB', lbs: 'LB', ft: 'FT', feet: 'FT', kg: 'KG', g: 'G', l: 'L' };
+const SKZ_KIND_WORD = { round: 'round size', one: 'one-number size', sq: 'square size', two: 'two-number size', set: 'set size', word: 'size word' };
+const skzVer = () => SKZ.ver;
+const skzPt = pt => String(pt == null ? (typeof ffPt === 'function' ? ffPt() : (typeof CL !== 'undefined' && CL && CL.pt) || '') : pt).toUpperCase();
+// the brand the answers are kept for (Ridhi / Whimsical Corner / CPC), and the account whose SKUs are ours to compare
+const skzBrand = () => (typeof cpfBrand === 'function' ? cpfBrand() : (typeof CL !== 'undefined' && CL && (CL.brandName || CL.brand)) || '');
+const skzAcct = () => (typeof CL !== 'undefined' && CL && CL.brand === 'CPC' ? 'CPC' : 'SP');
+const skzZKey = z => ffLine(z).toLowerCase().replace(/\s+/g, ' ');
+// a size as people say it: "60 Inch Round" → "60 Round"
+const skzShort = z => { const t = ffLine(z), m = t.match(/^(\d+(?:\.\d+)?)\s*(?:inch(?:es)?|in\.?|"|”)?\s*round$/i); return m ? `${m[1]} Round` : t.replace(/\s*(?:inch(?:es)?|in\.?)(?=\s|$)/i, ''); };
+/** A set's count: "Set of 2", "(Pack of 4)", "6 Pack", "2 Pcs" → the number, 0 none. */
+function skzCount(z) {
+  const t = String(z || '');
+  const m = t.match(/\b(?:set|pack)\s+of\s+(\d+)\b/i) || t.match(/\b(\d+)\s*-?\s*(?:pack|pk|pcs?|pieces?|count|ct)\b/i);
+  return m ? Number(m[1]) : 0;
+}
+/** The size's numbers, a set's count left out. */
+const skzNums = z => ffNums(String(z || '').replace(/\((?:pack|set)[^)]*\)|\b(?:pack|set)\s+of\s+\d+|\b\d+\s*-?\s*(?:pack|pk|pcs?|pieces?|count|ct)\b/gi, ' '));
+/** The kind of a size: round (90 Round; a lone 60 on a tablecloth), one (16.91 OZ, an 18 Inch stocking), sq (60x60), two (60x120, 14x72,
+ *  16x18x6), set (Set of 2), word (Queen) — '' none. */
+function skzKind(z, pt) {
+  const t = ffLine(z);
+  if (!t) return '';
+  const n = skzNums(t), P = skzPt(pt);
+  if (!n.length) return skzCount(t) ? 'set' : /[a-z]/i.test(t) ? 'word' : '';
+  const said = /\b(?:round|circle|circular|dia(?:meter)?)\b|Ø/i.test(t);
+  const rest = t.replace(/\((?:pack|set)[^)]*\)|\b(?:pack|set)\s+of\s+\d+/gi, ' ').replace(/\b(?:inch(?:es)?|in)\b/ig, '');
+  const bare = n.length === 1 && !/[a-z]{2,}/i.test(rest);
+  if ((n.length === 1 || (n.length === 2 && n[0] === n[1])) && (said || (bare && (!P || FF_ROUND_PT.test(P))))) return 'round';
+  if (n.length === 1) return 'one';
+  return n.length === 2 && n[0] === n[1] ? 'sq' : 'two';
+}
+/** A size with its set's count when the title names one and the size does not: "20x20" + "… Napkins 20x20 Inch Set of 4" → "20x20 (Set of 4)". */
+function skzWithCount(z, title) {
+  const t = ffLine(z);
+  if (!t || skzCount(t)) return t;
+  const m = String(title || '').match(/\b(?:set|pack)\s+of\s+(\d+)\b/i);
+  return m && Number(m[1]) > 1 ? `${t} (Set of ${m[1]})` : t;
+}
+/** A row's size as its SKU sees it: + its set's count (step 2 reads "18x18 Set of 6" as 18x18 + a set of 6; else the listing's Set / Pack of
+ *  N) — written in the SKU only when the Copy-from SKU writes its own count (2020S4). No size: the count alone, only after a model that is
+ *  a set (Set of 2 → S2). */
+function skzRowSize(z) {
+  const t = ffLine(z), s = typeof ffS === 'function' ? ffS() : {};
+  const n = Number((s.setBySize || {})[t.toLowerCase()]) || (typeof cqSetN === 'function' ? Number(cqSetN()) || 0 : 0);
+  if (n < 2 || skzCount(t)) return t;
+  if (t) return `${t} (Set of ${n})`;
+  const E = skzEv();
+  return E.model && E.model.kind === 'set' ? `Set of ${n}` : '';
+}
+// a squares' style can be a rectangles' and the other way round; any other kind only its own
+const skzFits = (a, b) => a === b || (/^(sq|two)$/.test(a) && /^(sq|two)$/.test(b));
+const skzUnit = z => { const m = String(z || '').match(/\d\s*(oz|ounces?|inch(?:es)?|in|cm|mm|ml|lbs?|ft|feet|kg|g|l)\b/i); return m ? SKZ_UNIT[m[1].toLowerCase()] || '' : ''; };
+const skzDec = (v, dec) => (Number.isInteger(v) ? String(v) : dec === 'whole' ? String(Math.floor(v)) : dec === 'round' ? String(Math.round(v)) : dec === 'keep' ? String(v) : String(v).replace(/\.0+$/, '').replace('.', ''));
+const skzWordCode = (z, w) => { const p = ffLine(z).toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean); return w === 'first' ? p.map(x => x[0]).join('') : p.join(''); };
+const skzKeyOf = st => JSON.stringify(st || null);
+// a style made of numbers: { t: 'N', pre, suf, sel (two | all), ord (asc | desc), sep ('' | X | -), dec, one (a square as one number), cnt }
+const skzN = x => Object.assign({ t: 'N', pre: '', suf: '', sel: 'two', ord: 'asc', sep: '', dec: 'drop', one: false, cnt: null }, x || {});
+/** A size's code in a SKU, written in a style ('' when the style cannot write this size). Styles: N (numbers), T (our Round sizes code),
+ *  C (a set's count: pre + 2 + suf), W (a size word: full / first letters), L (the person's own code for one size). */
+function skzCode(st, z, pt) {
+  const t = ffLine(z);
+  if (!st || !t) return '';
+  const kind = skzKind(t, pt), n = skzNums(t), c = skzCount(t);
+  if (st.t === 'L') return String((st.map || {})[skzZKey(t)] || '');
+  if (st.t === 'W') return kind === 'word' ? skzWordCode(t, st.w) : '';
+  if (st.t === 'C') return kind === 'set' ? `${st.pre || ''}${c}${st.suf || ''}` : '';
+  if (st.t === 'T') return kind === 'round' && typeof ffRoundCode === 'function' ? ffRoundCode(n[0]) : '';
+  if (st.t !== 'N' || !n.length || kind === 'set' || kind === 'word') return '';
+  let v;
+  if (kind === 'round' || kind === 'one') v = [n[0]];
+  else if (st.one) { if (kind !== 'sq') return ''; v = [n[0]]; } else {
+    v = st.sel === 'two' && n.length > 2 ? n.slice().sort((a, b) => b - a).slice(0, 2) : n.slice();
+    v.sort((a, b) => (st.ord === 'desc' ? b - a : a - b));
+  }
+  const cn = st.cnt && c ? `${st.cnt.sep || ''}${st.cnt.pre || ''}${c}${st.cnt.suf || ''}` : '';
+  return `${st.pre || ''}${v.map(x => skzDec(x, st.dec)).join(st.sep || '')}${st.suf || ''}${cn}`;
+}
+// the size's part at the END of a SKU (upper case) → { pre, suf, at } or null: letters before it are the size's own only after a dash or
+// a digit (-S2, 305S2) — at the very start they are the prefix; digits never run on into it (RTC-148-6060 does not end with "60")
+function skzEnd(U, D) {
+  if (!D) return null;
+  const m = U.match(new RegExp(`${ffRx(D)}([A-Z]{0,4})$`));
+  if (!m) return null;
+  const at = m.index;
+  let j = at;
+  while (j > 0 && /[A-Z]/.test(U[j - 1])) j--;
+  const before = U.slice(j, at), pre = before && j > 0 && before.length <= 3 && /^\d/.test(D) ? before : '';
+  if (!pre && at > 0 && /\d/.test(U[at - 1]) && /^\d/.test(D)) return null;
+  if (!/^\d/.test(D) && at > 0 && /[A-Z]/.test(U[at - 1])) return null;
+  return { pre, suf: m[1], at: at - pre.length };
+}
+// a set's count written after the size (2020S4, 6090-2PK) → { end (the SKU without it), cnt: { sep, pre, suf } } or null
+function skzCntEnd(U, c) {
+  const m = U.match(new RegExp(`(-?)([A-Z]{0,3})${c}([A-Z]{0,3})$`));
+  if (!m || (!m[1] && !m[2] && !m[3])) return null;
+  const at = m.index + m[1].length + m[2].length;
+  if (!m[1] && !m[2] && /\d/.test(U[at - 1] || '')) return null;
+  return { end: U.slice(0, m.index), cnt: { sep: m[1], pre: m[2], suf: m[3] } };
+}
+// every numbers-only style a kind of size can be written in (letters and a count are read from the SKU)
+function skzBases(kind) {
+  const out = [];
+  SKZ_DECS.forEach(dec => {
+    if (kind === 'round' || kind === 'one') out.push(skzN({ dec }));
+    if (kind === 'sq') out.push(skzN({ dec, one: true }));
+    if (kind === 'sq' || kind === 'two') ['two', 'all'].forEach(sel => ['asc', 'desc'].forEach(ord => ['', 'X', '-'].forEach(sep => out.push(skzN({ sel, ord, sep, dec })))));
+  });
+  return out;
+}
+/** How a SKU writes its own size → { kind, tail (its end, as written), styles (every style that writes the size as that end) } or null. */
+function skzCands(sku, z, pt) {
+  const raw = ffLine(sku).replace(/\s+/g, ''), U = raw.toUpperCase(), t = ffLine(z);
+  if (!U || !t) return null;
+  const kind = skzKind(t, pt);
+  if (!kind) return null;
+  const n = skzNums(t), c = skzCount(t), found = [];
+  const put = (at, st) => { if (at > 0) found.push({ at, st }); };
+  if (kind === 'set') { const e = skzEnd(U, String(c)); if (e) put(e.at, { t: 'C', pre: e.pre, suf: e.suf }); }
+  if (kind === 'word') ['full', 'first'].forEach(w => { const W = skzWordCode(t, w); if (W && U.endsWith(W) && U.length > W.length && !/[A-Z]/.test(U[U.length - W.length - 1])) put(U.length - W.length, { t: 'W', w }); });
+  if (kind === 'round' && typeof ffRoundMap === 'function' && ffRoundMap(ffRoundText()).has(String(n[0]))) {
+    const T = ffRoundCode(n[0]).toUpperCase(), at = U.length - T.length;
+    if (U.endsWith(T) && at > 0 && !(/\d/.test(T[0]) && /\d/.test(U[at - 1])) && !(/[A-Z]/.test(T[0]) && /[A-Z]/.test(U[at - 1]))) put(at, { t: 'T' });
+  }
+  if (n.length) {
+    skzBases(kind).forEach(b => {
+      const D = skzCode(b, t, pt).toUpperCase();
+      const e = skzEnd(U, D);
+      if (e) put(e.at, Object.assign({}, b, { pre: e.pre, suf: e.suf }));
+      const ce = c ? skzCntEnd(U, c) : null, e2 = ce ? skzEnd(ce.end, D) : null;
+      if (e2) put(e2.at, Object.assign({}, b, { pre: e2.pre, suf: e2.suf, cnt: ce.cnt }));
+    });
+  }
+  if (!found.length) return null;
+  // the longest end that is the size (2020S4 before 4)
+  const at = Math.min(...found.map(f => f.at)), seen = new Set(), styles = [];
+  found.filter(f => f.at === at).forEach(f => { const k = skzKeyOf(f.st); if (!seen.has(k)) { seen.add(k); styles.push(f.st); } });
+  return { kind, tail: raw.slice(at), styles };
+}
+// the family's children: the family step 3 holds (sku-pattern.js skpFamily: Existing listing) and the Copy-from SKU's own siblings in our
+// listing cache (same parent SKU; the Reference ASIN's in a New listing) — whatever parent the new rows go under (no Amazon read)
+function skzFamily() {
+  const out = typeof skpFamily === 'function' ? skpFamily().slice() : [];
+  const src = typeof skpSrc === 'function' ? skpSrc() : null;
+  const L = typeof LM !== 'undefined' && LM && LM.list ? LM.list : null;
+  if (!src || !L || typeof lmGet !== 'function') return out;
+  const have = new Set(out.map(x => ffSkuKey(x.sku)));
+  const accts = src.from === 'ref' && CL.ref && CL.ref.acct ? [CL.ref.acct] : ['SP', 'CPC'];
+  for (const acct of accts) {
+    const me = lmGet(src.sku, acct), ps = me && me.psku, list = L[acct];
+    if (!ps || !list || typeof list.forEach !== 'function') continue;
+    list.forEach((x, sku) => {
+      const m = lmGet(sku, acct);
+      if (!m || m.lvl === 'parent' || m.psku !== ps || have.has(ffSkuKey(sku))) return;
+      have.add(ffSkuKey(sku));
+      out.push({ sku, size: ffValOf(m.va && m.va.size), colour: ffValOf(m.va && m.va.color) });
+    });
+    break;
+  }
+  return out;
+}
+const skzEvKey = () => [typeof skpKey === 'function' ? skpKey() : '', typeof ffRoundText === 'function' ? ffRoundText() : '', typeof lmVersion === 'function' ? lmVersion() : 0].join('|');
+/** What can be read: { model (the Copy-from SKU's own size, read) | null, fam ([its family's children, read]) }. */
+function skzEv() {
+  const k = skzEvKey();
+  if (SKZ.ev.k === k && SKZ.ev.v) return SKZ.ev.v;
+  const P = typeof skpPattern === 'function' ? skpPattern() : null;
+  const read = (sku, size, from) => { const c = sku && size ? skzCands(sku, size) : null; return c && c.styles.length ? Object.assign(c, { sku, size, from }) : null; };
+  const model = P && P.kind === 'cs' && P.exSize ? read(P.ex, P.exSize, 'model') : null;
+  const fam = (P ? skzFamily() : []).filter(x => !P || ffSkuKey(x.sku) !== ffSkuKey(P.ex)).map(x => read(x.sku, x.size, 'family')).filter(Boolean);
+  const v = { model, fam };
+  SKZ.ev = { k, v };
+  return v;
+}
+/** OUR size's code in a new SKU → { code, kind, st, src: { from: model | family | answer | rule, sku, size, tail, n }, table, ask, choices }.
+ *  ask (the kind) when it must be asked: code ''. */
+function skzOf(z, pt) {
+  const t = ffLine(z);
+  if (!t) return { code: '', kind: '' };
+  const P = skzPt(pt), key = [skzEvKey(), SKZ.ver, t, P, skzBrand()].join('|');
+  if (SKZ.memo.has(key)) return SKZ.memo.get(key);
+  let res;
+  try { res = skzWork(t, P); } catch (e) { res = { code: '', kind: '' }; }
+  if (SKZ.memo.size > 600) SKZ.memo.clear();
+  SKZ.memo.set(key, res);
+  return res;
+}
+function skzWork(t, pt) {
+  const kind = skzKind(t, pt);
+  if (!kind) return { code: '', kind: '' };
+  const E = skzEv(), codes = st => [...new Set(st.map(s => skzCode(s, t, pt)).filter(Boolean))], fit = st => st.filter(s => skzCode(s, t, pt));
+  let cands = null, src = null;
+  if (E.model && skzFits(E.model.kind, kind)) { cands = fit(E.model.styles); src = E.model; }
+  if (cands && !cands.length) { cands = null; src = null; }
+  // the family: its children of this kind first; without the model, the code most of them give
+  const fam = E.fam.filter(f => skzFits(f.kind, kind)).sort((a, b) => (b.kind === kind) - (a.kind === kind));
+  if (!cands && fam.length) {
+    const votes = new Map();
+    fam.forEach(f => { const c = codes(fit(f.styles)); if (c.length === 1) { const v = votes.get(c[0]) || { n: 0, kids: [], same: 0 }; v.n++; v.same += f.kind === kind ? 1 : 0; v.kids.push(f); votes.set(c[0], v); } });
+    const top = [...votes.entries()].sort((a, b) => b[1].same - a[1].same || b[1].n - a[1].n)[0];
+    if (top) { const kids = top[1].kids; cands = fit(kids[0].styles).filter(s => skzCode(s, t, pt) === top[0]); src = Object.assign({}, kids[0], { n: kids.length, of: fam.length }); }
+  }
+  if (cands && codes(cands).length > 1) {
+    for (const f of fam) {
+      const both = cands.filter(s => f.styles.some(x => skzKeyOf(x) === skzKeyOf(s)));
+      if (both.length && codes(both).length < codes(cands).length) { cands = both; src = Object.assign({}, src, { also: f }); }
+      if (codes(cands).length === 1) break;
+    }
+  }
+  const one = cands ? codes(cands) : [];
+  if (one.length === 1) return { code: one[0], kind, st: cands[0], src, table: cands.every(s => s.t === 'T') };
+  // the answer given before for this brand + product type (only one the model agrees with)
+  const ans = skzAnswer(kind, pt);
+  if (ans) { const c = skzCode(ans, t, pt); if (c && (!cands || one.includes(c))) return { code: c, kind, st: ans, src: { from: 'answer' }, table: ans.t === 'T' }; }
+  // no Copy-from SKU with a size in it: rectangles, squares, one number with a unit — our rule, as before
+  if (!cands && !E.model && /^(two|sq|one)$/.test(kind)) {
+    const c = (kind === 'one' && typeof ffRoundCodeOf === 'function' ? ffRoundCodeOf(t, pt) : '') || ffSizeCode(t, pt);
+    if (c) return { code: c, kind, src: { from: 'rule' } };
+  }
+  return { code: '', kind, ask: kind, why: cands ? 'more' : E.model ? 'other' : 'none', choices: skzChoices(kind, t, pt, cands) };
+}
+/** The choices of the question for a size: the ways the model fits (it fits more than one), else the usual ones for the kind; the one
+ *  most of our SKUs of this brand + product type use is first, said so. → [{ st, code, note, ours }] */
+function skzChoices(kind, t, pt, cands) {
+  const out = [], seen = new Set();
+  const add = (st, note) => { const c = skzCode(st, t, pt); if (!c || seen.has(c)) return; seen.add(c); out.push({ st, code: c, note: note || '' }); };
+  const n = skzNums(t);
+  if (cands) cands.forEach(s => add(s, s.t === 'T' ? 'our Round sizes code' : ''));
+  else {
+    if (kind === 'round') { add(skzN()); add(skzN({ suf: 'R' })); if (typeof ffRoundMap === 'function' && ffRoundMap(ffRoundText()).has(String(n[0]))) add({ t: 'T' }, 'our Round sizes code'); }
+    if (kind === 'one') { add(skzN()); const u = skzUnit(t); if (u) add(skzN({ suf: u })); if (n.some(v => !Number.isInteger(v))) add(skzN({ dec: 'whole' })); }
+    if (kind === 'sq') { add(skzN()); add(skzN({ one: true })); }
+    if (kind === 'two') { add(skzN()); add(skzN({ ord: 'desc' })); add(skzN({ sep: 'X' })); }
+    if (kind === 'set') [['', ''], ['S', ''], ['SET', ''], ['', 'PC']].forEach(([pre, suf]) => add({ t: 'C', pre, suf }));
+    if (kind === 'word') { add({ t: 'W', w: 'full' }); add({ t: 'W', w: 'first' }); }
+  }
+  const o = skzOurs(kind, t, pt);
+  if (o) { const hit = out.find(x => x.code === o.code); if (hit) hit.ours = o; else if (!cands) out.push({ st: o.st, code: o.code, note: '', ours: o }); }
+  return out.sort((a, b) => (b.ours ? 1 : 0) - (a.ours ? 1 : 0));
+}
+/** The way most of our SKUs of this brand + product type write a size of this kind (the listing cache) → { code (for this size), st, n, of }
+ *  or null (fewer than 2, or not most). */
+function skzOurs(kind, t, pt) {
+  const acct = skzAcct(), P = skzPt(pt), key = [acct, P, kind, t, typeof lmVersion === 'function' ? lmVersion() : 0].join('|');
+  if (SKZ.ours.has(key)) return SKZ.ours.get(key);
+  const votes = new Map();
+  let of = 0;
+  try {
+    const list = typeof LM !== 'undefined' && LM && LM.list ? LM.list[acct] : null;
+    if (list && typeof list.forEach === 'function' && typeof lmGet === 'function') list.forEach((x, sku) => {
+      const m = lmGet(sku, acct);
+      if (!m || m.lvl === 'parent' || String(m.pt || '').toUpperCase() !== P) return;
+      const size = ffValOf(m.va && m.va.size);
+      if (!size || skzKind(size, P) !== kind) return;
+      const c = skzCands(sku, size, P);
+      if (!c) return;
+      const cs = [...new Set(c.styles.map(s => skzCode(s, t, P)).filter(Boolean))];
+      if (cs.length !== 1) return;
+      of++;
+      const v = votes.get(cs[0]) || { n: 0, st: c.styles.find(s => skzCode(s, t, P) === cs[0]) };
+      v.n++;
+      votes.set(cs[0], v);
+    });
+  } catch (e) { /* none */ }
+  const top = [...votes.entries()].sort((a, b) => b[1].n - a[1].n)[0];
+  const res = top && top[1].n >= 2 && top[1].n * 2 > of ? { code: top[0], st: top[1].st, n: top[1].n, of } : null;
+  if (SKZ.ours.size > 200) SKZ.ours.clear();
+  SKZ.ours.set(key, res);
+  return res;
+}
+/* ----- the answers, per brand + product type + kind of size (history/skusize, shared; the test site: this browser only) ----- */
+const skzSaveKey = (kind, pt) => [skzBrand(), skzPt(pt), kind].join('|');
+function skzSaved() {
+  if (SKZ.saved) return SKZ.saved;
+  try { SKZ.saved = (typeof localStorage !== 'undefined' && JSON.parse(localStorage.getItem(SKZ_LOCAL) || '{}')) || {}; } catch (e) { SKZ.saved = {}; }
+  if (!SKZ.saved || typeof SKZ.saved !== 'object') SKZ.saved = {};
+  skzLoad();
+  return SKZ.saved;
+}
+async function skzLoad() {
+  if (SKZ.read || typeof getDoc !== 'function' || typeof doc !== 'function' || typeof db === 'undefined') return null;
+  SKZ.read = true;
+  try {
+    const d = await getDoc(doc(db, 'history', SKZ_DOC));
+    const v = d && d.exists && d.exists() ? d.data() : null;
+    if (v && v.ways && typeof v.ways === 'object') {
+      let changed = false;
+      Object.entries(v.ways).forEach(([k, x]) => { const mine = SKZ.saved[k]; if (x && (!mine || (x.at || 0) > (mine.at || 0))) { SKZ.saved[k] = x; changed = true; } });
+      if (changed) skzChanged();
+    }
+    return v;
+  } catch (e) { return null; }
+}
+function skzChanged() {
+  SKZ.ver++;
+  SKZ.memo.clear();
+  if (typeof FF !== 'undefined' && FF) { if (FF.memo) FF.memo.k = ''; FF.checked = null; }
+  if (typeof ffRedraw === 'function') { try { ffRedraw(); } catch (e) { /* drawn next time */ } }
+}
+/** The style answered before for this kind of size (this brand + product type), null none. */
+function skzAnswer(kind, pt) {
+  const x = skzSaved()[skzSaveKey(kind, pt)];
+  return x && x.st && typeof x.st === 'object' ? x.st : null;
+}
+async function skzKeep(kind, entry, pt) {
+  const saved = skzSaved(), by = String((typeof ME !== 'undefined' && ME && ME.email) || '').toLowerCase();
+  saved[skzSaveKey(kind, pt)] = Object.assign({ by, at: Date.now() }, entry);
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(SKZ_LOCAL, JSON.stringify(saved)); } catch (e) { /* this page only */ }
+  SKZ.ver++;
+  SKZ.memo.clear();
+  if (typeof sqIsTest === 'function' && sqIsTest()) return false;
+  if (typeof setDoc !== 'function' || typeof doc !== 'function' || typeof db === 'undefined') return false;
+  try { await setDoc(doc(db, 'history', SKZ_DOC), { kind: 'skusize', ways: saved, by, at: Date.now() }); return true; } catch (e) { return false; }
+}
+/** The person's answer: a style for this kind of size, kept for this brand + product type ("90 Round → 90R"). */
+function skzPick(kind, st, z, pt) {
+  if (!kind || !st) return false;
+  skzKeep(kind, { st, ex: `${skzShort(z)} → ${skzCode(st, z, pt)}` }, pt);
+  return true;
+}
+// a typed code read like a SKU's end: a style when it fits a way of writing (90R → numbers + R), else the code for this size only
+function skzTyped(kind, z, typed, pt) {
+  const code = ffLine(typed).toUpperCase().replace(/\s+/g, '');
+  if (!code || !/^[A-Z0-9._\-/]+$/.test(code)) return null;
+  const c = skzCands('X-' + code, z, pt);
+  const pref = s => (s.t === 'N' ? 8 : 0) + (s.sel === 'two') + (s.ord === 'asc') + (s.sep === '') + (s.dec === 'drop') + (s.one ? 0 : 1);
+  if (c && c.tail.toUpperCase() === code) return c.styles.slice().sort((a, b) => pref(b) - pref(a))[0];
+  const old = skzAnswer(kind, pt);
+  return { t: 'L', map: Object.assign({}, old && old.t === 'L' ? old.map : {}, { [skzZKey(z)]: code }) };
+}
+function skzPickTyped(kind, z, typed, pt) { const st = skzTyped(kind, z, typed, pt); return st ? skzPick(kind, st, z, pt) : false; }
+/** "Change": the answer for this kind is forgotten — asked again. */
+function skzForget(kind, pt) { skzKeep(kind, { st: null }, pt); return true; }
+/* ----- on screen ----- */
+const skzList = s => (s.length <= 3 ? s.join(', ') : `${s[0]}, ${s[1]} … ${s[s.length - 1]}`);
+/** The size part of the "Built like …" line: how each size of the new rows is written and why ("size written like RTCR296-60 (60 Round →
+ *  60) → RTCR296-90, RTCR296-45"). kids: step 3's child rows. */
+function skzWhyHtml(kids) {
+  const groups = new Map();
+  (kids || []).forEach(r => {
+    const rz = r.skuSize || r.size;
+    if (r.parent || r.imp || !rz || r.autoBy === 'run' || (r.sku && !r.auto)) return;
+    const o = skzOf(rz);
+    if (!o.kind) return;
+    const s = o.src || {};
+    const gk = o.ask ? 'ask|' + o.kind : s.from === 'model' || s.from === 'family' ? `${s.from}|${s.sku}|${s.also ? s.also.sku : ''}` : s.from === 'answer' ? 'answer|' + o.kind : s.from === 'rule' ? 'rule' : '';
+    if (!gk) return;
+    const g = groups.get(gk) || { o, ex: rz, sizes: [], skus: [] };
+    const z = skzShort(rz);
+    if (!g.sizes.includes(z)) g.sizes.push(z);
+    if (r.sku && !g.skus.includes(r.sku)) g.skus.push(r.sku);
+    groups.set(gk, g);
+  });
+  if (!groups.size) return '';
+  const mono = v => `<span class="ui-mono">${ffEsc(v)}</span>`;
+  const to = g => (g.skus.length ? ` → ${mono(skzList(g.skus))}` : '');
+  const parts = [...groups.values()].map(g => {
+    const o = g.o, s = o.src || {}, label = groups.size === 1 ? 'size' : g.sizes.slice(0, 3).join(', ') + (g.sizes.length > 3 ? ' …' : '');
+    const tbl = o.table ? ', our Round sizes codes' : '';
+    // the family's child that settled what the model could not show (a square model: the order of 60x90)
+    const also = s.also ? ` and the family's ${mono(s.also.sku)} (${ffEsc(skzShort(s.also.size))} → ${ffEsc(s.also.tail)})` : '';
+    if (o.ask) return `<span data-ff-skzwhy="ask">${ffEsc(g.sizes.slice(0, 3).join(', '))}: how is it written in the SKU? — answer below</span>`;
+    if (s.from === 'model') return `<span data-ff-skzwhy="model">${ffEsc(label)} written like ${mono(s.sku)} (${ffEsc(skzShort(s.size))} → ${ffEsc(s.tail)}${tbl})${also}${to(g)}</span>`;
+    if (s.from === 'family') return `<span data-ff-skzwhy="family">${ffEsc(label)} written like the family's ${mono(s.sku)} (${ffEsc(skzShort(s.size))} → ${ffEsc(s.tail)}${tbl})${also}${to(g)}</span>`;
+    if (s.from === 'answer') return `<span data-ff-skzwhy="answer">${ffEsc(label)}: ${ffEsc(skzShort(g.ex))} → ${ffEsc(o.code)} — your answer for ${ffEsc(skzBrand())} ${ffEsc(skzPt())} <button type="button" class="ghost im-b" data-ff="skzchange" data-ff-k="${ffEsc(o.kind)}">Change</button>${to(g)}</span>`;
+    return `<span data-ff-skzwhy="rule">${ffEsc(label)}: our rule (the smaller number first)${to(g)}</span>`;
+  });
+  return parts.join(' · ');
+}
+/** The question for each kind of size that cannot be read: "How should 90 Round be written in the SKU?" — once per brand + product type. */
+function skzAskHtml(rows) {
+  const need = new Map();
+  (rows || []).forEach(r => { if (!r.parent && !r.imp && r.sizeAsk && !need.has(r.sizeAsk)) need.set(r.sizeAsk, r.skuSize || r.size); });
+  if (!need.size) return '';
+  const P = typeof skpPattern === 'function' ? skpPattern() : null, s = typeof ffS === 'function' ? ffS() : {};
+  return [...need.entries()].map(([kind, z]) => {
+    const o = skzOf(z), eg = skzShort(z), ch = o.choices || [];
+    const why = o.why === 'more' && P ? `${P.ex} writes its ${skzShort(P.exSize)} as ${P.tail}, which fits more than one way`
+      : o.why === 'other' && P ? `the Copy-from SKU ${P.ex} has no ${SKZ_KIND_WORD[kind] || 'size'} like it`
+      : 'no Copy-from SKU shows it';
+    const btns = ch.map(c => `<button type="button" class="${c.ours ? 'sp-main' : 'ghost im-b'}" data-ff="skzpick" data-ff-k="${ffEsc(kind)}" data-ff-z="${ffEsc(z)}" data-ff-v="${ffEsc(JSON.stringify(c.st))}" style="width:auto;padding:3px 12px">${ffEsc(c.code)}</button>`
+      + (c.note || c.ours ? ` <small class="muted">${ffEsc([c.note, c.ours ? `most of our ${c.ours.n} ${skzBrand()} ${skzPt()} SKUs` : ''].filter(Boolean).join(' · '))}</small>` : '')).join(' ');
+    return `<div class="ff-skz" data-ff-skzask="${ffEsc(kind)}"><b>How should ${ffEsc(eg)} be written in the SKU?</b> <small class="muted">— ${ffEsc(why)}; asked once for ${ffEsc(skzBrand())} ${ffEsc(skzPt())}, then remembered</small>`
+      + `<div class="ff-skz-ch">${btns} <span class="ff-skz-other">Other: <input data-ff-in="skzo_${ffEsc(kind)}" value="${ffEsc(s['skzo_' + kind] || '')}" placeholder="${ffEsc(ch[0] ? ch[0].code : '')}" style="width:90px"> <button type="button" class="ghost im-b" data-ff="skzother" data-ff-k="${ffEsc(kind)}" data-ff-z="${ffEsc(z)}">Use</button></span></div></div>`;
+  }).join('');
+}
+/** step 3's clicks: a choice, an own code ("Other"), Change → true when handled. */
+function skzClick(act, d) {
+  if (act === 'skzpick') { let st = null; try { st = JSON.parse(d.ffV || 'null'); } catch (e) { st = null; } return skzPick(d.ffK, st, d.ffZ); }
+  if (act === 'skzother') {
+    let v = (typeof ffS === 'function' ? ffS()['skzo_' + d.ffK] : '') || '';
+    try { const box = typeof document !== 'undefined' && document.querySelector ? document.querySelector(`[data-ff-in="skzo_${d.ffK}"]`) : null; if (box && box.value) v = box.value; } catch (e) { /* the draft's */ }
+    return skzPickTyped(d.ffK, d.ffZ, v);
+  }
+  if (act === 'skzchange') return skzForget(d.ffK);
+  return false;
+}
 /* ============================== FILE: src/app/listing/sku-pattern.js ============================== */
 /* ============================================================================================
  * NEW SKUs BUILT LIKE THE COPY-FROM SKU (13 Dec 2026) — Create Listing, every category, every product, both brands, Existing AND New listing.
  * The Copy-from SKU is the SKU in "Copy from this SKU" (Existing listing) or the Reference ASIN's SKU (New listing). It shows how the new
  * SKUs are written:
  *   • COLOUR + SIZE (its end is its own size's code: CPCRU-078-60120 is 60x120): prefix + OUR colour code + "-" + OUR size code, the size
- *     written the way the Copy-from SKU writes its own (60x120 → 60120, smaller first; a round size like its round sizes: 6R, or 90R). The
+ *     written EXACTLY the way the Copy-from SKU writes its own (sku-size.js skz*, 14 Dec 2026: 60x120 → 60120, RTCR296-60 → 90 Round is
+ *     "90" — the Round sizes code only when the SKU itself holds one, RTC305-6R; what it cannot show is asked once in step 3). The
  *     prefix is the letters before the colour code (CPCRU-078-60120 → CPCRU, RTC-148-6090 → RTC, RTC-BLK-6060 → RTC). THE DASH RULE: never
  *     a "-" right after the prefix — CPCRU-078-60120 + "Saffron = 305" + 60x90 → CPCRU305-6090; RTC-148-6090 + 101 + 60x60 → RTC101-6060.
  *     In an existing family too (the 12 Dec 2026 (3rd) "keep the family's form" is gone).
@@ -61190,14 +61633,28 @@ const SKP = { k: null, v: null };
 // what the pattern depends on (the Copy-from SKU, the family, its reads, the product type)
 const skpKey = () => JSON.stringify([typeof bkFamKey === 'function' ? bkFamKey() : '', typeof fpLive === 'function' && fpLive() ? fpLive().sku : '', typeof FP !== 'undefined' ? FP.ver : 0, CL.pt || '', CL.mode || '', !!CL.newFamily, skpSrc()]);
 const skpVal = v => { const x = Array.isArray(v) ? v[0] : v; return String(x && typeof x === 'object' ? x.value : x == null ? '' : x).trim(); };
-/** The Copy-from SKU: Existing listing — the SKU copied; New listing — the Reference ASIN's SKU (our listing). → { sku, size, colour, from } or null. */
+/** The Copy-from SKU: Existing listing — the SKU copied; New listing — the Reference ASIN's SKU (our listing). → { sku, size, colour, from } or null.
+ *  (14 Dec 2026) no size attribute: the size its title names (RTCR296-60 "… Round Tablecloth 60 Inch" → 60 Round — never a running number). */
 function skpSrc() {
   if (typeof CL === 'undefined' || !CL) return null;
   if (CL.mode === 'new') {
     const R = typeof cpyRefOn === 'function' && cpyRefOn() ? CL.ref : null;
-    return R && R.sku ? { sku: String(R.sku), size: skpVal(R.m && R.m.va && R.m.va.size), colour: skpVal(R.m && R.m.va && R.m.va.color), from: 'ref' } : null;
+    const t = R && R.m && R.m.t;
+    return R && R.sku ? { sku: String(R.sku), size: skpCount(skpVal(R.m && R.m.va && R.m.va.size) || skpTitleSize(t), t), colour: skpVal(R.m && R.m.va && R.m.va.color), from: 'ref' } : null;
   }
-  return CL.cloned && CL.src && CL.cloned === CL.src ? { sku: String(CL.src), size: skpVal(CL.srcSize), colour: skpVal(CL.srcColour), from: 'copy' } : null;
+  return CL.cloned && CL.src && CL.cloned === CL.src ? { sku: String(CL.src), size: skpCount(skpVal(CL.srcSize) || skpTitleSize(CL.srcTitle), CL.srcTitle), colour: skpVal(CL.srcColour), from: 'copy' } : null;
+}
+// (14 Dec 2026) + its set's count from the title ("20x20" of "… Napkins 20x20 Inch Set of 4" → "20x20 (Set of 4)": RNP-700-2020S4 is read)
+const skpCount = (z, title) => (typeof skzWithCount === 'function' ? skzWithCount(z, title) : z);
+// the size a title names: "… Round Tablecloth 60 Inch" → "60 Round", "… 60x90 Inch" → "60x90" ('' none)
+function skpTitleSize(title) {
+  const t = String(title || '');
+  if (!t || typeof hTitleSizes !== 'function') return '';
+  let s = null;
+  try { s = hTitleSizes(t)[0]; } catch (e) { s = null; }
+  if (!s) return '';
+  if (s.one) return `${s.a} Round`;
+  return [s.a, s.b, s.c].filter(v => v != null && v !== '').join('x') + (s.round ? ' Round' : '');
 }
 /** The family's children: [{ sku, size, colour }] — Existing listing only. */
 function skpFamily() {
@@ -61246,31 +61703,17 @@ function skpSplit(core) {
   const k = known.find(x => c.toUpperCase().startsWith(x) && c.length > x.length);
   return k ? { pfx: c.slice(0, k.length), col: c.slice(k.length) } : null;
 }
-// how the Copy-from SKU writes its size: { round: 'map' } (our Round sizes code), { round: 'suf', suf } (diameter + letters), { rule } (which
-// numbers, their order, a decimal's dot — flat-file.js ffSizeCodeBy), or null (our SKUs of the type decide)
-function skpSizeWay(tail, size) {
-  const T = String(tail || '').toUpperCase(), nums = ffSizeNums(size);
-  if (!T || !nums.length) return null;
-  const rc = ffRoundCodeOf(size);
-  if (rc && rc.toUpperCase() === T) return { round: 'map' };
-  const d = String(nums[0]).replace(/\.0+$/, '').replace('.', '');
-  if ((nums.length === 1 || (nums.length === 2 && nums[0] === nums[1])) && T.startsWith(d) && /^[A-Z]+$/.test(T.slice(d.length))) return { round: 'suf', suf: T.slice(d.length) };
-  const def = typeof FF_SIZE_RULE_DEF === 'object' ? FF_SIZE_RULE_DEF : { sel: 'two', ord: 'asc', dec: 'drop' };
-  const ways = [];
-  ['two', 'all'].forEach(sel => ['asc', 'desc'].forEach(ord => ['drop', 'whole', 'round'].forEach(dec => { const r = { sel, ord, dec }; if (ffSizeCodeBy(nums, r).toUpperCase() === T) ways.push(r); })));
-  if (!ways.length) return null;
-  const pref = r => (r.sel === def.sel) + (r.ord === def.ord) + (r.dec === def.dec);
-  return { rule: ways.sort((a, b) => pref(b) - pref(a))[0] };
-}
 /** How a SKU is written → { kind: 'cs', pfx, col, tail, sz } | { kind: 'run', stem, num, w } | { kind: 'none', pfx } (+ ex, exSize), null. */
 function skpParse(x) {
   const sku = ffLine(x && x.sku);
   if (!sku) return null;
   const size = ffLine(x.size), base = { ex: sku, exSize: size };
-  const tail = size ? skpSizeEnd(sku, size) : '';
+  // (14 Dec 2026) the end that is its own size, as sku-size.js reads it (60 Round → "60", 90 Round → "6R" or "90R", 60x120 → "60120" …)
+  const zc = size && typeof skzCands === 'function' ? skzCands(sku, size) : null;
+  const tail = zc ? zc.tail : size ? skpSizeEnd(sku, size) : '';
   if (tail) {
     const pc = skpSplit(sku.slice(0, -tail.length));
-    if (pc) return Object.assign(base, { kind: 'cs', pfx: pc.pfx, col: pc.col, tail, sz: skpSizeWay(tail, size) });
+    if (pc) return Object.assign(base, { kind: 'cs', pfx: pc.pfx, col: pc.col, tail });
   }
   // its size not known: prefix, a code with a number, "-", a size code at the end (CPCRU-078-60120, RTC305-6R)
   if (!size) {
@@ -61321,18 +61764,12 @@ function skpPfxTyped() {
   const P = skpPattern(), t = ffLine(ffS().prefix).replace(/-+$/, '');
   return P && P.kind === 'run' && t && t.toUpperCase() !== skpPrefix().toUpperCase() ? t : '';
 }
-/** OUR size's code, written the way the Copy-from SKU writes its own size. */
+/** OUR size's code, written EXACTLY the way the Copy-from SKU writes its own size (sku-size.js skzOf: the model, its family, the answer
+ *  given, else '' — asked in step 3). */
 function skpSizeOf(P, size) {
   const z = ffLine(size);
   if (!z) return '';
-  const rc = ffRoundCodeOf(z);
-  if (rc) {
-    if (P && P.sz && P.sz.round === 'suf') return String(ffSizeNums(z)[0]).replace(/\.0+$/, '').replace('.', '') + P.sz.suf;
-    return rc;
-  }
-  const nums = ffSizeNums(z);
-  if (!nums.length) return '';
-  return P && P.sz && P.sz.rule ? ffSizeCodeBy(nums, P.sz.rule) : ffSizeCode(z, ffPt());
+  return skzOf(z).code;
 }
 /** A child's SKU built like the Copy-from SKU: prefix + OUR colour code + "-" + OUR size ('' when the colour has no code). c: { colour, code } */
 function skpSku(P, c, size) {
@@ -61340,6 +61777,7 @@ function skpSku(P, c, size) {
   if (c && c.colour && !code) return '';
   const pfx = (ffLine(ffS().prefix) || P.pfx || '').replace(/-+$/, '');
   const sz = skpSizeOf(P, size);
+  if (ffLine(size) && !sz) return '';                       // (14 Dec 2026) how this size is written is asked in step 3: no SKU yet
   return (code ? pfx + code + (sz ? '-' + sz : '') : pfx + sz).replace(/\s+/g, '');
 }
 /** The next running numbers, one per call: the same stem and width, never a number used (the family's, ours on both brands, `used`). */
@@ -61359,12 +61797,6 @@ function skpRunner(P, used) {
 }
 // "R-TBG-###" · "CPCRU{colour code}-{size}"
 const skpLabel = P => (!P ? '' : P.kind === 'run' ? P.stem + '#'.repeat(P.w) : P.kind === 'cs' ? `${(ffLine(ffS().prefix) || P.pfx).replace(/-+$/, '')}{colour code}-{size}` : '');
-/** How the size is written, in words: "60x120 → 60120". */
-function skpSizeWords(P) {
-  if (!P || !P.tail) return '';
-  const z = P.exSize ? (typeof ffSizeShort === 'function' ? ffSizeShort(P.exSize) : P.exSize) : '';
-  return z ? `its ${z} → ${P.tail}` : `as it ends: ${P.tail}`;
-}
 /** The line above step 3's SKUs: which rule the new SKUs follow, and what they are. */
 function skpLineHtml(rows) {
   const kids = (rows || []).filter(r => !r.parent && !r.imp);
@@ -61376,18 +61808,20 @@ function skpLineHtml(rows) {
   const wins = typed > 0 && made.length ? ` <small class="muted">· ${typed} row${typed === 1 ? '' : 's'} typed (a typed SKU or a Starting SKU wins)</small>` : typed > 0 ? ' <small class="muted">· the rows\' SKUs are typed (yours win)</small>' : '';
   const news = made.length ? ` → new: <span class="ui-mono" data-ff-skpnew>${ffEsc(list)}</span>` : '';
   const pfx = ffLine(ffS().prefix) || ffPrefixOf();
-  if (!P) return `<div class="ff-skp" data-ff-skp="rule"><b>SKUs:</b> our rule — prefix ${ffEsc(pfx || '(none)')} + colour code + “-” + size <small class="muted">(no Copy-from SKU${CL.mode === 'new' ? ' — a Reference ASIN gives one' : ''})</small>${news}${wins}</div>`;
+  // (14 Dec 2026) how each size is written, and why (sku-size.js): "size written like RTCR296-60 (60 Round → 60) → RTCR296-90, RTCR296-45"
+  const zw = typeof skzWhyHtml === 'function' ? skzWhyHtml(kids) : '';
+  if (!P) return `<div class="ff-skp" data-ff-skp="rule"><b>SKUs:</b> our rule — prefix ${ffEsc(pfx || '(none)')} + colour code + “-” + size <small class="muted">(no Copy-from SKU${CL.mode === 'new' ? ' — a Reference ASIN gives one' : ''})${zw ? ' · ' + zw : ''}</small>${news}${wins}</div>`;
   const was = P.from === 'ref' ? 'the Reference ASIN\'s SKU ' : '';
   if (P.kind === 'run' && skpPfxTyped()) {
-    return `<div class="ff-skp" data-ff-skp="typed"><b>Built like ${was}<span class="ui-mono">${ffEsc(P.ex)}</span>?</b> <small class="muted">— a running number (${ffEsc(skpLabel(P))}), but the prefix you typed wins: our rule — ${ffEsc(skpPfxTyped())} + colour code + “-” + size (clear the prefix to continue ${ffEsc(P.lastSku)})</small>${news}${wins}</div>`;
+    return `<div class="ff-skp" data-ff-skp="typed"><b>Built like ${was}<span class="ui-mono">${ffEsc(P.ex)}</span>?</b> <small class="muted">— a running number (${ffEsc(skpLabel(P))}), but the prefix you typed wins: our rule — ${ffEsc(skpPfxTyped())} + colour code + “-” + size (clear the prefix to continue ${ffEsc(P.lastSku)})${zw ? ' · ' + zw : ''}</small>${news}${wins}</div>`;
   }
   if (P.kind === 'run') {
     return `<div class="ff-skp" data-ff-skp="run"><b>Built like ${was}<span class="ui-mono">${ffEsc(P.ex)}</span></b> <small class="muted">— a running number in the family's form: <span class="ui-mono">${ffEsc(skpLabel(P))}</span> (last ${ffEsc(P.lastSku)}${P.of ? `; ${P.n} of ${P.of} children` : ''})</small>${news}${wins}</div>`;
   }
   if (P.kind === 'cs') {
-    return `<div class="ff-skp" data-ff-skp="cs"><b>Built like ${was}<span class="ui-mono">${ffEsc(P.ex)}</span></b> <small class="muted">— prefix ${ffEsc((ffLine(ffS().prefix) || P.pfx).replace(/-+$/, ''))} + our colour code + “-” + the size the way it writes ${ffEsc(skpSizeWords(P))} · the dash rule: no “-” after the prefix</small>${news}${wins}</div>`;
+    return `<div class="ff-skp" data-ff-skp="cs"><b>Built like ${was}<span class="ui-mono">${ffEsc(P.ex)}</span></b> <small class="muted">— prefix ${ffEsc((ffLine(ffS().prefix) || P.pfx).replace(/-+$/, ''))} + our colour code + “-” + size${zw ? ' · ' + zw : ''} · the dash rule: no “-” after the prefix</small>${zw ? '' : news}${wins}</div>`;
   }
-  return `<div class="ff-skp" data-ff-skp="none"><b>Built like ${was}<span class="ui-mono">${ffEsc(P.ex)}</span>:</b> <small class="muted">no colour code + size or running number in it — our rule: prefix ${ffEsc(pfx || '(none)')} + colour code + “-” + size</small>${news}${wins}</div>`;
+  return `<div class="ff-skp" data-ff-skp="none"><b>Built like ${was}<span class="ui-mono">${ffEsc(P.ex)}</span>:</b> <small class="muted">no colour code + size or running number in it — our rule: prefix ${ffEsc(pfx || '(none)')} + colour code + “-” + size${zw ? ' · ' + zw : ''}</small>${news}${wins}</div>`;
 }
 /* ============================== FILE: src/app/listing/create-wizard.js ============================== */
 /* ================= LISTING · CREATE LISTING — THE 3-STEP WIZARD (redesign, 30 Nov 2026) =================

@@ -44,6 +44,7 @@ and any download. Each driver starts its own server and Chrome and stops both at
 | `drive-type.js` | Real typing, key by key: focus stays, no jump, one redraw when typing stops. | `serve-fp.js` | 3123, Chrome 9334 |
 | `drive-tw.js` | Copied values in the template's words, every red line's "Go to the box", the family's SKU running number. | `serve-tw.js` | 3124, Chrome 9335 |
 | `drive-cf.js` | The model = the Copy-from SKU: SKUs built from it, its text copied with only our values, the Reference ASIN. | `serve-cf.js` | 3125, Chrome 9336 |
+| `drive-sz.js` | The size in a new SKU written like the Copy-from SKU: RTCR296-60 → RTCR…-90 / -45 / -60, a model in our Round sizes codes keeps them, CPC bigger first (12060), the question asked once (90R clicked, remembered after a reload, Change, Other typed), the other brand asked for itself, the clash. | `serve-sz.js` | 3126, Chrome 9337 |
 
 Example:
 

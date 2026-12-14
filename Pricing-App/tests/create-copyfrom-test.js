@@ -128,7 +128,8 @@ async function prepared(C) {
     ok('the 6 SKUs: no "-" after the prefix, our colour code + "-" + the size written like 60120 → CPCRU305-6090 … CPCRU307-60120', JSON.stringify(kids.map(r => r.sku)) === JSON.stringify(want), kids.map(r => r.sku));
     ok('…every row under CPCRULOTUS-P, no parent row', !C.ffRows().some(r => r.parent) && kids.every(r => C.ffParentOf(C.ffRows()) === 'CPCRULOTUS-P'), C.ffParentOf(C.ffRows()));
     let h = step3(C);
-    ok('said above the SKUs: "Built like CPCRU-078-60120 — prefix CPCRU + our colour code + “-” + the size … · the dash rule … → new: CPCRU305-6090, …"', /Built like CPCRU-078-60120 — prefix CPCRU \+ our colour code \+ “-” \+ the size the way it writes its \S+ → \d+ · the dash rule: no “-” after the prefix → new: CPCRU305-6090, CPCRU305-60120 … CPCRU307-60120/.test(strip(h)), (strip(h).match(/Built like[^]{0,300}/) || [''])[0]);
+    // (14 Dec 2026) the size part names the model's own size and its code (sku-size.js skzWhyHtml)
+    ok('said above the SKUs: "Built like CPCRU-078-60120 — prefix CPCRU + our colour code + “-” + size · size written like CPCRU-078-60120 (60x120 → 60120) → CPCRU305-6090, … · the dash rule …"', /Built like CPCRU-078-60120 — prefix CPCRU \+ our colour code \+ “-” \+ size · size written like CPCRU-078-60120 \(60x120 → 60120\) → CPCRU305-6090, CPCRU305-60120 … CPCRU307-60120 · the dash rule: no “-” after the prefix/.test(strip(h)), (strip(h).match(/Built like[^]{0,300}/) || [''])[0]);
     // a typed SKU wins, the dash rule offered in one click
     const k0 = kids[0].key;
     C.ffSkuTyped(k0, 'CPCRU-305-6090');
