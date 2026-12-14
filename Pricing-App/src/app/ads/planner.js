@@ -332,7 +332,9 @@ function dPlanParents() {
   // --- names, the text filter and the plan filter ---
   let rows = [...byKey.values()];
   rows.forEach(r => { r.name = parentName(r.brand, r.parent, '') || ''; });
-  if (q) rows = rows.filter(r => (r.parent + ' ' + r.name).toLowerCase().includes(q));
+  // An ASIN typed (3 Dec 2026): also the parent of that ASIN.
+  const hit = q ? dAsinMatch(q) : null;
+  if (q) rows = rows.filter(r => (r.parent + ' ' + r.name).toLowerCase().includes(q) || (!!hit && hit(r.parent)));
 
   const pf = $('dPlanFilter').value;
   if (pf === 'has') rows = rows.filter(r => dPlanTypes(r.parent).size > 0);
@@ -498,7 +500,7 @@ function renderPlanner() {
     }).join('');
     // --- the frozen columns, image and BSR, then the cells ---
     const img = D_IMG[r.parent];
-    return `<tr><td class="frz pfz" data-pf="0" style="font-family:ui-monospace,monospace">${esc(r.parent)}</td>`
+    return `<tr><td class="frz pfz" data-pf="0" style="font-family:ui-monospace,monospace">${pkAsinLink(r.parent)}</td>`
       + `<td class="pfz pfz-last" data-pf="1" title="${esc(r.name)}">${esc(String(r.name).slice(0, 32)) || '<span class="muted">—</span>'}</td>`
       + `<td style="padding:2px 6px">${img
           ? `<img src="${esc(dThumb(img))}" loading="lazy" decoding="async" style="width:30px;height:30px;object-fit:cover;border-radius:5px;background:var(--hover)" alt="">`

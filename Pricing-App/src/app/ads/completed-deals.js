@@ -50,6 +50,7 @@ function dDoneRows() {
   const back = Number($('dDoneWeeks').value) || 0;          // 0 = no cut-off, show everything
   const from = back ? sdShift(dSunday(Date.now()), -back * 7) : '';
   const bmap = dBrandOf();
+  const hit = q ? dAsinMatch(q) : null;                      // an ASIN typed: also the parent of that ASIN (3 Dec 2026)
   // --- walk every plan ---
   const out = [];
   Object.entries(D_PLAN).forEach(([k, p]) => {
@@ -66,7 +67,7 @@ function dDoneRows() {
     const b = bmap.get(parent) || '';
     if (brand !== 'ALL' && b !== brand) return;
     const name = (b && parentName(b, parent, '')) || '';
-    if (q && !(parent + ' ' + name).toLowerCase().includes(q)) return;
+    if (q && !(parent + ' ' + name).toLowerCase().includes(q) && !(hit && hit(parent))) return;
     out.push({ key: k, parent, week, brand: b, name, p, span });
   });
   // --- sort ---
@@ -127,7 +128,7 @@ function renderDone() {
     return `<tr data-dd="${esc(r.key)}" style="cursor:pointer" title="Click to open this deal — the same box as the planner, so a wrong entry can still be corrected.">`
       + `<td style="white-space:nowrap">${esc(r.span.start)} → ${esc(r.span.end)}</td>`
       + `<td class="num">${r.span.days}</td>`
-      + `<td style="font-family:ui-monospace,monospace">${esc(r.parent)}</td>`
+      + `<td style="font-family:ui-monospace,monospace">${pkAsinLink(r.parent)}</td>`
       + `<td style="padding:2px 6px">${img
           ? `<img src="${esc(dThumb(img))}" loading="lazy" decoding="async" style="width:30px;height:30px;object-fit:cover;border-radius:5px;background:var(--hover)" alt="">`
           : '<span class="muted" style="font-size:11px">—</span>'}</td>`
@@ -145,10 +146,12 @@ function renderDone() {
   dMsg(rows.length > 400
     ? `${rows.length} finished deal(s) · showing the 400 most recent · Export covers all of them.`
     : `${rows.length} finished deal(s) · click a row to open it.`);
+  if (typeof pkTableKit === 'function') pkTableKit('dDoneTable', { page: 'deals-done', picker: 'dDoneCols' });   // Stage 6: the table's frame
 }
 
 // A click on a row opens that deal in the planner's deal box.
 $('dDoneTable').addEventListener('click', e => {
+  if (e.target.closest('a')) return;                         // the parent ASIN's link opens Amazon, not the deal box
   const tr = e.target.closest('[data-dd]');
   if (!tr) return;
   dPlanOpen(tr.dataset.dd);

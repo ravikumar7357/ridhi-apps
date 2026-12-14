@@ -117,6 +117,9 @@ const REPL_SECTIONS = [
   /* THE SHOPIFY RETURNS TEAM (Ravi, 15 Oct): Shopify Orders narrowed to returns & replacements, delivery days by zip and
    * FBA stock by SKU — no orders table, no production. Tick this OR Shopify Orders: with both, the account has the full screen. */
   ['shopret', 'Shopify returns team — returns & replacements, delivery days, FBA stock'],
+  /* THE SHOPIFY PRODUCTION BUCKET (Ravi, 2 Nov): Shopify Orders narrowed to the Production bucket only, for the production
+   * team. Tick this OR Shopify Orders: with both, the account has the full screen. */
+  ['shopbkt', 'Shopify production bucket — the production bucket only'],
   ['pmdb', 'Master Database'],
   ['mst', 'Masters (article types, colours, sizes)'], ['pbase', 'Job Work Register'], ['pcut', 'Cutting Data'],
   ['ppress', 'Press Inventory'],
@@ -183,25 +186,26 @@ const REPL_SECTIONS = [
  * nowhere lands in "Other" — never without a checkbox, which is how a section once became impossible
  * to grant. */
 const ACCESS_GROUPS = [
-  { key: 'shopify', sellora: ['shop', 'adj'], repl: ['shop', 'adj', 'shopify', 'shopprod', 'shopret'] },
+  { key: 'shopify', sellora: ['shop', 'adj'], repl: ['shop', 'adj', 'shopify', 'shopprod', 'shopret', 'shopbkt'] },
   { key: 'plan', repl: ['repl', 'article', 'target', 'top', 'pack'] },
   /* The same order as the Replenishment app's sidebar, which is the order work moves through the floor. */
   { key: 'prod', repl: ['so', 'ord', 'pcut', 'pbase', 'ppress', 'qc', 'qcalt', 'qcret', 'fgi', 'fgacc', 'shpacc', 'vpview', 'fba', 'fab', 'acc', 'gdesk', 'gdled', 'gdledit', 'gdappr', 'flppc', 'fldem', 'flacc', 'flchl', 'flcut', 'flraw', 'flwip', 'pmdb', 'mst', 'cx'] },
   { key: 'vendors', repl: ['vreq', 'vord', 'rfd', 'vend', 'vlog', 'palloc'] },
   { key: 'people', repl: ['att', 'hr'] },
   { key: 'reports', repl: ['rep', 'pa', 'ka'] },
-  { key: 'sales', sellora: ['sales', 'profit', 'sa', 'plaudit', 'mis'] },   // mis = Management Dashboard
+  { key: 'sales', sellora: ['sales', 'profit', 'sa', 'plaudit'] },
   { key: 'listing', sellora: ['opt', 'img', 'lerr', 'basket', 'health', 'lrules', 'audit', 'bsr'] },
-  { key: 'ads', sellora: ['trends', 'weekly', 'st', 'plc', 'deals'] },
+  { key: 'ads', sellora: ['trends', 'weekly', 'st', 'ngram', 'plc', 'ppch', 'deals'] },
   { key: 'research', sellora: ['new', 'pr', 'link', 'kw'] },
   { key: 'stock', sellora: ['age', 'tiktok', 'carousel', 'ba'] },
+  { key: 'reimb', sellora: ['reimb'] },   // Reimbursement (24 Nov 2026): its own card; firestore.rules reimbCases reads can('reimb')
   { key: 'other' },
 ];
 // Build the checkbox cards: every Sellora tab and every Replenishment section goes on the card ACCESS_GROUPS
 // names for it, anything left over lands in "Other", and each card's items become one checkbox each.
 // An item is [kind, key, label]: kind 's' = a Sellora tab, 'r' = a Replenishment section.
 function accessTabBoxes() {
-  const usable = TABS.filter(t => !HIDDEN_TABS.includes(t) && !TAB_INHERIT[t]);
+  const usable = TABS.filter(t => !HIDDEN_TABS.includes(t) && !TAB_INHERIT[t] && t !== 'dash');   // the Dashboard is never granted: it comes with any screen (core/access.js)
   const replKeys = REPL_SECTIONS.map(([k]) => k);
   const replLabel = k => (REPL_SECTIONS.find(([x]) => x === k) || [k, k])[1];
   // --- place each tab and section on its card (the first card that names it wins) ---
@@ -287,7 +291,7 @@ function accessSummary(r) {
 }
 /* The advertising tabs, as one thing. Named here rather than typed into the click handler so the
  * set has somewhere to live when a fifth ad tab arrives. */
-const AD_TABS = ['weekly', 'trends', 'st', 'plc'];
+const AD_TABS = ['weekly', 'trends', 'st', 'ngram', 'plc', 'ppch'];
 // The "Advertising only" shortcut: tick the four ad tabs and clear everything else, in both apps.
 $('accessAdOnly').onclick = () => {
   $('accessGroups').querySelectorAll('[data-tab]').forEach(c => { c.checked = AD_TABS.includes(c.dataset.tab); });

@@ -22,8 +22,6 @@ const BY_HAND = {
   pt_salesOrders: { rights: ['mdbEdit'], tabs: ['vord', 'vreq'] },
   /* Assigning a Shopify line to a printer (spMirror) reads that printer's order from the Order Console. */
   pt_vendorOrders: { rights: ['mdbEdit'], tabs: ['ord', 'shopprod'] },
-  /* The order alert list (Replenish-App orders/order-alerts.js): the three screens that show the order strip read it. */
-  pt_orderAlerts: { tabs: ['ord', 'shopprod', 'so'] },
   /* KEPT, NOT DERIVED. These four could read the approval requests while the audit still followed the tab
    * switcher into every tab; with that fixed the call graph no longer reaches it from them. Taking a read
    * AWAY is the direction that breaks a screen, and a list of pending approvals is not a secret — so the
@@ -46,11 +44,9 @@ const FLOW_NODES = ['pt_accLedger', 'pt_accReserve', 'pt_amzListings', 'pt_appro
   'pt_fgiLedger', 'pt_fgiSettings', 'pt_flowChallans', 'pt_flowDemand', 'pt_flowFgSend', 'pt_flowPrintOrders', 'pt_flowRev',
   'pt_flowTest', 'pt_fnskuMap', 'pt_greigePOs', 'pt_issueRecipients', 'pt_jwCorrReqs', 'pt_listingAlerts', 'pt_masterDB',
   'pt_masters', 'pt_orderBook', 'pt_poSettings', 'pt_ppc', 'pt_pressInventory', 'pt_printers', 'pt_qcChecks', 'pt_qcIssuance',
-  'pt_qcReturns', 'pt_rfdDecisions', 'pt_rfdStock', 'pt_shopProd', 'pt_skuImages', 'pt_storeAccept', 'pt_storeChecks', 'pt_storeLedger',
+  'pt_qcReturns', 'pt_rfdDecisions', 'pt_rfdStock', 'pt_shopProd', 'pt_skuImages', 'pt_storeChecks', 'pt_storeLedger',
   'pt_vendorMap', 'pt_vendorOrders'];
 FLOW_NODES.forEach(n => { const h = BY_HAND[n] || (BY_HAND[n] = {}); h.tabs = (h.tabs || []).concat(FLOW_RIGHTS, GD_RIGHTS); });
-BY_HAND.pt_printerLedger = { tabs: ['pled', 'pledadd', 'pledfix'].concat(FLOW_RIGHTS, GD_RIGHTS) };
-BY_HAND.pt_vendorChallans.tabs = BY_HAND.pt_vendorChallans.tabs.concat(['pled', 'pledadd', 'pledfix'], FLOW_RIGHTS, GD_RIGHTS);
 /* The Greige Desk's records: read by its four rights — and, since 16 Oct, by the Production flow's rights too: PPC and
  * Demand show the RFD stock as the desk's count (Replenish flow/flow-demand.js flowRfdStock), and Vikram (PPC, no Greige
  * Desk right) saw "stock not read". Reading only — the Greige Desk menu stays with its own rights. Written by staff through

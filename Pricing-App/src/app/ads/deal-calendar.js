@@ -115,6 +115,19 @@ async function saveDeals(withRecs) {
   });
 }
 // Called when the tab opens: load what the calendar depends on (names, health, BSR, deals, trends), then draw.
+// The data line (Stage 6): the trends behind the effect columns (nightly: red past 24 h), the recommendations file and the
+// BSR week (uploaded and weekly: their age is not flagged).
+function dDataLine() {
+  const el = typeof $ === 'function' ? $('dDataLine') : null;
+  if (!el || typeof pkDataLine !== 'function') return;
+  const utc = s => (s ? String(s).replace(' ', 'T') + 'Z' : '');
+  const wk = (typeof BSR_WEEKS !== 'undefined' ? [].concat(BSR_WEEKS.SP || [], BSR_WEEKS.CPC || []) : []).sort().pop() || '';
+  el.innerHTML = pkDataLine([
+    { name: 'Sales and ad trends', at: utc(typeof TREND !== 'undefined' ? TREND.at : ''), note: 'the effect columns: sales before, during and after a deal' },
+    DEALS.at ? { name: 'Recommendations file', txt: 'uploaded ' + pkWhen(utc(DEALS.at)), note: 'Amazon\'s Deal Recommendations, uploaded by hand: its age is not flagged' } : { name: 'Recommendations file', at: '' },
+    wk ? { name: 'BSR snapshot', txt: 'week of ' + wk, note: 'the planner\'s rows (parents and names); weekly' } : { name: 'BSR snapshot', at: '' },
+  ]);
+}
 async function ensureDeals() {
   dMsg('Loading…');
   await loadParentNames();
@@ -304,3 +317,30 @@ $('dFile').onchange = async e => {
 };
 // Today, as yyyy-MM-dd. Used by the planner export and the events table.
 const dToday = () => new Date().toISOString().slice(0, 10);
+
+/* ---------- an ASIN typed in the filter (3 Dec 2026) ----------
+ * The text filter (dFilter) still looks for what is typed in the parent ASIN and the name (on HDA, the ASIN too). An ASIN
+ * typed, in any case, also finds the rows of its PARENT: the Planner, Completed and the Planner's HDA rows are parent
+ * rows, and a child ASIN typed there found nothing. */
+const D_ASIN_Q_RE = /^(B0[A-Z0-9]{8}|\d{9}[\dX])$/;
+// An ASIN typed in the filter → the ASIN in capitals, else '' (then the filter is the plain text search).
+const dAsinQ = q => { const t = String(q || '').trim().toUpperCase(); return D_ASIN_Q_RE.test(t) ? t : ''; };
+// The parent of an ASIN: Listing Health first (a stand-alone listing is its own parent), then whichever cache knows it.
+function dParentOfAsin(a) {
+  for (const b of myBrands()) {
+    const r = (HEALTH[b]?.rows || []).find(x => String(x.asin || '').trim().toUpperCase() === a);
+    if (r) { const p = String(r.parent || '').trim().toUpperCase(); return D_ASIN_RE.test(p) ? p : a; }
+  }
+  return pkParent(a) || '';
+}
+// The filter's ASIN test, made once per redraw: (parent, asin) → true when the row is that ASIN or its parent; a parent
+// row also when the ASIN typed is one of its children. null when what is typed is not an ASIN.
+function dAsinMatch(q) {
+  const Q = dAsinQ(q);
+  if (!Q) return null;
+  const P = dParentOfAsin(Q);
+  return (parent, asin) => {
+    const p = String(parent || '').toUpperCase(), a = String(asin || '').toUpperCase();
+    return a ? a === Q || p === Q : p === Q || (!!P && p === P);
+  };
+}

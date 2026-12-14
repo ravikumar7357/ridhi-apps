@@ -32,7 +32,7 @@
  * record at all.
  */
 
-/** child ASIN → { brand, parent, title }, from the Listing Health snapshot. */
+/** child ASIN → { brand, parent, title, sku }, from the Listing Health snapshot. */
 // Build the child ASIN → { brand, parent, title } map over both brands; a listing with no parent is its own.
 function dAsinIndex() {
   const m = new Map();
@@ -41,7 +41,7 @@ function dAsinIndex() {
     if (!D_ASIN_RE.test(a) || m.has(a)) return;
     const p = String(r.parent || '').trim().toUpperCase();
     // A standalone listing is its own parent — that is what the rest of the calendar assumes too.
-    m.set(a, { brand: b, parent: D_ASIN_RE.test(p) ? p : a, title: r.title || '' });
+    m.set(a, { brand: b, parent: D_ASIN_RE.test(p) ? p : a, title: r.title || '', sku: r.sku || '' });
   }));
   return m;
 }
@@ -74,7 +74,7 @@ function dHdaRows() {
     const parent = h.parent || info.parent || '';
     const name = info.title || (b && parent ? parentName(b, parent, '') : '') || '';
     out.push({
-      src: 'typed', id: h.id, asin: h.asin, parent, brand: b, name,
+      src: 'typed', id: h.id, asin: h.asin, sku: info.sku || '', parent, brand: b, name,
       t: h.t || 'PED', v: Number(h.v) || 0, start: h.s, end: h.e, by: h.by || '', note: h.note || '',
       known: !!info.brand
     });
@@ -115,7 +115,9 @@ function dHdaRows() {
   // --- filter and sort ---
   let rows = out;
   if (brand !== 'ALL') rows = rows.filter(r => r.brand === brand);
-  if (q) rows = rows.filter(r => (r.asin + ' ' + r.parent + ' ' + r.name).toLowerCase().includes(q));
+  // An ASIN typed (3 Dec 2026): also the Planner's rows of its parent.
+  const hit = q ? dAsinMatch(q) : null;
+  if (q) rows = rows.filter(r => (r.asin + ' ' + r.parent + ' ' + r.name).toLowerCase().includes(q) || (!!hit && hit(r.parent, r.asin)));
   // Most recent first, by the day the run ended.
   rows.sort((a, b) => b.end.localeCompare(a.end)
     || String(a.asin || a.parent).localeCompare(String(b.asin || b.parent)));
@@ -186,8 +188,8 @@ function renderHda() {
       + `<td class="num">${dHdaDays(r.start, r.end)}</td>`
       + `<td${stCol ? ` style="color:${stCol};font-weight:600"` : ''}>${st}</td>`
       + `<td style="font-family:ui-monospace,monospace">${r.asin
-          ? esc(r.asin) + (r.known ? '' : ' <span class="muted" style="font-family:inherit;font-size:11px" title="This ASIN is not in the Listing Health snapshot — it may have been removed, or belong to a brand you cannot see. The record is kept either way.">not in snapshot</span>')
-          : `<span class="muted" style="font-size:11px">whole parent</span><br>${esc(r.parent)}`}</td>`
+          ? pkAsinLink(r.asin) + (r.parent && r.parent !== r.asin ? ' <span class="muted" style="font-family:inherit;font-size:11px">· parent</span> ' + pkAsinLink(r.parent) : '') + (r.known ? '' : ' <span class="muted" style="font-family:inherit;font-size:11px" title="This ASIN is not in the Listing Health snapshot — it may have been removed, or belong to a brand you cannot see. The record is kept either way.">not in snapshot</span>')
+          : `<span class="muted" style="font-size:11px">whole parent</span><br>${pkAsinLink(r.parent)}`}</td>`
       + `<td style="padding:2px 6px">${img
           ? `<img src="${esc(dThumb(img))}" loading="lazy" decoding="async" style="width:30px;height:30px;object-fit:cover;border-radius:5px;background:var(--hover)" alt="">`
           : '<span class="muted" style="font-size:11px">—</span>'}</td>`
@@ -208,6 +210,7 @@ function renderHda() {
   dMsg(rows.length > 400
     ? `${rows.length} record(s) · showing the 400 most recent · Export covers all of them.`
     : `${rows.length} record(s) · click a row to open it.`);
+  if (typeof pkTableKit === 'function') pkTableKit('dHdaTable', { page: 'deals-hda', picker: 'dHdaCols' });   // Stage 6: the table's frame
 }
 
 /* ---------- the HDA record box ---------- */
@@ -342,6 +345,7 @@ $('hdaCancel').onclick = () => {
 };
 $('dHdaAdd').onclick = () => hdaOpen(null);
 $('dHdaTable').addEventListener('click', e => {
+  if (e.target.closest('a')) return;                         // an ASIN's link opens Amazon, not the record box
   const typed = e.target.closest('[data-hda]');
   if (typed) {
     hdaOpen(typed.dataset.hda);
@@ -690,6 +694,7 @@ function dSetMode(m) {
 }
 // Redraw whichever mode is open.
 function renderDealsAny() {
+  if (typeof dDataLine === 'function') dDataLine();
   if (D_MODE === 'events') renderEvents();
   else if (D_MODE === 'done') renderDone();
   else if (D_MODE === 'hda') renderHda();
@@ -801,3 +806,164 @@ $('dExport').onclick = () => {
   a.click();
   URL.revokeObjectURL(a.href);
 };
+
+/* ---------- Download Excel (3 Dec 2026, the page kit's pkExport; the button dXl, data-pkxl="deals") ----------
+ * The mode on screen, as the brand and text filters leave it: EVERY row (not only the 300 / 400 drawn, as the CSV), a
+ * product row's ASIN columns first (a parent row: the parent ASIN), dates as dates, discounts as percentages, counts as
+ * numbers. The Summary: the dates the view covers, the filters, and the numbers of the mode's summary card. */
+// A stored time (a Date, a Firestore time, ms or text) as 'YYYY-MM-DD HH:mm UTC'; '' when there is none.
+const dXlWhen = v => {
+  if (!v) return '';
+  const d = v instanceof Date ? v : new Date(v.toDate ? v.toDate() : v);
+  return isNaN(d) ? String(v) : d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+};
+// The Planner's summary card (renderPlannerKpis), counted the same way: every parent of the account, and the plans that
+// fall in the weeks on screen.
+function dXlPlanCounts(weeks) {
+  const all = new Map();
+  myBrands().forEach(b => {
+    (HEALTH[b]?.rows || []).forEach(r => {
+      const p = String(r.parent || r.asin || '').trim().toUpperCase();
+      if (p && !all.has(p)) all.set(p, b);
+    });
+    Object.keys((BSR[b] || {})[Object.keys(BSR[b] || {}).sort().slice(-1)[0]] || {}).forEach(p => {
+      const k = String(p).toUpperCase();
+      if (!all.has(k)) all.set(k, b);
+    });
+  });
+  const wset = new Set(weeks), byType = {}, withPlan = new Set();
+  Object.entries(D_PLAN).forEach(([k, v]) => {
+    if (!v || !v.t) return;
+    const [p, w] = k.split('|');
+    if (!wset.has(w)) return;
+    (byType[v.t] = byType[v.t] || new Set()).add(p);
+    withPlan.add(p);
+  });
+  const n = t => (byType[t] || new Set()).size, brands = [...all.values()];
+  return { all: all.size, sp: brands.filter(b => b === 'SP').length, cpc: brands.filter(b => b === 'CPC').length, withPlan: withPlan.size,
+    ped: n('PED'), coupon: n('COUPON'), deal: n('DEAL') + n('BEST DEAL') + n('LIGHTNING'), price: n('PRICE DISC') };
+}
+// What each week's cell of the grid says (renderPlanner): the deal that starts there ('PED 15%', its own dates when it is
+// not the plain week, who runs it), or one still running from an earlier week ('→ PED …'); null for an empty week.
+function dXlWeekCells(parent, weeks) {
+  const into = {};
+  weeks.forEach(w => {
+    const p = D_PLAN[parent + '|' + w];
+    if (!p || !p.t) return;
+    const span = dPlanSpan(w, p);
+    weeks.forEach(w2 => { if (w2 > w && w2 <= span.end && sdShift(w2, 6) >= span.start) into[w2] = { p, span }; });
+  });
+  return weeks.map(w => {
+    const p = D_PLAN[parent + '|' + w];
+    if (p && p.t) {
+      const span = dPlanSpan(w, p);
+      return `${p.t}${p.v ? ' ' + p.v + '%' : ''}${span.days !== 7 || span.start !== w ? ` · ${span.start} → ${span.end} (${span.days} d)` : ''}${p.by ? ' · run by ' + p.by : ''}`;
+    }
+    const c = into[w];
+    return c ? `→ ${c.p.t} (running ${c.span.start} → ${c.span.end})` : null;
+  });
+}
+function dXlSpec() {
+  const any = myBrands().some(b => (HEALTH[b]?.rows || []).length || Object.keys(BSR[b] || {}).length)
+    || Object.keys(D_PLAN).length || D_HDA.length || DEALS.recs.length || Object.keys(D_EVENTS).length;
+  if (!any) return null;
+  const mode = D_MODE, brand = $('dBrand').value || 'ALL', q = String($('dFilter').value || '').trim();
+  const bName = b => (b ? BRAND_NAME[b] || b : null);
+  const optText = id => {
+    const s = $(id), o = Array.from((s && s.options) || []).find(x => String(x.value) === String(s.value));
+    return o ? String(o.text || o.textContent || o.value).trim() : String((s && s.value) || '');
+  };
+  const prodP = r => ({ asin: r.parent, parent: r.parent, title: r.name, brand: r.brand });
+  const health = myBrands().map(b => (HEALTH[b] && HEALTH[b].at ? `${BRAND_NAME[b] || b} ${dXlWhen(HEALTH[b].at)}` : '')).filter(Boolean).join(' · ');
+  const bsr = myBrands().map(b => { const w = Object.keys(BSR[b] || {}).sort().slice(-1)[0]; return w ? `${BRAND_NAME[b] || b} week of ${w}` : ''; }).filter(Boolean).join(' · ');
+  const base = { page: 'Deal Calendar', brand: brand === 'ALL' ? 'All' : bName(brand) };
+  const modeF = ['Mode', { plan: 'Planner', events: 'Events', done: 'Completed', hda: 'HDA' }[mode] || mode];
+  const commonF = [modeF, ['Brand', brand === 'ALL' ? '' : bName(brand)], ['Search', q]];
+  const healthSrc = ['Listing Health snapshot (parents, names, brands)', health];
+  const bsrSrc = ['BSR snapshot (the Planner\'s parents and rank)', bsr];
+  const planSrc = ['Plans and HDA records (audit/deals)', `${Object.keys(D_PLAN).length} plans · ${D_HDA.length} typed records, read when the tab opened`];
+
+  // --- Events: the named windows and their recommendation rows (not cut by brand or text, as on screen) ---
+  if (mode === 'events') {
+    const named = new Set(Object.keys(D_EVENTS));
+    DEALS.recs.forEach(r => { const s = String(r.schedule || '').trim(); if (s && !D_DATE_RE.test(s)) named.add(s); });
+    const list = [...named].sort().map(n => ({ n, ev: D_EVENTS[n] || {}, recs: DEALS.recs.filter(r => String(r.schedule || '').trim() === n).length }));
+    const starts = list.map(x => x.ev.start).filter(Boolean).sort(), ends = list.map(x => x.ev.end).filter(Boolean).sort();
+    const dated = list.filter(x => x.ev.start && x.ev.end).length;
+    return Object.assign(base, { brand: 'All', from: starts[0] || '', to: ends[ends.length - 1] || '',
+      winNote: 'from the first event\'s start to the last event\'s end',
+      sources: [['Amazon deal recommendations (imported)', DEALS.at ? `${dXlWhen(DEALS.at)} · ${DEALS.recs.length} rows` : (DEALS.recs.length ? `${DEALS.recs.length} rows` : '')], planSrc],
+      filters: [modeF],
+      totals: [['Events', list.length, 'int'], ['Events with both dates', dated, 'int'], ['Events not dated yet', list.length - dated, 'int'], ['Recommendation rows', DEALS.recs.length, 'int']],
+      sheets: [pkSheet('Events', [['Event', 'text', x => x.n], ['Starts', 'date', x => x.ev.start], ['Ends', 'date', x => x.ev.end],
+        ['Days', 'int', x => (x.ev.start && x.ev.end ? dHdaDays(x.ev.start, x.ev.end) : null)], ['Dates', 'text', x => (x.ev.start && x.ev.end ? 'set' : 'not set')],
+        ['Recommendation rows', 'int', x => x.recs]], list)] });
+  }
+
+  // --- Completed: every finished deal in the range (dDoneRows), the card's numbers (renderDoneKpis) ---
+  if (mode === 'done') {
+    const rows = dDoneRows(), back = Number($('dDoneWeeks').value) || 0;
+    const cut = back ? sdShift(dSunday(Date.now()), -back * 7) : '';
+    const first = rows.reduce((m, r) => (!m || r.span.start < m ? r.span.start : m), '');
+    const parents = new Set(rows.map(r => r.parent)), byType = {};
+    let discSum = 0, discN = 0;
+    rows.forEach(r => { byType[r.p.t] = (byType[r.p.t] || 0) + 1; if (r.p.v) { discSum += Number(r.p.v); discN++; } });
+    return Object.assign(base, { from: cut || first, to: sdShift(sdToday(), -1),
+      winNote: back ? `the last ${back} weeks: deals whose run ended from ${cut} to yesterday` : 'everything ever run: deals whose run ended before today',
+      sources: [planSrc, healthSrc, bsrSrc],
+      filters: commonF.concat([['How far back', back ? `last ${back} weeks` : 'everything ever run']]),
+      totals: [['Deals finished', rows.length, 'int'], ['Parents involved', parents.size, 'int'], ['Days of discount', rows.reduce((s, r) => s + r.span.days, 0), 'int'],
+        ['Average discount', discN ? Math.round(discSum / discN) : null, 'pct'], ['PED', byType.PED || 0, 'int'], ['COUPON', byType.COUPON || 0, 'int'],
+        ['DEAL (deal, best deal, lightning)', (byType.DEAL || 0) + (byType['BEST DEAL'] || 0) + (byType.LIGHTNING || 0), 'int'], ['Price disc.', byType['PRICE DISC'] || 0, 'int']],
+      note: rows.length > 400 ? `The table draws the 400 most recent; this file has all ${rows.length}.` : '',
+      sheets: [pkSheet('Completed deals', pkProdCols(prodP).concat([['Brand', 'text', r => bName(r.brand)], ['Type', 'text', r => r.p.t],
+        ['Discount', 'pct', r => (r.p.v ? Number(r.p.v) : null)], ['Started', 'date', r => r.span.start], ['Ended', 'date', r => r.span.end], ['Days', 'int', r => r.span.days],
+        ['Planned in the week of', 'date', r => r.week], ['Run by', 'text', r => r.p.by], ['Image', 'text', r => D_IMG[r.parent]]]), rows)] });
+  }
+
+  // --- HDA: every record in the view (dHdaRows), typed and pulled from the Planner; the card's numbers (renderHdaKpis) ---
+  if (mode === 'hda') {
+    const rows = dHdaRows();
+    const typed = rows.filter(r => r.src === 'typed').length, discs = rows.map(r => r.v).filter(v => v > 0);
+    const rule = D_HDA_MIN < 0 ? 'typed records only' : (D_HDA_MIN ? `typed records + every plan at ${D_HDA_MIN}% or more` : 'typed records + every plan with a discount');
+    const starts = rows.map(r => r.start).sort(), ends = rows.map(r => r.end).sort();
+    return Object.assign(base, { from: starts[0] || '', to: ends[ends.length - 1] || '',
+      winNote: `from the first record's start to the last one's end · ${rule}`,
+      sources: [planSrc, healthSrc],
+      filters: commonF.concat([['Planner deals pulled in', rule]]),
+      totals: [['Records', rows.length, 'int'], ['ASINs / parents', new Set(rows.map(r => r.asin || r.parent).filter(Boolean)).size, 'int'],
+        ['Days of discount', rows.reduce((s, r) => s + dHdaDays(r.start, r.end), 0), 'int'],
+        ['Average discount', discs.length ? Math.round(discs.reduce((a, b) => a + b, 0) / discs.length) : null, 'pct'], ['Deepest', discs.length ? Math.max(...discs) : null, 'pct'],
+        ['Running now', rows.filter(r => dHdaStatus(r.start, r.end) === 'Running').length, 'int'], ['Typed here', typed, 'int'], ['From planner', rows.length - typed, 'int']],
+      note: rows.length > 400 ? `The table draws the 400 most recent; this file has all ${rows.length}.` : '',
+      sheets: [pkSheet('HDA records', pkProdCols(r => ({ asin: r.asin || r.parent, parent: r.parent, sku: r.sku, title: r.name, brand: r.brand })).concat([
+        ['Applies to', 'text', r => (r.asin ? 'this ASIN' : 'whole parent')], ['Brand', 'text', r => bName(r.brand)], ['Type', 'text', r => r.t], ['Discount', 'pct', r => r.v || null],
+        ['Started', 'date', r => r.start], ['Ended', 'date', r => r.end], ['Days', 'int', r => dHdaDays(r.start, r.end)], ['Status', 'text', r => dHdaStatus(r.start, r.end)],
+        ['Where from', 'text', r => (r.src === 'typed' ? 'Typed here' : 'From planner')], ['Also on the planner', 'text', r => (r.src === 'typed' ? (r.alsoPlanned ? 'yes' : 'no') : null)],
+        ['In the Listing Health snapshot', 'text', r => (r.src === 'typed' ? (r.known ? 'yes' : 'no') : null)], ['Run by', 'text', r => r.by], ['Note', 'text', r => r.note],
+        ['Record', 'text', r => (r.src === 'typed' ? r.id : r.key)]]), rows)] });
+  }
+
+  // --- Planner: the grid as you see it (every parent the filters leave), then one row per planned deal ---
+  const weeks = dPlanWeeks(), rows = dPlanParents(), C = dXlPlanCounts(weeks), endOf = w => sdShift(w, 6);
+  const cells = new Map(rows.map(r => [r.parent, dXlWeekCells(r.parent, weeks)]));
+  const plans = [];
+  rows.forEach(r => weeks.forEach(w => { const p = D_PLAN[r.parent + '|' + w]; if (p && p.t) plans.push({ r, w, p, span: dPlanSpan(w, p) }); }));
+  return Object.assign(base, { from: weeks[0], to: endOf(weeks[weeks.length - 1]),
+    winNote: `the next ${weeks.length} weeks, Sunday to Saturday`,
+    sources: [planSrc, healthSrc, bsrSrc],
+    filters: commonF.concat([['Show', $('dPlanFilter').value ? optText('dPlanFilter') : ''], ['Weeks', String(weeks.length)]]),
+    totals: [['Parents shown', rows.length, 'int'], ['Parents in all', C.all, 'int'], ['Ridhi parents', C.sp, 'int'], ['CPC parents', C.cpc, 'int'],
+      ['Parents with a plan', C.withPlan, 'int'], ['PED', C.ped, 'int'], ['COUPON', C.coupon, 'int'], ['DEAL (deal, best deal, lightning)', C.deal, 'int'],
+      ['Price disc.', C.price, 'int'], ['Nothing planned', C.all - C.withPlan, 'int'], ['Deals planned on the parents shown', plans.length, 'int']],
+    note: rows.length > 300 ? `The grid draws the first 300 parents; this file has all ${rows.length}.` : '',
+    sheets: [
+      pkSheet('Planner', pkProdCols(prodP).concat([['Brand', 'text', r => bName(r.brand)], ['BSR', 'int', r => r.rank || null], ['Category', 'text', r => r.cat],
+        ['Listings in Listing Health', 'int', r => r.kids], ['Deal types planned', 'text', r => [...dPlanTypes(r.parent)].join(', ')], ['Image', 'text', r => D_IMG[r.parent]]],
+        weeks.map((w, i) => [`${w} → ${endOf(w)}`, 'text', r => cells.get(r.parent)[i]])), rows),
+      pkSheet('Planned deals', pkProdCols(x => prodP(x.r)).concat([['Brand', 'text', x => bName(x.r.brand)], ['Week of', 'date', x => x.w], ['Starts', 'date', x => x.span.start],
+        ['Ends', 'date', x => x.span.end], ['Days', 'int', x => x.span.days], ['Type', 'text', x => x.p.t], ['Discount', 'pct', x => (x.p.v ? Number(x.p.v) : null)],
+        ['Run by', 'text', x => x.p.by], ['BSR', 'int', x => x.r.rank || null]]), plans),
+    ] });
+}
+pkExportReg('deals', dXlSpec);
