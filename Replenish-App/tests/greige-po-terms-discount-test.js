@@ -54,11 +54,13 @@ console.log('== the printed PO ==');
 const paper = G.poDocBody(po([line(1000, 44, '2.5')], 'Payment in 30 days.\nGoods as per sample.'));
 ok('a Disc % column between Rate and per', /<th>Rate<\/th><th>Disc %<\/th><th>per<\/th>/.test(paper));
 ok('the line shows 2.50 % and the amount after it', /2\.50 %/.test(paper) && /42,900\.00/.test(paper));
-ok('the total in words is after the discount', /Forty Two Thousand Nine Hundred/i.test(text(paper)));
+ok('the Total row is the amount after the discount; the amount in words went with the Order Value box', /Total<\/td>[\s\S]*?₹ 42,900\.00/.test(paper) && !/Forty Two Thousand/i.test(text(paper)));
 ok('the terms & conditions are printed, line breaks kept', /Terms &amp; Conditions/.test(paper) && /white-space:pre-line">Payment in 30 days\.\nGoods as per sample\./.test(paper));
 ok('every row has the same number of cells (8)', (paper.match(/<colgroup>[\s\S]*?<\/colgroup>/g) || [])[1].split('<col ').length - 1 === 8);
 ok('the terms are in the terms box beside the consignee, not in a box of their own under the total (Ravi, 25 Nov)', (paper.match(/Terms &amp; Conditions/g) || []).length === 1 && paper.indexOf('Terms &amp; Conditions') < paper.indexOf('Description of Goods') && !/Terms of Delivery/.test(paper));
-ok('the Order Value box carries the amount in figures and in words; the words are not printed again under the total', /Order Value<\/span>[\s\S]*?42,900\.00[\s\S]*?Forty Two Thousand Nine Hundred/i.test(paper) && paper.indexOf('Forty Two Thousand') < paper.indexOf('Description of Goods') && !/Amount Chargeable/.test(paper) && (paper.match(/Forty Two Thousand/gi) || []).length === 1);
+ok('no Order Value box on the greige PO (Ravi, 14 Dec); the amount is still in the Total row', !/Order Value/.test(paper) && !/E\. &amp; O\.E/.test(paper) && /class="n b">₹ 42,900\.00/.test(paper));
+ok('the voucher panel has no gap: the Invoice To box spans exactly the 3 rows beside it (4 with Other References)', /<td rowspan="3">/.test(paper) && /<td rowspan="4">/.test(G.poDocBody(Object.assign(po([line(10, 5, '')], ''), { other: 'Ref 55' }))));
+ok('the Quantity column is wide enough for a bold "10,000.00 Mtr" (16%) and the columns still add up to 100%', (() => { const w = ((paper.match(/<colgroup>[\s\S]*?<\/colgroup>/g) || [])[1].match(/width:(\d+)%/g) || []).map(s => +s.match(/\d+/)[0]); return w[3] === 16 && w.reduce((a, b) => a + b, 0) === 100; })());
 ok('no terms typed: the terms box is there, empty', /Terms &amp; Conditions<\/div><div class="val"[^>]*><\/div>/.test(G.poDocBody(po([line(10, 5, '')], ''))));
 
 ok('Other References left empty: no empty box on the paper', !/Other References/.test(paper));
