@@ -102,6 +102,11 @@ const breaks = {
   'the demands are not marked with the order': [D, "Object.assign({}, q, { orderNo, sentBy: ME.email, sentAt: now })", "q"],
   'a failed send is kept on the order book': [D, "catch (e) { console.warn('Photoshoot demand: send to production failed —', e); return shrSay(", "catch (e) { console.warn('x'); recs.forEach(r => PTG.ob.push(r)); return shrSay("],
   'the order line carries every demanded piece, not only those to make': [D, "color: String(m.color || ''), size: String(m.size || ''), qty: r.send,", "color: String(m.color || ''), size: String(m.size || ''), qty: r.dem,"],
+  'send takes every SKU, ticked or not': [D, "const rows = shdPicked();", "const rows = shdSendRows();"],
+  'a ticked SKU is not kept': [D, "const shdPicked = () => shdSendRows().filter(r => SHD_PICK.has(shdKey(r.sku)));", "const shdPicked = () => [];"],
+  'ticks stay after a send': [D, "rows.forEach(r => SHD_PICK.delete(shdKey(r.sku)));", ""],
+  'a person who cannot send sees ticks': [R, "const tick = shdCanSend();", "const tick = true;"],
+  'tick-all ticks nothing': [R, "(on ? SHD_PICK.add(shdKey(r.sku)) : SHD_PICK.delete(shdKey(r.sku)))", "(on ? 0 : SHD_PICK.delete(shdKey(r.sku)))"],
 };
 let caught = 0, missed = [];
 for (const [name, [file, from, to]] of Object.entries(breaks)) {

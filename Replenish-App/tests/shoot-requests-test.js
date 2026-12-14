@@ -369,8 +369,9 @@ const ledgerRow = (S, id) => S.writes.map(w => w['pt_fgiLedger/' + id]).filter(B
     ok('the order number is AMZ-DDMMYYYY-01-PHOTO for a new day', NO('2026-12-14', []) === 'AMZ-14122026-01-PHOTO');
     ok('…and the next free number after those in use, whatever their ending', NO('2026-12-14', ['AMZ-14122026-01-AIR', 'AMZ-14122026-03-SEA', 'AMZ-13122026-09']) === 'AMZ-14122026-04-PHOTO');
     ok('no date, no number', NO('', []) === '');
-    const sendStore = (who, dems, stock) => {
+    const sendStore = (who, dems, untick) => {
       const S = shootStore({ who }); S.ctx.confirm = () => true; S.ctx.PTG.ob = []; S.ctx.FGI.set._shootDemand = JSON.parse(JSON.stringify(dems));
+      if (!untick) S.run('shdSendRows().forEach(r => SHD_PICK.add(shdKey(r.sku)))');   // the SKUs ticked on screen
       return S;
     };
     const dd = { D1: Object.assign(d(5), { id: 'D1', sku: 'Q' }), D2: Object.assign(d(2), { id: 'D2', sku: 'Q', by: 'other@test' }), D3: Object.assign(d(1), { id: 'D3', sku: 'B' }) };
@@ -394,6 +395,24 @@ const ledgerRow = (S, id) => S.writes.map(w => w['pt_fgiLedger/' + id]).filter(B
     ok('a failed save says so and leaves the demands unsent and off the order book', /Nothing was sent/.test(fail.box('fgMsg').textContent) && fail.run('PTG.ob.length') === 0 && fail.run('shdSendRows().length') >= 1);
     const stocked = sendStore('store', { D1: Object.assign(d(2), { id: 'D1', sku: 'A' }) }); await stocked.run('shdSend()');
     ok('a SKU the store holds enough of is not sent', !stocked.writes.some(w => Object.keys(w).some(k => k.startsWith('pt_orderBook/'))) && /Nothing to send/.test(stocked.box('fgMsg').textContent));
+    const none = sendStore('store', dd, true); await none.run('shdSend()');
+    ok('nothing ticked: nothing is sent, and the screen says to tick', !none.writes.length && /Tick the SKUs/.test(none.box('fgMsg').textContent));
+    const one = sendStore('store', dd, true); one.run('SHD_PICK.add(shdKey("B"))'); await one.run('shdSend()');
+    const oneKeys = one.writes.map(w => Object.keys(w)).flat().filter(k => k.startsWith('pt_orderBook/'));
+    ok('only the ticked SKU goes to production', oneKeys.length === 1 && /_B$/.test(oneKeys[0]), oneKeys.join());
+    ok('…the SKU not ticked stays to send, and the ticks of the sent one are cleared', one.run('shdSendRows().some(r => r.sku === "Q")') && !one.run('shdSendRows().some(r => r.sku === "B")') && one.run('SHD_PICK.size') === 0);
+    const scr = sendStore('store', dd, true); scr.box('shdScope').value = 'all'; scr.run('shrRender()');
+    const th = scr.box('fgTable').innerHTML;
+    ok('the list has a tick for each SKU with pieces to make, and a tick-all', /data-shdpick="Q"/.test(th) && /data-shdpickall="1"/.test(th) && !/data-shdpick="A"/.test(th));
+    const pickEv = (attr, val, checked) => ({ target: { checked, closest: sel => (sel === '[' + attr + ']' ? { checked, getAttribute: () => val } : null) } });
+    scr.ctx.__ev = pickEv('data-shdpick', 'Q', true); scr.run('shrClick(__ev)');
+    ok('ticking a SKU keeps it, and the button counts the ticked', scr.run('SHD_PICK.has(shdKey("Q"))') && /Send 1 to production/.test(scr.box('shdSend').textContent), scr.box('shdSend').textContent);
+    scr.ctx.__ev = pickEv('data-shdpick', 'Q', false); scr.run('shrClick(__ev)');
+    ok('unticking takes it out', !scr.run('SHD_PICK.has(shdKey("Q"))') && scr.box('shdSend').textContent === 'Send to production');
+    scr.ctx.__ev = pickEv('data-shdpickall', '1', true); scr.run('shrClick(__ev)');
+    ok('tick-all ticks every SKU that needs making', scr.run('shdPicked().length') === scr.run('shdSendRows().length') && scr.run('shdPicked().length') >= 2);
+    const asker = shootStore({ who: 'asker' }); asker.ctx.FGI.set._shootDemand = JSON.parse(JSON.stringify(dd)); asker.box('shdScope').value = 'all'; asker.run('shrRender()');
+    ok('somebody who cannot send sees no ticks', !/data-shdpick/.test(asker.box('fgTable').innerHTML));
     const later = sendStore('store', dd); await later.run('shdSend()');
     later.ctx.FGI.set = Object.assign({}, later.ctx.FGI.set, { _shootDemand: Object.assign({}, later.ctx.FGI.set._shootDemand, { D4: Object.assign(d(3), { id: 'D4', sku: 'Q' }) }) });
     ok('a demand added after a send: only the new pieces are sent next time', later.run('shdSendRows().find(r => r.sku === "Q").send') === 3);

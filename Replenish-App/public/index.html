@@ -78676,10 +78676,19 @@ function shdNextOrderNo(dayIso, taken) {
 }
 const shdCanSend = () => !spIsVendor() && !!(ME.admin || shrCanDecide());
 const shdSendRows = () => shrListRows().filter(r => r.send > 0);
+/** The SKUs ticked on the screen (Ravi, 14 Dec: pick which items production should make, then send). */
+const SHD_PICK = new Set();
+const shdKey = sku => shpHoldKey(sku);
+/** The ticked SKUs that still have pieces to send. */
+const shdPicked = () => shdSendRows().filter(r => SHD_PICK.has(shdKey(r.sku)));
+function shdSyncSend() {
+  const el = $('shdSend'); if (!el) return;
+  const n = shdPicked().length; el.textContent = n ? `Send ${nf(n)} to production` : 'Send to production';
+}
 async function shdSend() {
   if (!shdCanSend()) return shrSay('Only the store team or an admin can send photoshoot demand to production.', true);
-  const rows = shdSendRows();
-  if (!rows.length) return shrSay('Nothing to send: every SKU with demand is in store, or already on an order.', true);
+  const rows = shdPicked();
+  if (!rows.length) return shrSay(shdSendRows().length ? 'Tick the SKUs production should make (the box at the start of the row), then press Send to production.' : 'Nothing to send: every SKU with demand is in store, or already on an order.', true);
   const now = new Date().toISOString(), day = now.slice(0, 10);
   const taken = new Set((PTG.ob || []).map(r => r && r.orderNo).filter(Boolean));
   (typeof SOX !== 'undefined' && SOX.rows || []).forEach(o => { if (o && o._id) taken.add(o._id); });
@@ -78700,6 +78709,7 @@ async function shdSend() {
   catch (e) { console.warn('Photoshoot demand: send to production failed —', e); return shrSay('Could not send to production. Nothing was sent. Try again.', true); }
   recs.forEach(r => { if (!(PTG.ob || []).some(x => x && x.id === r.id)) PTG.ob.push(r); });
   Object.keys(patch).filter(k => k.startsWith(SHD_PATH + '/')).forEach(k => shdKeep(patch[k]));
+  rows.forEach(r => SHD_PICK.delete(shdKey(r.sku)));
   renderFgi();
   shrSay(`${orderNo}: ${nf(total)} piece(s) of ${nf(rows.length)} SKU(s) sent to production. It shows on the AMZ board of the Order Console.`);
 }
@@ -79044,20 +79054,22 @@ function shrRender() {
     if (!st) return '';
     return `<span class="pill ${st.pill}">${esc(st.text)}</span>` + (st.pill ? '' : `<div class="muted" style="font-size:11px;white-space:normal">${esc(r.why)}</div>`);
   };
-  const line = r => '<tr>'
+  const tick = shdCanSend();
+  const line = r => '<tr>' + (tick ? `<td>${r.send > 0 ? `<input type="checkbox" data-shdpick="${esc(r.sku)}"${SHD_PICK.has(shdKey(r.sku)) ? ' checked' : ''} aria-label="Send ${esc(r.sku)} to production">` : ''}</td>` : '')
     + `<td class="frz" style="font-family:ui-monospace,monospace;text-align:left">${esc(obUC(r.sku))}</td>` + ptImgCell(r.sku)
     + `<td style="text-align:left">${fgtItemName(r.master)}<span class="muted"> ${fgtItemWhat(r.master)}</span></td>`
     + `<td>${shdCellHtml(r)}</td><td class="num">${nf(r.stock)}</td><td class="num">${nf(r.allotted)}</td>`
     + `<td>${r.state ? `<span class="pill ${r.state === 'ready' ? '' : 'pill-low'}">${esc(shdStateText(r))}</span> ` : ''}${status(r)}</td>`
     + `<td>${ask && r.onList ? `<button class="ghost" data-shrask="${esc(r.sku)}" style="padding:2px 9px;font-size:12px">Request</button>` : ''}</td></tr>`;
-  const num = new Set([3, 4, 5]);
-  const head = '<thead><tr>' + ['SKU', 'Image', 'Article', 'Demand', 'In store', 'Allotted', 'Status', ''].map((h, i) => `<th${i === 0 ? ' class="frz"' : (num.has(i) ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead>';
+  const num = new Set([3, 4, 5]), sendable = rows.filter(r => r.send > 0);
+  const head = '<thead><tr>' + (tick ? `<th title="Tick all the SKUs that need making">${sendable.length ? `<input type="checkbox" data-shdpickall="1"${sendable.every(r => SHD_PICK.has(shdKey(r.sku))) ? ' checked' : ''} aria-label="Tick all">` : ''}</th>` : '') + ['SKU', 'Image', 'Article', 'Demand', 'In store', 'Allotted', 'Status', ''].map((h, i) => `<th${i === 0 ? ' class="frz"' : (num.has(i) ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead>';
   const none = scope === 'demand' && !all.some(r => r.dem > 0) ? 'No demand yet. Sales adds one with Add demand; choose "All SKUs on the list" to see every SKU that can be shot.'
     : (all.length ? (scope === 'all' ? 'No SKU on the Photoshoot list matches the search.' : 'Nothing here matches. Choose "All SKUs on the list" for the rest.') : 'No SKU is on the Photoshoot list.');
-  $('fgTable').innerHTML = head + '<tbody>' + (rows.map(line).join('') || `<tr><td colspan="8" class="muted" style="padding:16px">${none}</td></tr>`) + '</tbody>';
+  $('fgTable').innerHTML = head + '<tbody>' + (rows.map(line).join('') || `<tr><td colspan="9" class="muted" style="padding:16px">${none}</td></tr>`) + '</tbody>';
   FGI.shown = rows;
   const atShoot = all.reduce((n, r) => n + r.allotted, 0), waiting = shrAll().filter(q => q.status === 'pending').length;
   const dSkus = all.filter(r => r.dem > 0), toMake = all.reduce((n, r) => n + r.make, 0);
+  shdSyncSend();
   shrSay(`${nf(dSkus.length)} SKU(s) with demand · ${nf(toMake)} piece(s) to make · ${nf(atShoot)} piece(s) at the shoot · ${nf(waiting)} request(s) waiting · ${nf(all.length)} SKU(s) can be shot`
     + (found.length > rows.length ? ` · showing the first ${nf(rows.length)} of ${nf(found.length)}: search to find the others` : ''));
   ptImgFill(rows.map(r => r.sku), false, ptImgPatch);
@@ -79116,6 +79128,12 @@ function shrClick(e) {
   const open = hit('data-shropen'); if (open) return shrOpenDecide(open);
   const back = hit('data-shrback'); if (back) return shrOpenBack(back);
   const ask = hit('data-shrask'); if (ask) return shrOpenAsk(ask);
+  const pk = e.target && e.target.closest ? e.target.closest('[data-shdpick]') : null;
+  if (pk) { const k = shdKey(pk.getAttribute('data-shdpick')); if (pk.checked) SHD_PICK.add(k); else SHD_PICK.delete(k); return shdSyncSend(); }
+  if (hit('data-shdpickall')) {
+    const on = !!e.target.checked, rowsNow = shdScoped(shrSought(shrListRows()), shdScope()).filter(r => r.send > 0);
+    rowsNow.forEach(r => (on ? SHD_PICK.add(shdKey(r.sku)) : SHD_PICK.delete(shdKey(r.sku)))); return renderFgi();
+  }
   const dc = hit('data-shdclose'); if (dc) { const b = e.target.closest('[data-shdclose]'); return shdClose(dc, b.getAttribute('data-shdhow') === 'done' ? 'done' : 'cancelled'); }
 }
 
@@ -81585,9 +81603,10 @@ function fgtPickPage(page) {
 }
 
 /* ---- the Stock tab: tiles ---- */
-/** The whole store in four figures, whatever the search and filters show, adding up the same columns as the list. */
-function fgtTotals(records) {
-  const rows = fgaListRows([...records.values()].filter(fgaListed));
+/** The store in four figures, adding up the same columns as the list. The search and the other filters do not change them; the BRAND
+ *  does (Ravi, 14 Dec: Ridhi and CPC each show their own stock, "ridhi ka stock alag dikhna chahiye and CPC ka alag"). */
+function fgtTotals(records, brand) {
+  const rows = fgaListRows([...records.values()].filter(fgaListed).filter(b => !brand || String(fgiMaster(b.sku).brand || '').trim() === brand));
   const sum = f => rows.reduce((n, r) => n + f(r), 0);
   return [['Pieces in store', sum(r => Math.max(0, r.current))], ['Articles in stock', rows.filter(r => r.current > 0).length],
     ['FBA packed', sum(r => r.dispatched)], ['Free (excess)', sum(r => r.alloc.excess)]];
@@ -81596,7 +81615,7 @@ function fgtTotals(records) {
 function fgtDrawTiles(records) {
   const box = $('fgtTiles'); if (!box) return;
   box.classList.toggle('hide', !records);
-  box.innerHTML = records ? fgtTotals(records).map(([label, n]) => `<div><div class="v">${nf(n)}</div><div class="l">${label}</div></div>`).join('') : '';
+  box.innerHTML = records ? fgtTotals(records, ($('fgBrand') || {}).value || '').map(([label, n]) => `<div><div class="v">${nf(n)}</div><div class="l">${label}</div></div>`).join('') : '';
 }
 
 /* ---- the Stock tab: the list ---- */
