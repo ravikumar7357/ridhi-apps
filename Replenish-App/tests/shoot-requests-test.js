@@ -44,7 +44,7 @@ function shootStore(o) {
   };
   S.ctx.ME = { email: who + '@test', admin: who === 'admin', tabs: who === 'asker' ? ['fgi', 'fgshootreq'] : ['fgi'] };
   S.box('fgMsg'); S.box('fgView').value = 'stock';
-  S.run(appFile('inventory/fg-photoshoot-list.js') + appFile('inventory/fg-photoshoot.js') + appFile('inventory/fg-shoot-requests.js'));
+  S.run(appFile('inventory/fg-photoshoot-list.js') + appFile('inventory/fg-photoshoot.js') + appFile('inventory/fg-shoot-demand.js') + appFile('inventory/fg-shoot-requests.js'));
   S.ctx.FGI.set._photoshoot = { at: iso(NOW - 30 * DAY), by: 'admin@test', skus: { A: 4, B: 2 } };
   if (o.requests) { S.ctx.FGI.set._shootReqs = JSON.parse(JSON.stringify(o.requests)); S.db._shootReqs = JSON.parse(JSON.stringify(o.requests)); }
   if (o.dbRequests) S.db._shootReqs = o.dbRequests;   // what another PC saved since this screen read them
@@ -227,7 +227,7 @@ const ledgerRow = (S, id) => S.writes.map(w => w['pt_fgiLedger/' + id]).filter(B
     L.box('fgQ').value = 'zzz'; L.run('shrRender()');
     ok('a search that finds nothing says so', /No SKU on the Photoshoot list matches the search/.test(L.box('fgTable').innerHTML));
     L.box('fgQ').value = '';
-    ok('the count line is for the whole list', /2 SKU\(s\) can be shot · 1 piece\(s\) at the shoot · 1 request\(s\) waiting/.test(L.box('fgMsg').textContent), L.box('fgMsg').textContent);
+    ok('the count line is for the whole list', /0 SKU\(s\) with demand · 0 piece\(s\) to make · 1 piece\(s\) at the shoot · 1 request\(s\) waiting · 2 SKU\(s\) can be shot/.test(L.box('fgMsg').textContent), L.box('fgMsg').textContent);
     const many = shootStore({}); many.ctx.mdbIndex = () => new Map(Array.from({ length: 250 }, (_, i) => ['S' + i, { sku: 'S' + i, subtype: 'Napkin' }]));
     many.ctx.shootCap = () => 2; many.run('shrRender()');
     ok('a long list shows its first 200 rows (and the heading) and says to search', (many.box('fgTable').innerHTML.match(/<tr>/g) || []).length === 201 && /showing the first 200 of 250/.test(many.box('fgMsg').textContent), many.box('fgMsg').textContent);
@@ -290,7 +290,7 @@ const ledgerRow = (S, id) => S.writes.map(w => w['pt_fgiLedger/' + id]).filter(B
     ok('the right is on the ERP\'s Access page, in its words', /\['fgshootreq', 'Finished Goods — ask for photoshoot pieces'\]/.test(core('access-design.js')));
     ok('…and a factory right everywhere the others are', ['access-host.js', 'auth.js', 'setup.js', 'friendly.js'].every(f => /fgshootreq/.test(core(f))));
     ok('Sellora is left alone', !/fgshootreq/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'Pricing-App', 'src', 'app', 'core', 'access-design.js'), 'utf8')));
-    ok('the file is built in, after the photoshoot pieces', /inventory\/fg-photoshoot\.js\r?\ninventory\/fg-shoot-requests\.js/.test(SRC('app/ORDER')));
+    ok('the file is built in, after the photoshoot pieces', /inventory\/fg-photoshoot\.js\r?\ninventory\/fg-shoot-demand\.js\r?\ninventory\/fg-shoot-requests\.js/.test(SRC('app/ORDER')));
     const page = SRC('index.html');
     ok('the page has the list choice, the Issue list and the count, and no toolbar request button or card', !/id="fgShootReq"/.test(page) && !/id="shrModal"/.test(page) && /value="shoot" id="shrOpt"/.test(page) && /id="shrIssueStrip"/.test(page) && !/id="fgShootList"/.test(page) && /id="shrBadge"[^>]*data-fgview="shoot"/.test(page));
     const tabs = SRC('app/inventory/fg-tabs.js');
@@ -303,6 +303,71 @@ const ledgerRow = (S, id) => S.writes.map(w => w['pt_fgiLedger/' + id]).filter(B
     ok('the SKU cell and the article panel carry the request', /shrSkuTag\(r\.sku\)/.test(tabs) && /shrPanelHtml\(row\.sku\)/.test(tabs));
     const fg = SRC('app/inventory/finished-goods.js');
     ok('the screen draws the list and puts asked SKUs first', /view === 'shoot'[^\n]*shrRender\(\)/.test(fg) && /view === 'shoot'\) return shrExport\(\)/.test(fg) && /shrAskedFirst\(a, b\)/.test(fg) && /shrSync\(\)/.test(fg));
+  }
+
+
+  console.log('== photoshoot demand (Ravi, 14 Dec) ==');
+  {
+    const F = (dems, stock) => shootStore({}).run('shdFields(' + JSON.stringify(dems) + ', ' + stock + ')');
+    const d = (pcs, extra) => Object.assign({ id: 'D' + pcs, sku: 'A', pcs, by: 'sales@test', at: iso(NOW - DAY), status: 'open', needBy: '', why: '' }, extra);
+    ok('no demand: nothing to say', F([], 5).state === '' && F([], 5).dem === 0);
+    ok('demand and no stock: needs making, all of it', (f => f.state === 'make' && f.make === 3 && f.dem === 3)(F([d(3)], 0)));
+    ok('demand above stock: part in store, make the rest', (f => f.state === 'part' && f.make === 2)(F([d(5)], 3)));
+    ok('stock covers it: ready, nothing to make', (f => f.state === 'ready' && f.make === 0)(F([d(2)], 9)));
+    ok('two demands add up', F([d(2), d(3)], 0).dem === 5);
+    ok('the earliest needed-by date leads', F([d(1, { needBy: '2026-12-30' }), d(1, { needBy: '2026-12-20' })], 0).needBy === '2026-12-20');
+    ok('negative stock counts as none', F([d(2)], -4).state === 'make');
+    const rows = [{ dem: 2, make: 0 }, { dem: 0, make: 0 }, { dem: 5, make: 5 }];
+    const sc = s => shootStore({}).run('shdScoped(' + JSON.stringify(rows) + ', "' + s + '")').length;
+    ok('scope: demand / needs making / all', sc('demand') === 2 && sc('make') === 1 && sc('all') === 3);
+
+    const add = (o, sku, pcs, by, why) => { const S = shootStore(o); S.ctx.mdbOf = S.ctx.fgiMaster; return [S, S.run('shdAddSave(' + JSON.stringify(sku) + ', ' + JSON.stringify(pcs) + ', ' + JSON.stringify(by) + ', ' + JSON.stringify(why) + ')')]; };
+    const sales = { who: 'sales' };
+    let [S1, r1] = add(Object.assign({}, sales), 'A', '3', '2026-12-20', 'Winter shoot');
+    ok('a demand is refused for somebody without the right', (await r1).includes('Only the sales team'));
+    S1 = shootStore(sales); S1.ctx.ME.tabs = ['fgi', 'fgshootdemand'];
+    let res = await S1.run('shdAddSave("a", "3", "2026-12-20", " Winter shoot ")');
+    const rec = S1.writes.map(w => Object.entries(w).find(([k]) => k.startsWith('pt_fgiSettings/_shootDemand/'))).filter(Boolean)[0];
+    ok('with the right it is saved: upper-case SKU, whole pieces, date, reason, status open', res === '' && rec && rec[1].sku === 'A' && rec[1].pcs === 3 && rec[1].needBy === '2026-12-20' && rec[1].why === 'Winter shoot' && rec[1].status === 'open' && rec[1].by === 'sales@test', JSON.stringify(rec));
+    ok('…and shows on the screen at once, as demand', S1.run('shdOpenOf("A").length') === 1 && /demand added: 3 × A/i.test(S1.box('fgMsg').textContent), S1.box('fgMsg').textContent);
+    ok('a SKU with none in the store is announced as a need for production', /production sees it as a need/.test(S1.box('fgMsg').textContent) || S1.run('fgiOf("A").current') > 0);
+    ok('a SKU not in the Master Database is refused', (await S1.run('shdAddSave("ZZZ", "2", "", "")')).includes('not in the Master Database'));
+    ok('pieces below 1 or not a number are refused', (await S1.run('shdAddSave("A", "0", "", "")')).includes('whole number') && (await S1.run('shdAddSave("A", "x", "", "")')).includes('whole number'));
+    ok('a bad date is left out, not saved', (await S1.run('shdAddSave("B", "1", "tomorrow", "")')) === '' && S1.run('shdOpenOf("B")[0].needBy') === '');
+    const adm = shootStore({}); const before = adm.writes.length;
+    ok('an admin may add without the right', (await adm.run('shdAddSave("A", "1", "", "")')) === '' && adm.writes.length > before);
+    const bad = shootStore({ who: 'admin' }); bad.ctx.ptPatch = async () => { throw new Error('offline'); };
+    ok('a save that fails says so and adds nothing', (await bad.run('shdAddSave("A", "1", "", "")')).includes('could not be saved') && bad.run('shdOpenOf("A").length') === 0);
+
+    const D = { D1: Object.assign(d(2), { id: 'D1', by: 'sales@test' }) };
+    const mk = who => { const S = shootStore({ who }); S.ctx.FGI.set._shootDemand = JSON.parse(JSON.stringify(D)); return S; };
+    const stored1 = S => S.writes.map(w => w['pt_fgiSettings/_shootDemand/D1']).filter(Boolean)[0];
+    let S2 = mk('store'); await S2.run('shdClose("D1", "done")');
+    ok('the store team marks a demand shot', stored1(S2) && stored1(S2).status === 'done' && stored1(S2).closedBy === 'store@test' && S2.run('shdOpenOf("A").length') === 0);
+    let S3 = mk('asker'); await S3.run('shdClose("D1", "cancelled")');
+    ok('somebody who is neither the asker nor the store cannot close it', !stored1(S3) && /Only the person who added/.test(S3.box('fgMsg').textContent));
+    let S4 = mk('sales'); S4.ctx.ME.email = 'sales@test'; await S4.run('shdClose("D1", "cancelled")');
+    ok('the person who added it may cancel it', stored1(S4) && stored1(S4).status === 'cancelled');
+    let S5 = mk('store'); S5.ctx.FGI.set._shootDemand.D1.status = 'done'; await S5.run('shdClose("D1", "done")');
+    ok('a demand already closed is not closed twice', !stored1(S5) && /already closed/.test(S5.box('fgMsg').textContent));
+
+    const sc2 = shootStore({ who: 'store' }); sc2.box('shdScope').value = 'demand'; sc2.ctx.FGI.set._shootDemand = { D1: Object.assign(d(2), { id: 'D1', sku: 'Q' }) };
+    sc2.ctx.FGI.rows = sc2.ctx.FGI.rows || [];
+    sc2.run('shrRender()');
+    const html = sc2.box('fgTable').innerHTML;
+    ok('the screen opens on demand: a SKU not on the Photoshoot list shows because it has demand, without a Request button', /<b>Q<\/b>|>Q</.test(html) && !/data-shrask="Q"/.test(html) && !/data-shrask="A"/.test(html), html.slice(0, 400));
+    ok('…with its Demand cell, a Shot button and a Cancel button', /<b>2<\/b>/.test(html) && /data-shdclose="D1" data-shdhow="done"/.test(html) && /data-shdhow="cancelled"/.test(html));
+    ok('…and says what it needs: making', /Needs making/.test(html));
+    const sc3 = shootStore({ who: 'asker' }); sc3.box('shdScope').value = 'all'; sc3.ctx.FGI.set._shootDemand = { D1: Object.assign(d(2), { id: 'D1', sku: 'Q' }) }; sc3.run('shrRender()');
+    ok('"All SKUs on the list" brings the listed SKUs back, with Request (not for the demand-only SKU)', /data-shrask="A"/.test(sc3.box('fgTable').innerHTML) && !/data-shrask="Q"/.test(sc3.box('fgTable').innerHTML));
+    ok('the count line says the demand and the pieces to make', /1 SKU\(s\) with demand · 2 piece\(s\) to make/.test(sc2.box('fgMsg').textContent), sc2.box('fgMsg').textContent);
+    sc2.box('shdScope').value = 'make'; sc2.run('shrRender()');
+    ok('"Needs making" keeps only SKUs with pieces still to make', /Needs making/.test(sc2.box('fgTable').innerHTML) && !/data-shrask="A"/.test(sc2.box('fgTable').innerHTML));
+
+    const page = SRC('index.html'), tabs = SRC('app/inventory/fg-tabs.js');
+    ok('the page has the scope choice and Add demand beside the search box; the Photoshoot tab keeps them', /id="shdScope"/.test(page) && /id="shdAdd"/.test(page) && /'shdScope', 'shdAdd'/.test(tabs));
+    const core = f => SRC('app/core/' + f);
+    ok('the right fgshootdemand is on the Access page and named', /fgshootdemand/.test(core('access-design.js')) && /fgshootdemand/.test(core('friendly.js')) && /fgshootdemand/.test(core('setup.js')) && /fgshootdemand/.test(core('access-host.js')));
   }
 
   const { pass, fail } = counts();
