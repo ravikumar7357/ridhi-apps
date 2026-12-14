@@ -3644,21 +3644,18 @@ function poDocBody(po) {
   return '<div class="pod"><style>' + POD_CSS + '</style>'
     + '<h1>PURCHASE ORDER</h1>'
     + '<table class="hd"><colgroup><col style="width:50%"><col style="width:25%"><col style="width:25%"></colgroup>'
-    + '<tr><td rowspan="' + (hasOther ? 5 : 4) + '">' + me + '</td>'
+    + '<tr><td rowspan="' + (hasOther ? 4 : 3) + '">' + me + '</td>'
     + '<td class="r">' + cell('Voucher No.', po.poNo) + '</td><td class="r">' + cell('Dated', fmtD(po.date)) + '</td></tr>'
-    /* THE ORDER VALUE, IN FIGURES AND IN WORDS, IN ONE BOX (Ravi, 25 Nov: the box under the voucher number was blank; then
-     * "put [the amount in words] beside the order value or expand its box"). The box runs the width of the voucher panel; the
-     * words are no longer printed again under the total. */
-    + '<tr><td class="r" colspan="2" style="height:auto"><div style="display:flex;justify-content:space-between"><span class="lab">Order Value</span><i class="lab">E. &amp; O.E</i></div>'
-    + '<div class="val">' + RUPEE + ' ' + money(t.amount) + '</div><div class="words" style="margin:1px 0 2px">' + esc(inrWords(t.amount)) + '</div></td></tr>'
+    /* NO ORDER VALUE BOX ON THE GREIGE PO (Ravi, 14 Dec: the total at the foot of the Amount column already says it). */
     + '<tr><td class="r">' + cell('Reference No. & Date.', po.poNo) + '</td><td class="r">' + cell('Mode/Terms of Payment', po.pay) + '</td></tr>'
     + '<tr><td class="r">' + cell('Dispatched through', po.disp) + '</td><td class="r">' + cell('Destination', po.dest) + '</td></tr>'
     + (hasOther ? '<tr><td class="r" colspan="2">' + cell('Other References', po.other) + '</td></tr>' : '')   // no empty box (Ravi, 25 Nov)
     + '<tr><td>' + shipTo + '</td><td colspan="2" rowspan="2">' + '<div class="lab">Terms &amp; Conditions</div><div class="val" style="font-weight:400;white-space:pre-line">' + esc(terms) + '</div></td></tr>'
     + '<tr><td>' + supplier + '</td></tr>'
     + '</table>'
-    + '<table class="items"><colgroup><col style="width:5%"><col style="width:35%"><col style="width:10%">'
-    + '<col style="width:13%"><col style="width:9%"><col style="width:8%"><col style="width:5%"><col style="width:15%"></colgroup>'
+    /* Quantity is wide enough for "10,000.00 Mtr" in bold, so it stays inside its own column (Ravi, 14 Dec). */
+    + '<table class="items"><colgroup><col style="width:5%"><col style="width:32%"><col style="width:10%">'
+    + '<col style="width:16%"><col style="width:9%"><col style="width:8%"><col style="width:5%"><col style="width:15%"></colgroup>'
     + '<thead><tr><th>Sl<br>No.</th><th>Description of Goods</th><th>Due on</th><th>Quantity</th><th>Rate</th>'
     + '<th>Disc %</th><th>per</th><th>Amount</th></tr></thead>'
     + '<tbody>' + rows
