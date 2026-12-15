@@ -27,7 +27,7 @@ const PARTS = [line(VO, 'const voLines ='), line(VO, 'const voParts ='), line(VP
   cut(VP, 'vpVsAdd'), line(VP, 'const vpVsSplit ='), cut(VP, 'vpCustStatus'), cut(VP, 'vpCustKpis'),
   line(VP, 'const VP_RECV_CNT ='), line(VP, 'const vpRecvKey ='), cut(VP, 'vpRecvCnt'),
   line(FR, 'const flowQtyTxt ='), line(FR, 'let FLOW_VOIX ='), line(FR, 'const FLOW_CLOTH_OVER ='), line(FR, 'const flowMostOf ='), line(FR, 'const flowChUnit ='), cut(FR, 'flowVoIndex'), cut(FR, 'flowExtraAsks'), cut(FR, 'flowExtraAnswer'),
-  line(PR, 'const VPR ='), line(PR, 'const VPR_RETRY_MS ='), cut(PR, 'vprEnsure'), line(PR, 'const vprOn ='), line(PR, 'const vprMay ='), line(PR, 'const vprReady ='), line(PR, 'const vprMust ='), (src => { const i = src.indexOf('const vprKeys ='); return src.slice(i, src.indexOf('};\n', i) + 3); })(PR),
+  line(PR, 'const VPR ='), line(PR, 'const VPR_RETRY_MS ='), cut(PR, 'vprEnsure'), line(PR, 'const vprOn ='), line(PR, 'const vprMay ='), line(PR, 'const vprReady ='), line(PR, 'const vprMust ='), line(FR, 'const FLOW_VS_FROM ='), cut(FR, 'flowVsNewOrder'), (src => { const i = src.indexOf('const vprKeys ='); return src.slice(i, src.indexOf('};\n', i) + 3); })(PR),
   line(PR, 'let VPR_IX ='), cut(PR, 'vprDueIndex'), cut(PR, 'vprTargets'), cut(PR, 'vprOffer'), cut(PR, 'vprKeysPending'), cut(PR, 'vprReceiveLine'), cut(PR, 'vprSplit'), cut(PR, 'vprShareOut'),
   cut(PR, 'vprWholePieces'), cut(PR, 'vprRoundMetres'), line(PR, 'const vprOnlyGiven ='), cut(PR, 'vprRecvCell'), cut(PR, 'vprPendingAll'), cut(PR, 'vprReceiveFor'),
   line(VP, 'const VP_SHEET_COLS ='), line(VP, 'const VP_SHEET_NUM ='), line(VP, 'const VP_SHEET_EMPTY ='), cut(VP, 'vpSheetLines'), cut(VP, 'vpSheetCells'), cut(VP, 'vpOrderLabel'), cut(VP, 'vpTotalNote'), cut(VP, 'vpToReceiveCell'), line(VP, 'const vpToReceive ='), line(VP, 'const vpOnTheWay ='), cut(VP, 'vpSheetTable'), line(VP, 'const vpColour ='), cut(VP, 'vpPicSku'),
@@ -129,7 +129,7 @@ const L = { lineId: 'a', sku: 'X', qty: 4 };
       sku: key.split('__')[1], r: { articleSubtype: 'Pillow', size: key.endsWith('16') ? '16x16' : '18x18' } }, more || {});
     const D16 = due('B2B-4__P16', 6, 6), D18 = due('B2B-4__P18', 4, 4);
     const mb = (qty, more) => b('a', qty, Object.assign({ unit: 'm', sku: 'RBPSF9-H-82' }, more || {}));
-    const cloth = (vs, recv, part) => ({ id: 'o1', vendorCode: 'P1', orderNo: 'VPO-9', orderType: 'running', vSent: vs || {}, recv: recv || {},
+    const cloth = (vs, recv, part) => ({ id: 'o1', vendorCode: 'P1', orderNo: 'VPO-9', orderDate: '15/12/2026', orderType: 'running', vSent: vs || {}, recv: recv || {},
       lines: [{ lineId: 'a', sku: 'RBPSF9-H-82', fabricType: 'Sheeting 82', meters: 10, flowPart: part || 'B2B-4__P16|body+B2B-4__P18|body' }] });
     const recv = { me: { tabs: ['flchl'] }, vp: { viewAs: true } };
     const at = (o, more) => load(Object.assign({ rows: [o], due: [D16, D18] }, recv, more || {}));
@@ -168,7 +168,17 @@ const L = { lineId: 'a', sku: 'X', qty: 4 };
       const e5 = await R5.vprReceiveFor('o1|0', 5);
       ok('…and receiving the 5 m it sent goes through', e5 === '' && R5.saves.length === 1, e5);
       const R1 = load(Object.assign({ rows: [], vo: [cloth({ k: mb(5) }, { a: 4 })], due: [D16, D18] }, recv));
-      ok('4 of the 5 m already in: only 1 m more can be taken in, 2 m is refused', /more than the 1 m/.test(await R1.vprReceiveFor('o1|0', 2)) && R1.saves.length === 0);
+      /* FROM TODAY ONLY (15 Dec): an order dated before 15 Dec 2026 keeps the free receiving it had */
+    {
+      const old = Object.assign(cloth({}, {}), { orderDate: '14/12/2026' }), RO = load(Object.assign({ rows: [], vo: [old], due: [D16, D18] }, recv));
+      ok('an order of 14 Dec: the printer sent nothing, yet the box is there (the rule starts 15 Dec)', /data-vprbox/.test(RO.vprRecvCell(old, old.lines[0], 'o1|0')) && !/Waiting — the printer/.test(RO.vprRecvCell(old, old.lines[0], 'o1|0')));
+      ok('…and receiving 2 m on it goes through', await RO.vprReceiveFor('o1|0', 2) === '' && RO.saves.length === 1);
+      const day = Object.assign(cloth({}, {}), { orderDate: '15/12/2026' });
+      ok('an order of 15 Dec itself: the rule applies', /Waiting — the printer has not sent it yet/.test(load(Object.assign({ rows: [], vo: [day], due: [D16, D18] }, recv)).vprRecvCell(day, day.lines[0], 'o1|0')));
+      const noDate = Object.assign(cloth({}, {}), { orderDate: '' });
+      ok('an order with no readable date counts as old: not held up', /data-vprbox/.test(load(Object.assign({ rows: [], vo: [noDate], due: [D16, D18] }, recv)).vprRecvCell(noDate, noDate.lines[0], 'o1|0')));
+    }
+    ok('4 of the 5 m already in: only 1 m more can be taken in, 2 m is refused', /more than the 1 m/.test(await R1.vprReceiveFor('o1|0', 2)) && R1.saves.length === 0);
     }
     ok('the figures not read yet: no button, it says so', /reading…/.test(at(o5, { notRead: true }).vprRecvCell(o5, o5.lines[0], 'o1|0')));
     ok('another printer’s lines are never received on this printer’s order', /—/.test(at(o5, { due: [due('B2B-4__P16', 6, 6, { code: 'P2' })] }).vprRecvCell(o5, o5.lines[0], 'o1|0')));

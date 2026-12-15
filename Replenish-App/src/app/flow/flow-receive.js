@@ -376,6 +376,7 @@ function flowVsOfKey(key, ruffle, unit, poNo, sumOf) {
     pos.forEach(po => {
       const ref = po && po.vo && po.vo[unit === 'pcs' ? 'cut' : 'running']; if (!ref) return;
       const o = flowVoIndex().get(ref.code + '/' + ref.id); if (!o) return;
+      if (!sumOf && !flowVsNewOrder(o)) return;   // the receive rule is for orders from FLOW_VS_FROM on (asked for something else, every order counts)
       voLines(o).forEach(l => {
         const keys = (Array.isArray(l.parts) ? l.parts : String(l.flowPart || '').split('+')).filter(Boolean).map(kOf);
         if (!keys.includes(ik)) return;
@@ -391,6 +392,14 @@ function flowVsOfKey(key, ruffle, unit, poNo, sumOf) {
  * line on any challan. The challan person may take in less (short, damaged) but never more; a line the printer has said nothing about
  * cannot be received until they enter it. A TEST line keeps the old free typing (the automated flow tests). */
 /* The automated flow tests take goods in on lines no printer ever wrote on; they set recvFree. The app never sets it. */
+/* FROM TODAY ONLY (Ravi, 15 Dec: "can we do it from today's date"): the rule holds for vendor orders dated 15 Dec 2026 or later. Older orders keep
+ * the free receiving they had, so what was already with the printers is not stopped for want of an entry nobody was asked to make. */
+const FLOW_VS_FROM = '2026-12-15';
+/** A vendor order the rule applies to: its order date (DD/MM/YYYY, or ISO) is on or after FLOW_VS_FROM. No readable date = an old order. */
+function flowVsNewOrder(o) {
+  const t = String((o && o.orderDate) || '').trim(), m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/) || null, iso = m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : (/^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : '');
+  return !!iso && iso >= FLOW_VS_FROM;
+}
 function flowVsRuleOn() { try { return localStorage.getItem('recvFree') !== '1'; } catch (e) { return true; } }
 function flowVsPending(key, ruffle, unit, poNo) {
   const vs = flowVsOfKey(key, ruffle, unit, poNo);

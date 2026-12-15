@@ -71,7 +71,7 @@ function vprTargets(o, l) {
 }
 /** THE RULE (Ravi, 15 Dec: "when a vendor sends an article only then can the receiving be done"): nothing is taken in that the printer has not recorded as sent.
  *  On unless this computer says recvFree (the automated flow tests); the same switch the other receive screens read. */
-const vprMust = () => (typeof flowVsRuleOn === 'function' ? flowVsRuleOn() : true);
+const vprMust = o => (typeof flowVsRuleOn === 'function' ? flowVsRuleOn() : true) && (typeof flowVsNewOrder === 'function' ? flowVsNewOrder(o) : true);   // 15 Dec: orders from FLOW_VS_FROM on
 /** What the Receive cell offers on a portal line. Pieces: the most is whole on every flow line, so it is never offered and then refused. */
 function vprOffer(o, l) {
   const unit = o.orderType === 'running' ? 'm' : 'pcs', t = vprTargets(o, l), list = vpVsOf(o, l);
@@ -149,7 +149,7 @@ function vprRecvCell(o, l, id) {
   if (VPR.saving === id) return '<td style="text-align:right"><button type="button" disabled style="width:auto;padding:5px 12px;font-size:12.5px">Saving…</button></td>';
   const v = vprOffer(o, l);
   if (!v.t.length || !(v.most > 0)) return '<td><span class="muted">—</span></td>';
-  const must = vprMust(), cap = must ? v.n : v.most;   // 15 Dec: only what the printer sent can be taken in
+  const must = vprMust(o), cap = must ? v.n : v.most;   // 15 Dec: only what the printer sent can be taken in
   const q = n => flowQtyTxt(n, v.unit), note = (t, c) => `<div style="font-size:11px;color:${c || '#b45309'};margin-top:3px;white-space:normal">${t}</div>`;
   const waitTxt = v.wait > 0 ? note(`+${esc(q(v.wait))} waiting approval`) : '';
   const box = (val, why) => `<span style="display:inline-flex;gap:4px;align-items:center"><input data-vprbox="${esc(id)}" type="number" min="${v.unit === 'pcs' ? 1 : 0.01}" max="${esc(String(cap))}" step="${v.unit === 'pcs' ? 1 : 0.01}" value="${esc(String(val || ''))}" placeholder="0" style="width:70px;padding:3px 6px;font-size:12px;text-align:right" aria-label="How much came">`
@@ -278,7 +278,7 @@ async function vprReceiveLine(id, q, rows) {
   if (!v.t.length) return `${what}: nothing is still to come on this line.`;
   if (!(q > 0)) return `Type how much came for ${what}.`;
   if (v.unit === 'pcs' && q !== Math.round(q)) return `${what}: pieces are whole.`;
-  if (vprMust()) {   // 15 Dec (Ravi): a line can be received only once the printer has said it sent it, and never more than it sent
+  if (vprMust(o)) {   // 15 Dec (Ravi): a line can be received only once the printer has said it sent it, and never more than it sent
     if (!(v.pending > 0)) return `${what}: the printer has not said it sent this — ask them to enter it on their portal.`;
     if (q > v.n + 1e-9) return `${what}: ${flowQtyTxt(q, v.unit)} is more than the ${flowQtyTxt(v.n, v.unit)} the printer says it sent and we have not taken in.`;
   }
