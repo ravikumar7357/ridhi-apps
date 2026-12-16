@@ -480,11 +480,14 @@ function pkBuild(rows, m, defaults) {
 const PK_STATUS = { draft: 'Draft', progress: 'In progress', done: 'Completed' };
 function pkMsg(t, bad) { const el = $('pkMsg'); if (el) { el.textContent = t || ''; el.className = bad ? 'err' : 'muted'; } }
 
+/* READ INTO A LIST OF ITS OWN, THEN SWAPPED IN (16 Dec): this is started from the FBA lists page, the Scan to pack board and the Packing
+ * list tab, and two reads running together both pushed into the one shared list, so every saved list showed twice. */
 async function loadPk() {
-  PK = [];
   const snap = await getDocs(collection(db, 'packlist'));
-  snap.forEach(d => PK.push({ id: d.id, ...d.data() }));
-  PK.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id).localeCompare(String(a.id)));
+  const read = [];
+  snap.forEach(d => read.push({ id: d.id, ...d.data() }));
+  read.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id).localeCompare(String(a.id)));
+  PK = read;
   PK_LOADED = true;
 }
 async function savePkOne(p) {
@@ -511,15 +514,6 @@ async function ensurePack() {
  * and date), so the stock leaves ONLY when this is shipped. Only a list made from an FBA list can be shipped here; a list imported
  * from a file has no pieces held in the store and is just a document. */
 const pkListIdOf = p => (p && p.scan && p.scan.fbaListId) || '';
-/** The Ship button / "Shipped" mark / a quiet dash for the row; narrow: the phone card's plain button. */
-function pkShipCell(p, wide) {
-  const sty = wide ? ' style="width:auto;padding:2px 8px;font-size:11.5px"' : '';
-  if (p.status === 'done') return '<span class="pk-shipped">Shipped</span>';
-  const listId = pkListIdOf(p);
-  if (!listId || typeof fblvShipOpen !== 'function') return '';
-  return `<button class="pkScan pk-scanbtn" data-lid="${esc(listId)}"${sty} title="Scan this FBA list's pieces">Scan to pack</button>`
-    + `<button class="pkShip pk-shipbtn" data-id="${esc(p.id)}"${sty} title="Ship: the pieces scanned or put in boxes go; a list with neither goes whole, as listed. Type the Amazon shipment id and the date. The pieces leave the stock when it is shipped.">Ship</button>`;
-}
 async function pkShip(id) {
   const p = PK.find(x => x.id === id), listId = pkListIdOf(p);
   if (!p || !listId) return pkMsg('This list was imported from a file — it has no pieces held in the store to ship.', true);
@@ -540,16 +534,90 @@ async function pkShip(id) {
   catch (e) { pkMsg('Could not open Ship: ' + (e.message || e), true); }
 }
 
+/* ---- WHAT EACH ROW IS, AND WHAT IT OFFERS (16 Dec, Ravi: "make it better") ----
+ * Every row says in one pill where its list stands and offers the ONE next step as its main button; the rest sit under "⋯".
+ *   not scanned → Scan to pack · packing → Continue scan · ready to ship → Ship · imported document → Packing list
+ * Nothing is stored for this: the pill is worked out from the packing list and its FBA list each time the page is drawn.
+ * An imported document (a sheet loaded with Import: no pieces held in the store) can never be shipped here, so it has its own pill
+ * and its own filter, and "To ship" no longer lists it.
+ * WHEN SOMETHING GOES WRONG: drawing saves and calls nothing; a list whose FBA list has closed shows the pill "FBA list closed". */
+const PK_KINDS = {
+  new: ['Not scanned', 'pk-g'], packing: ['Packing', 'pk-a'], ready: ['Packed \u00b7 ready to ship', 'pk-b'], shipping: ['Being shipped now', 'pk-b'],
+  shipped: ['Shipped', 'pk-s'], doc: ['Imported document', 'pk-g'], closed: ['FBA list closed', 'pk-g'] };
+const PK_TO_SHIP = ['new', 'packing', 'ready', 'shipping', 'closed'];
+let PK_CHIP = '';   // the chip pressed under "To ship": new, packing or ready; '' = everything still to ship
+const PK_SHIP_TITLE = 'Ship: the pieces scanned or put in boxes go; a list with neither goes whole, as listed. Type the Amazon shipment id and the date. The pieces leave the stock when it is shipped.';
+
+const pkPieces = (l, of) => Object.values((l && l.lines) || {}).reduce((n, x) => n + (+x[of] || 0), 0);
+const pkFbaListOf = p => (typeof fblLists === 'function' ? fblLists()[pkListIdOf(p)] : null) || null;
+
+/** new | packing | ready | shipping | shipped | doc | closed — what a saved packing list is right now. */
+function pkKindOf(p) {
+  if (p.status === 'done') return 'shipped';
+  if (!pkListIdOf(p)) return 'doc';
+  const l = pkFbaListOf(p);
+  if (!l) return 'closed';
+  if (l.status === 'shipping') return 'shipping';
+  if (l.status === 'packed') return 'ready';
+  return pkTotals(p).boxes || pkPieces(l, 'packed') ? 'packing' : 'new';
+}
+
+/** The pill; a list being packed also shows how far (pieces in boxes of those on the list). */
+function pkStatusHtml(kind, p) {
+  const [text, cls] = PK_KINDS[kind], pill = `<span class="pk-pill ${cls}">${text}</span>`;
+  const l = kind === 'packing' && p ? pkFbaListOf(p) : null;
+  if (!l) return pill;
+  const total = pkPieces(l, 'qty'), done = Math.min(total, Math.max(pkTotals(p).qty, pkPieces(l, 'packed')));
+  return pill + `<div class="pk-bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>`
+    + `<div class="muted" style="font-size:11px">${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} pcs in boxes</div>`;
+}
+
+const pkBtn = (cls, attr, label, title) => `<button type="button" class="${cls}" ${attr}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
+/** main: the buttons always showing; menu: the ones under "⋯" (none → no "⋯"). */
+function pkActionsHtml({ main, menu }) {
+  const more = menu.length ? `<span class="pk-more">${pkBtn('ghost pkMore', 'aria-label="More actions" aria-haspopup="true"', '\u22ef')}<div class="pk-menu hide">${menu.join('')}</div></span>` : '';
+  return `<div class="pk-act">${main.join('')}${more}</div>`;
+}
+
+/** The buttons of a saved row, by what the row is. */
+function pkSavedActions(p, kind) {
+  const id = `data-id="${esc(p.id)}"`, lid = `data-lid="${esc(pkListIdOf(p))}"`;
+  const scan = label => pkBtn('pkScan pk-scanbtn', lid, label, "Scan this FBA list's pieces");
+  const ship = isMain => pkBtn(isMain ? 'pkShip pk-shipbtn' : 'ghost pkShip', id, 'Ship', PK_SHIP_TITLE);
+  const open = pkBtn('ghost pkOpen', id, pkListIdOf(p) ? 'Fill boxes' : 'Open');
+  const print = pkBtn('ghost pkPrint', id, 'Packing list'), labels = pkBtn('ghost pkLbl', id, 'Labels');
+  const amz = pkBtn('ghost pkAmz', id, 'FBA file', "Fill Amazon's box-content template from this list — pick the .xlsx Amazon gave you and it comes back with the quantities, weights and sizes in it");
+  const del = pkBtn('ghost pkDel pk-del', id, 'Delete');
+  const plan = {
+    new: { main: [scan('Scan to pack'), ship(false)], menu: [open, print, labels, amz, del] },
+    packing: { main: [scan('Continue scan')], menu: [open, ship(false), print, labels, amz, del] },
+    ready: { main: [ship(true)], menu: [open, print, labels, amz, del] },
+    doc: { main: [print], menu: [open, labels, amz, del] },
+  };
+  return plan[kind] || { main: [], menu: [open, print, labels, amz, del] };
+}
+
+/** The buttons of an FBA list nobody has scanned or boxed yet. */
+function pkWaitingActions(id, l) {
+  const lid = `data-lid="${esc(id)}"`;
+  const cancel = typeof fblvMayCancel === 'function' && fblvMayCancel(l) ? [pkBtn('ghost pkCancelList', lid, 'Cancel list')] : [];
+  return { main: [pkBtn('pkScan pk-scanbtn', lid, 'Scan to pack'),
+    pkBtn('ghost pkBoxes', lid, 'Fill boxes', 'Type the boxes by hand: pieces in each box, size and weight'),
+    pkBtn('ghost pkShipAll', lid, 'Ship', 'Ship every piece on the list as listed, with no scan and no boxes. Type the Amazon shipment id and the date.')], menu: cancel };
+}
+
 /* ---- FBA LISTS NOT YET SCANNED, AS ROWS OF THIS PAGE (Umesh, 16 Dec: one page for FBA lists and the packing list, no double entry) ----
  * A waiting FBA list that has no packing list yet is drawn here as a row, so every FBA list is on this page from the moment it is
- * made: Scan to pack starts its packing list, Ship without scanning sends it as listed, Cancel list frees its pieces. */
-function pkWaitingLists() {
+ * made: Scan to pack starts its packing list, Fill boxes opens its boxes, Ship sends it as listed, Cancel list frees its pieces. */
+function pkWaitingAll() {
   if (typeof fblOn !== 'function' || !fblOn() || typeof fblvWaiting !== 'function') return [];
   const have = new Set(PK.map(p => p.id));
+  return fblvWaiting().filter(([id]) => !have.has(packFbaIdOf(id)));
+}
+function pkWaitingLists() {
   const q = ($('pkSearch').value || '').trim().toLowerCase(), acc = $('pkAccount').value, st = $('pkStatus').value;
-  if (st === 'done') return [];
-  return fblvWaiting().filter(([id, l]) => {
-    if (have.has(packFbaIdOf(id))) return false;
+  if (st === 'done' || st === 'doc' || (st === 'open' && PK_CHIP && PK_CHIP !== 'new')) return [];
+  return pkWaitingAll().filter(([id, l]) => {
     const day = String(l.at || '').slice(0, 10);
     if (acc && l.account !== acc) return false;
     if ($('pkFrom').value && day < $('pkFrom').value) return false;
@@ -558,24 +626,15 @@ function pkWaitingLists() {
   });
 }
 function pkWaitingRow(id, l) {
-  const qty = Object.values(l.lines || {}).reduce((n, x) => n + (+x.qty || 0), 0), sty = ' style="width:auto;padding:2px 8px;font-size:11.5px"';
+  const qty = pkPieces(l, 'qty'), actions = pkActionsHtml(pkWaitingActions(id, l)), by = esc((l.by || '').split('@')[0]);
   const day = String(l.at || '').slice(0, 10).split('-').reverse().join('-');
-  const buttons = `<button class="pkScan pk-scanbtn" data-lid="${esc(id)}">Scan to pack</button>`
-    + `<button class="ghost pkBoxes" data-lid="${esc(id)}">Fill boxes</button>`
-    + `<button class="pkShipAll pk-shipbtn" data-lid="${esc(id)}">Ship</button>`
-    + (typeof fblvMayCancel === 'function' && fblvMayCancel(l) ? `<button class="ghost pkCancelList" data-lid="${esc(id)}">Cancel list</button>` : '');
-  if (typeof mobOn === 'function' && mobOn()) return `<tr class="pk-waiting"><td class="pk-mc"><div class="pk-mc-top"><b>${esc(fblvTitle(l))}</b></div>`
-    + `<div class="pk-mc-figs"><span><b>${qty.toLocaleString('en-US')}</b> pcs</span><span>${esc(l.account || '')}</span><span class="muted">not scanned yet · ${esc(day)}</span></div>`
-    + `<div class="pk-mc-acts">${buttons}</div></td></tr>`;
+  if (typeof mobOn === 'function' && mobOn()) return `<tr class="pk-waiting"><td class="pk-mc"><div class="pk-mc-top"><b>${esc(fblvTitle(l))}</b>${pkStatusHtml('new')}</div>`
+    + `<div class="pk-mc-figs"><span><b>${qty.toLocaleString('en-US')}</b> pcs</span><span>${esc(l.account || '')}</span><span class="muted">${esc(day)}</span></div>`
+    + `<div class="pk-mc-acts">${actions}</div></td></tr>`;
   return `<tr class="pk-waiting"><td>${esc(day)}</td><td class="muted">—</td>`
-    + `<td>${esc(fblvTitle(l))}<div class="muted" style="font-size:11px">not scanned yet · ${esc((l.by || '').split('@')[0])}</div></td>`
+    + `<td><b>${esc(fblvTitle(l))}</b><div class="muted" style="font-size:11px">made by ${by}</div></td><td>${pkStatusHtml('new')}</td>`
     + `<td>${esc(l.account || '')}</td><td class="num">0</td><td class="num">${qty.toLocaleString('en-US')}</td><td class="num muted">—</td>`
-    + `<td>${esc((l.by || '').split('@')[0])}</td><td style="white-space:nowrap">`
-    + `<button class="pkScan pk-scanbtn" data-lid="${esc(id)}"${sty}>Scan to pack</button>`
-    + `<button class="ghost pkBoxes" data-lid="${esc(id)}"${sty} title="Type the boxes by hand: pieces in each box, size and weight">Fill boxes</button>`
-    + `<button class="pkShipAll pk-shipbtn" data-lid="${esc(id)}"${sty} title="Ship every piece on the list as listed, with no scan and no boxes. Type the Amazon shipment id and the date.">Ship</button>`
-    + (typeof fblvMayCancel === 'function' && fblvMayCancel(l) ? `<button class="ghost pkCancelList" data-lid="${esc(id)}"${sty}>Cancel list</button>` : '')
-    + '</td></tr>';
+    + `<td>${actions}</td></tr>`;
 }
 /** The "Scan to pack" button on the right of the toolbar: the Pack & verify board on FBA lists when they are on, else the old scan. */
 async function pkScanPress() {
@@ -588,19 +647,93 @@ async function pkScanPress() {
   } catch (e) { pkMsg('Scan to pack could not start: ' + (e.message || e), true); }
 }
 
+/** Is a row of this kind in the view the "To ship / Imported documents / Shipped / All" box (and the chip) ask for? */
+function pkInView(kind, view) {
+  if (view === 'doc') return kind === 'doc';
+  if (view === 'done') return kind === 'shipped';
+  if (view === 'open') return PK_TO_SHIP.includes(kind) && (!PK_CHIP || kind === PK_CHIP);
+  return true;
+}
+
 function pkFiltered() {
   const q = ($('pkSearch').value || '').trim().toLowerCase();
   const acc = $('pkAccount').value, from = $('pkFrom').value, to = $('pkTo').value;
-  const st = $('pkStatus').value;
+  const view = $('pkStatus').value;
   return PK.filter(p => {
-    if (st === 'open' && p.status === 'done') return false;
-    if (st === 'done' && p.status !== 'done') return false;
+    if (!pkInView(pkKindOf(p), view)) return false;
     if (acc && (p.account || '') !== acc) return false;
     if (from && String(p.date || '') < from) return false;
     if (to && String(p.date || '') > to) return false;
     if (q && !((p.title || '') + ' ' + (p.invoice || '') + ' ' + (p.account || '')).toLowerCase().includes(q)) return false;
     return true;
   });
+}
+
+/* ---- the chips under the filters: how many lists stand where, and a press shows just those ---- */
+function pkCounts() {
+  const c = { new: pkWaitingAll().length, packing: 0, ready: 0, shipping: 0, closed: 0, doc: 0 };
+  PK.forEach(p => { const kind = pkKindOf(p); if (kind in c) c[kind]++; });
+  c.active = PK_TO_SHIP.reduce((n, kind) => n + c[kind], 0);
+  return c;
+}
+function pkChipsHtml() {
+  const c = pkCounts(), view = $('pkStatus').value;
+  const pressed = view === 'doc' ? 'doc' : view === 'open' ? (PK_CHIP || 'active') : '';
+  const chip = (key, label) => `<button type="button" class="pk-chip${pressed === key ? ' on' : ''}" data-chip="${key}"><b>${c[key].toLocaleString('en-US')}</b> ${label}</button>`;
+  return chip('active', 'to ship') + chip('new', 'not scanned') + chip('packing', 'packing') + chip('ready', 'ready to ship') + chip('doc', 'imported documents');
+}
+if ($('pkChips')) $('pkChips').onclick = e => {
+  const b = e.target.closest('[data-chip]'); if (!b) return;
+  const key = b.dataset.chip;
+  $('pkStatus').value = key === 'doc' ? 'doc' : 'open';
+  PK_CHIP = key === 'active' || key === 'doc' ? '' : key;
+  renderPack();
+};
+
+/* ---- the "⋯" menu: one open at a time, placed on the screen (fixed) so the table's own scrolling cannot cut it off ---- */
+const pkCloseMenus = () => document.querySelectorAll('.pk-menu').forEach(m => m.classList.add('hide'));
+function pkToggleMenu(button) {
+  const menu = button.nextElementSibling, wasOpen = !menu.classList.contains('hide');
+  pkCloseMenus();
+  if (wasOpen) return;
+  menu.classList.remove('hide');
+  const r = button.getBoundingClientRect(), fitsBelow = window.innerHeight - r.bottom > menu.offsetHeight + 8;
+  menu.style.right = Math.round(window.innerWidth - r.right) + 'px';
+  menu.style.top = Math.max(4, Math.round(fitsBelow ? r.bottom + 4 : r.top - menu.offsetHeight - 4)) + 'px';
+}
+if (typeof document.addEventListener === 'function') {
+  document.addEventListener('click', pkCloseMenus);
+  window.addEventListener('scroll', pkCloseMenus, true);
+}
+
+/** A cell that is edited where it is read and saved as it is typed. */
+const pkBox = (p, f, v, w, ph) => `<input class="pkCell" data-id="${esc(p.id)}" data-f="${f}" value="${esc(v || '')}" placeholder="${ph || '\u2014'}" style="width:${w};padding:3px 6px;font-size:12px">`;
+
+/** One saved packing list: a table row, or on a phone a card (core/mobile.js, 2026-10-16) with the same boxes and buttons. */
+function pkSavedRow(p) {
+  const t = pkTotals(p), kind = pkKindOf(p), actions = pkActionsHtml(pkSavedActions(p, kind)), by = esc((p.by || '').split('@')[0]);
+  if (typeof mobOn === 'function' && mobOn()) return `<tr><td class="pk-mc">
+      <div class="pk-mc-top">${pkBox(p, 'title', p.title, '100%', '(untitled)')}${pkStatusHtml(kind, p)}</div>
+      <div class="pk-mc-figs"><span><b>${t.boxes}</b> boxes</span><span><b>${t.qty.toLocaleString('en-US')}</b> pcs</span>
+        <span><b>${t.net.toFixed(2)}</b> kg net</span><span class="muted">${by}</span></div>
+      <div class="pk-mc-row">
+        <label>Date<input class="pkCell" data-id="${esc(p.id)}" data-f="date" type="date" value="${esc(p.date || '')}"></label>
+        <label>Invoice #${pkBox(p, 'invoice', p.invoice, '100%')}</label>
+        <label class="pk-mc-wide">FBA account${pkBox(p, 'account', p.account, '100%')}</label>
+      </div>
+      <div class="pk-mc-acts">${actions}</div></td></tr>`;
+  return `<tr>
+      <td style="padding:2px 4px"><input class="pkCell" data-id="${esc(p.id)}" data-f="date" type="date"
+        value="${esc(p.date || '')}" style="width:130px;padding:3px 6px;font-size:12px"></td>
+      <td style="padding:2px 4px">${pkBox(p, 'invoice', p.invoice, '108px')}</td>
+      <td style="padding:2px 4px">${pkBox(p, 'title', p.title, '210px', '(untitled)')}
+        <div class="muted" style="font-size:11px">${esc(p.updatedBy || p.by || '')}</div></td>
+      <td>${pkStatusHtml(kind, p)}</td>
+      <td style="padding:2px 4px">${pkBox(p, 'account', p.account, '150px')}</td>
+      <td class="num">${t.boxes}</td>
+      <td class="num">${t.qty.toLocaleString('en-US')}</td>
+      <td class="num">${t.net.toFixed(2)}</td>
+      <td>${actions}</td></tr>`;
 }
 
 function renderPack() {
@@ -611,65 +744,24 @@ function renderPack() {
   sel.innerHTML = '<option value="">All FBA accounts</option>'
     + accs.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('');
   sel.value = accs.includes(keep) ? keep : '';
+  if ($('pkStatus').value !== 'open') PK_CHIP = '';   // a chip only narrows "To ship"
 
   const rows = pkFiltered();
   const waiting = pkWaitingLists();
-  const head = '<thead><tr><th>Date</th><th>Invoice #</th><th>Title</th><th>FBA account</th>'
-    + '<th class="num">Boxes</th><th class="num">Total qty</th>'
-    + '<th class="num">Net wt (kg)</th><th>By</th><th></th></tr></thead>';
+  const phone = typeof mobOn === 'function' && mobOn();
+  const head = '<thead><tr><th>Date</th><th>Invoice #</th><th>Title</th><th>Status</th><th>FBA account</th>'
+    + '<th class="num">Boxes</th><th class="num">Pieces</th>'
+    + '<th class="num">Net wt (kg)</th><th></th></tr></thead>';
+  if ($('pkChips')) $('pkChips').innerHTML = pkChipsHtml();
+  if ($('pkTable').classList) $('pkTable').classList.toggle('pk-cards', phone);
   if (!rows.length && !waiting.length) {
-    if ($('pkTable').classList) $('pkTable').classList.toggle('pk-cards', (typeof mobOn === 'function' && mobOn()));
-    $('pkTable').innerHTML = ((typeof mobOn === 'function' && mobOn()) ? '' : head) + `<tbody><tr><td colspan="9" class="muted" style="padding:14px">`
+    $('pkTable').innerHTML = (phone ? '' : head) + `<tbody><tr><td colspan="9" class="muted" style="padding:14px">`
       + (PK.length ? 'No packing list matches these filters.'
         : 'Nothing saved yet \u2014 press \u201cImport\u201d and pick your packing sheet (.xlsx or .csv).')
       + '</td></tr></tbody>';
     return;
   }
-  if ($('pkTable').classList) $('pkTable').classList.toggle('pk-cards', (typeof mobOn === 'function' && mobOn()));
-  $('pkTable').innerHTML = ((typeof mobOn === 'function' && mobOn()) ? '' : head) + '<tbody>' + waiting.map(([id, l]) => pkWaitingRow(id, l)).join('') + rows.map(p => {
-    const t = pkTotals(p);
-    const box = (f, v, w, ph) => `<input class="pkCell" data-id="${esc(p.id)}" data-f="${f}"`
-      + ` value="${esc(v || '')}" placeholder="${ph || '\u2014'}" style="width:${w};padding:3px 6px;font-size:12px">`;
-    /* ON A PHONE, A CARD PER LIST (core/mobile.js, 2026-10-16): the same boxes, saved as they are typed, and the same
-     * buttons \u2014 so the wiring below serves both. */
-    if ((typeof mobOn === 'function' && mobOn())) return `<tr><td class="pk-mc">
-      <div class="pk-mc-top">${box('title', p.title, '100%', '(untitled)')}${p.status === 'done' ? '<span class="pk-shipped">Shipped</span>' : ''}</div>
-      <div class="pk-mc-figs"><span><b>${t.boxes}</b> boxes</span><span><b>${t.qty.toLocaleString('en-US')}</b> pcs</span>
-        <span><b>${t.net.toFixed(2)}</b> kg net</span><span class="muted">${esc((p.by || '').split('@')[0])}</span></div>
-      <div class="pk-mc-row">
-        <label>Date<input class="pkCell" data-id="${esc(p.id)}" data-f="date" type="date" value="${esc(p.date || '')}"></label>
-        <label>Invoice #${box('invoice', p.invoice, '100%')}</label>
-        <label class="pk-mc-wide">FBA account${box('account', p.account, '100%')}</label>
-      </div>
-      <div class="pk-mc-acts">
-        <button class="pkOpen" data-id="${esc(p.id)}">${pkListIdOf(p) ? 'Fill boxes' : 'Open'}</button>
-        ${pkShipCell(p, false)}
-        <button class="ghost pkPrint" data-id="${esc(p.id)}">Packing list</button>
-        <button class="ghost pkLbl" data-id="${esc(p.id)}">Labels</button>
-        <button class="ghost pkAmz" data-id="${esc(p.id)}">FBA file</button>
-        <button class="ghost pkDel" data-id="${esc(p.id)}" style="color:var(--bad)">Delete</button>
-      </div></td></tr>`;
-    return `<tr>
-      <td style="padding:2px 4px"><input class="pkCell" data-id="${esc(p.id)}" data-f="date" type="date"
-        value="${esc(p.date || '')}" style="width:130px;padding:3px 6px;font-size:12px"></td>
-      <td style="padding:2px 4px">${box('invoice', p.invoice, '108px')}</td>
-      <td style="padding:2px 4px">${box('title', p.title, '210px', '(untitled)')}
-        <div class="muted" style="font-size:11px">${esc(p.updatedBy || p.by || '')}</div></td>
-      <td style="padding:2px 4px">${box('account', p.account, '150px')}</td>
-      <td class="num">${t.boxes}</td>
-      <td class="num">${t.qty.toLocaleString('en-US')}</td>
-      <td class="num">${t.net.toFixed(2)}</td>
-      <td>${esc((p.by || '').split('@')[0])}</td>
-      <td style="white-space:nowrap">
-        <button class="ghost pkOpen"  data-id="${esc(p.id)}" style="width:auto;padding:2px 8px;font-size:11.5px">${pkListIdOf(p) ? 'Fill boxes' : 'Open'}</button>
-        ${pkShipCell(p, true)}
-        <button class="ghost pkPrint" data-id="${esc(p.id)}" style="width:auto;padding:2px 8px;font-size:11.5px">Packing list</button>
-        <button class="ghost pkLbl"   data-id="${esc(p.id)}" style="width:auto;padding:2px 8px;font-size:11.5px">Labels</button>
-        <button class="ghost pkAmz"   data-id="${esc(p.id)}" style="width:auto;padding:2px 8px;font-size:11.5px"
-                title="Fill Amazon's box-content template from this list — pick the .xlsx Amazon gave you and it comes back with the quantities, weights and sizes in it">FBA file</button>
-        <button class="ghost pkDel"   data-id="${esc(p.id)}" style="width:auto;padding:2px 8px;font-size:11.5px">Delete</button>
-      </td></tr>`;
-  }).join('') + '</tbody>';
+  $('pkTable').innerHTML = (phone ? '' : head) + '<tbody>' + waiting.map(([id, l]) => pkWaitingRow(id, l)).join('') + rows.map(pkSavedRow).join('') + '</tbody>';
 
   /* EDITED WHERE IT IS READ. Opening a whole editor to fix a mistyped title is a lot of doors for a
    * small mistake, and the mistakes that survive are exactly the small ones. Saved as it is typed,
@@ -683,6 +775,7 @@ function renderPack() {
       catch (e) { p[f] = was; renderPack(); pkMsg('Could not save that: ' + (e.message || e), true); }
     };
   });
+  $('pkTable').querySelectorAll('.pkMore').forEach(b => b.onclick = e => { e.stopPropagation(); pkToggleMenu(b); });
   $('pkTable').querySelectorAll('.pkOpen').forEach(b => b.onclick = () => pkOpen(b.dataset.id));
   $('pkTable').querySelectorAll('.pkShip').forEach(b => b.onclick = () => pkShip(b.dataset.id));
   $('pkTable').querySelectorAll('.pkScan').forEach(b => b.onclick = () => pkvOpenFbaList(b.dataset.lid).catch(e => pkMsg('Scan to pack could not start: ' + (e.message || e), true)));
@@ -705,4 +798,3 @@ function renderPack() {
   const t = rows.reduce((a, p) => { const x = pkTotals(p); a.b += x.boxes; a.q += x.qty; a.n += x.net; return a; }, { b: 0, q: 0, n: 0 });
   pkMsg((waiting.length ? `${waiting.length} FBA list(s) not scanned yet \u00b7 ` : '') + `${rows.length} list(s) of ${PK.length} \u00b7 ${t.b} boxes \u00b7 ${t.q.toLocaleString('en-US')} pcs \u00b7 ${t.n.toFixed(2)} kg net`);
 }
-

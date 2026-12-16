@@ -610,8 +610,9 @@
           <select id="pkAccount" style="flex:0 0 180px"><option value="">All FBA accounts</option></select>
           <input id="pkFrom" type="date" style="flex:0 0 145px" title="Shipment date from">
           <input id="pkTo" type="date" style="flex:0 0 145px" title="Shipment date to">
-          <select id="pkStatus" style="flex:0 0 135px">
+          <select id="pkStatus" style="flex:0 0 175px">
             <option value="open">To ship</option>
+            <option value="doc">Imported documents</option>
             <option value="done">Shipped</option>
             <option value="">All</option>
           </select>
@@ -625,7 +626,8 @@
           <!-- Amazon box-content template, picked from a saved list row. -->
           <input id="pkAmzFile" type="file" accept=".xlsx" style="display:none">
         </div>
-        <div id="pkMsg" class="muted" style="font-size:12px"></div>
+        <div id="pkChips" class="pk-chips"></div>
+        <div id="pkMsg" class="muted" style="font-size:12px;margin-top:8px"></div>
       </div>
       <div class="card xlwrap"><table class="xl" id="pkTable"></table></div>
     </div>
