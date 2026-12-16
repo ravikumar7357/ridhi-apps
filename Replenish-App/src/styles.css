@@ -1265,14 +1265,23 @@
 .pkvcam{position:relative;margin-top:8px;border-radius:8px;overflow:hidden;background:#000;max-height:240px}
 .pkvcam video{width:100%;max-height:240px;display:block;object-fit:cover}
 .pkvcam .roi{position:absolute;left:6%;right:6%;top:30%;bottom:30%;border:2px solid #22c55e;border-radius:6px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
-.pkvfb{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:center;min-height:96px}
-.pkvfb .img{width:120px;height:120px;border-radius:6px;background:var(--hover,#f1f5f9);overflow:hidden}
+/* the result band is slim; its picture only takes room when there is one (16 Dec, Ravi: the card was huge with an empty grey box) */
+.pkvfb{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center}
+.pkvfb .img{width:64px;height:64px;border-radius:6px;background:var(--hover,#f1f5f9);overflow:hidden}.pkvfb .img:empty{display:none}
 .pkvfb .img img{width:100%;height:100%;object-fit:contain;display:block;background:#fff}
-.pkvfb .msg{font-size:22px;font-weight:800;line-height:1.15}
+.pkvfb .msg{font-size:20px;font-weight:800;line-height:1.15}
 .pkvfb .sub{font-size:12.5px;color:var(--muted);margin-top:2px}
 .pkvfb.good{background:#e4f5ea;border-color:#1f8a4c}.pkvfb.good .msg{color:#1f8a4c}
 .pkvfb.full{background:#fff2d9;border-color:#b76e00}.pkvfb.full .msg{color:#b76e00}
 .pkvfb.bad{background:#fde8e8;border-color:#c62828}.pkvfb.bad .msg{color:#c62828}
+/* the strip that says what is being packed and how far it has got (16 Dec) */
+.pkvsum{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#fff}
+.pkvsum-top{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:14px}
+.pkvsum-bar{height:6px;border-radius:3px;background:#e7e9ee;margin:8px 0 6px;overflow:hidden}.pkvsum-bar i{display:block;height:100%;background:#1f8a4c}
+.pkvsum-n{font-size:12.5px;color:var(--muted)}.pkvsum-n b{color:inherit;font-size:15px}.pkvsum-n .bad{color:var(--bad,#c62828);font-weight:700}
+.pkvcount{font-size:13px;color:var(--muted)}.pkvcount b{font-size:18px;color:inherit}
+.pkvside{align-self:start;position:sticky;top:0}.pkvacts{display:flex;gap:8px}.pkvacts button{flex:1}
+.pkvfinish{width:100%;margin-top:8px;padding:12px;font-size:16px;font-weight:800}
 .pkvtabs{display:flex;gap:4px;margin-top:12px;border-bottom:1px solid var(--line)}
 .pkvtabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:8px 12px;color:var(--muted);font-weight:600;width:auto}
 .pkvtabs button.on{color:inherit;border-bottom-color:var(--accent,#3d5a99)}
@@ -1287,6 +1296,8 @@
 .pkvbox .bh{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px}.pkvbox ul{list-style:none;margin:6px 0 0;padding:0;font-size:12.5px}
 .pkvbox li{display:flex;justify-content:space-between;gap:8px;padding:2px 0;font-family:ui-monospace,monospace}
 .pkvclose{border:1px solid var(--accent,#3d5a99);border-radius:8px;padding:10px;margin-bottom:8px}
+/* the box form sits in the narrow side column: three boxes across, so its Close box button stays on screen (16 Dec) */
+.pkvclose .ptgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.pkvclose label{font-size:10.5px}.pkvclose input{padding:6px 8px;min-width:0}
 .pkvwrong{list-style:none;margin:6px 0 0;padding:0}.pkvwrong li{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--line)}
 .pkvkv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;margin-top:10px}.pkvkv dt{color:var(--muted)}.pkvkv dd{margin:0}
 /* MASTER DATA IN RAVI'S FORMAT (15 Oct) — masters/fabric-master.js: Greige & RFD fabric, All products, Vendors. */
