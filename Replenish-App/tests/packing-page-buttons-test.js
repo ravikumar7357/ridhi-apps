@@ -207,6 +207,45 @@ const fbaList = (over) => Object.assign({ lane: 'air', account: 'Ridhi FBA', sta
     ok('a list that is not on the page does nothing quiet', S.calls.length === 0);
   }
 
+  console.log('== the Amazon orders view (orders + their SKUs) ==');
+  {
+    const S = page(), c = S.ctx, key = (k, v) => ({ target: { closest: () => ({ dataset: { [k]: v } }) } });
+    c.nf = n => String(n); c.obUC = s => String(s || '').toUpperCase();
+    c.SOX = { rows: [1] }; c.FGI = { rows: [1], busy: false }; c.FBAO = { mode: '', busy: false, err: '' };
+    c.FBAO_MODE_PILL = { AIR: 'pill-air', SEA: 'pill-sea' };
+    c.fbaoPendingCell = x => 'PEND' + x.pending; c.fbaoCompleteCell = () => 'CMPL'; c.fbaoStatusCell = (no, s) => 'ST-' + s.sku;
+    const sku = (s, o, p) => ({ sku: s, ordered: o, ready: o, sent: 0, pending: p });
+    const orders = [
+      { no: 'AMZ-1', mode: 'AIR', month: 'Dec 2026', by: '20-12-2026', skus: [sku('A', 10, 10), sku('B', 5, 5)], ordered: 15, ready: 15, sent: 0, pending: 15 },
+      { no: 'AMZ-2', mode: 'SEA', month: 'Jan 2027', by: '', skus: [sku('C', 4, 4)], ordered: 4, ready: 4, sent: 0, pending: 4 }];
+    let loads = 0;
+    c.fbaoOrders = () => orders; c.fbaoLoad = () => { loads++; }; c.fbaoMake = async no => { S.calls.push(['make', no]); };
+    c.fblvMayList = () => true;
+    S.render([], { L9: fbaList({ orderNo: 'amz-1', lines: { A: { sku: 'A', qty: 10, packed: 0 } } }) });
+    ok('the page opens on the packing lists, as before', /pk-waiting/.test(S.table.innerHTML) && /data-pkview="orders"/.test(S.el('pkChips').innerHTML));
+    S.el('pkChips').onclick(key('pkview', 'orders'));
+    const t = S.table, html = () => t.innerHTML;
+    ok('Amazon orders: one row per order, no packing-list row', /AMZ-1/.test(html()) && /AMZ-2/.test(html()) && !/pk-waiting/.test(html()));
+    ok('the SKUs are folded away until the arrow is pressed', !/ST-A/.test(html()) && t.buttons('pkOrdTog').length === 2);
+    ok('an order with an FBA list gets that list\'s Scan to pack, Fill boxes and Ship', t.buttons('pkScan').length === 1 && t.buttons('pkScan')[0].dataset.lid === 'L9' && t.buttons('pkBoxes').length === 1 && t.buttons('pkShipAll').length === 1);
+    ok('every order that still has pieces off any list can make one', t.buttons('pkOrdMake').length === 2 && /Make another list/.test(html()) && /Make FBA list/.test(html()));
+    t.buttons('pkOrdTog')[0].onclick();
+    ok('the arrow opens the SKUs of that order only', /ST-A/.test(html()) && /ST-B/.test(html()) && !/ST-C/.test(html()));
+    t.buttons('pkOrdTog')[0].onclick();
+    ok('pressed again it folds them', !/ST-A/.test(html()));
+    t.buttons('pkScan')[0].onclick();
+    t.buttons('pkOrdMake')[1].onclick(); await new Promise(r => setTimeout(r, 5));
+    ok('Scan to pack opens that list; Make FBA list makes one for that order', JSON.stringify(S.calls.splice(0)) === '[["scan","L9"],["make","AMZ-2"]]');
+    S.el('pkChips').onclick(key('pkmode', 'AIR'));
+    ok('AIR shows only the air orders', /AMZ-1/.test(html()) && !/AMZ-2/.test(html()));
+    S.el('pkChips').onclick(key('pkmode', ''));
+    c.FBAO.err = 'boom'; S.el('pkChips').onclick(key('pkmode', ''));
+    ok('orders that cannot be read: says why, no table of nothing', /could not be read: boom/.test(html()) && loads === 0);
+    c.FBAO.err = '';
+    S.el('pkChips').onclick(key('pkview', 'lists'));
+    ok('back to the packing lists', /pk-waiting/.test(html()) && !/AMZ-2/.test(html()));
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

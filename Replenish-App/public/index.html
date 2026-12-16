@@ -14695,12 +14695,28 @@ function pkCounts() {
   return c;
 }
 function pkChipsHtml() {
+  /* the two views of this page, when the Amazon sales-order code is on the page: by packing list, or by Amazon order + SKUs */
+  const seg = typeof fbaoOrders === 'function'
+    ? '<span class="pk-seg">' + [['lists', 'Packing lists'], ['orders', 'Amazon orders']].map(([k, label]) =>
+      `<button type="button" class="pk-chip${PK_VIEW === k ? ' on' : ''}" data-pkview="${k}">${label}</button>`).join('') + '</span> ' : '';
+  if (PK_VIEW === 'orders' && seg) {
+    const all = typeof SOX !== 'undefined' && SOX.rows && FGI.rows ? fbaoOrders() : [], n = m => all.filter(x => x.mode === m).length;
+    const mc = (m, label) => `<button type="button" class="pk-chip${(FBAO.mode || '') === m ? ' on' : ''}" data-pkmode="${m}">${label}</button>`;
+    return seg + mc('', 'AIR + SEA') + mc('AIR', `AIR · ${n('AIR')}`) + mc('SEA', `SEA · ${n('SEA')}`);
+  }
+  return seg + pkChipsHtmlLists();
+}
+function pkChipsHtmlLists() {
   const c = pkCounts(), view = $('pkStatus').value;
   const pressed = view === 'doc' ? 'doc' : view === 'open' ? (PK_CHIP || 'active') : '';
   const chip = (key, label) => `<button type="button" class="pk-chip${pressed === key ? ' on' : ''}" data-chip="${key}"><b>${c[key].toLocaleString('en-US')}</b> ${label}</button>`;
   return chip('active', 'to ship') + chip('new', 'not scanned') + chip('packing', 'packing') + chip('ready', 'ready to ship') + chip('doc', 'imported documents');
 }
 if ($('pkChips')) $('pkChips').onclick = e => {
+  const v = e.target.closest('[data-pkview]');
+  if (v && v.dataset && v.dataset.pkview) { PK_VIEW = v.dataset.pkview === 'orders' ? 'orders' : 'lists'; return renderPack(); }
+  const m = e.target.closest('[data-pkmode]');
+  if (m && m.dataset && m.dataset.pkmode !== undefined) { FBAO.mode = m.dataset.pkmode; return renderPack(); }
   const b = e.target.closest('[data-chip]'); if (!b) return;
   const key = b.dataset.chip;
   $('pkStatus').value = key === 'doc' ? 'doc' : 'open';
@@ -14754,7 +14770,115 @@ function pkSavedRow(p) {
       <td>${actions}</td></tr>`;
 }
 
+/** The buttons of the table, wired. The same for the packing-list rows and for the rows of the Amazon-orders view. */
+function pkWireTable() {
+  $('pkTable').querySelectorAll('.pkMore').forEach(b => b.onclick = e => { e.stopPropagation(); pkToggleMenu(b); });
+  $('pkTable').querySelectorAll('.pkOpen').forEach(b => b.onclick = () => pkOpen(b.dataset.id));
+  $('pkTable').querySelectorAll('.pkShip').forEach(b => b.onclick = () => pkShip(b.dataset.id));
+  $('pkTable').querySelectorAll('.pkScan').forEach(b => b.onclick = () => pkvOpenFbaList(b.dataset.lid).catch(e => pkMsg('Scan to pack could not start: ' + (e.message || e), true)));
+  $('pkTable').querySelectorAll('.pkShipAll').forEach(b => b.onclick = () => {
+    const l = typeof fblLists === 'function' ? fblLists()[b.dataset.lid] : null, noRight = pkShipWhy(l);
+    if (noRight) return pkMsg(noRight, true);
+    return fblvShipAllOpen(b.dataset.lid);
+  });
+  /* Fill boxes on a list with no packing list yet: make it (as Scan to pack does), then open the box editor on it. */
+  $('pkTable').querySelectorAll('.pkBoxes').forEach(b => b.onclick = async () => {
+    try {
+      const got = await packFbaSession(b.dataset.lid, {});
+      if (got.err) return pkMsg(got.err, true);
+      renderPack();
+      pkOpen(got.p.id);
+    } catch (e) { pkMsg('Could not open the boxes: ' + (e.message || e), true); }
+  });
+  $('pkTable').querySelectorAll('.pkCancelList').forEach(b => b.onclick = () => FBLV_ACTIONS.cancel(b.dataset.lid));
+  $('pkTable').querySelectorAll('.pkPrint').forEach(b => b.onclick = () => pkPrintList(PK.find(x => x.id === b.dataset.id)));
+  $('pkTable').querySelectorAll('.pkLbl').forEach(b => b.onclick = () => pkLabelsAsk(PK.find(x => x.id === b.dataset.id)));
+  $('pkTable').querySelectorAll('.pkAmz').forEach(b => b.onclick = () => pkAmzAsk(b.dataset.id));
+  $('pkTable').querySelectorAll('.pkDel').forEach(b => b.onclick = () => pkDelete(b.dataset.id));
+}
+
+/* ---- THE AMAZON-ORDERS VIEW (Umesh, 16 Dec: "do that with the Amazon order, not packing list — Amazon orders + SKUs") ----
+ * The same page, seen by sales order instead of by packing list: one row per approved Amazon order with pieces still to send
+ * (figures from fba-amazon-orders.js, nothing new counted), a ▸ that opens its SKUs under it, and on the row the buttons of the
+ * order's FBA list — Scan to pack, Fill boxes, Ship — or Make FBA list while the order has none. Nothing is stored here. */
+let PK_VIEW = 'lists';           // 'lists' | 'orders'
+const PK_ORD_OPEN = new Set();   // the orders whose SKUs are open
+
+/** The FBA lists made for this order that are still waiting: [[id, list]]. */
+function pkOrdLists(no) {
+  if (typeof fblvWaiting !== 'function') return [];
+  return fblvWaiting().filter(([, l]) => obUC(l && l.orderNo) === no);
+}
+function pkOrdActions(x, may) {
+  const mine = pkOrdLists(x.no), main = [], menu = [];
+  let onList = 0;
+  mine.forEach(([, l]) => { onList += pkPieces(l, 'qty'); });
+  if (mine.length) {
+    const [id, l] = mine[0], lid = `data-lid="${esc(id)}"`, pack = PK.find(p => p.id === packFbaIdOf(id));
+    main.push(pkBtn('pkScan pk-scanbtn', lid, pack ? 'Continue scan' : 'Scan to pack', "Scan this order's FBA list pieces"),
+      pkBtn('ghost pkBoxes', lid, 'Fill boxes', 'Type the boxes by hand: pieces in each box, size and weight'),
+      pack ? pkBtn('ghost pkShip', `data-id="${esc(pack.id)}"`, 'Ship', PK_SHIP_TITLE)
+        : pkBtn('ghost pkShipAll', lid, 'Ship', 'Ship every piece on the list as listed. Type the Amazon shipment id and the date.'));
+    if (typeof fblvMayCancel === 'function' && fblvMayCancel(l)) menu.push(pkBtn('ghost pkCancelList', lid, 'Cancel list'));
+  }
+  if (may && x.pending > onList) main.push(pkBtn('ghost pkOrdMake', `data-ord="${esc(x.no)}"`, mine.length ? 'Make another list' : 'Make FBA list'));
+  return { html: pkActionsHtml({ main, menu }) + (mine.length > 1 ? `<div class="muted" style="font-size:11px">${mine.length} FBA lists on this order</div>` : ''), lists: mine.length };
+}
+function pkOrdSkusHtml(x) {
+  const rows = x.skus.map(s => `<tr><th scope="row">${esc(s.sku)}</th><td class="num">${nf(s.ordered)}</td><td class="num">${nf(s.ready)}</td>`
+    + `<td class="num">${nf(s.sent)}</td><td class="num"><b class="fbao-pend">${nf(s.pending)}</b></td><td>${fbaoStatusCell(x.no, s)}</td></tr>`).join('');
+  return '<table class="xl fbao-t"><thead><tr><th scope="col">SKU</th><th scope="col" class="num">Ordered</th><th scope="col" class="num">Ready in store</th>'
+    + `<th scope="col" class="num">Sent to FBA</th><th scope="col" class="num">Pending</th><th scope="col">Status · shipment</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+function pkOrdRow(x, may) {
+  const open = PK_ORD_OPEN.has(x.no), act = pkOrdActions(x, may);
+  const pill = FBAO_MODE_PILL[x.mode] ? `<span class="pill ${FBAO_MODE_PILL[x.mode]}">${esc(x.mode)}</span>` : '<span class="muted">—</span>';
+  return `<tr class="pk-ord"><td>${pkBtn('ghost pkOrdTog', `data-ord="${esc(x.no)}" aria-expanded="${open}"`, open ? '▾' : '▸', 'Show or hide the SKUs of this order')}</td>`
+    + `<td>${pill}</td><th scope="row">${esc(x.no)}<div class="muted" style="font-size:11px">${nf(x.skus.length)} SKU(s)</div></th><td>${esc(x.month || '—')}</td><td>${esc(x.by || '—')}</td>`
+    + `<td class="num"><b>${nf(x.ordered)}</b></td><td class="num">${nf(x.ready)}</td><td class="num">${nf(x.sent)}</td>`
+    + `<td class="num">${fbaoPendingCell(x)}</td><td>${fbaoCompleteCell(x)}</td><td>${act.html}</td></tr>`
+    + (open ? `<tr class="pk-ord-skus"><td></td><td colspan="10">${pkOrdSkusHtml(x)}</td></tr>` : '');
+}
+function pkOrdersBody() {
+  if (FBAO.err) return `<tbody><tr><td colspan="11" class="err" style="padding:14px">The sales orders could not be read: ${esc(FBAO.err)} — press Refresh.</td></tr></tbody>`;
+  if (FBAO.busy || !SOX.rows || FGI.busy || !FGI.rows) return '<tbody><tr><td colspan="11" class="muted" style="padding:14px">Reading the Amazon sales orders…</td></tr></tbody>';
+  const q = ($('pkSearch').value || '').trim().toLowerCase(), may = typeof fblvMayList === 'function' && fblvMayList();
+  const list = fbaoOrders().filter(x => (!FBAO.mode || x.mode === FBAO.mode)
+    && (!q || (x.no + ' ' + x.skus.map(s => s.sku).join(' ')).toLowerCase().includes(q)));
+  if (!list.length) return '<tbody><tr><td colspan="11" class="muted" style="padding:14px">No approved Amazon order has pieces still to send under these filters.</td></tr></tbody>';
+  return '<tbody>' + list.map(x => pkOrdRow(x, may)).join('') + '</tbody>';
+}
+function pkRenderOrders() {
+  const head = '<thead><tr><th></th><th>Mode</th><th>Sales order</th><th>For month</th><th>Deliver by</th><th class="num">Ordered</th><th class="num">Ready in store</th>'
+    + '<th class="num">Sent to FBA</th><th class="num">Pending</th><th>% complete</th><th></th></tr></thead>';
+  /* the sales orders are read the first time this view opens (and on Refresh); a failed read is said, not retried in a loop */
+  if (!SOX.rows && !FBAO.busy && !FBAO.err) fbaoLoad(false);
+  $('pkChips').innerHTML = pkChipsHtml();
+  $('pkTable').classList.toggle('pk-cards', false);
+  $('pkTable').innerHTML = head + pkOrdersBody();
+  pkWireTable();
+  $('pkTable').querySelectorAll('.pkOrdTog').forEach(b => b.onclick = () => {
+    const no = b.dataset.ord; if (PK_ORD_OPEN.has(no)) PK_ORD_OPEN.delete(no); else PK_ORD_OPEN.add(no);
+    renderPack();
+  });
+  $('pkTable').querySelectorAll('.pkOrdMake').forEach(b => b.onclick = async () => {
+    try {
+      await fbaoMake(b.dataset.ord);
+      const m = $('fbaMsg');   // fbaoMake says a refusal on the FBA line, which is not on this page: say it here
+      if (m && m.className === 'err' && m.textContent) pkMsg(m.textContent, true);
+      renderPack();
+    } catch (e) { pkMsg('Could not start the FBA list: ' + (e.message || e), true); }
+  });
+  pkMsg('Approved Amazon sales orders with pieces still to send · complete = sent to FBA, pending = ordered − sent. Press ▸ to see the SKUs of an order.');
+}
+/** The filters that belong to packing lists (account, dates, status) are hidden in the orders view. */
+function pkFilterBoxes(show) {
+  ['pkAccount', 'pkFrom', 'pkTo', 'pkStatus'].forEach(id => { const e = $(id); if (e && e.style) e.style.display = show ? '' : 'none'; });
+}
+
 function renderPack() {
+  pkFilterBoxes(PK_VIEW !== 'orders');
+  if (PK_VIEW === 'orders' && typeof fbaoOrders === 'function') return pkRenderOrders();
   // The account list is built from what has actually been saved, so it can never offer a filter that
   // matches nothing.
   const accs = [...new Set(PK.map(p => p.account).filter(Boolean))].sort();
@@ -14793,29 +14917,7 @@ function renderPack() {
       catch (e) { p[f] = was; renderPack(); pkMsg('Could not save that: ' + (e.message || e), true); }
     };
   });
-  $('pkTable').querySelectorAll('.pkMore').forEach(b => b.onclick = e => { e.stopPropagation(); pkToggleMenu(b); });
-  $('pkTable').querySelectorAll('.pkOpen').forEach(b => b.onclick = () => pkOpen(b.dataset.id));
-  $('pkTable').querySelectorAll('.pkShip').forEach(b => b.onclick = () => pkShip(b.dataset.id));
-  $('pkTable').querySelectorAll('.pkScan').forEach(b => b.onclick = () => pkvOpenFbaList(b.dataset.lid).catch(e => pkMsg('Scan to pack could not start: ' + (e.message || e), true)));
-  $('pkTable').querySelectorAll('.pkShipAll').forEach(b => b.onclick = () => {
-    const l = typeof fblLists === 'function' ? fblLists()[b.dataset.lid] : null, noRight = pkShipWhy(l);
-    if (noRight) return pkMsg(noRight, true);
-    return fblvShipAllOpen(b.dataset.lid);
-  });
-  /* Fill boxes on a list with no packing list yet: make it (as Scan to pack does), then open the box editor on it. */
-  $('pkTable').querySelectorAll('.pkBoxes').forEach(b => b.onclick = async () => {
-    try {
-      const got = await packFbaSession(b.dataset.lid, {});
-      if (got.err) return pkMsg(got.err, true);
-      renderPack();
-      pkOpen(got.p.id);
-    } catch (e) { pkMsg('Could not open the boxes: ' + (e.message || e), true); }
-  });
-  $('pkTable').querySelectorAll('.pkCancelList').forEach(b => b.onclick = () => FBLV_ACTIONS.cancel(b.dataset.lid));
-  $('pkTable').querySelectorAll('.pkPrint').forEach(b => b.onclick = () => pkPrintList(PK.find(x => x.id === b.dataset.id)));
-  $('pkTable').querySelectorAll('.pkLbl').forEach(b => b.onclick = () => pkLabelsAsk(PK.find(x => x.id === b.dataset.id)));
-  $('pkTable').querySelectorAll('.pkAmz').forEach(b => b.onclick = () => pkAmzAsk(b.dataset.id));
-  $('pkTable').querySelectorAll('.pkDel').forEach(b => b.onclick = () => pkDelete(b.dataset.id));
+  pkWireTable();
 
   const t = rows.reduce((a, p) => { const x = pkTotals(p); a.b += x.boxes; a.q += x.qty; a.n += x.net; return a; }, { b: 0, q: 0, n: 0 });
   pkMsg((waiting.length ? `${waiting.length} FBA list(s) not scanned yet \u00b7 ` : '') + `${rows.length} list(s) of ${PK.length} \u00b7 ${t.b} boxes \u00b7 ${t.q.toLocaleString('en-US')} pcs \u00b7 ${t.n.toFixed(2)} kg net`);
