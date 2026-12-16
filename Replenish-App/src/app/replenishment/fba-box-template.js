@@ -209,7 +209,7 @@ async function pkDelete(id) {
 });
 $('pkClear').onclick = () => {
   ['pkSearch', 'pkFrom', 'pkTo'].forEach(id => { $(id).value = ''; });
-  $('pkAccount').value = ''; $('pkStatus').value = 'open';
+  $('pkAccount').value = ''; $('pkStatus').value = 'open'; PK_CHIP = '';
   renderPack();
 };
 

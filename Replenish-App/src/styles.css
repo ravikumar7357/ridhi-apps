@@ -2704,6 +2704,21 @@ html.mob .fgt-p-acts button,html.mob .fgt-views button{flex:1 1 calc(50% - 8px);
 #fbaPack #pkTable tr.pk-waiting td{background:#fffbf0}
 #fbaPack #pkScanBtn{background:#334e7a;color:#fff;font-weight:700}
 .pk-shipbtn{width:auto;padding:2px 12px;font-size:11.5px;font-weight:700;border-radius:999px;background:var(--accent);color:#fff;border:0}
+/* FBA lists page (16 Dec, Ravi: "make it better"): a pill for where each list stands, one main button, the rest under "⋯" */
+.pk-pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.pk-g{background:#eceef2;color:#4b5563}.pk-a{background:#fdecc8;color:#8a5a00}.pk-b{background:#dbe7fb;color:#1f4a8f}.pk-s{background:#e8f5ec;color:#1b6b3a}
+.pk-bar{height:4px;width:110px;border-radius:2px;background:#eceef2;margin-top:5px}
+.pk-bar i{display:block;height:4px;border-radius:2px;background:#e0a21a}
+.pk-act{display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:nowrap}
+.pk-act button{width:auto;padding:2px 10px;font-size:11.5px;white-space:nowrap}
+.pk-mc-acts .pk-act{justify-content:flex-start;flex-wrap:wrap}
+.pk-menu{position:fixed;z-index:60;min-width:170px;background:#fff;border:1px solid var(--line,#d6dae1);border-radius:10px;padding:5px;box-shadow:0 8px 24px rgba(15,23,42,.14)}
+.pk-menu button,.pk-menu button.ghost{display:block;width:100%;text-align:left;border:0;background:none;padding:7px 10px;border-radius:6px;font-size:13px}
+.pk-menu button:hover{background:#f2f4f8}
+.pk-menu .pk-del{color:var(--bad,#c0392b)}
+.pk-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pk-chip{width:auto;border-radius:999px;padding:4px 12px;font-size:12.5px;background:#fff;color:inherit;border:1px solid var(--line,#d6dae1)}
+.pk-chip.on{background:#e8eef9;border-color:#334e7a}
 .fbt-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--line)}
 .fbt-tabs button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--muted);padding:10px 14px;font-size:14px;width:auto}
 .fbt-tabs button.on{border-bottom-color:var(--accent);color:var(--ink,inherit);font-weight:700}
