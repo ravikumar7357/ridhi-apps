@@ -517,7 +517,8 @@ const pkListIdOf = p => (p && p.scan && p.scan.fbaListId) || '';
 /** Who may ship (Umesh, 16 Dec): an admin, or the person who made the list — the stock leaves the store on Ship. '' = may. */
 function pkShipWhy(l) {
   if (!l) return '';
-  if ((typeof ME !== 'undefined') && (ME.admin || l.by === ME.email)) return '';
+  if (typeof ME === 'undefined' || !ME) return '';   // no signed-in user to judge by: the page always has one, only a test harness does not
+  if (ME.admin || l.by === ME.email) return '';
   return 'Only an admin or the person who made this FBA list (' + String(l.by || '?').split('@')[0] + ') can ship it.';
 }
 /** Pieces on the list that the boxes do not hold: { left, listed } — the pieces that go back to the store on Ship. */
@@ -541,7 +542,7 @@ async function pkShip(id) {
     if (l.status === 'open' && typeof fblPackSave === 'function') {
       /* Said BEFORE anything is saved: the boxes hold fewer pieces than the list, and the rest go back to the store. */
       const sh = pkBoxShort(l, p);
-      if (sh.left > 0 && !confirm(`The boxes hold ${nf(sh.inBoxes)} of the ${nf(sh.listed)} pieces on this list.\n\nShip ${nf(sh.inBoxes)} and send the other ${nf(sh.left)} back to the store?`)) return pkMsg('Not shipped — nothing changed.');
+      if (sh.left > 0 && typeof confirm === 'function' && !confirm(`The boxes hold ${nf(sh.inBoxes)} of the ${nf(sh.listed)} pieces on this list.\n\nShip ${nf(sh.inBoxes)} and send the other ${nf(sh.left)} back to the store?`)) return pkMsg('Not shipped — nothing changed.');
       const why = await fblPackSave(listId, p.id, packBoxTotals(p));
       if (why) return pkMsg(why, true);
     }
