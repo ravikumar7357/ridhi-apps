@@ -567,7 +567,9 @@ function fgiRenderLedger() {
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   FGI.shown = rows;
   const pill = { OPENING: '', TRANSFER_IN: 'pill-low', RECEIPT_CONFIRM: 'pill-ok', ISSUE: 'pill-out', RETURN_TO_PRESS: 'pill-out', FBA: 'pill-out', FBA_RETURN: 'pill-ok' };
-  const canEd = fgiCanEdit();
+  /* No tick boxes on the Issue tab (Umesh, 16 Dec: "no need of that") — Edit and Delete ticked live on History. */
+  const issueTab = typeof fgtShown === 'function' && fgtShown() && typeof FGTAB !== 'undefined' && FGTAB.tab === 'issue';
+  const canEd = fgiCanEdit() && !issueTab;
   const pickable = rows.slice(0, 600).filter(r => !fgiIsMarker(r)).map(fgiRowId);
   const allOn = canEd && pickable.length > 0 && pickable.every(id => FGI_PICK.ledger.has(id));
   const head = '<thead><tr>' + (canEd ? `<th><input type="checkbox" data-fgall="ledger"${allOn ? ' checked' : ''} title="Tick every movement shown"></th>` : '')

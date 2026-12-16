@@ -39,8 +39,16 @@ function fgsRows(rows) {
 
 /** Show or hide this tab's own button; called by renderFgi. */
 function fgsSync() {
-  const b = $('fgFbaImport'); if (!b) return;
-  b.classList.toggle('hide', !(fgsTab() && fgsMay()));
+  const b = $('fgFbaImport');
+  if (b) b.classList.toggle('hide', !(fgsTab() && fgsMay()));
+  /* ONE ACCOUNT AT A TIME (Umesh, 16 Dec: "only Ridhi and CPC"): on this tab the box has no "both" choice. It opens on Ridhi FBA;
+   * on the other tabs the box is as it was. Setting it here redraws once, with the account named. */
+  const sel = $('fgaView'); if (!sel || !sel.options) return;
+  const both = [...sel.options].find(o => o.value === '');
+  if (!both) return;
+  const send = fgsTab();
+  both.disabled = send; both.hidden = send;
+  if (send && sel.value === '') { sel.value = 'SP'; if (typeof renderFgi === 'function') renderFgi(); }
 }
 
 /* ---- the list ---- */

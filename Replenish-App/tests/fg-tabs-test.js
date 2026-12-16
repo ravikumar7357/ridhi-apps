@@ -132,7 +132,8 @@ console.log('== what each tab keeps ==');
   const is = (key, ids, o) => ok(key + (o ? ' (lists on)' : '') + ': ' + ids, same(kept(key, o), ids.split(' ').sort()), kept(key, o).join(' '));
   is('stock', 'fgBrand fgFilters fgaView fgQ fgExport fgRefresh');
   is('receive', 'fgQ fgEntry fgScan fgOpening fgExport fgRefresh');
-  is('issue', 'fgFilters fgQ fgD1 fgD2 fgEditPicked fgDelPicked fgScan fgPack fgEntry fgExport fgRefresh');
+  /* Umesh, 16 Dec: no tick boxes, so no Edit / Delete ticked on the Issue tab (they stay on History). */
+  is('issue', 'fgFilters fgQ fgD1 fgD2 fgScan fgPack fgEntry fgExport fgRefresh');
   /* Umesh, 16 Dec: Send to FBA is only FBA — no entry, scanners, Edit or Delete; the import button is on the page only with lists on. */
   is('send', 'fgBrand fgFilters fgaView fgQ fgFbaList fgExport fgRefresh');
   is('send', 'fgBrand fgFilters fgaView fgQ fgFbaList fgExport fgRefresh', { lists: true });

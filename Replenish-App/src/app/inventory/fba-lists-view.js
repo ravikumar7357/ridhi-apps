@@ -84,8 +84,11 @@ function fblvRepeatNote(sku) {
 
 function fblvMakeHtml(skus) {
   const options = list => list.map(([value, label]) => `<option value="${esc(value)}">${esc(label)}</option>`).join('');
+  /* Ridhi SKUs are offered only Ridhi FBA, CPC SKUs only CPC FBA (Umesh, 16 Dec); a brand that names neither keeps both. */
+  const named = [...new Set(skus.map(sku => (typeof fgiFbaAcctFor === 'function' ? fgiFbaAcctFor(obUC(sku)) : '')).filter(Boolean))];
+  const accounts = named.length === 1 ? named : Object.keys(FGA_STORE_OF);
   return `<div class="ptgrid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
-      <label>FBA account<select id="fblvAccount">${options(Object.keys(FGA_STORE_OF).map(a => [a, a]))}</select></label>
+      <label>FBA account<select id="fblvAccount">${options(accounts.map(a => [a, a]))}</select></label>
       <label>Lane<select id="fblvLane">${options(FBL_LANES.map(l => [l, FBLV_LANE_NAMES[l]]))}</select></label>
     </div>`
     + skus.map((sku, i) => {
@@ -299,9 +302,9 @@ async function fblvShipAllOpen(id) {
   }
   const lines = Object.values(list.lines).map(l => Object.assign({}, l, { packed: l.qty }));
   ptOpenDialog({
-    title: 'Ship without scanning',
+    title: 'Ship the whole list',
     subtitle: fblvTitle(list),
-    note: 'Every piece on this list goes, as listed — nothing is checked by scan. Put in the Amazon shipment id. '
+    note: 'This list has no scans and no boxes, so every piece on it goes, as listed — nothing is checked by scan. Put in the Amazon shipment id. '
       + 'The pieces leave the stock now, the same as after a scan. To ship fewer, close this box and scan the list.',
     html: fblvShipHtml(lines),
     saveLabel: 'Ship all',
