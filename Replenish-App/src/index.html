@@ -611,15 +611,16 @@
           <input id="pkFrom" type="date" style="flex:0 0 145px" title="Shipment date from">
           <input id="pkTo" type="date" style="flex:0 0 145px" title="Shipment date to">
           <select id="pkStatus" style="flex:0 0 135px">
-            <option value="open">Active</option>
-            <option value="done">Completed</option>
+            <option value="open">To ship</option>
+            <option value="done">Shipped</option>
             <option value="">All</option>
           </select>
           <button id="pkClear" class="ghost" style="flex:0 0 70px">Clear</button>
           <span style="flex:1"></span>
+          <!-- Scan to pack (Umesh, 16 Dec): the one place FBA lists are scanned. With FBA lists on it opens the board on FBA lists (pkScanPress). -->
           <button id="pkScanBtn" title="Scan each piece's FNSKU label with a phone camera or a hand scanner — the packing list builds itself, with the product's picture on every scan">&#128247; Scan to pack</button>
           <button id="pkTemplate" class="ghost">Template</button>
-          <button id="pkNew">New from file</button>
+          <button id="pkNew" title="Import a packing sheet (.xlsx or .csv) as a new packing list">Import</button>
           <input id="pkFile" type="file" accept=".csv,.xlsx,text/csv" style="display:none">
           <!-- Amazon box-content template, picked from a saved list row. -->
           <input id="pkAmzFile" type="file" accept=".xlsx" style="display:none">
@@ -1007,9 +1008,9 @@
             <option value="not">Not listed</option>
           </select>
           <select id="fgaView" class="hide" style="flex:0 0 150px" aria-label="FBA need shown" title="Which account's FBA need the list shows. A save is always checked against both.">
-            <option value="">FBA: SP + CPC</option>
-            <option value="SP">FBA: SP</option>
-            <option value="CPC">FBA: CPC</option>
+            <option value="">FBA: Ridhi + CPC</option>
+            <option value="SP">Ridhi FBA</option>
+            <option value="CPC">CPC FBA</option>
           </select>
           <input id="fgQ" placeholder="Search SKU / colour / size / tag" style="flex:1 1 160px;min-width:0">
           <select id="shdScope" class="hide" style="flex:0 0 190px" aria-label="Photoshoot SKUs shown" title="Which SKUs the Photoshoot screen lists">
@@ -1028,6 +1029,7 @@
           <button id="fgScan">Scan in / out</button>
           <button id="fgPack" class="hide" title="Scan pieces against Order Console orders or an Amazon shipment plan; a wrong article is blocked; Finish writes the Send to FBA rows and the packing list from the same scans">Pack &amp; verify</button>
           <button id="fgFbaList" class="hide" title="Make a list of the ticked SKUs for one FBA account and lane — packed and shipped on FBA Dispatch">Make FBA list</button>
+          <button id="fgFbaImport" class="ghost hide" title="Make FBA lists from an Excel sheet: Account, Lane, SKU, Pieces">Import FBA list from Excel</button>
           <button id="fgEntry">+ Stock entry</button>
           <!-- Receive / Issue from Excel taken off (Ravi, 2026-09-29: "excel se remove kro bas excel me export kar pay"). -->
           <button id="fgOpening" class="ghost">Opening stock</button>
@@ -1101,6 +1103,7 @@
     <div id="paneFba" class="hide">
       <div id="fbaTabs" class="fbt-tabs" role="tablist" aria-label="FBA Dispatch"></div>
       <div id="fbaAmz" class="card fbt-off" style="padding:12px 14px"></div>
+      <div id="fbaPack" class="fbt-off"></div>
       <div id="fbaTop" class="card" style="padding:12px 14px">
         <div class="toolbar">
           <select id="fbvView" class="hide" style="flex:0 0 180px" aria-label="View">

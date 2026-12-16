@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 231 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 232 files of src/ joined into one page.
      The real, grouped source: Replenish-App/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, replenishment, masters, production, vendors, orders, shopify, flow, dashboard, people-pay, inventory, reports, shared, meera
@@ -2746,6 +2746,19 @@ html.mob .fgt-tab{flex:0 0 auto;min-height:44px}
 html.mob .fgt-p-acts button,html.mob .fgt-views button{flex:1 1 calc(50% - 8px);min-height:44px}
 /* FBA Dispatch tabs + "Amazon orders to send" (fba-amazon-orders.js, 12 Dec) */
 .fbt-off{display:none!important}
+/* PACKING LIST INSIDE FBA DISPATCH (Umesh, 16 Dec): a calmer table, a clear Ship button, a "Shipped" mark in place of the status box. */
+#fbaPack>.card{border-radius:14px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
+#fbaPack #pkTable{border-collapse:separate;border-spacing:0}
+#fbaPack #pkTable thead th{position:sticky;top:0;background:#f7f8fa;color:var(--muted);font-size:11.5px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;padding:10px 8px;border-bottom:1px solid var(--line,#e5e7eb)}
+#fbaPack #pkTable tbody td{padding-top:7px;padding-bottom:7px;border-bottom:1px solid var(--line,#eef0f3);vertical-align:middle}
+#fbaPack #pkTable tbody tr:hover td{background:#f9fafc}
+#fbaPack #pkTable .pkCell{border:1px solid transparent;background:transparent;border-radius:8px}
+#fbaPack #pkTable .pkCell:hover,#fbaPack #pkTable .pkCell:focus{border-color:var(--line,#d6dae1);background:#fff}
+.pk-shipped{display:inline-block;padding:2px 10px;border-radius:999px;background:#e8f5ec;color:#1b6b3a;font-size:11.5px;font-weight:700}
+.pk-scanbtn{width:auto;padding:2px 12px;font-size:11.5px;font-weight:700;border-radius:999px;background:#334e7a;color:#fff;border:0}
+#fbaPack #pkTable tr.pk-waiting td{background:#fffbf0}
+#fbaPack #pkScanBtn{background:#334e7a;color:#fff;font-weight:700}
+.pk-shipbtn{width:auto;padding:2px 12px;font-size:11.5px;font-weight:700;border-radius:999px;background:var(--accent);color:#fff;border:0}
 .fbt-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--line)}
 .fbt-tabs button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--muted);padding:10px 14px;font-size:14px;width:auto}
 .fbt-tabs button.on{border-bottom-color:var(--accent);color:var(--ink,inherit);font-weight:700}
@@ -3601,15 +3614,16 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
           <input id="pkFrom" type="date" style="flex:0 0 145px" title="Shipment date from">
           <input id="pkTo" type="date" style="flex:0 0 145px" title="Shipment date to">
           <select id="pkStatus" style="flex:0 0 135px">
-            <option value="open">Active</option>
-            <option value="done">Completed</option>
+            <option value="open">To ship</option>
+            <option value="done">Shipped</option>
             <option value="">All</option>
           </select>
           <button id="pkClear" class="ghost" style="flex:0 0 70px">Clear</button>
           <span style="flex:1"></span>
+          <!-- Scan to pack (Umesh, 16 Dec): the one place FBA lists are scanned. With FBA lists on it opens the board on FBA lists (pkScanPress). -->
           <button id="pkScanBtn" title="Scan each piece's FNSKU label with a phone camera or a hand scanner — the packing list builds itself, with the product's picture on every scan">&#128247; Scan to pack</button>
           <button id="pkTemplate" class="ghost">Template</button>
-          <button id="pkNew">New from file</button>
+          <button id="pkNew" title="Import a packing sheet (.xlsx or .csv) as a new packing list">Import</button>
           <input id="pkFile" type="file" accept=".csv,.xlsx,text/csv" style="display:none">
           <!-- Amazon box-content template, picked from a saved list row. -->
           <input id="pkAmzFile" type="file" accept=".xlsx" style="display:none">
@@ -3997,9 +4011,9 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
             <option value="not">Not listed</option>
           </select>
           <select id="fgaView" class="hide" style="flex:0 0 150px" aria-label="FBA need shown" title="Which account's FBA need the list shows. A save is always checked against both.">
-            <option value="">FBA: SP + CPC</option>
-            <option value="SP">FBA: SP</option>
-            <option value="CPC">FBA: CPC</option>
+            <option value="">FBA: Ridhi + CPC</option>
+            <option value="SP">Ridhi FBA</option>
+            <option value="CPC">CPC FBA</option>
           </select>
           <input id="fgQ" placeholder="Search SKU / colour / size / tag" style="flex:1 1 160px;min-width:0">
           <select id="shdScope" class="hide" style="flex:0 0 190px" aria-label="Photoshoot SKUs shown" title="Which SKUs the Photoshoot screen lists">
@@ -4018,6 +4032,7 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
           <button id="fgScan">Scan in / out</button>
           <button id="fgPack" class="hide" title="Scan pieces against Order Console orders or an Amazon shipment plan; a wrong article is blocked; Finish writes the Send to FBA rows and the packing list from the same scans">Pack &amp; verify</button>
           <button id="fgFbaList" class="hide" title="Make a list of the ticked SKUs for one FBA account and lane — packed and shipped on FBA Dispatch">Make FBA list</button>
+          <button id="fgFbaImport" class="ghost hide" title="Make FBA lists from an Excel sheet: Account, Lane, SKU, Pieces">Import FBA list from Excel</button>
           <button id="fgEntry">+ Stock entry</button>
           <!-- Receive / Issue from Excel taken off (Ravi, 2026-09-29: "excel se remove kro bas excel me export kar pay"). -->
           <button id="fgOpening" class="ghost">Opening stock</button>
@@ -4091,6 +4106,7 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
     <div id="paneFba" class="hide">
       <div id="fbaTabs" class="fbt-tabs" role="tablist" aria-label="FBA Dispatch"></div>
       <div id="fbaAmz" class="card fbt-off" style="padding:12px 14px"></div>
+      <div id="fbaPack" class="fbt-off"></div>
       <div id="fbaTop" class="card" style="padding:12px 14px">
         <div class="toolbar">
           <select id="fbvView" class="hide" style="flex:0 0 180px" aria-label="View">
@@ -7465,7 +7481,7 @@ function showTab(which) {
   if (which === 'india') ensureIndia();
   if (which === 'shopify') ensureReplData().then(ensureShopify, ensureShopify);
   if (which === 'prod') ensureProd();
-  if (which === 'pack') ensurePack();
+  if (which === 'pack') { if (typeof fbaoPackOut === 'function') fbaoPackOut(); ensurePack(); }   // the page may be on show inside FBA Dispatch: bring it home
   if (which === 'att') ensureAtt();
   if (which === 'pmdb') ensurePmdb();
   if (which === 'mst') ensureMst();
@@ -14453,6 +14469,78 @@ async function ensurePack() {
   renderPack();
 }
 
+/* ---- SHIP FROM THE PACKING LIST (Umesh, 16 Dec) ----
+ * The FBA team fills the boxes, then presses Ship here: the same Ship box and the same check as FBA lists waiting (Amazon shipment id
+ * and date), so the stock leaves ONLY when this is shipped. Only a list made from an FBA list can be shipped here; a list imported
+ * from a file has no pieces held in the store and is just a document. */
+const pkListIdOf = p => (p && p.scan && p.scan.fbaListId) || '';
+/** The Ship button / "Shipped" mark / a quiet dash for the row; narrow: the phone card's plain button. */
+function pkShipCell(p, wide) {
+  const sty = wide ? ' style="width:auto;padding:2px 8px;font-size:11.5px"' : '';
+  if (p.status === 'done') return '<span class="pk-shipped">Shipped</span>';
+  const listId = pkListIdOf(p);
+  if (!listId || typeof fblvShipOpen !== 'function') return '';
+  return `<button class="pkScan pk-scanbtn" data-lid="${esc(listId)}"${sty} title="Scan this FBA list's pieces">Scan to pack</button>`
+    + `<button class="pkShip pk-shipbtn" data-id="${esc(p.id)}"${sty} title="Ship the scanned list: type the Amazon shipment id and the date. The pieces leave the stock when it is shipped.">Ship</button>`
+    + `<button class="ghost pkShipAll" data-lid="${esc(listId)}"${sty} title="Ship every piece on the list without scanning it">Ship without scanning</button>`;
+}
+async function pkShip(id) {
+  const p = PK.find(x => x.id === id), listId = pkListIdOf(p);
+  if (!p || !listId) return pkMsg('This list was imported from a file — it has no pieces held in the store to ship.', true);
+  const l = typeof fblLists === 'function' ? fblLists()[listId] : null;
+  if (!l) return pkMsg('That FBA list is no longer waiting — press Refresh on FBA Dispatch.', true);
+  if (typeof fblvShippable === 'function' && !fblvShippable(l)) return pkMsg('Finish scanning this list first (Scan to pack, then Finish) — or press “Ship without scanning”.', true);
+  if (!pkTotals(p).boxes) return pkMsg('Fill the boxes first — open the list and put the pieces in boxes (weights and sizes), then press Ship.', true);
+  try { await fblvShipOpen(listId); }
+  catch (e) { pkMsg('Could not open Ship: ' + (e.message || e), true); }
+}
+
+/* ---- FBA LISTS NOT YET SCANNED, AS ROWS OF THIS PAGE (Umesh, 16 Dec: one page for FBA lists and the packing list, no double entry) ----
+ * A waiting FBA list that has no packing list yet is drawn here as a row, so every FBA list is on this page from the moment it is
+ * made: Scan to pack starts its packing list, Ship without scanning sends it as listed, Cancel list frees its pieces. */
+function pkWaitingLists() {
+  if (typeof fblOn !== 'function' || !fblOn() || typeof fblvWaiting !== 'function') return [];
+  const have = new Set(PK.map(p => p.id));
+  const q = ($('pkSearch').value || '').trim().toLowerCase(), acc = $('pkAccount').value, st = $('pkStatus').value;
+  if (st === 'done') return [];
+  return fblvWaiting().filter(([id, l]) => {
+    if (have.has(packFbaIdOf(id))) return false;
+    const day = String(l.at || '').slice(0, 10);
+    if (acc && l.account !== acc) return false;
+    if ($('pkFrom').value && day < $('pkFrom').value) return false;
+    if ($('pkTo').value && day && day > $('pkTo').value) return false;
+    return !q || (fblvTitle(l) + ' ' + l.account + ' ' + id).toLowerCase().includes(q);
+  });
+}
+function pkWaitingRow(id, l) {
+  const qty = Object.values(l.lines || {}).reduce((n, x) => n + (+x.qty || 0), 0), sty = ' style="width:auto;padding:2px 8px;font-size:11.5px"';
+  const day = String(l.at || '').slice(0, 10).split('-').reverse().join('-');
+  const buttons = `<button class="pkScan pk-scanbtn" data-lid="${esc(id)}">Scan to pack</button>`
+    + `<button class="ghost pkShipAll" data-lid="${esc(id)}">Ship without scanning</button>`
+    + (typeof fblvMayCancel === 'function' && fblvMayCancel(l) ? `<button class="ghost pkCancelList" data-lid="${esc(id)}">Cancel list</button>` : '');
+  if (typeof mobOn === 'function' && mobOn()) return `<tr class="pk-waiting"><td class="pk-mc"><div class="pk-mc-top"><b>${esc(fblvTitle(l))}</b></div>`
+    + `<div class="pk-mc-figs"><span><b>${qty.toLocaleString('en-US')}</b> pcs</span><span>${esc(l.account || '')}</span><span class="muted">not scanned yet · ${esc(day)}</span></div>`
+    + `<div class="pk-mc-acts">${buttons}</div></td></tr>`;
+  return `<tr class="pk-waiting"><td>${esc(day)}</td><td class="muted">—</td>`
+    + `<td>${esc(fblvTitle(l))}<div class="muted" style="font-size:11px">not scanned yet · ${esc((l.by || '').split('@')[0])}</div></td>`
+    + `<td>${esc(l.account || '')}</td><td class="num">0</td><td class="num">${qty.toLocaleString('en-US')}</td><td class="num muted">—</td>`
+    + `<td>${esc((l.by || '').split('@')[0])}</td><td style="white-space:nowrap">`
+    + `<button class="pkScan pk-scanbtn" data-lid="${esc(id)}"${sty}>Scan to pack</button>`
+    + `<button class="ghost pkShipAll" data-lid="${esc(id)}"${sty} title="Ship every piece on the list without scanning it">Ship without scanning</button>`
+    + (typeof fblvMayCancel === 'function' && fblvMayCancel(l) ? `<button class="ghost pkCancelList" data-lid="${esc(id)}"${sty}>Cancel list</button>` : '')
+    + '</td></tr>';
+}
+/** The "Scan to pack" button on the right of the toolbar: the Pack & verify board on FBA lists when they are on, else the old scan. */
+async function pkScanPress() {
+  try {
+    if (typeof packFbaOn === 'function' && packFbaOn() && typeof pkvOpen === 'function') {
+      await pkvOpen();
+      const m = $('fgMsg');   // pkvOpen speaks on the Finished Goods line, which is not on this page: say a refusal here
+      if (m && m.className === 'err' && m.textContent) pkMsg(m.textContent, true);
+    } else await pksOpen();
+  } catch (e) { pkMsg('Scan to pack could not start: ' + (e.message || e), true); }
+}
+
 function pkFiltered() {
   const q = ($('pkSearch').value || '').trim().toLowerCase();
   const acc = $('pkAccount').value, from = $('pkFrom').value, to = $('pkTo').value;
@@ -14478,30 +14566,27 @@ function renderPack() {
   sel.value = accs.includes(keep) ? keep : '';
 
   const rows = pkFiltered();
+  const waiting = pkWaitingLists();
   const head = '<thead><tr><th>Date</th><th>Invoice #</th><th>Title</th><th>FBA account</th>'
-    + '<th>Status</th><th class="num">Boxes</th><th class="num">Total qty</th>'
+    + '<th class="num">Boxes</th><th class="num">Total qty</th>'
     + '<th class="num">Net wt (kg)</th><th>By</th><th></th></tr></thead>';
-  if (!rows.length) {
+  if (!rows.length && !waiting.length) {
     if ($('pkTable').classList) $('pkTable').classList.toggle('pk-cards', (typeof mobOn === 'function' && mobOn()));
-    $('pkTable').innerHTML = ((typeof mobOn === 'function' && mobOn()) ? '' : head) + `<tbody><tr><td colspan="10" class="muted" style="padding:14px">`
+    $('pkTable').innerHTML = ((typeof mobOn === 'function' && mobOn()) ? '' : head) + `<tbody><tr><td colspan="9" class="muted" style="padding:14px">`
       + (PK.length ? 'No packing list matches these filters.'
-        : 'Nothing saved yet \u2014 press \u201cNew from file\u201d and pick your packing sheet (.xlsx or .csv).')
+        : 'Nothing saved yet \u2014 press \u201cImport\u201d and pick your packing sheet (.xlsx or .csv).')
       + '</td></tr></tbody>';
     return;
   }
   if ($('pkTable').classList) $('pkTable').classList.toggle('pk-cards', (typeof mobOn === 'function' && mobOn()));
-  $('pkTable').innerHTML = ((typeof mobOn === 'function' && mobOn()) ? '' : head) + '<tbody>' + rows.map(p => {
+  $('pkTable').innerHTML = ((typeof mobOn === 'function' && mobOn()) ? '' : head) + '<tbody>' + waiting.map(([id, l]) => pkWaitingRow(id, l)).join('') + rows.map(p => {
     const t = pkTotals(p);
     const box = (f, v, w, ph) => `<input class="pkCell" data-id="${esc(p.id)}" data-f="${f}"`
       + ` value="${esc(v || '')}" placeholder="${ph || '\u2014'}" style="width:${w};padding:3px 6px;font-size:12px">`;
     /* ON A PHONE, A CARD PER LIST (core/mobile.js, 2026-10-16): the same boxes, saved as they are typed, and the same
      * buttons \u2014 so the wiring below serves both. */
     if ((typeof mobOn === 'function' && mobOn())) return `<tr><td class="pk-mc">
-      <div class="pk-mc-top">${box('title', p.title, '100%', '(untitled)')}
-        <select class="pkCell" data-id="${esc(p.id)}" data-f="status">`
-        + Object.entries(PK_STATUS).map(([k, lbl]) =>
-            `<option value="${k}"${(p.status || 'progress') === k ? ' selected' : ''}>${lbl}</option>`).join('')
-        + `</select></div>
+      <div class="pk-mc-top">${box('title', p.title, '100%', '(untitled)')}${p.status === 'done' ? '<span class="pk-shipped">Shipped</span>' : ''}</div>
       <div class="pk-mc-figs"><span><b>${t.boxes}</b> boxes</span><span><b>${t.qty.toLocaleString('en-US')}</b> pcs</span>
         <span><b>${t.net.toFixed(2)}</b> kg net</span><span class="muted">${esc((p.by || '').split('@')[0])}</span></div>
       <div class="pk-mc-row">
@@ -14511,6 +14596,7 @@ function renderPack() {
       </div>
       <div class="pk-mc-acts">
         <button class="pkOpen" data-id="${esc(p.id)}">Open</button>
+        ${pkShipCell(p, false)}
         <button class="ghost pkPrint" data-id="${esc(p.id)}">Packing list</button>
         <button class="ghost pkLbl" data-id="${esc(p.id)}">Labels</button>
         <button class="ghost pkAmz" data-id="${esc(p.id)}">FBA file</button>
@@ -14523,17 +14609,13 @@ function renderPack() {
       <td style="padding:2px 4px">${box('title', p.title, '210px', '(untitled)')}
         <div class="muted" style="font-size:11px">${esc(p.updatedBy || p.by || '')}</div></td>
       <td style="padding:2px 4px">${box('account', p.account, '150px')}</td>
-      <td style="padding:2px 4px"><select class="pkCell" data-id="${esc(p.id)}" data-f="status"
-        style="width:118px;padding:3px 6px;font-size:12px">`
-        + Object.entries(PK_STATUS).map(([k, lbl]) =>
-            `<option value="${k}"${(p.status || 'progress') === k ? ' selected' : ''}>${lbl}</option>`).join('')
-        + `</select></td>
       <td class="num">${t.boxes}</td>
       <td class="num">${t.qty.toLocaleString('en-US')}</td>
       <td class="num">${t.net.toFixed(2)}</td>
       <td>${esc((p.by || '').split('@')[0])}</td>
       <td style="white-space:nowrap">
         <button class="ghost pkOpen"  data-id="${esc(p.id)}" style="width:auto;padding:2px 8px;font-size:11.5px">Open</button>
+        ${pkShipCell(p, true)}
         <button class="ghost pkPrint" data-id="${esc(p.id)}" style="width:auto;padding:2px 8px;font-size:11.5px">Packing list</button>
         <button class="ghost pkLbl"   data-id="${esc(p.id)}" style="width:auto;padding:2px 8px;font-size:11.5px">Labels</button>
         <button class="ghost pkAmz"   data-id="${esc(p.id)}" style="width:auto;padding:2px 8px;font-size:11.5px"
@@ -14555,13 +14637,17 @@ function renderPack() {
     };
   });
   $('pkTable').querySelectorAll('.pkOpen').forEach(b => b.onclick = () => pkOpen(b.dataset.id));
+  $('pkTable').querySelectorAll('.pkShip').forEach(b => b.onclick = () => pkShip(b.dataset.id));
+  $('pkTable').querySelectorAll('.pkScan').forEach(b => b.onclick = () => pkvOpenFbaList(b.dataset.lid).catch(e => pkMsg('Scan to pack could not start: ' + (e.message || e), true)));
+  $('pkTable').querySelectorAll('.pkShipAll').forEach(b => b.onclick = () => fblvShipAllOpen(b.dataset.lid));
+  $('pkTable').querySelectorAll('.pkCancelList').forEach(b => b.onclick = () => FBLV_ACTIONS.cancel(b.dataset.lid));
   $('pkTable').querySelectorAll('.pkPrint').forEach(b => b.onclick = () => pkPrintList(PK.find(x => x.id === b.dataset.id)));
   $('pkTable').querySelectorAll('.pkLbl').forEach(b => b.onclick = () => pkLabelsAsk(PK.find(x => x.id === b.dataset.id)));
   $('pkTable').querySelectorAll('.pkAmz').forEach(b => b.onclick = () => pkAmzAsk(b.dataset.id));
   $('pkTable').querySelectorAll('.pkDel').forEach(b => b.onclick = () => pkDelete(b.dataset.id));
 
   const t = rows.reduce((a, p) => { const x = pkTotals(p); a.b += x.boxes; a.q += x.qty; a.n += x.net; return a; }, { b: 0, q: 0, n: 0 });
-  pkMsg(`${rows.length} list(s) of ${PK.length} \u00b7 ${t.b} boxes \u00b7 ${t.q.toLocaleString('en-US')} pcs \u00b7 ${t.n.toFixed(2)} kg net`);
+  pkMsg((waiting.length ? `${waiting.length} FBA list(s) not scanned yet \u00b7 ` : '') + `${rows.length} list(s) of ${PK.length} \u00b7 ${t.b} boxes \u00b7 ${t.q.toLocaleString('en-US')} pcs \u00b7 ${t.n.toFixed(2)} kg net`);
 }
 
 /* ============================== FILE: src/app/replenishment/fba-box-template.js ============================== */
@@ -17380,7 +17466,7 @@ async function pksClose() {
   pksEnd();
   pkMsg(PKS.err ? `${PKS.p.title}: closed with scans kept on this phone — open it again here when the network is back to save them.` : `Scanned list saved: ${PKS.p.title} — open it to add sizes and weights, then Packing list / Labels / FBA file as usual.`);
 }
-$("pkScanBtn").onclick = () => pksOpen().catch((e) => pkMsg("Scan to pack could not start: " + (e.message || e), true));
+$("pkScanBtn").onclick = () => (typeof pkScanPress === 'function' ? pkScanPress() : pksOpen()).catch((e) => pkMsg("Scan to pack could not start: " + (e.message || e), true));
 
 // Picture zoom (16 Oct, not live yet). Hold a finger on a product picture, or hover with a mouse, and a magnified
 // window pops out above it and follows the finger. Lifting the finger closes it. Loaded after scan-to-pack.js;
@@ -30371,7 +30457,9 @@ function fgiOutOrders(sku, type, taken) {
   });
   if (ext.size) (FGI.rows || []).forEach(r => { if (r && obUC(r.sku) === s) fgiOutParts(r).forEach(p => { const e = ext.get(p.orderNo); if (e) e.out += p.sign * p.qty; }); });
   ext.forEach((e, no) => { const store = e.in - e.out - (t.get(no) || 0); if (store > 0) out.push({ orderNo: no, store, ms: e.ms, rank: 1, ext: true }); });
-  return out.sort((a, b) => a.rank - b.rank || a.ms - b.ms);
+  /* ISSUE OUT IS FOR SHOPIFY, B2B AND EXTERNAL (ETSY…) ORDERS ONLY (Umesh, 16 Dec): an Amazon order leaves by an FBA list, the packing
+   * list or the scanner, so an issue never offers it and Auto never takes pieces for it. */
+  return out.filter(x => type !== 'ISSUE' || ordSrcOf(x.orderNo) !== 'AMZ').sort((a, b) => a.rank - b.rank || a.ms - b.ms);
 }
 /** Deal `qty` pieces to those orders — the picked one first, then the rest in their turn. What no order holds
  *  (opening stock, pieces received beyond every order) is `loose`. */
@@ -42713,7 +42801,7 @@ function flowFgAcceptOpen(key) {
   if (!can) return flowFgSay('Nothing of that line is waiting any more — press Refresh.', true);
   ptOpenDialog({
     title: `Accept into Finished Goods — ${x.r.orderNo} · ${obUC(x.r.sku)}${x.r.__t ? ' (TEST)' : ''}`,
-    subtitle: `${nf(can)} passed QC and are not in India stock yet.${x.r.__t ? ' TEST order: it goes into the India store as a TEST entry, and "delete test" takes it out again.' : ''}`,
+    subtitle: `${nf(can)} passed QC and are not in India stock yet. Ordered ${nf(+x.r.qty || 0)} · received so far ${nf(x.s.india || 0)} · ${nf(Math.max(0, (+x.r.qty || 0) - (x.s.india || 0)))} still to receive. Counting in fewer is fine — the rest stays waiting.${x.r.__t ?' TEST order: it goes into the India store as a TEST entry, and "delete test" takes it out again.' : ''}`,
     html: `<div class="ptgrid" style="grid-template-columns:1fr 2fr"><label>Pieces counted in<input id="flfP" type="number" step="1" min="1" value="${can}"></label><label>Note<input id="flfN"></label></div>`,
     memory: 'fgAccept',  // my previous entry in grey (core/form-memory.js)
     saveLabel: 'Accept',
@@ -42747,7 +42835,8 @@ async function flowFgAccept(x, n, note) {
   if (x.r.__t) { const o = FLOW.test[x.r.orderNo]; const t = Object.assign({}, o.lines[sku], { fgIn: patch[`pt_flowTest/${x.r.orderNo}/lines/${sku}/fgIn`] });
     FLOW.test = Object.assign({}, FLOW.test, { [x.r.orderNo]: Object.assign({}, o, { lines: Object.assign({}, o.lines, { [sku]: t }) }) }); }
   FLOW.fg = Object.assign({}, FLOW.fg, { [id]: log });
-  flowFgAfter(); flowFgSay(`${nf(n)} of ${sku} (${x.r.orderNo}) accepted into Finished Goods — India stock${x.r.__t ? ' (TEST entry: Every movement shows it, Received from QC (Production flow); delete test takes it out)' : ''}.`);
+  const orderedQty = +x.r.qty || 0, leftAfter = Math.max(0, orderedQty - (+x.s.india || 0) - n);
+  flowFgAfter(); flowFgSay(`${nf(n)} of ${sku} (${x.r.orderNo}) accepted into Finished Goods — India stock${orderedQty ? ` · ${nf(leftAfter)} of ${nf(orderedQty)} still to receive${leftAfter ? ' (partial)' : ' (complete)'}` : ''}${x.r.__t ? ' (TEST entry: Every movement shows it, Received from QC (Production flow); delete test takes it out)' : ''}.`);
   return '';
 }
 /** Reject — with why. The QC pass is taken back on the karigar's Job Work entries it was given on, newest first, so the
@@ -42819,8 +42908,8 @@ function flowFgRender() {
     (flowQcLine(r).rows || []).forEach(c => { if (!(+c.ok > 0)) return; const d = ptIsoDate(c.date) || String(c.addedAt || '').slice(0, 10); if (d) m.set(d, (m.get(d) || 0) + (+c.ok || 0)); });
     return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0])); };
   const dmy = iso => { const p = String(iso).split('-'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : iso; };
-  const head = ['Order', 'Sent on', 'SKU', 'Image', 'Qty', 'QC passed', 'Accepted so far', 'To accept', 'Earlier', ''];
-  $('fgTable').innerHTML = '<thead><tr>' + head.map((h, i) => `<th${i === 0 ? ' class="frz"' : i >= 4 && i <= 7 ? ' class="num"' : ''}>${h}</th>`).join('') + '</tr></thead><tbody>'
+  const head = ['Order', 'Sent on', 'SKU', 'Image', 'Qty', 'QC passed', 'Accepted so far', 'To accept', 'Left to receive', 'Earlier', ''];
+  $('fgTable').innerHTML = '<thead><tr>' + head.map((h, i) => `<th${i === 0 ? ' class="frz"' : i >= 4 && i <= 8 ? ' class="num"' : ''}>${h}</th>`).join('') + '</tr></thead><tbody>'
     + (rows.map(x => { const n = flowFgToAccept(x.r, x.s), log = flowFgOf(x.r).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
       const so = sentOn(x.r);
       return `<tr><td class="frz" style="text-align:left"><b>${esc(x.r.orderNo)}</b>${x.r.__t ? ' <span class="navbadge" style="background:#7c3aed;position:static">TEST</span>' : ''}</td>
@@ -42828,6 +42917,7 @@ function flowFgRender() {
         <td style="text-align:left;font-family:ui-monospace,monospace">${esc(obUC(x.r.sku))}<div class="muted" style="font-family:inherit;font-size:11px">${esc([x.r.subtype, x.r.color, x.r.size].filter(Boolean).join(' · '))}</div></td>
         <td>${pic(x.r.sku)}</td><td class="num">${nf(+x.r.qty || 0)}</td><td class="num">${nf(x.s.made)}</td><td class="num">${nf(x.s.india)}</td>
         <td class="num" style="font-weight:700;color:#166534">${nf(n)}</td>
+        <td class="num">${(() => { const q = +x.r.qty || 0, left = Math.max(0, q - (+x.s.india || 0)); return q ? `<b>${nf(left)}</b>${(+x.s.india || 0) > 0 && left > 0 ? ' <span class="pill pill-low">partial</span>' : ''}` : '<span class="muted">—</span>'; })()}</td>
         <td style="text-align:left;font-size:11px;white-space:normal;max-width:240px">${log.slice(0, 4).map(h => h.status === 'rejected'
           ? `<div style="color:#b91c1c">${esc(String(h.at || '').slice(0, 10))} · ${nf(h.pcs)} rejected — ${esc(h.why || '')}</div>`
           : `<div class="muted">${esc(String(h.at || '').slice(0, 10))} · ${nf(h.pcs)} accepted${h.by ? ' · ' + esc(String(h.by).split('@')[0]) : ''}</div>`).join('') || '<span class="muted">—</span>'}</td>
@@ -42835,6 +42925,35 @@ function flowFgRender() {
           <button class="ghost" data-flfgr="${esc(x.s.key)}" style="padding:3px 10px;font-size:12px;color:#b91c1c">Reject</button>` : '<span class="muted">—</span>'}</td></tr>`; }).join('')
       || `<tr><td colspan="${head.length}" class="muted" style="padding:14px">Nothing from QC waiting to be accepted.</td></tr>`) + '</tbody>';
   flowFgSay(`${nf(rows.length)} line(s), ${nf(pcs)} piece(s) passed QC and not in India stock yet — Accept counts them into the India store, Reject sends them back to Quality Control · ${flowPhaseTxt()}`);
+}
+/** WAITING TO BE COUNTED IN = pieces the Finished Goods team rejected from QC (Umesh, 16 Dec: "rejected pieces which came from QC, we
+ *  did not accept them, and they are in production"). Table rows, one per order + SKU, from the Reject log (pt_flowFgSend). Still out =
+ *  ordered − passed QC (made): the pieces that have not passed QC again. Read-only; they come back through QC → From QC — to accept.
+ *  Never throws: a failure is a console line and no rows, so the old list under it still draws. cols: the table's column count. */
+function flowFgRejectedRows(cols) {
+  try {
+    if (!FLOW_ON || !FLOW.ppc || !FLOW.fg) return '';
+    const by = new Map();
+    Object.values(FLOW.fg).forEach(h => {
+      if (!h || h.status !== 'rejected') return;
+      const k = obUC(h.orderNo) + '|' + obUC(h.sku), e = by.get(k) || { orderNo: h.orderNo, sku: obUC(h.sku), pcs: 0, at: '', why: '', by: '' };
+      e.pcs += +h.pcs || 0;
+      if (String(h.at || '') >= e.at) { e.at = String(h.at || ''); e.why = h.why || ''; e.by = h.by || ''; }
+      by.set(k, e);
+    });
+    const lines = [...by.values()].map(e => {
+      const x = flowRows().find(y => obUC(y.r.orderNo) === obUC(e.orderNo) && obUC(y.r.sku) === e.sku);
+      const qty = x ? +x.r.qty || 0 : 0, made = x ? +x.s.made || 0 : 0;
+      return Object.assign(e, { x, still: x ? Math.max(0, Math.min(e.pcs, qty - made)) : 0 });
+    }).filter(e => e.x && e.still > 0).sort((a, b) => b.at.localeCompare(a.at));
+    if (!lines.length) return '';
+    const day = iso => { const p = String(iso).slice(0, 10).split('-'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : ''; };
+    return `<tr><td colspan="${cols}" style="text-align:left;font-weight:700;padding:10px 12px;background:var(--hover,#f1f5f9)">Rejected from QC — back in production (${nf(lines.length)} line${lines.length > 1 ? 's' : ''}, ${nf(lines.reduce((t, e) => t + e.still, 0))} piece(s) still to pass QC again)</td></tr>`
+      + lines.map(e => `<tr><td class="frz" style="text-align:left">${esc(day(e.at))}</td><td style="font-family:ui-monospace,monospace;text-align:left">${esc(e.sku)}<div class="muted" style="font-family:inherit;font-size:11px">${esc(e.orderNo)}</div></td>`
+        + `<td>${typeof ptImgInner === 'function' ? ptImgInner(e.sku, 34) : ''}</td><td style="text-align:left;font-size:11.5px">${esc([e.x.r.subtype, e.x.r.color, e.x.r.size].filter(Boolean).join(' · '))}</td>`
+        + `<td class="num" style="font-weight:700;color:#b91c1c">${nf(e.still)}</td><td>${esc(String(e.by).split('@')[0])}</td><td style="text-align:left;font-size:11.5px" class="muted">${esc(e.why)}</td>`
+        + '<td><span class="pill pill-low">in production</span></td></tr>').join('');
+  } catch (err) { console.warn('Waiting to be counted in: the rejected pieces could not be listed:', err && err.message || err); return ''; }
 }
 /** The count on the Finished Goods screen — only where the flow is switched on. */
 function flowFgBadge() {
@@ -67292,6 +67411,7 @@ function renderFgi() {
   $('fgOpening').classList.toggle('hide', !fgiCanEdit());
   fgiPickCount();
   if (typeof fblvPickCount === 'function') fblvPickCount();
+  if (typeof fgsSync === 'function') fgsSync();
   /* Cards are drawn by the India Store and the waiting list only; every other view is a table, on a phone too. */
   if ($('fgTable').classList) $('fgTable').classList.remove('fg-cards');
   if (view === 'ledger') return fgiRenderLedger();
@@ -67452,17 +67572,22 @@ function fgiRenderStock(stock) {
     .filter(r => !q || fgiMatches(r, q))
     /* A SKU with a photoshoot request waiting comes first, so the store sees it (Ravi, 11 Dec). */
     .sort((a, b) => (typeof shrAskedFirst === 'function' ? shrAskedFirst(a, b) : 0) || b.current - a.current || a.sku.localeCompare(b.sku));
-  const rows = alloc ? fgaListRows(listed) : listed;
+  let rows = alloc ? fgaListRows(listed) : listed;
+  /* The Send to FBA tab lists only SKUs with an FBA need, for the account picked (fg-send-fba.js). */
+  const sendTab = alloc && typeof fgsTab === 'function' && fgsTab();
+  if (sendTab) rows = fgsRows(rows);
   FGI.shown = rows;
   const sought = alloc ? fgaSearchNote($('fgQ').value, rows, records) : '';
 
   ptFillSelect('fgBrand', [...new Set([...stock.values()].map(b => String(fgiMaster(b.sku).brand || '').trim()).filter(Boolean))]
     .sort().map(b => [b, b]), 'All brands');
 
-  if (typeof fgtStockTab === 'function' && fgtStockTab()) fgtDrawList(rows, sought);
+  if (sendTab) fgsDrawList(rows, sought);
+  else if (typeof fgtStockTab === 'function' && fgtStockTab()) fgtDrawList(rows, sought);
   else fgiDrawList(rows, alloc, sought);
   fgiStockNote(rows, onlyStock, alloc);
   if (sought) $('fgMsg').textContent = sought + ' · ' + $('fgMsg').textContent;
+  if (sendTab) fgsNote(rows);
   ptImgFill(rows.slice(0, 600).map(r => r.sku), false, ptImgPatch);
 }
 
@@ -67566,7 +67691,9 @@ function fgiRenderPending() {
     .map((h, i) => `<th${i === 0 ? ' class="frz"' : (i === 4 ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead>';
   /* On a phone, a card per transfer with its Count it in button (core/mobile.js). */
   if ($('fgTable').classList) $('fgTable').classList.toggle('fg-cards', (typeof mobOn === 'function' && mobOn()));
-  if ((typeof mobOn === 'function' && mobOn())) $('fgTable').innerHTML = '<tbody>' + (rows.length ? rows.map(r => '<tr><td class="fg-mc">'
+  /* The rejected-from-QC pieces come first: that is what "Waiting to be counted in" now means (flow-qcfg.js). Empty off the flow. */
+  const rej = typeof flowFgRejectedRows === 'function' ? flowFgRejectedRows(8) : '';
+  if ((typeof mobOn === 'function' && mobOn())) $('fgTable').innerHTML = '<tbody>' + rej + (rows.length ? rows.map(r => '<tr><td class="fg-mc">'
     + '<span></span>'
     + `<div class="fg-mc-img" data-img="${esc(obUC(r.sku))}" data-imgpx="64">${ptImgInner(r.sku, 64)}</div>`
     + `<div class="fg-mc-main"><div class="fg-mc-sku">${esc(r.sku)}</div>`
@@ -67575,8 +67702,8 @@ function fgiRenderPending() {
       + (r.remarks ? `<div class="fg-mc-what">${esc(r.remarks)}</div>` : '') + '</div>'
     + `<div class="fg-mc-qty">${nf(fgiNum(r.qty))}<small>pcs sent</small></div>`
     + (fgiCanEdit() ? `<div class="fg-mc-acts"><button data-fgrcv="${esc(r._id || r.id)}">Count it in</button></div>` : '')
-    + '</td></tr>').join('') : '<tr><td class="muted" style="padding:16px">Nothing is waiting to be counted in.</td></tr>') + '</tbody>';
-  else $('fgTable').innerHTML = head + '<tbody>' + (rows.length ? rows.map(r => '<tr>'
+    + '</td></tr>').join('') : (rej ? '' : '<tr><td class="muted" style="padding:16px">Nothing is waiting to be counted in.</td></tr>')) + '</tbody>';
+  else $('fgTable').innerHTML = head + '<tbody>' + rej + (rows.length ? rows.map(r => '<tr>'
     + `<td class="frz">${esc(String(r.createdAt || '').slice(0, 16).replace('T', ' '))}</td>`
     + `<td style="font-family:ui-monospace,monospace;text-align:left">${esc(r.sku)}</td>`
     + ptImgCell(r.sku)
@@ -67585,7 +67712,7 @@ function fgiRenderPending() {
     + `<td>${esc(String(r.createdBy || '').split('@')[0])}</td>`
     + `<td style="text-align:left;font-size:11.5px" class="muted">${esc(r.remarks)}</td>`
     + `<td>${fgiCanEdit() ? `<button data-fgrcv="${esc(r._id || r.id)}" style="padding:3px 9px;font-size:12px">Count it in</button>` : ''}</td>`
-    + '</tr>').join('') : '<tr><td colspan="8" class="muted" style="padding:16px">Nothing is waiting to be counted in.</td></tr>') + '</tbody>';
+    + '</tr>').join('') : (rej ? '' : '<tr><td colspan="8" class="muted" style="padding:16px">Nothing is waiting to be counted in.</td></tr>')) + '</tbody>';
   $('fgMsg').className = 'muted';
   $('fgMsg').textContent = rows.length
     ? `${nf(rows.length)} transfer(s) sent from press and not yet counted into the store. Until they are, they are not stock.`
@@ -71610,6 +71737,45 @@ function fgiFbaAcctFor(sku) {
   return '';
 }
 
+/** SKUs that have pieces in the store for a Shopify, B2B or external (Etsy…) order — what an Issue offers (Umesh, 16 Dec: no Amazon
+ *  orders on Issue). Null when the order book is not in memory, so the box then offers every SKU rather than none. */
+function fgiIssueSkus() {
+  try {
+    const set = new Set(), lines = typeof ordLines === 'function' ? ordLines() : [];
+    lines.forEach(r => { if (!r || !r.sku || ordSrcOf(r.orderNo) === 'AMZ') return; const e = ordFgAt(r.orderNo, r.sku); if (e && e.store > 0) set.add(obUC(r.sku)); });
+    (FGI.rows || []).forEach(r => { if (r && r.txnType === 'RECEIVE' && r.orderSource === 'external' && r.orderNo) set.add(obUC(r.sku)); });
+    return set.size ? set : null;
+  } catch (e) { console.warn('Issue: the SKUs with orders could not be listed, so every SKU is offered:', e && e.message || e); return null; }
+}
+const fgiMasterText = r => [r.articleType, r.subtype, r.color, r.size, r.brand].filter(Boolean).join(' · ');
+/** The datalist options of the SKU box: every SKU, or for an Issue only those with a non-Amazon order. The description is the label,
+ *  so a browser matches what is typed against the article's name too. */
+function fgiSkuOptionsHtml(type) {
+  const only = type === 'ISSUE' ? fgiIssueSkus() : null;
+  return (PTG.mdb || []).filter(r => r && (!only || only.has(obUC(r.sku)))).slice(0, 4000).map(r =>
+    `<option value="${esc(obUC(r.sku))}">${esc(fgiMasterText(r))}</option>`).join('');
+}
+/** SKUs whose article name holds every word typed (SKU, type, subtype, colour, size, brand). An Issue looks among the SKUs it offers. */
+function fgiSkuFind(raw, type) {
+  const words = String(raw || '').toLowerCase().split(/[\s·,]+/).filter(Boolean);
+  if (!words.length || String(raw).trim().length < 2) return [];
+  const only = type === 'ISSUE' ? fgiIssueSkus() : null;
+  return (PTG.mdb || []).filter(r => r && r.sku && (!only || only.has(obUC(r.sku)))
+    && words.every(w => (obUC(r.sku) + ' ' + fgiMasterText(r)).toLowerCase().includes(w))).map(r => obUC(r.sku)).slice(0, 40);
+}
+/** The names the Issued to / Received from box offers. An Issue offers the people it was issued to before and the saved recipients. */
+const fgiWhoOptionsHtml = type => [...new Set((type === 'ISSUE' ? fgiSeen('issuedFor') : fgiSeen('issuedFor').concat(fgiSeen('receivedFrom')))
+  .concat(FGI.recips || []))].sort().map(r => `<option value="${esc(r)}">`).join('');
+/** A new "Issued to" name is kept in the recipients register, so the next entry suggests it. Never stops the entry that is saved. */
+async function fgiRecipSave(name) {
+  const n = String(name || '').trim();
+  if (!n || (FGI.recips || []).some(x => String(x).toLowerCase() === n.toLowerCase())) return;
+  try {
+    await ptPut('pt_issueRecipients/rcp_' + n.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 40), { name: n, active: true, addedBy: ME.email, addedAt: new Date().toISOString() });
+    FGI.recips = (FGI.recips || []).concat(n).sort();
+  } catch (e) { console.warn('Issued to: the new name could not be kept for next time (the entry itself is saved):', e && e.message || e); }
+}
+
 /** Everything anyone has typed into these boxes before, so the second entry is a pick, not a retype. */
 const fgiSeen = field => [...new Set((FGI.rows || []).map(r => String((r && r[field]) || '').trim()).filter(Boolean))].sort();
 
@@ -71627,9 +71793,9 @@ function fgiEntryOpen(type, sku) {
           `<option value="${t}"${t === type ? ' selected' : ''}>${esc(FGI_KINDS[t].label)}</option>`).join('')}</select></label>
         <label>Date<input id="fgmDate" type="date" value="${esc(dToday())}"></label>
         <label style="grid-column:1/-1"><span>SKU <b style="color:var(--bad)">*</b></span><input id="fgmSku" list="fgmSkuList" value="${esc(sku ? obUC(sku) : '')}"
-          placeholder="type or pick" style="font-family:ui-monospace,monospace;text-transform:uppercase">
-          <datalist id="fgmSkuList">${(PTG.mdb || []).slice(0, 4000).map(r =>
-            `<option value="${esc(obUC(r.sku))}">${esc([r.articleType, r.color, r.size].filter(Boolean).join(' · '))}</option>`).join('')}</datalist></label>
+          placeholder="type the SKU or the article name" autocomplete="off" style="font-family:ui-monospace,monospace;text-transform:uppercase">
+          <datalist id="fgmSkuList">${fgiSkuOptionsHtml(type)}</datalist></label>
+        <div id="fgmSkuPick" class="hide" style="grid-column:1/-1;font-size:12.5px"></div>
         <div id="fgmOrdWrap" style="grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;
           padding:10px;border:1px solid var(--line);border-radius:10px">
           <label><span>Order from <b style="color:var(--bad)">*</b></span><select id="fgmOrdSrc">
@@ -71660,9 +71826,7 @@ function fgiEntryOpen(type, sku) {
         </div>
         <label><span>Pieces <b style="color:var(--bad)">*</b></span><input id="fgmQty" type="number" min="1" step="1"></label>
         <label id="fgmWhoWrap"><span><span id="fgmWhoLbl">${esc(k.who)}</span> <b style="color:var(--bad)">*</b></span><input id="fgmWho" type="text"
-          list="fgmWhoList" placeholder="a name"><datalist id="fgmWhoList">${
-            [...new Set(fgiSeen('issuedFor').concat(fgiSeen('receivedFrom')).concat(FGI.recips || []))]
-              .map(r => `<option value="${esc(r)}">`).join('')}</datalist>
+          list="fgmWhoList" placeholder="a name" autocomplete="off"><datalist id="fgmWhoList">${fgiWhoOptionsHtml(type)}</datalist>
           <select id="fgmFbaAcct" class="hide">${['', ...FGI_FBA_ACCOUNTS].map(a => `<option value="${esc(a)}">${esc(a || '— pick the account —')}</option>`).join('')}</select></label>
         <label><span id="fgmReasonLbl">Reason</span><input id="fgmReason" type="text" list="fgmReasonList" placeholder="why">
           <datalist id="fgmReasonList">${fgiSeen('reason').map(r => `<option value="${esc(r)}">`).join('')}</datalist>
@@ -71679,6 +71843,26 @@ function fgiEntryOpen(type, sku) {
   const info = () => {
     const s = obUC($('fgmSku').value), el = $('fgmInfo'), t = $('fgmType').value;
     $('fgmWhoLbl').textContent = (FGI_KINDS[t] || FGI_KINDS.RECEIVE).who;
+    /* The suggestions follow the type: an Issue offers only SKUs with a Shopify / B2B / external order, and the people issued to. */
+    if (info.lastType !== t) {
+      info.lastType = t;
+      if ($('fgmSkuList')) $('fgmSkuList').innerHTML = fgiSkuOptionsHtml(t);
+      if ($('fgmWhoList')) $('fgmWhoList').innerHTML = fgiWhoOptionsHtml(t);
+      if ($('fgmWho')) $('fgmWho').placeholder = t === 'ISSUE' ? 'type a name, or pick one from the shipping team' : 'a name';
+      if ($('fgmOutWrap') && $('fgmOutWrap').style) $('fgmOutWrap').style.order = t === 'ISSUE' ? '9' : '';   // the main boxes first, the order box after them
+    }
+    /* An article name typed in the SKU box: the SKUs it matches, one click each. */
+    const rawSku = String($('fgmSku').value || '').trim();
+    const inMaster = (PTG.mdb || []).some(r => r && obUC(r.sku) === s);
+    const found = rawSku && !inMaster ? fgiSkuFind(rawSku, t) : [];
+    const pickBox = $('fgmSkuPick');
+    if (pickBox) {
+      pickBox.classList.toggle('hide', !found.length);
+      pickBox.innerHTML = found.length ? `${nf(found.length)} article(s) match — pick one: `
+        + found.slice(0, 8).map(k => { const m = fgiMaster(k); return `<button type="button" class="ghost" data-fgsku="${esc(k)}" style="padding:2px 8px;font-size:12px;margin:2px 4px 2px 0" title="${esc(fgiMasterText(m))}">`
+          + `${esc(k)} · ${esc([m.subtype || m.articleType, m.color, m.size].filter(Boolean).join(' · '))}</button>`; }).join('')
+        + (found.length > 8 ? ` … and ${nf(found.length - 8)} more — type more of the name` : '') : '';
+    }
     /* SEND TO FBA (Ravi, 15 Sept): the account is Ridhi FBA or CPC FBA, picked, and filled from the SKU's
      * brand; "Reason" becomes "Handover to" — the person the pieces were handed to. */
     const fbaT = t === 'FBA';
@@ -71724,7 +71908,10 @@ function fgiEntryOpen(type, sku) {
     if ($('fgmOrd')) $('fgmOrd').placeholder = src === 'external' ? "the customer's or platform's order number" : 'pick from the list';
     if (!s) { el.className = 'muted'; el.textContent = ''; return; }
     const m = (PTG.mdb || []).find(r => r && obUC(r.sku) === s);
-    if (!m) { el.className = 'err'; el.textContent = s + ' is not in the master database.'; return; }
+    if (!m) {
+      if (found.length) { el.className = 'muted'; el.textContent = 'Pick the article from the list under the SKU box.'; return; }
+      el.className = 'err'; el.textContent = s + ' is not in the master database' + (t === 'ISSUE' ? ' — or has no Shopify / B2B / external order with pieces in the store.' : '.'); return;
+    }
     const b = fgiOf(s);
     el.className = 'muted';
     el.textContent = [m.articleType, m.subtype, m.color, m.size].filter(Boolean).join(' · ')
@@ -71764,6 +71951,17 @@ function fgiEntryOpen(type, sku) {
     else if (az.st !== 'unknown') el.textContent += ' · Amazon: ' + LST_PILL[az.st][1].toLowerCase();
   };
   $('fgmSku').addEventListener('input', info);
+  /* Fewer clicks: a picked SKU moves on to Pieces; an article name that matches one SKU only is taken as that SKU. */
+  if ($('fgmSkuPick')) $('fgmSkuPick').addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-fgsku]'); if (!b) return;
+    $('fgmSku').value = b.getAttribute('data-fgsku'); info(); if ($('fgmQty')) $('fgmQty').focus();
+  });
+  $('fgmSku').addEventListener('change', () => {
+    const raw = $('fgmSku').value;
+    if ((PTG.mdb || []).some(r => r && obUC(r.sku) === obUC(raw))) { if ($('fgmQty') && !$('fgmQty').value) $('fgmQty').focus(); return; }
+    const one = fgiSkuFind(raw, $('fgmType').value);
+    if (one.length === 1) { $('fgmSku').value = one[0]; info(); if ($('fgmQty')) $('fgmQty').focus(); }
+  });
   $('fgmType').addEventListener('change', info);
   if ($('fgmOrd')) $('fgmOrd').addEventListener('input', () => { if ($('fgmOrd').dataset) $('fgmOrd').dataset.auto = ''; info(); });
   if ($('fgmOrdQty')) $('fgmOrdQty').addEventListener('click', e => {
@@ -71799,6 +71997,7 @@ function fgiEntryOpen(type, sku) {
     info();
   });
   info();
+  if (typeof setTimeout === 'function') setTimeout(() => { const f = $(sku ? 'fgmQty' : 'fgmSku'); if (f && f.focus) f.focus(); }, 60);   // start typing at once
 }
 
 /**
@@ -71807,8 +72006,16 @@ function fgiEntryOpen(type, sku) {
  * emptied twice by two rows that each see the whole shelf.
  */
 function fgiOutCheck(sku, qty, type, already) {
-  const took = already || 0, have = fgiOf(sku).current - took;
+  /* Pieces scanned on an FBA list stay In Stock until it ships, but they are spoken for: an issue (Shopify, B2B, Etsy) may not take them
+   * (Umesh, 16 Dec). Shipping that list itself (type FBA) is the one thing that may. */
+  let scanned = 0;
+  if (type === 'ISSUE' && typeof shpListsOn === 'function' && shpListsOn() && typeof fblShowing === 'function') {
+    try { scanned = (fblShowing(fblLists())[shpHoldKey(sku)] || {}).packed || 0; }
+    catch (e) { console.warn('Issue: the scanned pieces could not be counted; the stock shown is used:', e && e.message || e); }
+  }
+  const took = already || 0, have = fgiOf(sku).current - took - scanned;
   if (qty > have) return `You don't have enough stock — ${sku} has ${nf(Math.max(0, have))} piece(s) in the India Store`
+    + (scanned ? ` free (${nf(scanned)} more are scanned for an FBA list, not shipped yet)` : '')
     + (took ? ` after the ${nf(took)} the rows above take` : '')
     + ` and this ${type === 'FBA' ? 'dispatch' : 'issue'} asks for ${nf(qty)}.`;
   if (type === 'FBA' && typeof shpHoldOn === 'function' && shpHoldOn()) return fgiHoldRefusal([{ sku, qty, current: have }]);
@@ -71876,7 +72083,13 @@ async function fgiEntrySave() {
   /* Said first, so nothing else is asked of an entry that cannot be saved. */
   const byList = typeof fgiNewTypeWhy === 'function' ? fgiNewTypeWhy(type) : '';
   if (byList) return byList;
-  const sku = obUC(($('fgmSku') || {}).value);
+  let sku = obUC(($('fgmSku') || {}).value);
+  /* An article name that fits one SKU only is that SKU; one that fits several has to be picked (the box under the SKU shows them). */
+  if (sku && !(PTG.mdb || []).some(r => r && obUC(r.sku) === sku)) {
+    const f = fgiSkuFind(($('fgmSku') || {}).value, type);
+    if (f.length === 1) sku = f[0];
+    else if (f.length > 1) return `"${String(($('fgmSku') || {}).value).trim()}" fits ${nf(f.length)} articles — pick one from the list under the SKU box.`;
+  }
   const qty = fgigPieces(($('fgmQty') || {}).value);
   /* A drawn form has the account picker; for a dispatch that is where the name comes from. */
   const fbaForm = type === 'FBA' && !!$('fgmFbaAcct');
@@ -71974,6 +72187,7 @@ async function fgiEntrySave() {
     if (lost) return lost;
   } else await write();
   FGI.rows = (FGI.rows || []).concat(rec);
+  if (type === 'ISSUE' && typeof fgiRecipSave === 'function') fgiRecipSave(who);   // a new name is kept for next time; never stops this entry
   renderFgi();
   $('fgMsg').className = 'muted';
   $('fgMsg').textContent = `${nf(qty)} piece(s) of ${sku} ${type === 'FBA' ? 'sent to FBA' : (type === 'ISSUE' ? 'issued' : 'received')}`
@@ -72103,7 +72317,10 @@ function fgiRecvXlPlan(list, fileName) {
     else if (dateWhy) it.err = dateWhy;
     else if (!String(v.who || '').trim()) it.err = 'Say where these came from.';
     if (it.err) return it;
-    const o = fgiRecvOrderCheck(Object.assign({}, v, { qty }), batch);
+    /* An Excel receipt IS the QC-passed list (Umesh, 16 Dec): it counts straight into the store, with no accept step in
+     * From QC — so a Production flow order is let through here (flow: true). Fewer than the order is a partial receipt; the
+     * rest stays to receive. More than the order still needs its reason, as for any receipt. */
+    const o = fgiRecvOrderCheck(Object.assign({}, v, { qty, flow: true }), batch);
     if (o.err) { it.err = o.err; return it; }
     got.set(o.orderNo + '|' + v.sku, batch(o.orderNo, v.sku) + qty);
     /* The form's two same-day warnings, said on the row. Saving the file is the second press. */
@@ -72117,6 +72334,7 @@ function fgiRecvXlPlan(list, fileName) {
       orderNo: o.orderNo, orderSource: o.orderSource,
       ...(o.orderSource === 'external' ? { extOrderFrom: o.extFrom, ...(o.extQty ? { extOrderQty: o.extQty } : {}) } : {}),
       ...(o.overQty ? { overQty: o.overQty, overReason: o.overReason, overOrdered: o.overOrdered, overStatus: 'open' } : {}),
+      qcPassed: true,
       receivedFrom: who, remarks: String(v.remarks || '').trim(), source: 'excel: ' + (fileName || 'sheet'),
       createdAt: now, createdBy: ME.email };
     seenDay.push(it.rec);
@@ -76833,9 +77051,10 @@ function fgaShowLists(row, shares, showing = FGA_NO_LIST) {
   const { listed, ...rest } = shares;
   let left = listed;
   const take = wanted => { const n = Math.min(left, Math.max(0, wanted)); left -= n; return n; };
-  const packed = take(showing.packed);
+  /* Scanned pieces are not taken out of In Stock: they sit in their lane like the rest of the list until it ships (Umesh, 16 Dec). */
   const [air, sea, awd] = FGA_LANES.map((lane, i) => rest[lane] + take(showing.lanes[i]));
-  return { current: row.current - packed, dispatched: row.dispatched + packed, alloc: Object.assign({}, rest, { air, sea, awd }) };
+  const scanned = Math.min(showing.packed, air + sea + awd);
+  return { current: row.current, dispatched: row.dispatched, scanned, alloc: Object.assign({}, rest, { air, sea, awd }) };
 }
 /** The list's rows with their shares, and the New development pieces by FBA lane; new rows are returned. With FBA lists on,
  *  current is In Stock as shown (less pieces packed on lists) and dispatched is FBA Packed as shown. */
@@ -76849,6 +77068,8 @@ function fgaListRows(rows) {
   });
 }
 const fgaNum = n => (n ? nf(n) : '<span class="muted">—</span>');
+/** Under In Stock: pieces scanned on an FBA list but not shipped yet (still counted in the stock above). '' when none. */
+const fgaScannedNote = r => (r.scanned > 0 ? `<div style="font-size:11px;font-weight:600;color:var(--muted)" title="Scanned for an FBA list, not shipped yet — still in the stock above; they leave it when the list is shipped">Scanned - ${nf(r.scanned)}</div>` : '');
 /** Does this figure open the orders behind it? Only a Custom figure with pieces in it. */
 const fgaOpensOrders = (share, pieces) => share === 'custom' && pieces > 0;
 const fgaOrdersButton = (sku, inner) => `<button class="ghost" data-fgacustom="${esc(sku)}" title="See the orders these pieces are for"`
@@ -76868,7 +77089,7 @@ const fgaShown = (r, share) => (share === 'photo' && typeof shrOn === 'function'
 function fgaCells(r) {
   const tone = r.current > 0 ? 'var(--accent)' : (r.current < 0 ? 'var(--bad)' : 'var(--muted)');
   return `<td class="num">${fgaNum(r.dispatched)}</td>`
-    + `<td class="num" style="font-weight:700;color:${tone}">${nf(Math.max(0, r.current))}</td>`
+    + `<td class="num" style="font-weight:700;color:${tone}">${nf(Math.max(0, r.current))}${fgaScannedNote(r)}</td>`
     + FGA_SHARES.map(([k]) => `<td class="num">${fgaFigureButton(r, k, nf(fgaShown(r, k))) || fgaNum(fgaShown(r, k))}</td>`).join('');
 }
 const fgaCardFigs = r => `<span>FBA Packed <b>${nf(r.dispatched)}</b></span>` + FGA_SHARES.map(([k, label]) => {
@@ -80132,8 +80353,10 @@ function fblShowing(lists) {
   Object.values(lists || {}).filter(l => l && FBL_ALLOTTING.includes(l.status)).forEach(l => {
     Object.entries(l.lines || {}).forEach(([key, line]) => {
       const had = out[key] || { packed: 0, lanes: [0, 0, 0] }, lanes = had.lanes.slice();
-      const packed = l.status === 'open' ? 0 : Math.min(fgiNum(line.packed), fgiNum(line.qty));
-      lanes[FBL_LANES.indexOf(l.lane)] += fgiNum(line.qty) - packed;
+      /* SCANNED, NOT SHIPPED (Umesh, 16 Dec): a piece scanned on a list stays In Stock — and in its lane — until the list is shipped;
+       * `packed` is only the figure shown under In Stock as "Scanned". Shipping writes the ledger row that takes it from the stock. */
+      const packed = Math.min(fgiNum(line.packed), fgiNum(line.qty));
+      lanes[FBL_LANES.indexOf(l.lane)] += fgiNum(line.qty);
       out[key] = { packed: had.packed + packed, lanes };
     });
   });
@@ -80165,9 +80388,20 @@ function fblLines(entered) {
   }
   return Object.keys(lines).length ? { lines } : { err: 'Tick at least one SKU.' };
 }
+/** A SKU goes only on its own brand's account (CPC → CPC FBA, Ridhi / RBP → Ridhi FBA) — the rule behind every way of making a
+ *  list (the box, the Excel import). '' when every line fits the account, else the sentence to show. */
+function fblAccountWhy(account, lines) {
+  for (const l of lines || []) {
+    const own = typeof fgiFbaAcctFor === 'function' ? fgiFbaAcctFor(obUC(l.sku)) : '';
+    if (own && own !== account) return `${obUC(l.sku)} is a ${own === 'CPC FBA' ? 'CPC' : 'Ridhi'} article — it can only go on a ${own} list, not on ${account}.`;
+  }
+  return '';
+}
 function fblNewList(v) {
   const store = FGA_STORE_OF[v.account];
   if (!store) return { err: 'Pick the FBA account — ' + Object.keys(FGA_STORE_OF).join(' or ') + '.' };
+  const mixed = typeof fblAccountWhy === 'function' ? fblAccountWhy(v.account, v.lines) : '';
+  if (mixed) return { err: mixed };
   if (!FBL_LANES.includes(v.lane)) return { err: 'Pick the lane — Air, Sea or AWD.' };
   const { lines, err } = fblLines(v.lines);
   if (err) return { err };
@@ -80401,6 +80635,34 @@ function fblShippedRec(list, qty, head, releases) {
 async function fblGiveBack(used) {
   const said = await fgiReleaseGiveBack(used);
   return said.includes('NOT given back') ? said.trim() : '';
+}
+
+/** SHIP A LIST WITHOUT SCANNING IT (Umesh, 16 Dec: "if we have to direct ship from here without scanning, give that option for now").
+ *  Every piece on the list is taken as packed, then the list ships by the same road as a scanned one — the shipment id, the date,
+ *  the stock check, the repeat rule and the ledger rows are all the same, so the stock leaves exactly as it does after a scan.
+ *  The record keeps shipDirect: true so a shipment nobody scanned can always be told from one that was. If the ship is refused,
+ *  the list goes back to how it was (open or packed as scanned), so nothing is left half-packed. '' when done, else the sentence. */
+async function fblShipDirect(id, v) {
+  const blocked = fblBlocked();
+  if (blocked) return blocked;
+  const path = FBL_PATH + '/' + id;
+  let open;
+  try { ({ open } = await fblReadOne(id)); } catch (e) { return `The FBA list could not be read: ${e.message || e} — try again.`; }
+  if (!open) return 'This FBA list is no longer waiting — press Refresh.';
+  if (!['open', 'packed'].includes(open.status)) return 'This FBA list is being shipped just now — try again in a few minutes.';
+  const lines = {}, shown = {};
+  Object.entries(open.lines).forEach(([key, line]) => { lines[key] = Object.assign({}, line, { packed: fgiNum(line.qty) }); shown[line.sku] = fgiNum(line.qty); });
+  const all = Object.assign({}, open, { status: 'packed', lines, shipDirect: true });
+  try { if (await ptCas(path, open, all)) return FBL_MOVED; } catch (e) { return `Not shipped: ${e.message || e} — check the connection and try again.`; }
+  fblKeep('_fbaLists', id, all);
+  const said = await fblShip(id, Object.assign({}, v, { packed: shown }));
+  if (said && !said.startsWith('Shipped.')) {   // refused: put the list back as it was
+    try {
+      const now = (await fblReadOne(id)).open;
+      if (now && now.status === 'packed' && now.shipDirect && !(await ptCas(path, now, open))) fblKeep('_fbaLists', id, open);
+    } catch (e) { console.warn('FBA lists: the list could not be put back after a refused ship without scanning:', e && e.message || e); }
+  }
+  return said;
 }
 
 /** SHIP A PACKED LIST, ONCE. v: { shipment, date (YYYY-MM-DD, default today), packed: { SKU: pieces } as shown }. The list
@@ -80688,7 +80950,9 @@ function fblvStart(skus, book) {
   const accounts = Object.keys(FGA_STORE_OF);
   const hasRoom = account => FBL_LANES.some(lane => skus.some(sku => fblvCap(sku, account, lane, book) > 0));
   const withRoom = accounts.filter(hasRoom);
-  const account = withRoom.length === 1 ? withRoom[0] : accounts[0];
+  /* The ticked SKUs' own account first: a list for CPC SKUs opens on CPC FBA, never on the first account by chance. */
+  const named = [...new Set(skus.map(sku => (typeof fgiFbaAcctFor === 'function' ? fgiFbaAcctFor(obUC(sku)) : '')).filter(Boolean))];
+  const account = named.length === 1 ? named[0] : (withRoom.length === 1 ? withRoom[0] : accounts[0]);
   return { account, lane: fblvStartLane(skus, account, book) };
 }
 /** The sentence saying the box did not open on its usual account and lane, or ''. */
@@ -80738,6 +81002,9 @@ async function fblvMakeOpen(order) {
   const skus = order ? order.skus.slice().sort() : [...FGI_PICK.stock].sort();
   const line = order ? 'fbaMsg' : 'fgMsg';
   if (!fblvMayList() || !skus.length) return;
+  /* One list is for one account: ticked SKUs of both brands are refused here, before anything is read or kept. */
+  const named = [...new Set(skus.map(sku => (typeof fgiFbaAcctFor === 'function' ? fgiFbaAcctFor(obUC(sku)) : '')).filter(Boolean))];
+  if (named.length > 1) return fblvSay(line, 'The ticked SKUs are for both Ridhi FBA and CPC FBA — one list is for one account. Tick one brand\'s SKUs, make that list, then the other.', true);
   const unread = await fblvReread();
   if (unread) return fblvSay(line, unread, true);
   const id = fgiNewId('FBL');   // once per form, so a second press saves nothing new
@@ -80857,6 +81124,8 @@ function fblvAfter(said, doneStart, success) {
   if (said && !said.startsWith(doneStart)) return said;
   renderFba();
   fblvSay('fbaMsg', said || success, !!said);
+  /* The Packing list tab shows the same list: bring it up to date, and say it there too (it has its own message line). */
+  if (typeof renderPack === 'function' && typeof PK_LOADED !== 'undefined' && PK_LOADED && $('pkTable')) { renderPack(); pkMsg(said || success, !!said); }
   return '';
 }
 
@@ -80906,6 +81175,29 @@ async function fblvShipSave(id, lines) {
   const said = await fblShip(id, { shipment: $('fblvShipment').value, date: $('fblvDate').value, packed });
   return fblvAfter(await fblvPackingFollows(said, 'Shipped.', id, 'done'), 'Shipped.', 'FBA list shipped.');
 }
+/** SHIP WITHOUT SCANNING: the Ship box for a list nobody scanned — all its pieces go (fblShipDirect). */
+async function fblvShipAllOpen(id) {
+  if (!fblvMayList()) return;
+  const list = await fblvFresh(id);
+  if (!list) return;
+  if (!['open', 'packed'].includes(list.status)) {
+    renderFba();
+    return fblvSay('fbaMsg', 'This FBA list cannot be shipped just now — press Refresh.', true);
+  }
+  const lines = Object.values(list.lines).map(l => Object.assign({}, l, { packed: l.qty }));
+  ptOpenDialog({
+    title: 'Ship without scanning',
+    subtitle: fblvTitle(list),
+    note: 'Every piece on this list goes, as listed — nothing is checked by scan. Put in the Amazon shipment id. '
+      + 'The pieces leave the stock now, the same as after a scan. To ship fewer, close this box and scan the list.',
+    html: fblvShipHtml(lines),
+    saveLabel: 'Ship all',
+    onSave: async () => {
+      const said = await fblShipDirect(id, { shipment: $('fblvShipment').value, date: $('fblvDate').value });
+      return fblvAfter(await fblvPackingFollows(said, 'Shipped.', id, 'done'), 'Shipped.', 'FBA list shipped without scanning.');
+    },
+  });
+}
 /** After a ship or an undo went through, the list's packing list follows it: Completed, or In progress again (pack-core.js).
  *  What could not be marked is added to what is said, after doneStart, so the form still closes; a refusal passes as it was. */
 async function fblvPackingFollows(said, doneStart, id, status) {
@@ -80928,7 +81220,7 @@ const fblvUndoAsk = id => fblvConfirm(id, { title: 'Undo ship', gone: FBL_RECORD
   run: async () => fblvAfter(await fblvPackingFollows(await fblUndoShip(id), 'Undone.', id, 'progress'), 'Undone.',
     'Shipment undone — the list is packed again.') });
 
-const FBLV_ACTIONS = { pack: fblvPack, ship: fblvShipOpen, cancel: fblvCancelAsk, undo: fblvUndoAsk };
+const FBLV_ACTIONS = { pack: fblvPack, ship: fblvShipOpen, shipall: fblvShipAllOpen, cancel: fblvCancelAsk, undo: fblvUndoAsk };
 if ($('fbaLists')) $('fbaLists').onclick = e => {
   const b = e.target.closest('[data-fbl]');
   if (b) FBLV_ACTIONS[b.getAttribute('data-fbl')](b.getAttribute('data-fbl-id'));
@@ -81189,7 +81481,7 @@ if (typeof window.matchMedia === 'function') window.matchMedia(FBR_PHONE_QUERY).
  *   loud, to the user — sales orders that cannot be read say so in the tab, with the reason; the other tabs still work.
  *   There is no quiet fallback here. */
 const FBAO_TAB_KEY = 'fbaTab';
-const FBAO_TABS = ['orders', 'lists', 'disp'];
+const FBAO_TABS = ['orders', 'lists', 'disp', 'pack'];   // 'orders' is switched off below (Umesh, 16 Dec); 'pack' is the Packing list page, moved in
 const FBAO_MODE_PILL = { AIR: 'pill-air', SEA: 'pill-sea' };
 const FBAO_LANE = { AIR: 'air', SEA: 'sea' };
 const FBAO_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -81327,15 +81619,43 @@ function fbaoHtml() {
 function fbaoTabs() {
   const listsOn = typeof fblOn === 'function' && fblOn();
   if (!FBAO.tab) { let t = ''; try { t = localStorage.getItem(FBAO_TAB_KEY) || ''; } catch (e) { /* the browser keeps no settings: start on orders */ } FBAO.tab = FBAO_TABS.includes(t) ? t : 'orders'; }
+  /* "AMAZON ORDERS TO SEND" IS SWITCHED OFF (Umesh, 16 Dec: "remove this, don't delete, just comment"): FBA lists waiting is where the
+   * FBA team scans to pack. The code of the tab stays below; a tab kept from before opens on the lists instead. */
+  if (FBAO.tab === 'orders') FBAO.tab = listsOn ? 'lists' : 'disp';
   if (FBAO.tab === 'lists' && !listsOn) FBAO.tab = 'disp';
-  const orders = SOX.rows && FGI.rows ? fbaoOrders().length : null, lists = listsOn && FGI.rows ? fblvWaiting().length : null;
+  const lists = listsOn && FGI.rows ? fblvWaiting().length : null;
+  // const orders = SOX.rows && FGI.rows ? fbaoOrders().length : null;
   const tab = (key, label, n) => `<button type="button" role="tab" data-fbao-tab="${key}" aria-selected="${FBAO.tab === key}" class="${FBAO.tab === key ? 'on' : ''}">${label}${n == null ? '' : ' · ' + nf(n)}</button>`;
-  $('fbaTabs').innerHTML = tab('orders', 'Amazon orders to send', orders) + (listsOn ? tab('lists', 'FBA lists waiting', lists) : '') + tab('disp', 'Dispatches', null);
-  const t = FBAO.tab;
+  // $('fbaTabs').innerHTML = tab('orders', 'Amazon orders to send', orders) + (listsOn ? tab('lists', 'FBA lists waiting', lists) : '') + tab('disp', 'Dispatches', null);
+  /* ONE PAGE FOR FBA LISTS AND THE PACKING LIST (Umesh, 16 Dec: "take the packing list page and put it here, scan from here, no double
+   * entries"). With FBA lists on, the "FBA lists" tab IS the packing-list page: every waiting FBA list is a row on it (scanned or not),
+   * with Scan to pack, Ship, and Ship without scanning. The old cards (#fbaLists) stay in the page, switched off. Without FBA lists the
+   * Packing list tab stays as it was. */
+  if (FBAO.tab === 'pack' && listsOn) FBAO.tab = 'lists';
+  $('fbaTabs').innerHTML = (listsOn ? tab('lists', 'FBA lists', lists) : '') + tab('disp', 'Dispatches', null) + (listsOn ? '' : tab('pack', 'Packing list', null));
+  const t = FBAO.tab, onPack = t === 'pack' || t === 'lists';
   $('fbaAmz').classList.toggle('fbt-off', t !== 'orders');
-  $('fbaTop').classList.toggle('fbt-off', t === 'orders');
-  $('fbaLists').classList.toggle('fbt-off', t !== 'lists');
+  $('fbaTop').classList.toggle('fbt-off', t === 'orders' || onPack);
+  $('fbaLists').classList.toggle('fbt-off', true);   // the cards of waiting lists: replaced by the rows of the packing-list page
   $('fbaTableCard').classList.toggle('fbt-off', t !== 'disp');
+  if ($('fbaPack')) $('fbaPack').classList.toggle('fbt-off', !onPack);
+  if (onPack) fbaoPackIn();
+}
+
+/* ---- THE PACKING LIST PAGE, INSIDE FBA DISPATCH (Umesh, 16 Dec: "add the packing list whole page here as Packing list") ----
+ * The page's own parts (its toolbar, table and every id the Packing List code draws into) are MOVED into #fbaPack while this tab
+ * is open — not copied, so there is one page and nothing is drawn twice. showTab('pack') moves them home again (fbaoPackOut,
+ * called from core/nav.js), so the Packing List menu entry still works. Nothing of the page's code changes. */
+function fbaoPackIn() {
+  const home = $('fbaPack'), page = $('panePack'); if (!home || !page) return;
+  while (page.firstChild) home.appendChild(page.firstChild);
+  /* drawn again every time (the FBA lists it shows change as lists are made and shipped); read once */
+  if (typeof PK_LOADED !== 'undefined' && PK_LOADED && typeof renderPack === 'function') renderPack();
+  else if (typeof ensurePack === 'function') ensurePack();
+}
+function fbaoPackOut() {
+  const home = $('fbaPack'), page = $('panePack'); if (!home || !page) return;
+  while (home.firstChild) page.appendChild(home.firstChild);
 }
 
 function fbaoRender() {
@@ -81628,7 +81948,8 @@ const FGT_TABS = [
   { key: 'issue', label: 'Issue', views: ['ledger'], kpi: 'out', entry: 'ISSUE',
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgEntry', 'fgShootIssue', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
   { key: 'send', label: 'Send to FBA', views: ['stock'], entry: 'FBA',
-    controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgFbaList', 'fgEntry', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
+    /* Only FBA (Umesh, 16 Dec): no stock entry, scanners, Edit or Delete here — the list, the account, Make FBA list and the Excel import. */
+    controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgFbaList', 'fgFbaImport', 'fgExport', 'fgRefresh'] },
   { key: 'shoot', label: 'Photoshoot', views: ['shoot'], controls: ['fgQ', 'shdScope', 'shdAdd', 'shdSend', 'fgExport', 'fgRefresh'] },
   { key: 'todo', label: 'To do', views: ['alerts', 'corr', 'fbarep', 'over'], controls: ['fgQ', 'fgLstRefresh', 'fgExport', 'fgRefresh'] },
   { key: 'history', label: 'History', views: ['ledger'],
@@ -81903,6 +82224,238 @@ if (typeof MutationObserver === 'function' && $('fgAlerts') && $('fgAlerts').nod
   new MutationObserver(() => { if (fgtShown()) fgtDrawBar(); })
     .observe($('fgAlerts'), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
 }
+/* ============================== FILE: src/app/inventory/fg-send-fba.js ============================== */
+/* ================= FINISHED GOODS: THE SEND TO FBA TAB =================
+ * Business rule (Umesh, 16 Dec): Send to FBA is only for Amazon's FBA. It shows the SKUs that have an Amazon FBA need — the Air, Sea
+ * and AWD requirement — with what is in stock, and nothing else: no Custom, Photoshoot, Excess or FBA Packed column, and no Entry,
+ * Edit or Delete on the rows. The FBA team ticks SKUs and presses Make FBA list (a part of the need is fine: each box takes fewer
+ * pieces), or imports a list from Excel.
+ *
+ * TWO ACCOUNTS, NEVER MIXED. The box on the right picks Ridhi FBA, CPC FBA or both. With one picked, only that account's SKUs show;
+ * a SKU of the other brand cannot be ticked because it is not there. With both shown, ticking a SKU of the other account than the
+ * ones already ticked is refused with the reason, and so is "tick all". The same rule stands behind the form and the Excel import
+ * (fblAccountWhy in fba-lists.js), so a wrong list cannot be made from anywhere.
+ *
+ * IMPORT FROM EXCEL: Account · Lane · SKU · Pieces, one row per SKU. Every row is checked as the Make FBA list box checks it
+ * (SKU in the master, whole pieces, account is the SKU's own, lane Air / Sea / AWD, pieces within what the lane may take). One bad
+ * row writes nothing. A list is made per account and lane; each has an id made from the file name, so pressing Save twice after a
+ * dropped connection makes nothing twice.
+ *
+ * WHEN SOMETHING GOES WRONG:
+ *   loud, to the user — a refused tick says why on the message line; a bad sheet row says why in the preview; a list the store
+ *   cannot give is refused by the same check as the form's, naming the list that was refused and the ones already made.
+ *   quiet, with a console line — the "can it be given" look-ahead in the preview (stock not read): the save checks it again.
+ * Everything here is shown only on the new page's Send to FBA tab with FBA lists on (fgtShown + fblvMayList). */
+const FGS_ACCOUNT_OF = { SP: 'Ridhi FBA', CPC: 'CPC FBA' };
+const FGS_LANE_WORD = { air: 'air', sea: 'sea', awd: 'awd' };
+
+const fgsTab = () => typeof fgtShown === 'function' && fgtShown() && FGTAB.tab === 'send';
+/** The account picked on the right: 'Ridhi FBA', 'CPC FBA', or '' for both. */
+const fgsPicked = () => FGS_ACCOUNT_OF[($('fgaView') || {}).value] || '';
+const fgsMay = () => typeof fblvMayList === 'function' && fblvMayList();
+const fgsSay = (text, bad) => { const el = $('fgMsg'); if (el) { el.className = bad ? 'err' : 'muted'; el.textContent = text; } };
+/** 'Ridhi FBA' / 'CPC FBA' for a SKU by its brand, '' when its brand names neither. */
+const fgsAccountOfSku = sku => (typeof fgiFbaAcctFor === 'function' ? fgiFbaAcctFor(obUC(sku)) : '');
+
+/** The rows this tab lists: SKUs with an Air, Sea or AWD need (for the account picked), of that account's brand. */
+function fgsRows(rows) {
+  const picked = fgsPicked();
+  return rows.filter(r => r.alloc && (r.alloc.air + r.alloc.sea + r.alloc.awd) > 0)
+    .filter(r => { const a = fgsAccountOfSku(r.sku); return !picked || !a || a === picked; });
+}
+
+/** Show or hide this tab's own button; called by renderFgi. */
+function fgsSync() {
+  const b = $('fgFbaImport'); if (!b) return;
+  b.classList.toggle('hide', !(fgsTab() && fgsMay()));
+}
+
+/* ---- the list ---- */
+function fgsDrawList(rows, sought) {
+  const canTick = fgsMay();
+  const allOn = canTick && rows.slice(0, 600).length > 0 && rows.slice(0, 600).every(r => FGI_PICK.stock.has(r.sku));
+  const head = fgiStockHead(['SKU', 'Image', 'Brand', 'Item', 'Colour', 'Size', 'In Stock', 'FBA Air', 'FBA Sea', 'FBA AWD'],
+    canTick ? `<th><input type="checkbox" data-fgall="stock"${allOn ? ' checked' : ''} title="Tick every SKU shown"></th>` : '');
+  const tick = r => (canTick ? `<input type="checkbox" data-fgpick="${esc(r.sku)}"${FGI_PICK.stock.has(r.sku) ? ' checked' : ''} aria-label="Tick ${esc(r.sku)}">` : '<span></span>');
+  const row = r => '<tr>' + (canTick ? `<td>${tick(r)}</td>` : '')
+    + `<td class="frz" style="text-align:left;font-family:ui-monospace,monospace">${esc(r.sku)}</td>`
+    + ptImgCell(r.sku)
+    + `<td>${esc(r.brand)}</td><td>${esc(r.subtype || r.articleType) || '<span class="muted">not in the master DB</span>'}</td>`
+    + `<td>${esc(r.color)}</td><td>${esc(r.size)}</td>`
+    + `<td class="num" style="font-weight:700">${nf(Math.max(0, r.current))}${fgaScannedNote(r)}</td>`
+    + ['air', 'sea', 'awd'].map(k => `<td class="num">${fgaNum(r.alloc[k])}</td>`).join('') + '</tr>';
+  const card = r => '<tr><td class="fg-mc">' + tick(r)
+    + `<div class="fg-mc-img" data-img="${esc(obUC(r.sku))}" data-imgpx="64">${ptImgInner(r.sku, 64)}</div>`
+    + `<div class="fg-mc-main"><div class="fg-mc-sku">${esc(r.sku)}</div><div class="fg-mc-what">${esc([r.subtype || r.articleType, r.color, r.size].filter(Boolean).join(' · '))}</div>`
+    + `<div class="fg-mc-tags">${r.brand ? `<span class="muted">${esc(r.brand)}</span>` : ''}</div></div>`
+    + `<div class="fg-mc-qty">${nf(Math.max(0, r.current))}<small>in stock</small>${fgaScannedNote(r)}</div>`
+    + `<div class="fg-mc-figs"><span>Air <b>${nf(r.alloc.air)}</b></span><span>Sea <b>${nf(r.alloc.sea)}</b></span><span>AWD <b>${nf(r.alloc.awd)}</b></span></div></td></tr>`;
+  fgiDrawRows(rows, { head, row, card, sought });
+}
+/** The line above the list, after fgiStockNote has written its own. */
+function fgsNote(rows) {
+  const need = ['air', 'sea', 'awd'].map(k => rows.reduce((t, r) => t + r.alloc[k], 0));
+  fgsSay(`${nf(rows.length)} SKU(s) with an FBA need${fgsPicked() ? ' for ' + fgsPicked() : ' (Ridhi FBA and CPC FBA)'} · need: Air ${nf(need[0])} · Sea ${nf(need[1])} · AWD ${nf(need[2])}`
+    + ' · tick SKUs and press Make FBA list — a part of the need is fine, or import a list from Excel'
+    + (fgsPicked() ? '' : ' · pick Ridhi FBA or CPC FBA on the right to tick a whole account'));
+}
+
+/* ---- ticks that would mix the two accounts ---- */
+/** Why this tick (a SKU) or "tick all" cannot be made now, or ''. */
+function fgsTickWhy(target) {
+  const picked = fgsPicked();
+  /* A checkbox is already in its new state when its click is heard: checked now means this press is a tick. */
+  const all = target.closest('[data-fgall]');
+  if (all) return picked || !all.checked ? '' : 'Pick Ridhi FBA or CPC FBA on the right first — one list is for one account, so "tick all" needs one account.';
+  const box = target.closest('[data-fgpick]'); if (!box || !box.checked) return '';   // un-ticking is always fine
+  const sku = box.getAttribute('data-fgpick'), mine = fgsAccountOfSku(sku);
+  const other = [...FGI_PICK.stock].map(fgsAccountOfSku).find(a => a && mine && a !== mine);
+  return other ? `${sku} is a ${mine === 'CPC FBA' ? 'CPC' : 'Ridhi'} article and the SKUs ticked are for ${other} — one list is for one account. Make that list first, or un-tick them.` : '';
+}
+if ($('fgTable') && $('fgTable').addEventListener) $('fgTable').addEventListener('click', e => {
+  if (!fgsTab()) return;
+  let why = '';
+  try { why = fgsTickWhy(e.target); } catch (err) { console.warn('Send to FBA: the tick check could not run:', err && err.message || err); }
+  if (!why) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  fgsSay(why, true);
+}, true);
+
+/* ---- import a list from Excel ---- */
+let FGS_XL = null;
+const FGS_COLS = [['account', 'Account', ['account', 'fba account', 'fba']], ['lane', 'Lane', ['lane', 'mode', 'air/sea/awd']],
+  ['sku', 'SKU', ['sku']], ['qty', 'Pieces', ['pieces', 'pcs', 'qty', 'quantity']]];
+function fgsTemplate() {
+  const bytes = recipeXlsx([FGS_COLS.map(c => c[1])], { name: 'FBA list', freeze: 1, cols: {} });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = `fba-list-${dToday()}.xlsx`;
+  a.click(); URL.revokeObjectURL(a.href);
+}
+/** The sheet's rows read into { line, account, lane, sku, qty }, or { err }. */
+function fgsRead(rows) {
+  let h = -1;
+  for (let i = 0; i < Math.min(15, (rows || []).length); i++) {
+    const low = (rows[i] || []).map(x => String(x == null ? '' : x).trim().toLowerCase());
+    if (low.includes('sku') && (low.includes('pieces') || low.includes('qty') || low.includes('pcs') || low.includes('quantity'))) { h = i; break; }
+  }
+  if (h < 0) return { err: 'No header row with SKU and Pieces — download the template and fill that.' };
+  const low = rows[h].map(x => String(x == null ? '' : x).trim().toLowerCase()), ix = {};
+  FGS_COLS.forEach(([k, , names]) => { ix[k] = -1; for (const n of names) { const i = low.indexOf(n); if (i >= 0) { ix[k] = i; break; } } });
+  if (ix.sku < 0 || ix.qty < 0) return { err: 'The sheet needs a SKU column and a Pieces column — download the template and fill that.' };
+  const cell = (r, k) => (ix[k] >= 0 ? String(r[ix[k]] == null ? '' : r[ix[k]]).trim() : '');
+  const out = [];
+  rows.slice(h + 1).forEach((r, i) => {
+    if (!(r || []).some(x => String(x == null ? '' : x).trim())) return;
+    out.push({ line: h + 2 + i, account: cell(r, 'account'), lane: cell(r, 'lane'), sku: obUC(cell(r, 'sku')), qty: cell(r, 'qty') });
+  });
+  return { rows: out };
+}
+const fgsAccountWord = t => (/cpc/i.test(t) ? 'CPC FBA' : (/ridhi|rbp/i.test(t) || /^sp$/i.test(String(t).trim()) ? 'Ridhi FBA' : ''));
+const fgsLaneWord = t => { const s = String(t || '').toLowerCase(); return /awd/.test(s) ? 'awd' : (/sea/.test(s) ? 'sea' : (/air/.test(s) ? 'air' : '')); };
+
+/** Every row checked; the lists to make, one per account and lane. */
+function fgsPlan(list, fileName) {
+  const known = new Set((PTG.mdb || []).map(r => r && obUC(r.sku)));
+  let book = null; try { book = fgaBook(); } catch (e) { console.warn('Send to FBA: the stock look-ahead could not be read; the save checks it:', e && e.message || e); }
+  const taken = new Map(), groups = new Map();
+  const items = (list || []).map(v => {
+    const it = { v, err: '' };
+    const qty = /^\d+$/.test(String(v.qty).replace(/\.0+$/, '')) ? parseInt(v.qty, 10) : NaN;
+    const own = fgsAccountOfSku(v.sku), said = v.account ? fgsAccountWord(v.account) : '';
+    const account = said || own, lane = fgsLaneWord(v.lane);
+    if (!v.sku) it.err = 'Put in the SKU.';
+    else if (!known.has(v.sku)) it.err = `${v.sku} is not in the master database.`;
+    else if (!isFinite(qty) || qty < 1) it.err = 'Put in how many pieces — a whole number, 1 or more.';
+    else if (v.account && !said) it.err = `"${v.account}" is not an FBA account — write Ridhi FBA or CPC FBA.`;
+    else if (!account) it.err = 'Say the account — Ridhi FBA or CPC FBA (this SKU\'s brand does not name one).';
+    else if (own && own !== account) it.err = `${v.sku} is a ${own === 'CPC FBA' ? 'CPC' : 'Ridhi'} article — it can only go on ${own}, not ${account}.`;
+    else if (!lane) it.err = 'Say the lane — Air, Sea or AWD.';
+    if (!it.err && book && typeof fblvCap === 'function') {
+      try {
+        const key = `${v.sku}|${account}|${lane}`, cap = fblvCap(v.sku, account, lane, book) - (taken.get(key) || 0);
+        if (qty > cap) it.err = `${v.sku} can take ${nf(Math.max(0, cap))} piece(s) for ${account} ${FBLV_LANE_NAMES[lane]}, not ${nf(qty)}.`;
+        else taken.set(key, (taken.get(key) || 0) + qty);
+      } catch (e) { console.warn('Send to FBA: a row could not be looked ahead; the save checks it:', e && e.message || e); }
+    }
+    if (it.err) return it;
+    it.rec = { account, lane, sku: v.sku, qty };
+    const gk = account + '|' + lane;
+    if (!groups.has(gk)) groups.set(gk, { account, lane, id: lstKey(`FBL-XL-${fileName || 'sheet'}-${account}-${lane}`), lines: [] });
+    groups.get(gk).lines.push({ sku: v.sku, qty });
+    return it;
+  });
+  const bad = items.filter(x => x.err), good = items.filter(x => !x.err);
+  return { items, good, bad, groups: bad.length ? [] : [...groups.values()] };
+}
+
+function fgsShow(name) {
+  const p = FGS_XL; if (!p || !$('fgsOut')) return;
+  const pcs = p.good.reduce((t, x) => t + x.rec.qty, 0);
+  $('fgsOut').innerHTML = `<div style="margin-bottom:8px;font-size:13px"><b>${esc(name || '')}</b> · ${nf(p.items.length)} row(s) · `
+    + `<span style="color:var(--accent);font-weight:700">${nf(p.good.length)} ready (${nf(pcs)} pcs)</span>`
+    + (p.bad.length ? ` · <span style="color:var(--bad);font-weight:700">${nf(p.bad.length)} to fix — nothing is saved until they are</span>`
+      : ` · ${nf(p.groups.length)} list(s) will be made`) + '</div>'
+    + '<div class="xlwrap" style="max-height:52vh;overflow:auto"><table class="xl" style="font-size:12px"><thead><tr>'
+    + '<th class="num">Row</th><th style="text-align:left">Account</th><th>Lane</th><th style="text-align:left">SKU</th><th class="num">Pieces</th><th style="text-align:left">Result</th></tr></thead><tbody>'
+    + p.items.map(x => { const r = x.rec, v = x.v;
+      return `<tr><td class="num">${v.line}</td><td style="text-align:left">${esc(r ? r.account : v.account)}</td><td>${esc(r ? FBLV_LANE_NAMES[r.lane] : v.lane)}</td>`
+        + `<td style="text-align:left;font-family:ui-monospace,monospace">${esc(v.sku)}</td><td class="num">${esc(r ? nf(r.qty) : v.qty)}</td>`
+        + `<td style="text-align:left;white-space:normal;max-width:420px">${x.err ? `<span style="color:var(--bad)">${esc(x.err)}</span>` : '<span style="color:var(--accent);font-weight:700">ok</span>'}</td></tr>`; }).join('')
+    + '</tbody></table></div>';
+}
+
+function fgsImportOpen() {
+  if (!fgsMay()) return fgsSay('Only the FBA team can make FBA lists.', true);
+  FGS_XL = null;
+  ptOpenDialog({
+    title: 'Import FBA lists from Excel',
+    wide: true,
+    note: 'One row per SKU: Account (Ridhi FBA or CPC FBA), Lane (Air, Sea or AWD), SKU, Pieces. A list is made for each account and lane. '
+      + 'Every row is checked as Make FBA list checks it, a SKU can only go on its own account, and nothing is written unless every row passes. '
+      + 'Fewer pieces than the need is fine.',
+    html: `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button type="button" id="fgsTpl" class="ghost">Download template</button>
+        <button type="button" id="fgsPick">Choose the filled sheet…</button>
+        <input id="fgsFile" type="file" accept=".xlsx,.csv" style="display:none"></div>
+      <div id="fgsOut" style="margin-top:12px"></div>`,
+    onSave: () => fgsImportSave(),
+    saveLabel: 'Make the lists',
+  });
+  $('fgsTpl').onclick = fgsTemplate;
+  $('fgsPick').onclick = () => $('fgsFile').click();
+  $('fgsFile').onchange = async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    let rows;
+    try { rows = await pkReadFile(file); } catch (err) { ptDlgMsg('Could not read that file: ' + (err.message || err), true); return; }
+    const read = fgsRead(rows);
+    if (read.err) { FGS_XL = null; $('fgsOut').innerHTML = ''; ptDlgMsg(read.err, true); return; }
+    FGS_XL = fgsPlan(read.rows, file.name);
+    ptDlgMsg('');
+    fgsShow(file.name);
+  };
+}
+
+async function fgsImportSave() {
+  if (!fgsMay()) return 'Only the FBA team can make FBA lists.';
+  const p = FGS_XL;
+  if (!p) return 'Choose the filled sheet first.';
+  if (p.bad.length) return `${nf(p.bad.length)} row(s) need fixing — correct them in the sheet and choose it again. Nothing has been saved.`;
+  if (!p.groups.length) return 'The sheet has no rows.';
+  const unread = typeof fblvReread === 'function' ? await fblvReread() : '';   // the stock and the lists, as they are now
+  if (unread) return unread;
+  const made = [];
+  for (const g of p.groups) {
+    const refused = await fblMake({ id: g.id, account: g.account, lane: g.lane, lines: g.lines });
+    if (refused) return (made.length ? `${nf(made.length)} list(s) were made (${made.join(', ')}). ` : 'Nothing was saved. ')
+      + `${g.account} · ${FBLV_LANE_NAMES[g.lane]} was refused: ${refused}`;
+    made.push(`${g.account} · ${FBLV_LANE_NAMES[g.lane]}`);
+  }
+  renderFgi();
+  fgsSay(`${nf(made.length)} FBA list(s) made from the sheet: ${made.join(', ')}. Pack and ship them on FBA Dispatch.`);
+  return '';
+}
+if ($('fgFbaImport')) $('fgFbaImport').addEventListener('click', fgsImportOpen);
 /* ============================== FILE: src/app/inventory/pack-verify.js ============================== */
 /* ================= FINISHED GOODS: PACK & VERIFY (2026-10-12) =================
  *
@@ -81996,7 +82549,7 @@ function pkvDialog() {
         <label>Handover to<input id="pkvHand" placeholder="name, optional"></label>
         ${fromFba ? '' : `<label>Order Console orders<input id="pkvOrds" placeholder="order numbers, comma separated" style="min-width:220px"></label>
         <label>Amazon shipment plan<button type="button" id="pkvPlanBtn" class="ghost">Paste plan…</button></label>`}
-        ${open.length ? `<label>Open sessions<select id="pkvResume"><option value="">— new session —</option>${open.map(s => `<option value="${esc(s.id)}">${esc(s.title || s.id)} · ${esc(s.account || '')} · ${esc(s.date || '')} · ${esc(s.by || s.updatedBy || '')}</option>`).join('')}</select></label>` : ''}
+        ${open.length && !fromFba ? `<label>Open sessions<select id="pkvResume"><option value="">— new session —</option>${open.map(s => `<option value="${esc(s.id)}">${esc(s.title || s.id)} · ${esc(s.account || '')} · ${esc(s.date || '')} · ${esc(s.by || s.updatedBy || '')}</option>`).join('')}</select></label>` : ''}
         <button type="button" id="pkvStart" class="primary">Start</button>
       </div>
       ${pkvFnAgeHtml()}

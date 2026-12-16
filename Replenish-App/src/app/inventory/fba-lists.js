@@ -101,8 +101,10 @@ function fblShowing(lists) {
   Object.values(lists || {}).filter(l => l && FBL_ALLOTTING.includes(l.status)).forEach(l => {
     Object.entries(l.lines || {}).forEach(([key, line]) => {
       const had = out[key] || { packed: 0, lanes: [0, 0, 0] }, lanes = had.lanes.slice();
-      const packed = l.status === 'open' ? 0 : Math.min(fgiNum(line.packed), fgiNum(line.qty));
-      lanes[FBL_LANES.indexOf(l.lane)] += fgiNum(line.qty) - packed;
+      /* SCANNED, NOT SHIPPED (Umesh, 16 Dec): a piece scanned on a list stays In Stock — and in its lane — until the list is shipped;
+       * `packed` is only the figure shown under In Stock as "Scanned". Shipping writes the ledger row that takes it from the stock. */
+      const packed = Math.min(fgiNum(line.packed), fgiNum(line.qty));
+      lanes[FBL_LANES.indexOf(l.lane)] += fgiNum(line.qty);
       out[key] = { packed: had.packed + packed, lanes };
     });
   });
@@ -134,9 +136,20 @@ function fblLines(entered) {
   }
   return Object.keys(lines).length ? { lines } : { err: 'Tick at least one SKU.' };
 }
+/** A SKU goes only on its own brand's account (CPC → CPC FBA, Ridhi / RBP → Ridhi FBA) — the rule behind every way of making a
+ *  list (the box, the Excel import). '' when every line fits the account, else the sentence to show. */
+function fblAccountWhy(account, lines) {
+  for (const l of lines || []) {
+    const own = typeof fgiFbaAcctFor === 'function' ? fgiFbaAcctFor(obUC(l.sku)) : '';
+    if (own && own !== account) return `${obUC(l.sku)} is a ${own === 'CPC FBA' ? 'CPC' : 'Ridhi'} article — it can only go on a ${own} list, not on ${account}.`;
+  }
+  return '';
+}
 function fblNewList(v) {
   const store = FGA_STORE_OF[v.account];
   if (!store) return { err: 'Pick the FBA account — ' + Object.keys(FGA_STORE_OF).join(' or ') + '.' };
+  const mixed = typeof fblAccountWhy === 'function' ? fblAccountWhy(v.account, v.lines) : '';
+  if (mixed) return { err: mixed };
   if (!FBL_LANES.includes(v.lane)) return { err: 'Pick the lane — Air, Sea or AWD.' };
   const { lines, err } = fblLines(v.lines);
   if (err) return { err };
@@ -370,6 +383,34 @@ function fblShippedRec(list, qty, head, releases) {
 async function fblGiveBack(used) {
   const said = await fgiReleaseGiveBack(used);
   return said.includes('NOT given back') ? said.trim() : '';
+}
+
+/** SHIP A LIST WITHOUT SCANNING IT (Umesh, 16 Dec: "if we have to direct ship from here without scanning, give that option for now").
+ *  Every piece on the list is taken as packed, then the list ships by the same road as a scanned one — the shipment id, the date,
+ *  the stock check, the repeat rule and the ledger rows are all the same, so the stock leaves exactly as it does after a scan.
+ *  The record keeps shipDirect: true so a shipment nobody scanned can always be told from one that was. If the ship is refused,
+ *  the list goes back to how it was (open or packed as scanned), so nothing is left half-packed. '' when done, else the sentence. */
+async function fblShipDirect(id, v) {
+  const blocked = fblBlocked();
+  if (blocked) return blocked;
+  const path = FBL_PATH + '/' + id;
+  let open;
+  try { ({ open } = await fblReadOne(id)); } catch (e) { return `The FBA list could not be read: ${e.message || e} — try again.`; }
+  if (!open) return 'This FBA list is no longer waiting — press Refresh.';
+  if (!['open', 'packed'].includes(open.status)) return 'This FBA list is being shipped just now — try again in a few minutes.';
+  const lines = {}, shown = {};
+  Object.entries(open.lines).forEach(([key, line]) => { lines[key] = Object.assign({}, line, { packed: fgiNum(line.qty) }); shown[line.sku] = fgiNum(line.qty); });
+  const all = Object.assign({}, open, { status: 'packed', lines, shipDirect: true });
+  try { if (await ptCas(path, open, all)) return FBL_MOVED; } catch (e) { return `Not shipped: ${e.message || e} — check the connection and try again.`; }
+  fblKeep('_fbaLists', id, all);
+  const said = await fblShip(id, Object.assign({}, v, { packed: shown }));
+  if (said && !said.startsWith('Shipped.')) {   // refused: put the list back as it was
+    try {
+      const now = (await fblReadOne(id)).open;
+      if (now && now.status === 'packed' && now.shipDirect && !(await ptCas(path, now, open))) fblKeep('_fbaLists', id, open);
+    } catch (e) { console.warn('FBA lists: the list could not be put back after a refused ship without scanning:', e && e.message || e); }
+  }
+  return said;
 }
 
 /** SHIP A PACKED LIST, ONCE. v: { shipment, date (YYYY-MM-DD, default today), packed: { SKU: pieces } as shown }. The list

@@ -112,9 +112,10 @@ console.log('— the tabs');
 {
   const A = load({ sales: SALES, fg: FG });
   A.fbaoRender();
-  ok('opens on "Amazon orders to send · 5", with "FBA lists waiting · 2" and "Dispatches"',
-    /aria-selected="true" class="on">Amazon orders to send · 5</.test(A.box('fbaTabs').innerHTML) && /FBA lists waiting · 2/.test(A.box('fbaTabs').innerHTML) && /Dispatches/.test(A.box('fbaTabs').innerHTML), A.box('fbaTabs').innerHTML);
-  ok('on the orders tab the toolbar, lists and table are hidden', A.box('fbaTop').classList.contains('fbt-off') && A.box('fbaLists').classList.contains('fbt-off') && A.box('fbaTableCard').classList.contains('fbt-off') && !A.box('fbaAmz').classList.contains('fbt-off'));
+  /* Umesh, 16 Dec: "Amazon orders to send" is switched off; "FBA lists" is the packing-list page; Dispatches stays. */
+  ok('opens on "FBA lists · 2", with "Dispatches", and no "Amazon orders to send"',
+    /aria-selected="true" class="on">FBA lists · 2</.test(A.box('fbaTabs').innerHTML) && /Dispatches/.test(A.box('fbaTabs').innerHTML) && !/Amazon orders to send/.test(A.box('fbaTabs').innerHTML), A.box('fbaTabs').innerHTML);
+  ok('on the FBA lists tab the old toolbar, cards, table and orders are hidden', A.box('fbaTop').classList.contains('fbt-off') && A.box('fbaLists').classList.contains('fbt-off') && A.box('fbaTableCard').classList.contains('fbt-off') && A.box('fbaAmz').classList.contains('fbt-off'));
   A.FBAO.tab = 'disp'; A.fbaoRender();
   ok('Dispatches: the toolbar and table as before, no lists, no orders', !A.box('fbaTop').classList.contains('fbt-off') && !A.box('fbaTableCard').classList.contains('fbt-off') && A.box('fbaLists').classList.contains('fbt-off') && A.box('fbaAmz').classList.contains('fbt-off'));
   const L = load({ sales: SALES, fg: FG, lists: false, savedTab: 'lists' }); L.fbaoRender();

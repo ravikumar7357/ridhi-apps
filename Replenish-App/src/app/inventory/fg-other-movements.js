@@ -50,6 +50,45 @@ function fgiFbaAcctFor(sku) {
   return '';
 }
 
+/** SKUs that have pieces in the store for a Shopify, B2B or external (Etsy…) order — what an Issue offers (Umesh, 16 Dec: no Amazon
+ *  orders on Issue). Null when the order book is not in memory, so the box then offers every SKU rather than none. */
+function fgiIssueSkus() {
+  try {
+    const set = new Set(), lines = typeof ordLines === 'function' ? ordLines() : [];
+    lines.forEach(r => { if (!r || !r.sku || ordSrcOf(r.orderNo) === 'AMZ') return; const e = ordFgAt(r.orderNo, r.sku); if (e && e.store > 0) set.add(obUC(r.sku)); });
+    (FGI.rows || []).forEach(r => { if (r && r.txnType === 'RECEIVE' && r.orderSource === 'external' && r.orderNo) set.add(obUC(r.sku)); });
+    return set.size ? set : null;
+  } catch (e) { console.warn('Issue: the SKUs with orders could not be listed, so every SKU is offered:', e && e.message || e); return null; }
+}
+const fgiMasterText = r => [r.articleType, r.subtype, r.color, r.size, r.brand].filter(Boolean).join(' · ');
+/** The datalist options of the SKU box: every SKU, or for an Issue only those with a non-Amazon order. The description is the label,
+ *  so a browser matches what is typed against the article's name too. */
+function fgiSkuOptionsHtml(type) {
+  const only = type === 'ISSUE' ? fgiIssueSkus() : null;
+  return (PTG.mdb || []).filter(r => r && (!only || only.has(obUC(r.sku)))).slice(0, 4000).map(r =>
+    `<option value="${esc(obUC(r.sku))}">${esc(fgiMasterText(r))}</option>`).join('');
+}
+/** SKUs whose article name holds every word typed (SKU, type, subtype, colour, size, brand). An Issue looks among the SKUs it offers. */
+function fgiSkuFind(raw, type) {
+  const words = String(raw || '').toLowerCase().split(/[\s·,]+/).filter(Boolean);
+  if (!words.length || String(raw).trim().length < 2) return [];
+  const only = type === 'ISSUE' ? fgiIssueSkus() : null;
+  return (PTG.mdb || []).filter(r => r && r.sku && (!only || only.has(obUC(r.sku)))
+    && words.every(w => (obUC(r.sku) + ' ' + fgiMasterText(r)).toLowerCase().includes(w))).map(r => obUC(r.sku)).slice(0, 40);
+}
+/** The names the Issued to / Received from box offers. An Issue offers the people it was issued to before and the saved recipients. */
+const fgiWhoOptionsHtml = type => [...new Set((type === 'ISSUE' ? fgiSeen('issuedFor') : fgiSeen('issuedFor').concat(fgiSeen('receivedFrom')))
+  .concat(FGI.recips || []))].sort().map(r => `<option value="${esc(r)}">`).join('');
+/** A new "Issued to" name is kept in the recipients register, so the next entry suggests it. Never stops the entry that is saved. */
+async function fgiRecipSave(name) {
+  const n = String(name || '').trim();
+  if (!n || (FGI.recips || []).some(x => String(x).toLowerCase() === n.toLowerCase())) return;
+  try {
+    await ptPut('pt_issueRecipients/rcp_' + n.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 40), { name: n, active: true, addedBy: ME.email, addedAt: new Date().toISOString() });
+    FGI.recips = (FGI.recips || []).concat(n).sort();
+  } catch (e) { console.warn('Issued to: the new name could not be kept for next time (the entry itself is saved):', e && e.message || e); }
+}
+
 /** Everything anyone has typed into these boxes before, so the second entry is a pick, not a retype. */
 const fgiSeen = field => [...new Set((FGI.rows || []).map(r => String((r && r[field]) || '').trim()).filter(Boolean))].sort();
 
@@ -67,9 +106,9 @@ function fgiEntryOpen(type, sku) {
           `<option value="${t}"${t === type ? ' selected' : ''}>${esc(FGI_KINDS[t].label)}</option>`).join('')}</select></label>
         <label>Date<input id="fgmDate" type="date" value="${esc(dToday())}"></label>
         <label style="grid-column:1/-1"><span>SKU <b style="color:var(--bad)">*</b></span><input id="fgmSku" list="fgmSkuList" value="${esc(sku ? obUC(sku) : '')}"
-          placeholder="type or pick" style="font-family:ui-monospace,monospace;text-transform:uppercase">
-          <datalist id="fgmSkuList">${(PTG.mdb || []).slice(0, 4000).map(r =>
-            `<option value="${esc(obUC(r.sku))}">${esc([r.articleType, r.color, r.size].filter(Boolean).join(' · '))}</option>`).join('')}</datalist></label>
+          placeholder="type the SKU or the article name" autocomplete="off" style="font-family:ui-monospace,monospace;text-transform:uppercase">
+          <datalist id="fgmSkuList">${fgiSkuOptionsHtml(type)}</datalist></label>
+        <div id="fgmSkuPick" class="hide" style="grid-column:1/-1;font-size:12.5px"></div>
         <div id="fgmOrdWrap" style="grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;
           padding:10px;border:1px solid var(--line);border-radius:10px">
           <label><span>Order from <b style="color:var(--bad)">*</b></span><select id="fgmOrdSrc">
@@ -100,9 +139,7 @@ function fgiEntryOpen(type, sku) {
         </div>
         <label><span>Pieces <b style="color:var(--bad)">*</b></span><input id="fgmQty" type="number" min="1" step="1"></label>
         <label id="fgmWhoWrap"><span><span id="fgmWhoLbl">${esc(k.who)}</span> <b style="color:var(--bad)">*</b></span><input id="fgmWho" type="text"
-          list="fgmWhoList" placeholder="a name"><datalist id="fgmWhoList">${
-            [...new Set(fgiSeen('issuedFor').concat(fgiSeen('receivedFrom')).concat(FGI.recips || []))]
-              .map(r => `<option value="${esc(r)}">`).join('')}</datalist>
+          list="fgmWhoList" placeholder="a name" autocomplete="off"><datalist id="fgmWhoList">${fgiWhoOptionsHtml(type)}</datalist>
           <select id="fgmFbaAcct" class="hide">${['', ...FGI_FBA_ACCOUNTS].map(a => `<option value="${esc(a)}">${esc(a || '— pick the account —')}</option>`).join('')}</select></label>
         <label><span id="fgmReasonLbl">Reason</span><input id="fgmReason" type="text" list="fgmReasonList" placeholder="why">
           <datalist id="fgmReasonList">${fgiSeen('reason').map(r => `<option value="${esc(r)}">`).join('')}</datalist>
@@ -119,6 +156,26 @@ function fgiEntryOpen(type, sku) {
   const info = () => {
     const s = obUC($('fgmSku').value), el = $('fgmInfo'), t = $('fgmType').value;
     $('fgmWhoLbl').textContent = (FGI_KINDS[t] || FGI_KINDS.RECEIVE).who;
+    /* The suggestions follow the type: an Issue offers only SKUs with a Shopify / B2B / external order, and the people issued to. */
+    if (info.lastType !== t) {
+      info.lastType = t;
+      if ($('fgmSkuList')) $('fgmSkuList').innerHTML = fgiSkuOptionsHtml(t);
+      if ($('fgmWhoList')) $('fgmWhoList').innerHTML = fgiWhoOptionsHtml(t);
+      if ($('fgmWho')) $('fgmWho').placeholder = t === 'ISSUE' ? 'type a name, or pick one from the shipping team' : 'a name';
+      if ($('fgmOutWrap') && $('fgmOutWrap').style) $('fgmOutWrap').style.order = t === 'ISSUE' ? '9' : '';   // the main boxes first, the order box after them
+    }
+    /* An article name typed in the SKU box: the SKUs it matches, one click each. */
+    const rawSku = String($('fgmSku').value || '').trim();
+    const inMaster = (PTG.mdb || []).some(r => r && obUC(r.sku) === s);
+    const found = rawSku && !inMaster ? fgiSkuFind(rawSku, t) : [];
+    const pickBox = $('fgmSkuPick');
+    if (pickBox) {
+      pickBox.classList.toggle('hide', !found.length);
+      pickBox.innerHTML = found.length ? `${nf(found.length)} article(s) match — pick one: `
+        + found.slice(0, 8).map(k => { const m = fgiMaster(k); return `<button type="button" class="ghost" data-fgsku="${esc(k)}" style="padding:2px 8px;font-size:12px;margin:2px 4px 2px 0" title="${esc(fgiMasterText(m))}">`
+          + `${esc(k)} · ${esc([m.subtype || m.articleType, m.color, m.size].filter(Boolean).join(' · '))}</button>`; }).join('')
+        + (found.length > 8 ? ` … and ${nf(found.length - 8)} more — type more of the name` : '') : '';
+    }
     /* SEND TO FBA (Ravi, 15 Sept): the account is Ridhi FBA or CPC FBA, picked, and filled from the SKU's
      * brand; "Reason" becomes "Handover to" — the person the pieces were handed to. */
     const fbaT = t === 'FBA';
@@ -164,7 +221,10 @@ function fgiEntryOpen(type, sku) {
     if ($('fgmOrd')) $('fgmOrd').placeholder = src === 'external' ? "the customer's or platform's order number" : 'pick from the list';
     if (!s) { el.className = 'muted'; el.textContent = ''; return; }
     const m = (PTG.mdb || []).find(r => r && obUC(r.sku) === s);
-    if (!m) { el.className = 'err'; el.textContent = s + ' is not in the master database.'; return; }
+    if (!m) {
+      if (found.length) { el.className = 'muted'; el.textContent = 'Pick the article from the list under the SKU box.'; return; }
+      el.className = 'err'; el.textContent = s + ' is not in the master database' + (t === 'ISSUE' ? ' — or has no Shopify / B2B / external order with pieces in the store.' : '.'); return;
+    }
     const b = fgiOf(s);
     el.className = 'muted';
     el.textContent = [m.articleType, m.subtype, m.color, m.size].filter(Boolean).join(' · ')
@@ -204,6 +264,17 @@ function fgiEntryOpen(type, sku) {
     else if (az.st !== 'unknown') el.textContent += ' · Amazon: ' + LST_PILL[az.st][1].toLowerCase();
   };
   $('fgmSku').addEventListener('input', info);
+  /* Fewer clicks: a picked SKU moves on to Pieces; an article name that matches one SKU only is taken as that SKU. */
+  if ($('fgmSkuPick')) $('fgmSkuPick').addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-fgsku]'); if (!b) return;
+    $('fgmSku').value = b.getAttribute('data-fgsku'); info(); if ($('fgmQty')) $('fgmQty').focus();
+  });
+  $('fgmSku').addEventListener('change', () => {
+    const raw = $('fgmSku').value;
+    if ((PTG.mdb || []).some(r => r && obUC(r.sku) === obUC(raw))) { if ($('fgmQty') && !$('fgmQty').value) $('fgmQty').focus(); return; }
+    const one = fgiSkuFind(raw, $('fgmType').value);
+    if (one.length === 1) { $('fgmSku').value = one[0]; info(); if ($('fgmQty')) $('fgmQty').focus(); }
+  });
   $('fgmType').addEventListener('change', info);
   if ($('fgmOrd')) $('fgmOrd').addEventListener('input', () => { if ($('fgmOrd').dataset) $('fgmOrd').dataset.auto = ''; info(); });
   if ($('fgmOrdQty')) $('fgmOrdQty').addEventListener('click', e => {
@@ -239,6 +310,7 @@ function fgiEntryOpen(type, sku) {
     info();
   });
   info();
+  if (typeof setTimeout === 'function') setTimeout(() => { const f = $(sku ? 'fgmQty' : 'fgmSku'); if (f && f.focus) f.focus(); }, 60);   // start typing at once
 }
 
 /**
@@ -247,8 +319,16 @@ function fgiEntryOpen(type, sku) {
  * emptied twice by two rows that each see the whole shelf.
  */
 function fgiOutCheck(sku, qty, type, already) {
-  const took = already || 0, have = fgiOf(sku).current - took;
+  /* Pieces scanned on an FBA list stay In Stock until it ships, but they are spoken for: an issue (Shopify, B2B, Etsy) may not take them
+   * (Umesh, 16 Dec). Shipping that list itself (type FBA) is the one thing that may. */
+  let scanned = 0;
+  if (type === 'ISSUE' && typeof shpListsOn === 'function' && shpListsOn() && typeof fblShowing === 'function') {
+    try { scanned = (fblShowing(fblLists())[shpHoldKey(sku)] || {}).packed || 0; }
+    catch (e) { console.warn('Issue: the scanned pieces could not be counted; the stock shown is used:', e && e.message || e); }
+  }
+  const took = already || 0, have = fgiOf(sku).current - took - scanned;
   if (qty > have) return `You don't have enough stock — ${sku} has ${nf(Math.max(0, have))} piece(s) in the India Store`
+    + (scanned ? ` free (${nf(scanned)} more are scanned for an FBA list, not shipped yet)` : '')
     + (took ? ` after the ${nf(took)} the rows above take` : '')
     + ` and this ${type === 'FBA' ? 'dispatch' : 'issue'} asks for ${nf(qty)}.`;
   if (type === 'FBA' && typeof shpHoldOn === 'function' && shpHoldOn()) return fgiHoldRefusal([{ sku, qty, current: have }]);
@@ -316,7 +396,13 @@ async function fgiEntrySave() {
   /* Said first, so nothing else is asked of an entry that cannot be saved. */
   const byList = typeof fgiNewTypeWhy === 'function' ? fgiNewTypeWhy(type) : '';
   if (byList) return byList;
-  const sku = obUC(($('fgmSku') || {}).value);
+  let sku = obUC(($('fgmSku') || {}).value);
+  /* An article name that fits one SKU only is that SKU; one that fits several has to be picked (the box under the SKU shows them). */
+  if (sku && !(PTG.mdb || []).some(r => r && obUC(r.sku) === sku)) {
+    const f = fgiSkuFind(($('fgmSku') || {}).value, type);
+    if (f.length === 1) sku = f[0];
+    else if (f.length > 1) return `"${String(($('fgmSku') || {}).value).trim()}" fits ${nf(f.length)} articles — pick one from the list under the SKU box.`;
+  }
   const qty = fgigPieces(($('fgmQty') || {}).value);
   /* A drawn form has the account picker; for a dispatch that is where the name comes from. */
   const fbaForm = type === 'FBA' && !!$('fgmFbaAcct');
@@ -414,6 +500,7 @@ async function fgiEntrySave() {
     if (lost) return lost;
   } else await write();
   FGI.rows = (FGI.rows || []).concat(rec);
+  if (type === 'ISSUE' && typeof fgiRecipSave === 'function') fgiRecipSave(who);   // a new name is kept for next time; never stops this entry
   renderFgi();
   $('fgMsg').className = 'muted';
   $('fgMsg').textContent = `${nf(qty)} piece(s) of ${sku} ${type === 'FBA' ? 'sent to FBA' : (type === 'ISSUE' ? 'issued' : 'received')}`

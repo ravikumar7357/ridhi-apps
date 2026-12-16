@@ -23,7 +23,8 @@ const FGT_TABS = [
   { key: 'issue', label: 'Issue', views: ['ledger'], kpi: 'out', entry: 'ISSUE',
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgEntry', 'fgShootIssue', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
   { key: 'send', label: 'Send to FBA', views: ['stock'], entry: 'FBA',
-    controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgFbaList', 'fgEntry', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
+    /* Only FBA (Umesh, 16 Dec): no stock entry, scanners, Edit or Delete here — the list, the account, Make FBA list and the Excel import. */
+    controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgFbaList', 'fgFbaImport', 'fgExport', 'fgRefresh'] },
   { key: 'shoot', label: 'Photoshoot', views: ['shoot'], controls: ['fgQ', 'shdScope', 'shdAdd', 'shdSend', 'fgExport', 'fgRefresh'] },
   { key: 'todo', label: 'To do', views: ['alerts', 'corr', 'fbarep', 'over'], controls: ['fgQ', 'fgLstRefresh', 'fgExport', 'fgRefresh'] },
   { key: 'history', label: 'History', views: ['ledger'],

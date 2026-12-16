@@ -166,6 +166,7 @@ inventory/fba-dispatch-redesign.js
 inventory/fba-amazon-orders.js
 inventory/fba-onway.js
 inventory/fg-tabs.js
+inventory/fg-send-fba.js
 inventory/pack-verify.js
 vendors/printing/printer-allocation.js
 vendors/printing/printer-capacity.js

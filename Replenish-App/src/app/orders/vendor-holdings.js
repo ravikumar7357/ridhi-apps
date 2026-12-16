@@ -496,7 +496,9 @@ function fgiOutOrders(sku, type, taken) {
   });
   if (ext.size) (FGI.rows || []).forEach(r => { if (r && obUC(r.sku) === s) fgiOutParts(r).forEach(p => { const e = ext.get(p.orderNo); if (e) e.out += p.sign * p.qty; }); });
   ext.forEach((e, no) => { const store = e.in - e.out - (t.get(no) || 0); if (store > 0) out.push({ orderNo: no, store, ms: e.ms, rank: 1, ext: true }); });
-  return out.sort((a, b) => a.rank - b.rank || a.ms - b.ms);
+  /* ISSUE OUT IS FOR SHOPIFY, B2B AND EXTERNAL (ETSY…) ORDERS ONLY (Umesh, 16 Dec): an Amazon order leaves by an FBA list, the packing
+   * list or the scanner, so an issue never offers it and Auto never takes pieces for it. */
+  return out.filter(x => type !== 'ISSUE' || ordSrcOf(x.orderNo) !== 'AMZ').sort((a, b) => a.rank - b.rank || a.ms - b.ms);
 }
 /** Deal `qty` pieces to those orders — the picked one first, then the rest in their turn. What no order holds
  *  (opening stock, pieces received beyond every order) is `loose`. */

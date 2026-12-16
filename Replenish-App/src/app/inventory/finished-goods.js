@@ -334,6 +334,7 @@ function renderFgi() {
   $('fgOpening').classList.toggle('hide', !fgiCanEdit());
   fgiPickCount();
   if (typeof fblvPickCount === 'function') fblvPickCount();
+  if (typeof fgsSync === 'function') fgsSync();
   /* Cards are drawn by the India Store and the waiting list only; every other view is a table, on a phone too. */
   if ($('fgTable').classList) $('fgTable').classList.remove('fg-cards');
   if (view === 'ledger') return fgiRenderLedger();
@@ -494,17 +495,22 @@ function fgiRenderStock(stock) {
     .filter(r => !q || fgiMatches(r, q))
     /* A SKU with a photoshoot request waiting comes first, so the store sees it (Ravi, 11 Dec). */
     .sort((a, b) => (typeof shrAskedFirst === 'function' ? shrAskedFirst(a, b) : 0) || b.current - a.current || a.sku.localeCompare(b.sku));
-  const rows = alloc ? fgaListRows(listed) : listed;
+  let rows = alloc ? fgaListRows(listed) : listed;
+  /* The Send to FBA tab lists only SKUs with an FBA need, for the account picked (fg-send-fba.js). */
+  const sendTab = alloc && typeof fgsTab === 'function' && fgsTab();
+  if (sendTab) rows = fgsRows(rows);
   FGI.shown = rows;
   const sought = alloc ? fgaSearchNote($('fgQ').value, rows, records) : '';
 
   ptFillSelect('fgBrand', [...new Set([...stock.values()].map(b => String(fgiMaster(b.sku).brand || '').trim()).filter(Boolean))]
     .sort().map(b => [b, b]), 'All brands');
 
-  if (typeof fgtStockTab === 'function' && fgtStockTab()) fgtDrawList(rows, sought);
+  if (sendTab) fgsDrawList(rows, sought);
+  else if (typeof fgtStockTab === 'function' && fgtStockTab()) fgtDrawList(rows, sought);
   else fgiDrawList(rows, alloc, sought);
   fgiStockNote(rows, onlyStock, alloc);
   if (sought) $('fgMsg').textContent = sought + ' · ' + $('fgMsg').textContent;
+  if (sendTab) fgsNote(rows);
   ptImgFill(rows.slice(0, 600).map(r => r.sku), false, ptImgPatch);
 }
 
@@ -608,7 +614,9 @@ function fgiRenderPending() {
     .map((h, i) => `<th${i === 0 ? ' class="frz"' : (i === 4 ? ' class="num"' : '')}>${h}</th>`).join('') + '</tr></thead>';
   /* On a phone, a card per transfer with its Count it in button (core/mobile.js). */
   if ($('fgTable').classList) $('fgTable').classList.toggle('fg-cards', (typeof mobOn === 'function' && mobOn()));
-  if ((typeof mobOn === 'function' && mobOn())) $('fgTable').innerHTML = '<tbody>' + (rows.length ? rows.map(r => '<tr><td class="fg-mc">'
+  /* The rejected-from-QC pieces come first: that is what "Waiting to be counted in" now means (flow-qcfg.js). Empty off the flow. */
+  const rej = typeof flowFgRejectedRows === 'function' ? flowFgRejectedRows(8) : '';
+  if ((typeof mobOn === 'function' && mobOn())) $('fgTable').innerHTML = '<tbody>' + rej + (rows.length ? rows.map(r => '<tr><td class="fg-mc">'
     + '<span></span>'
     + `<div class="fg-mc-img" data-img="${esc(obUC(r.sku))}" data-imgpx="64">${ptImgInner(r.sku, 64)}</div>`
     + `<div class="fg-mc-main"><div class="fg-mc-sku">${esc(r.sku)}</div>`
@@ -617,8 +625,8 @@ function fgiRenderPending() {
       + (r.remarks ? `<div class="fg-mc-what">${esc(r.remarks)}</div>` : '') + '</div>'
     + `<div class="fg-mc-qty">${nf(fgiNum(r.qty))}<small>pcs sent</small></div>`
     + (fgiCanEdit() ? `<div class="fg-mc-acts"><button data-fgrcv="${esc(r._id || r.id)}">Count it in</button></div>` : '')
-    + '</td></tr>').join('') : '<tr><td class="muted" style="padding:16px">Nothing is waiting to be counted in.</td></tr>') + '</tbody>';
-  else $('fgTable').innerHTML = head + '<tbody>' + (rows.length ? rows.map(r => '<tr>'
+    + '</td></tr>').join('') : (rej ? '' : '<tr><td class="muted" style="padding:16px">Nothing is waiting to be counted in.</td></tr>')) + '</tbody>';
+  else $('fgTable').innerHTML = head + '<tbody>' + rej + (rows.length ? rows.map(r => '<tr>'
     + `<td class="frz">${esc(String(r.createdAt || '').slice(0, 16).replace('T', ' '))}</td>`
     + `<td style="font-family:ui-monospace,monospace;text-align:left">${esc(r.sku)}</td>`
     + ptImgCell(r.sku)
@@ -627,7 +635,7 @@ function fgiRenderPending() {
     + `<td>${esc(String(r.createdBy || '').split('@')[0])}</td>`
     + `<td style="text-align:left;font-size:11.5px" class="muted">${esc(r.remarks)}</td>`
     + `<td>${fgiCanEdit() ? `<button data-fgrcv="${esc(r._id || r.id)}" style="padding:3px 9px;font-size:12px">Count it in</button>` : ''}</td>`
-    + '</tr>').join('') : '<tr><td colspan="8" class="muted" style="padding:16px">Nothing is waiting to be counted in.</td></tr>') + '</tbody>';
+    + '</tr>').join('') : (rej ? '' : '<tr><td colspan="8" class="muted" style="padding:16px">Nothing is waiting to be counted in.</td></tr>')) + '</tbody>';
   $('fgMsg').className = 'muted';
   $('fgMsg').textContent = rows.length
     ? `${nf(rows.length)} transfer(s) sent from press and not yet counted into the store. Until they are, they are not stock.`

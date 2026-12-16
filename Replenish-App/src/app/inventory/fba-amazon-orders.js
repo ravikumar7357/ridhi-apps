@@ -22,7 +22,7 @@
  *   loud, to the user — sales orders that cannot be read say so in the tab, with the reason; the other tabs still work.
  *   There is no quiet fallback here. */
 const FBAO_TAB_KEY = 'fbaTab';
-const FBAO_TABS = ['orders', 'lists', 'disp'];
+const FBAO_TABS = ['orders', 'lists', 'disp', 'pack'];   // 'orders' is switched off below (Umesh, 16 Dec); 'pack' is the Packing list page, moved in
 const FBAO_MODE_PILL = { AIR: 'pill-air', SEA: 'pill-sea' };
 const FBAO_LANE = { AIR: 'air', SEA: 'sea' };
 const FBAO_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -160,15 +160,43 @@ function fbaoHtml() {
 function fbaoTabs() {
   const listsOn = typeof fblOn === 'function' && fblOn();
   if (!FBAO.tab) { let t = ''; try { t = localStorage.getItem(FBAO_TAB_KEY) || ''; } catch (e) { /* the browser keeps no settings: start on orders */ } FBAO.tab = FBAO_TABS.includes(t) ? t : 'orders'; }
+  /* "AMAZON ORDERS TO SEND" IS SWITCHED OFF (Umesh, 16 Dec: "remove this, don't delete, just comment"): FBA lists waiting is where the
+   * FBA team scans to pack. The code of the tab stays below; a tab kept from before opens on the lists instead. */
+  if (FBAO.tab === 'orders') FBAO.tab = listsOn ? 'lists' : 'disp';
   if (FBAO.tab === 'lists' && !listsOn) FBAO.tab = 'disp';
-  const orders = SOX.rows && FGI.rows ? fbaoOrders().length : null, lists = listsOn && FGI.rows ? fblvWaiting().length : null;
+  const lists = listsOn && FGI.rows ? fblvWaiting().length : null;
+  // const orders = SOX.rows && FGI.rows ? fbaoOrders().length : null;
   const tab = (key, label, n) => `<button type="button" role="tab" data-fbao-tab="${key}" aria-selected="${FBAO.tab === key}" class="${FBAO.tab === key ? 'on' : ''}">${label}${n == null ? '' : ' · ' + nf(n)}</button>`;
-  $('fbaTabs').innerHTML = tab('orders', 'Amazon orders to send', orders) + (listsOn ? tab('lists', 'FBA lists waiting', lists) : '') + tab('disp', 'Dispatches', null);
-  const t = FBAO.tab;
+  // $('fbaTabs').innerHTML = tab('orders', 'Amazon orders to send', orders) + (listsOn ? tab('lists', 'FBA lists waiting', lists) : '') + tab('disp', 'Dispatches', null);
+  /* ONE PAGE FOR FBA LISTS AND THE PACKING LIST (Umesh, 16 Dec: "take the packing list page and put it here, scan from here, no double
+   * entries"). With FBA lists on, the "FBA lists" tab IS the packing-list page: every waiting FBA list is a row on it (scanned or not),
+   * with Scan to pack, Ship, and Ship without scanning. The old cards (#fbaLists) stay in the page, switched off. Without FBA lists the
+   * Packing list tab stays as it was. */
+  if (FBAO.tab === 'pack' && listsOn) FBAO.tab = 'lists';
+  $('fbaTabs').innerHTML = (listsOn ? tab('lists', 'FBA lists', lists) : '') + tab('disp', 'Dispatches', null) + (listsOn ? '' : tab('pack', 'Packing list', null));
+  const t = FBAO.tab, onPack = t === 'pack' || t === 'lists';
   $('fbaAmz').classList.toggle('fbt-off', t !== 'orders');
-  $('fbaTop').classList.toggle('fbt-off', t === 'orders');
-  $('fbaLists').classList.toggle('fbt-off', t !== 'lists');
+  $('fbaTop').classList.toggle('fbt-off', t === 'orders' || onPack);
+  $('fbaLists').classList.toggle('fbt-off', true);   // the cards of waiting lists: replaced by the rows of the packing-list page
   $('fbaTableCard').classList.toggle('fbt-off', t !== 'disp');
+  if ($('fbaPack')) $('fbaPack').classList.toggle('fbt-off', !onPack);
+  if (onPack) fbaoPackIn();
+}
+
+/* ---- THE PACKING LIST PAGE, INSIDE FBA DISPATCH (Umesh, 16 Dec: "add the packing list whole page here as Packing list") ----
+ * The page's own parts (its toolbar, table and every id the Packing List code draws into) are MOVED into #fbaPack while this tab
+ * is open — not copied, so there is one page and nothing is drawn twice. showTab('pack') moves them home again (fbaoPackOut,
+ * called from core/nav.js), so the Packing List menu entry still works. Nothing of the page's code changes. */
+function fbaoPackIn() {
+  const home = $('fbaPack'), page = $('panePack'); if (!home || !page) return;
+  while (page.firstChild) home.appendChild(page.firstChild);
+  /* drawn again every time (the FBA lists it shows change as lists are made and shipped); read once */
+  if (typeof PK_LOADED !== 'undefined' && PK_LOADED && typeof renderPack === 'function') renderPack();
+  else if (typeof ensurePack === 'function') ensurePack();
+}
+function fbaoPackOut() {
+  const home = $('fbaPack'), page = $('panePack'); if (!home || !page) return;
+  while (home.firstChild) page.appendChild(home.firstChild);
 }
 
 function fbaoRender() {

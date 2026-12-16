@@ -133,8 +133,9 @@ console.log('== what each tab keeps ==');
   is('stock', 'fgBrand fgFilters fgaView fgQ fgExport fgRefresh');
   is('receive', 'fgQ fgEntry fgScan fgOpening fgExport fgRefresh');
   is('issue', 'fgFilters fgQ fgD1 fgD2 fgEditPicked fgDelPicked fgScan fgPack fgEntry fgExport fgRefresh');
-  is('send', 'fgBrand fgFilters fgaView fgQ fgFbaList fgEditPicked fgDelPicked fgScan fgPack fgEntry fgExport fgRefresh');
-  is('send', 'fgBrand fgFilters fgaView fgQ fgFbaList fgEditPicked fgDelPicked fgScan fgPack fgExport fgRefresh', { lists: true });
+  /* Umesh, 16 Dec: Send to FBA is only FBA — no entry, scanners, Edit or Delete; the import button is on the page only with lists on. */
+  is('send', 'fgBrand fgFilters fgaView fgQ fgFbaList fgExport fgRefresh');
+  is('send', 'fgBrand fgFilters fgaView fgQ fgFbaList fgExport fgRefresh', { lists: true });
   is('todo', 'fgQ fgLstRefresh fgExport fgRefresh');
   is('history', 'fgFilters fgQ fgD1 fgD2 fgKpis fgEditPicked fgDelPicked fgExport fgRefresh');
   const all = new Set(['stock', 'receive', 'issue', 'send', 'todo', 'history'].flatMap(k => kept(k)));
@@ -267,7 +268,8 @@ function teeth() {
     [TABS, '  return shpNewPageOn();\n}', '  return false;\n}'],
     [TABS, 'const fgtShown = () => fgtOn() && !ME.fgAccOnly;', 'const fgtShown = () => fgtOn();'],
     [TABS, "el.classList.toggle('fgt-off', on && !fgtKeeps(tab, id));", "el.classList.toggle('fgt-off', !fgtKeeps(tab, id));"],
-    [TABS, "if (id === 'fgEntry' && tab.key === 'send' && fblOn()) return false;", ''],
+    /* (16 Dec: the Send to FBA tab no longer lists fgEntry at all, so the old "no entry with FBA lists" rule has nothing left to do) */
+    [TABS, "controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgFbaList', 'fgFbaImport', 'fgExport', 'fgRefresh'] },", "controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgFbaList', 'fgFbaImport', 'fgEntry', 'fgExport', 'fgRefresh'] },"],
     [TABS, "if (holds(now) && (!now.kpi || now.kpi === FGI_KPI)) return now;", 'if (holds(now)) return now;'],
     [TABS, 'return FGT_TABS.find(t => !t.kpi && holds(t)) || FGT_TABS[0];', 'return FGT_TABS.find(holds) || FGT_TABS[0];'],
     [TABS, "'fgScan', 'fgOpening', 'fgExport'", "'fgScan', 'fgExport'"],

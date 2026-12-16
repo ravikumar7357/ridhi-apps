@@ -83,7 +83,7 @@ function flowFgAcceptOpen(key) {
   if (!can) return flowFgSay('Nothing of that line is waiting any more — press Refresh.', true);
   ptOpenDialog({
     title: `Accept into Finished Goods — ${x.r.orderNo} · ${obUC(x.r.sku)}${x.r.__t ? ' (TEST)' : ''}`,
-    subtitle: `${nf(can)} passed QC and are not in India stock yet.${x.r.__t ? ' TEST order: it goes into the India store as a TEST entry, and "delete test" takes it out again.' : ''}`,
+    subtitle: `${nf(can)} passed QC and are not in India stock yet. Ordered ${nf(+x.r.qty || 0)} · received so far ${nf(x.s.india || 0)} · ${nf(Math.max(0, (+x.r.qty || 0) - (x.s.india || 0)))} still to receive. Counting in fewer is fine — the rest stays waiting.${x.r.__t ?' TEST order: it goes into the India store as a TEST entry, and "delete test" takes it out again.' : ''}`,
     html: `<div class="ptgrid" style="grid-template-columns:1fr 2fr"><label>Pieces counted in<input id="flfP" type="number" step="1" min="1" value="${can}"></label><label>Note<input id="flfN"></label></div>`,
     memory: 'fgAccept',  // my previous entry in grey (core/form-memory.js)
     saveLabel: 'Accept',
@@ -117,7 +117,8 @@ async function flowFgAccept(x, n, note) {
   if (x.r.__t) { const o = FLOW.test[x.r.orderNo]; const t = Object.assign({}, o.lines[sku], { fgIn: patch[`pt_flowTest/${x.r.orderNo}/lines/${sku}/fgIn`] });
     FLOW.test = Object.assign({}, FLOW.test, { [x.r.orderNo]: Object.assign({}, o, { lines: Object.assign({}, o.lines, { [sku]: t }) }) }); }
   FLOW.fg = Object.assign({}, FLOW.fg, { [id]: log });
-  flowFgAfter(); flowFgSay(`${nf(n)} of ${sku} (${x.r.orderNo}) accepted into Finished Goods — India stock${x.r.__t ? ' (TEST entry: Every movement shows it, Received from QC (Production flow); delete test takes it out)' : ''}.`);
+  const orderedQty = +x.r.qty || 0, leftAfter = Math.max(0, orderedQty - (+x.s.india || 0) - n);
+  flowFgAfter(); flowFgSay(`${nf(n)} of ${sku} (${x.r.orderNo}) accepted into Finished Goods — India stock${orderedQty ? ` · ${nf(leftAfter)} of ${nf(orderedQty)} still to receive${leftAfter ? ' (partial)' : ' (complete)'}` : ''}${x.r.__t ? ' (TEST entry: Every movement shows it, Received from QC (Production flow); delete test takes it out)' : ''}.`);
   return '';
 }
 /** Reject — with why. The QC pass is taken back on the karigar's Job Work entries it was given on, newest first, so the
@@ -189,8 +190,8 @@ function flowFgRender() {
     (flowQcLine(r).rows || []).forEach(c => { if (!(+c.ok > 0)) return; const d = ptIsoDate(c.date) || String(c.addedAt || '').slice(0, 10); if (d) m.set(d, (m.get(d) || 0) + (+c.ok || 0)); });
     return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0])); };
   const dmy = iso => { const p = String(iso).split('-'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : iso; };
-  const head = ['Order', 'Sent on', 'SKU', 'Image', 'Qty', 'QC passed', 'Accepted so far', 'To accept', 'Earlier', ''];
-  $('fgTable').innerHTML = '<thead><tr>' + head.map((h, i) => `<th${i === 0 ? ' class="frz"' : i >= 4 && i <= 7 ? ' class="num"' : ''}>${h}</th>`).join('') + '</tr></thead><tbody>'
+  const head = ['Order', 'Sent on', 'SKU', 'Image', 'Qty', 'QC passed', 'Accepted so far', 'To accept', 'Left to receive', 'Earlier', ''];
+  $('fgTable').innerHTML = '<thead><tr>' + head.map((h, i) => `<th${i === 0 ? ' class="frz"' : i >= 4 && i <= 8 ? ' class="num"' : ''}>${h}</th>`).join('') + '</tr></thead><tbody>'
     + (rows.map(x => { const n = flowFgToAccept(x.r, x.s), log = flowFgOf(x.r).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
       const so = sentOn(x.r);
       return `<tr><td class="frz" style="text-align:left"><b>${esc(x.r.orderNo)}</b>${x.r.__t ? ' <span class="navbadge" style="background:#7c3aed;position:static">TEST</span>' : ''}</td>
@@ -198,6 +199,7 @@ function flowFgRender() {
         <td style="text-align:left;font-family:ui-monospace,monospace">${esc(obUC(x.r.sku))}<div class="muted" style="font-family:inherit;font-size:11px">${esc([x.r.subtype, x.r.color, x.r.size].filter(Boolean).join(' · '))}</div></td>
         <td>${pic(x.r.sku)}</td><td class="num">${nf(+x.r.qty || 0)}</td><td class="num">${nf(x.s.made)}</td><td class="num">${nf(x.s.india)}</td>
         <td class="num" style="font-weight:700;color:#166534">${nf(n)}</td>
+        <td class="num">${(() => { const q = +x.r.qty || 0, left = Math.max(0, q - (+x.s.india || 0)); return q ? `<b>${nf(left)}</b>${(+x.s.india || 0) > 0 && left > 0 ? ' <span class="pill pill-low">partial</span>' : ''}` : '<span class="muted">—</span>'; })()}</td>
         <td style="text-align:left;font-size:11px;white-space:normal;max-width:240px">${log.slice(0, 4).map(h => h.status === 'rejected'
           ? `<div style="color:#b91c1c">${esc(String(h.at || '').slice(0, 10))} · ${nf(h.pcs)} rejected — ${esc(h.why || '')}</div>`
           : `<div class="muted">${esc(String(h.at || '').slice(0, 10))} · ${nf(h.pcs)} accepted${h.by ? ' · ' + esc(String(h.by).split('@')[0]) : ''}</div>`).join('') || '<span class="muted">—</span>'}</td>
@@ -205,6 +207,35 @@ function flowFgRender() {
           <button class="ghost" data-flfgr="${esc(x.s.key)}" style="padding:3px 10px;font-size:12px;color:#b91c1c">Reject</button>` : '<span class="muted">—</span>'}</td></tr>`; }).join('')
       || `<tr><td colspan="${head.length}" class="muted" style="padding:14px">Nothing from QC waiting to be accepted.</td></tr>`) + '</tbody>';
   flowFgSay(`${nf(rows.length)} line(s), ${nf(pcs)} piece(s) passed QC and not in India stock yet — Accept counts them into the India store, Reject sends them back to Quality Control · ${flowPhaseTxt()}`);
+}
+/** WAITING TO BE COUNTED IN = pieces the Finished Goods team rejected from QC (Umesh, 16 Dec: "rejected pieces which came from QC, we
+ *  did not accept them, and they are in production"). Table rows, one per order + SKU, from the Reject log (pt_flowFgSend). Still out =
+ *  ordered − passed QC (made): the pieces that have not passed QC again. Read-only; they come back through QC → From QC — to accept.
+ *  Never throws: a failure is a console line and no rows, so the old list under it still draws. cols: the table's column count. */
+function flowFgRejectedRows(cols) {
+  try {
+    if (!FLOW_ON || !FLOW.ppc || !FLOW.fg) return '';
+    const by = new Map();
+    Object.values(FLOW.fg).forEach(h => {
+      if (!h || h.status !== 'rejected') return;
+      const k = obUC(h.orderNo) + '|' + obUC(h.sku), e = by.get(k) || { orderNo: h.orderNo, sku: obUC(h.sku), pcs: 0, at: '', why: '', by: '' };
+      e.pcs += +h.pcs || 0;
+      if (String(h.at || '') >= e.at) { e.at = String(h.at || ''); e.why = h.why || ''; e.by = h.by || ''; }
+      by.set(k, e);
+    });
+    const lines = [...by.values()].map(e => {
+      const x = flowRows().find(y => obUC(y.r.orderNo) === obUC(e.orderNo) && obUC(y.r.sku) === e.sku);
+      const qty = x ? +x.r.qty || 0 : 0, made = x ? +x.s.made || 0 : 0;
+      return Object.assign(e, { x, still: x ? Math.max(0, Math.min(e.pcs, qty - made)) : 0 });
+    }).filter(e => e.x && e.still > 0).sort((a, b) => b.at.localeCompare(a.at));
+    if (!lines.length) return '';
+    const day = iso => { const p = String(iso).slice(0, 10).split('-'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : ''; };
+    return `<tr><td colspan="${cols}" style="text-align:left;font-weight:700;padding:10px 12px;background:var(--hover,#f1f5f9)">Rejected from QC — back in production (${nf(lines.length)} line${lines.length > 1 ? 's' : ''}, ${nf(lines.reduce((t, e) => t + e.still, 0))} piece(s) still to pass QC again)</td></tr>`
+      + lines.map(e => `<tr><td class="frz" style="text-align:left">${esc(day(e.at))}</td><td style="font-family:ui-monospace,monospace;text-align:left">${esc(e.sku)}<div class="muted" style="font-family:inherit;font-size:11px">${esc(e.orderNo)}</div></td>`
+        + `<td>${typeof ptImgInner === 'function' ? ptImgInner(e.sku, 34) : ''}</td><td style="text-align:left;font-size:11.5px">${esc([e.x.r.subtype, e.x.r.color, e.x.r.size].filter(Boolean).join(' · '))}</td>`
+        + `<td class="num" style="font-weight:700;color:#b91c1c">${nf(e.still)}</td><td>${esc(String(e.by).split('@')[0])}</td><td style="text-align:left;font-size:11.5px" class="muted">${esc(e.why)}</td>`
+        + '<td><span class="pill pill-low">in production</span></td></tr>').join('');
+  } catch (err) { console.warn('Waiting to be counted in: the rejected pieces could not be listed:', err && err.message || err); return ''; }
 }
 /** The count on the Finished Goods screen — only where the flow is switched on. */
 function flowFgBadge() {

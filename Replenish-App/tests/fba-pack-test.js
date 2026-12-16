@@ -248,8 +248,8 @@ const listSession = qty => boxed({ id: 'PK-L1', account: 'CPC FBA', scan: { orde
   ok('choosing a list in the drop-down fills its saved invoice and handover', A.els.pkvInv.value === 'INV-1' && A.els.pkvHand.value === 'Asha' && !A.PKV());
   A.el('pkvList').value = ''; A.el('pkvList').onchange();
   ok('and a list with no packing list yet empties them', A.els.pkvInv.value === '' && A.els.pkvHand.value === '');
-  A.el('pkvResume').value = 'PK-L1'; A.el('pkvResume').onchange();
-  ok('an open session of a list is chosen, not started', !A.PKV() && A.el('pkvList').value === 'L1' && A.els.pkvInv.value === 'INV-1' && !A.els.pkvInv.disabled);
+  /* Umesh, 16 Dec: "Open sessions" is gone with FBA lists on — it listed the same list twice; the FBA list drop-down is the one way in. */
+  ok('no "Open sessions" box with FBA lists on', !A.els.pkvResume && !/pkvResume/.test(A.dialogs[A.dialogs.length - 1].html || ''));
 
   console.log('== the packing list follows the shipment (Ravi, 2 Dec) ==');
   const progressDoc = () => Object.assign(listSession(2), { title: 't', status: 'progress' });

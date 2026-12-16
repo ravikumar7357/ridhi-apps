@@ -520,7 +520,7 @@ function showTab(which) {
   if (which === 'india') ensureIndia();
   if (which === 'shopify') ensureReplData().then(ensureShopify, ensureShopify);
   if (which === 'prod') ensureProd();
-  if (which === 'pack') ensurePack();
+  if (which === 'pack') { if (typeof fbaoPackOut === 'function') fbaoPackOut(); ensurePack(); }   // the page may be on show inside FBA Dispatch: bring it home
   if (which === 'att') ensureAtt();
   if (which === 'pmdb') ensurePmdb();
   if (which === 'mst') ensureMst();

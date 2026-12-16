@@ -75,7 +75,10 @@ const mine = (txnType, qty, over) => movement(txnType, qty, Object.assign({ crea
     ok('a save to FBA is refused with where to go', SAYS.test(said), said);
     ok('…before anything is asked, read or written', S.boxes.length === 0 && S.requests().length === 0 && S.writes.length === 0 && S.reads.length === 0);
     const I = repeat(screen('1'));
-    ok('an issue still saves', await save(I, 'ISSUE') === '' && I.writes.length === 1);
+    const issued = await save(I, 'ISSUE');
+    /* the shipping-team name is kept as a second write (pt_issueRecipients, 16 Dec): count the movement's own write */
+    const own = I.writes.filter(w => !/pt_issueRecipients/.test(JSON.stringify(w)));
+    ok('an issue still saves', issued === '' && own.length === 1, issued + ' · writes: ' + I.writes.length);
   }
 
   console.log('== scanning ==');

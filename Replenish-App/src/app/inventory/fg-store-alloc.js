@@ -372,9 +372,10 @@ function fgaShowLists(row, shares, showing = FGA_NO_LIST) {
   const { listed, ...rest } = shares;
   let left = listed;
   const take = wanted => { const n = Math.min(left, Math.max(0, wanted)); left -= n; return n; };
-  const packed = take(showing.packed);
+  /* Scanned pieces are not taken out of In Stock: they sit in their lane like the rest of the list until it ships (Umesh, 16 Dec). */
   const [air, sea, awd] = FGA_LANES.map((lane, i) => rest[lane] + take(showing.lanes[i]));
-  return { current: row.current - packed, dispatched: row.dispatched + packed, alloc: Object.assign({}, rest, { air, sea, awd }) };
+  const scanned = Math.min(showing.packed, air + sea + awd);
+  return { current: row.current, dispatched: row.dispatched, scanned, alloc: Object.assign({}, rest, { air, sea, awd }) };
 }
 /** The list's rows with their shares, and the New development pieces by FBA lane; new rows are returned. With FBA lists on,
  *  current is In Stock as shown (less pieces packed on lists) and dispatched is FBA Packed as shown. */
@@ -388,6 +389,8 @@ function fgaListRows(rows) {
   });
 }
 const fgaNum = n => (n ? nf(n) : '<span class="muted">—</span>');
+/** Under In Stock: pieces scanned on an FBA list but not shipped yet (still counted in the stock above). '' when none. */
+const fgaScannedNote = r => (r.scanned > 0 ? `<div style="font-size:11px;font-weight:600;color:var(--muted)" title="Scanned for an FBA list, not shipped yet — still in the stock above; they leave it when the list is shipped">Scanned - ${nf(r.scanned)}</div>` : '');
 /** Does this figure open the orders behind it? Only a Custom figure with pieces in it. */
 const fgaOpensOrders = (share, pieces) => share === 'custom' && pieces > 0;
 const fgaOrdersButton = (sku, inner) => `<button class="ghost" data-fgacustom="${esc(sku)}" title="See the orders these pieces are for"`
@@ -407,7 +410,7 @@ const fgaShown = (r, share) => (share === 'photo' && typeof shrOn === 'function'
 function fgaCells(r) {
   const tone = r.current > 0 ? 'var(--accent)' : (r.current < 0 ? 'var(--bad)' : 'var(--muted)');
   return `<td class="num">${fgaNum(r.dispatched)}</td>`
-    + `<td class="num" style="font-weight:700;color:${tone}">${nf(Math.max(0, r.current))}</td>`
+    + `<td class="num" style="font-weight:700;color:${tone}">${nf(Math.max(0, r.current))}${fgaScannedNote(r)}</td>`
     + FGA_SHARES.map(([k]) => `<td class="num">${fgaFigureButton(r, k, nf(fgaShown(r, k))) || fgaNum(fgaShown(r, k))}</td>`).join('');
 }
 const fgaCardFigs = r => `<span>FBA Packed <b>${nf(r.dispatched)}</b></span>` + FGA_SHARES.map(([k, label]) => {

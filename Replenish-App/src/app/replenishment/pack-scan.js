@@ -1567,7 +1567,7 @@ async function pksClose() {
   pksEnd();
   pkMsg(PKS.err ? `${PKS.p.title}: closed with scans kept on this phone — open it again here when the network is back to save them.` : `Scanned list saved: ${PKS.p.title} — open it to add sizes and weights, then Packing list / Labels / FBA file as usual.`);
 }
-$("pkScanBtn").onclick = () => pksOpen().catch((e) => pkMsg("Scan to pack could not start: " + (e.message || e), true));
+$("pkScanBtn").onclick = () => (typeof pkScanPress === 'function' ? pkScanPress() : pksOpen()).catch((e) => pkMsg("Scan to pack could not start: " + (e.message || e), true));
 
 // Picture zoom (16 Oct, not live yet). Hold a finger on a product picture, or hover with a mouse, and a magnified
 // window pops out above it and follows the finger. Lifting the finger closes it. Loaded after scan-to-pack.js;

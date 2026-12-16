@@ -63,7 +63,9 @@ function fblvStart(skus, book) {
   const accounts = Object.keys(FGA_STORE_OF);
   const hasRoom = account => FBL_LANES.some(lane => skus.some(sku => fblvCap(sku, account, lane, book) > 0));
   const withRoom = accounts.filter(hasRoom);
-  const account = withRoom.length === 1 ? withRoom[0] : accounts[0];
+  /* The ticked SKUs' own account first: a list for CPC SKUs opens on CPC FBA, never on the first account by chance. */
+  const named = [...new Set(skus.map(sku => (typeof fgiFbaAcctFor === 'function' ? fgiFbaAcctFor(obUC(sku)) : '')).filter(Boolean))];
+  const account = named.length === 1 ? named[0] : (withRoom.length === 1 ? withRoom[0] : accounts[0]);
   return { account, lane: fblvStartLane(skus, account, book) };
 }
 /** The sentence saying the box did not open on its usual account and lane, or ''. */
@@ -113,6 +115,9 @@ async function fblvMakeOpen(order) {
   const skus = order ? order.skus.slice().sort() : [...FGI_PICK.stock].sort();
   const line = order ? 'fbaMsg' : 'fgMsg';
   if (!fblvMayList() || !skus.length) return;
+  /* One list is for one account: ticked SKUs of both brands are refused here, before anything is read or kept. */
+  const named = [...new Set(skus.map(sku => (typeof fgiFbaAcctFor === 'function' ? fgiFbaAcctFor(obUC(sku)) : '')).filter(Boolean))];
+  if (named.length > 1) return fblvSay(line, 'The ticked SKUs are for both Ridhi FBA and CPC FBA — one list is for one account. Tick one brand\'s SKUs, make that list, then the other.', true);
   const unread = await fblvReread();
   if (unread) return fblvSay(line, unread, true);
   const id = fgiNewId('FBL');   // once per form, so a second press saves nothing new
@@ -232,6 +237,8 @@ function fblvAfter(said, doneStart, success) {
   if (said && !said.startsWith(doneStart)) return said;
   renderFba();
   fblvSay('fbaMsg', said || success, !!said);
+  /* The Packing list tab shows the same list: bring it up to date, and say it there too (it has its own message line). */
+  if (typeof renderPack === 'function' && typeof PK_LOADED !== 'undefined' && PK_LOADED && $('pkTable')) { renderPack(); pkMsg(said || success, !!said); }
   return '';
 }
 
@@ -281,6 +288,29 @@ async function fblvShipSave(id, lines) {
   const said = await fblShip(id, { shipment: $('fblvShipment').value, date: $('fblvDate').value, packed });
   return fblvAfter(await fblvPackingFollows(said, 'Shipped.', id, 'done'), 'Shipped.', 'FBA list shipped.');
 }
+/** SHIP WITHOUT SCANNING: the Ship box for a list nobody scanned — all its pieces go (fblShipDirect). */
+async function fblvShipAllOpen(id) {
+  if (!fblvMayList()) return;
+  const list = await fblvFresh(id);
+  if (!list) return;
+  if (!['open', 'packed'].includes(list.status)) {
+    renderFba();
+    return fblvSay('fbaMsg', 'This FBA list cannot be shipped just now — press Refresh.', true);
+  }
+  const lines = Object.values(list.lines).map(l => Object.assign({}, l, { packed: l.qty }));
+  ptOpenDialog({
+    title: 'Ship without scanning',
+    subtitle: fblvTitle(list),
+    note: 'Every piece on this list goes, as listed — nothing is checked by scan. Put in the Amazon shipment id. '
+      + 'The pieces leave the stock now, the same as after a scan. To ship fewer, close this box and scan the list.',
+    html: fblvShipHtml(lines),
+    saveLabel: 'Ship all',
+    onSave: async () => {
+      const said = await fblShipDirect(id, { shipment: $('fblvShipment').value, date: $('fblvDate').value });
+      return fblvAfter(await fblvPackingFollows(said, 'Shipped.', id, 'done'), 'Shipped.', 'FBA list shipped without scanning.');
+    },
+  });
+}
 /** After a ship or an undo went through, the list's packing list follows it: Completed, or In progress again (pack-core.js).
  *  What could not be marked is added to what is said, after doneStart, so the form still closes; a refusal passes as it was. */
 async function fblvPackingFollows(said, doneStart, id, status) {
@@ -303,7 +333,7 @@ const fblvUndoAsk = id => fblvConfirm(id, { title: 'Undo ship', gone: FBL_RECORD
   run: async () => fblvAfter(await fblvPackingFollows(await fblUndoShip(id), 'Undone.', id, 'progress'), 'Undone.',
     'Shipment undone — the list is packed again.') });
 
-const FBLV_ACTIONS = { pack: fblvPack, ship: fblvShipOpen, cancel: fblvCancelAsk, undo: fblvUndoAsk };
+const FBLV_ACTIONS = { pack: fblvPack, ship: fblvShipOpen, shipall: fblvShipAllOpen, cancel: fblvCancelAsk, undo: fblvUndoAsk };
 if ($('fbaLists')) $('fbaLists').onclick = e => {
   const b = e.target.closest('[data-fbl]');
   if (b) FBLV_ACTIONS[b.getAttribute('data-fbl')](b.getAttribute('data-fbl-id'));

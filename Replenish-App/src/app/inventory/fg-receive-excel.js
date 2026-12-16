@@ -109,7 +109,10 @@ function fgiRecvXlPlan(list, fileName) {
     else if (dateWhy) it.err = dateWhy;
     else if (!String(v.who || '').trim()) it.err = 'Say where these came from.';
     if (it.err) return it;
-    const o = fgiRecvOrderCheck(Object.assign({}, v, { qty }), batch);
+    /* An Excel receipt IS the QC-passed list (Umesh, 16 Dec): it counts straight into the store, with no accept step in
+     * From QC — so a Production flow order is let through here (flow: true). Fewer than the order is a partial receipt; the
+     * rest stays to receive. More than the order still needs its reason, as for any receipt. */
+    const o = fgiRecvOrderCheck(Object.assign({}, v, { qty, flow: true }), batch);
     if (o.err) { it.err = o.err; return it; }
     got.set(o.orderNo + '|' + v.sku, batch(o.orderNo, v.sku) + qty);
     /* The form's two same-day warnings, said on the row. Saving the file is the second press. */
@@ -123,6 +126,7 @@ function fgiRecvXlPlan(list, fileName) {
       orderNo: o.orderNo, orderSource: o.orderSource,
       ...(o.orderSource === 'external' ? { extOrderFrom: o.extFrom, ...(o.extQty ? { extOrderQty: o.extQty } : {}) } : {}),
       ...(o.overQty ? { overQty: o.overQty, overReason: o.overReason, overOrdered: o.overOrdered, overStatus: 'open' } : {}),
+      qcPassed: true,
       receivedFrom: who, remarks: String(v.remarks || '').trim(), source: 'excel: ' + (fileName || 'sheet'),
       createdAt: now, createdBy: ME.email };
     seenDay.push(it.rec);
