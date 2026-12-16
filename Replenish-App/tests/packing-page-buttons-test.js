@@ -228,7 +228,7 @@ const fbaList = (over) => Object.assign({ lane: 'air', account: 'Ridhi FBA', sta
     const t = S.table, html = () => t.innerHTML;
     ok('Amazon orders: one row per order, no packing-list row', /AMZ-1/.test(html()) && /AMZ-2/.test(html()) && !/pk-waiting/.test(html()));
     ok('the SKUs are folded away until the arrow is pressed', !/ST-A/.test(html()) && t.buttons('pkOrdTog').length === 2);
-    ok('an order with an FBA list gets that list\'s Scan to pack, Fill boxes and Ship', t.buttons('pkScan').length === 1 && t.buttons('pkScan')[0].dataset.lid === 'L9' && t.buttons('pkBoxes').length === 1 && t.buttons('pkShipAll').length === 1);
+    ok('an order with an FBA list gets that list\'s Scan to pack, Fill boxes and Ship', t.buttons('pkScan').length === 1 && t.buttons('pkScan')[0].dataset.lid === 'L9' && t.buttons('pkBoxes').length === 1 && t.buttons('pkShipOrd').length === 1);
     ok('every order that still has pieces off any list can make one', t.buttons('pkOrdMake').length === 2 && /Make another list/.test(html()) && /Make FBA list/.test(html()));
     t.buttons('pkOrdTog')[0].onclick();
     ok('the arrow opens the SKUs of that order only', /ST-A/.test(html()) && /ST-B/.test(html()) && !/ST-C/.test(html()));
@@ -237,6 +237,8 @@ const fbaList = (over) => Object.assign({ lane: 'air', account: 'Ridhi FBA', sta
     t.buttons('pkScan')[0].onclick();
     t.buttons('pkOrdMake')[1].onclick(); await new Promise(r => setTimeout(r, 5));
     ok('Scan to pack opens that list; Make FBA list makes one for that order', JSON.stringify(S.calls.splice(0)) === '[["scan","L9"],["make","AMZ-2"]]');
+    await t.buttons('pkShipOrd')[0].onclick();
+    ok('Ship on an order row reads the boxes back from the list first (packFbaSession), then goes the one Ship road', S.calls.splice(0).some(x => x[0] === 'session' && x[1] === 'L9'));
     S.el('pkChips').onclick(key('pkmode', 'AIR'));
     ok('AIR shows only the air orders', /AMZ-1/.test(html()) && !/AMZ-2/.test(html()));
     S.el('pkChips').onclick(key('pkmode', ''));

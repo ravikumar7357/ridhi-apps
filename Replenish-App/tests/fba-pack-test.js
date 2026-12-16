@@ -282,6 +282,28 @@ const listSession = qty => boxed({ id: 'PK-L1', account: 'CPC FBA', scan: { orde
   await A.pksOpen();
   ok('switch off: the menu as before', /Pack by order scan/.test(A.dialogs[0].html));
 
+  console.log('== boxes of an Amazon order live on its FBA list (Umesh, 16 Dec) ==');
+  const orderList = () => aList({ orderNo: 'AMZ-1', account: 'Ridhi FBA', lines: { A: { sku: 'A', qty: 5, packed: 0 } } });
+  A = load({ lists: { LO: orderList() } });
+  let g = await A.packFbaSession('LO', {}), vp = g.p;
+  ok('a list made for an order opens a packing-list-shaped copy and writes no packing document', !g.err && vp.virtual && vp.scan.fbaListId === 'LO' && vp.scan.plan[0].qty === 5 && !Object.keys(A.docs).length, JSON.stringify(g));
+  await A.savePkOne(boxed(vp, 'A', 3));
+  ok('saving the boxes puts them on the list: packed, with the boxes beside, and still no document',
+    A.lists.LO.status === 'packed' && A.lists.LO.lines.A.packed === 3 && A.lists.LO.box.boxes.length === 1 && !Object.keys(A.docs).length, JSON.stringify(A.lists.LO));
+  g = await A.packFbaSession('LO', {});
+  ok('opened again (a new screen, a reload) the boxes come back from the list', !g.err && g.p.virtual && g.p.boxes.length === 1 && g.p.boxes[0].items[0].qty === 3 && g.p.scan.packed.A.LO === 3);
+  let orderSaid = '';
+  try { await A.savePkOne(boxed(g.p, 'A', 9)); } catch (e) { orderSaid = e.message; }
+  ok('more pieces than the list holds is refused, and the saved boxes stay as they were', /no more than that/.test(orderSaid) && A.lists.LO.lines.A.packed === 3 && A.lists.LO.box.boxes[0].items[0].qty === 3, orderSaid);
+  await A.pkDelete('PK-LO');
+  ok('the boxes of an order are not deleted as a document', A.msgs.some(m => /belong to the Amazon order/.test(m)) && A.lists.LO.box.boxes.length === 1);
+  A = load({ lists: { LO: orderList() }, docs: { 'PK-LO': { id: 'PK-LO', account: 'Ridhi FBA', status: 'progress', boxes: [], scan: { orders: [], plan: [], fbaListId: 'LO', packed: {}, wrong: [], ledgerIds: [] } } } });
+  g = await A.packFbaSession('LO', {});
+  ok('a packing document made before for the same list is still the one used', !g.err && !g.p.virtual);
+  A = load();
+  g = await A.packFbaSession('L1', {});
+  ok('a list not made for an order is packed as before, in a packing document', !g.err && !g.p.virtual && !!A.docs['PK-L1']);
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

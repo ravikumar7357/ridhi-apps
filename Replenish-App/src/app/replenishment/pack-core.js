@@ -237,6 +237,10 @@ async function packFbaSession(listId, head) {
     const { open } = await fblReadOne(listId);
     if (!packFbaPackable(open)) return { err: "This FBA list is no longer open for packing — press Refresh." };
     const id = packFbaIdOf(listId), had = await getDoc(doc(db, "packlist", id));
+    /* A LIST MADE FOR AN AMAZON ORDER KEEPS ITS BOXES ON ITSELF (Umesh, 16 Dec: "boxes saved on the order, no packing list"): no
+     * packing document is made. The screens still work on a packing-list-shaped copy, built here from the list, and saved back onto
+     * the list by savePkOne. A packing document made earlier for the list is still used as it was. */
+    if (!had.exists() && open.orderNo) return { p: packOrderSession(id, listId, open, head || {}) };
     const lines = Object.values(open.lines).map((l) => ({ sku: l.sku, qty: l.qty }));
     if (had.exists()) {
       const saved = Object.assign({ id }, had.data());
@@ -265,6 +269,44 @@ async function packFbaSession(listId, head) {
   } catch (e) {
     return { err: "Could not open the packing list of this FBA list: " + (e.message || e) + " — try again." };
   }
+}
+/** What of a packing-list-shaped copy is kept on the FBA list of an Amazon order (its `box`). */
+function packOrderBoxOf(p) {
+  const sc = p.scan || {};
+  return {
+    boxes: JSON.parse(JSON.stringify(p.boxes || [])), pkgWt: p.pkgWt, volDiv: p.volDiv, invoice: p.invoice || "", title: p.title || "",
+    date: p.date || "", by: p.by || "", status: p.status || "progress", updatedAt: p.updatedAt || "", updatedBy: p.updatedBy || "",
+    scan: { handoverTo: sc.handoverTo || "", wrong: sc.wrong || [], done: !!sc.done, doneAt: sc.doneAt || "", doneBy: sc.doneBy || "" }
+  };
+}
+/** The packing-list-shaped copy of an Amazon order's FBA list: its boxes as saved on the list, marked `virtual` so it is saved back
+ *  onto the list and never written as a packing document. */
+function packOrderSession(id, listId, open, head) {
+  const lines = Object.values(open.lines).map((l) => ({ sku: l.sku, qty: l.qty }));
+  const box = open.box || {}, bs = box.scan || {};
+  const p0 = {
+    id, date: box.date || pkToday(), invoice: box.invoice || "", title: box.title || "Order " + open.orderNo, account: open.account,
+    status: box.status || "progress", pkgWt: box.pkgWt != null ? box.pkgWt : PK_DEF.pkgWt, volDiv: box.volDiv != null ? box.volDiv : PK_DEF.volDiv,
+    boxes: JSON.parse(JSON.stringify(box.boxes || [])), by: box.by || ME.email || "", src: "order", virtual: true,
+    updatedAt: box.updatedAt || "", updatedBy: box.updatedBy || "",
+    scan: Object.assign(packScanNew([], lines, listId, bs.handoverTo || ""), { fbaListId: listId, wrong: bs.wrong || [], done: !!bs.done, doneAt: bs.doneAt || "", doneBy: bs.doneBy || "" })
+  };
+  p0.scan.packed = packFbaPackedOf(p0, listId);
+  const p = packFbaWithHead(p0, head);
+  PK = [p].concat(PK.filter((x) => x.id !== id));
+  return p;
+}
+/** Save the boxes of an order's list back onto the list (what savePkOne does for a `virtual` copy). Throws, in words, when it cannot
+ *  be saved — the list is shipped or cancelled, somebody else changed it, or the boxes hold more than the list. */
+async function packOrderSave(p) {
+  const listId = p.scan && p.scan.fbaListId;
+  if (!listId) throw new Error("This list has no FBA list to keep its boxes on.");
+  p.updatedAt = pkToday() + " " + new Date().toTimeString().slice(0, 5);
+  p.updatedBy = ME.email || "";
+  const why = await fblPackSave(listId, p.id, packBoxTotals(p), packOrderBoxOf(p));
+  if (why) throw new Error(why);
+  const at = PK.findIndex((x) => x.id === p.id);
+  if (at >= 0) PK[at] = p; else PK.unshift(p);
 }
 /** A copy of the packing list with the invoice and handover typed at Start; a box not offered (undefined) leaves it as saved. */
 function packFbaWithHead(p, head) {

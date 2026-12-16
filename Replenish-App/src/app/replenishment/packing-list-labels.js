@@ -487,10 +487,12 @@ async function loadPk() {
   const read = [];
   snap.forEach(d => read.push({ id: d.id, ...d.data() }));
   read.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id).localeCompare(String(a.id)));
-  PK = read;
+  /* an order's boxes opened on this screen are not documents: a re-read must not drop them while the screen still holds them */
+  PK = read.concat(PK.filter(p => p.virtual && !read.some(r => r.id === p.id)));
   PK_LOADED = true;
 }
 async function savePkOne(p) {
+  if (p.virtual) return packOrderSave(p);   // an Amazon order's boxes live on its FBA list, not in a packing document (pack-core.js)
   if (typeof packFbaKeepInStep === 'function') await packFbaKeepInStep(p);   // the boxes of an FBA list (pack-core.js)
   p.updatedAt = pkToday() + ' ' + new Date().toTimeString().slice(0, 5);
   p.updatedBy = ME.email || '';
@@ -785,6 +787,16 @@ function pkWireTable() {
     if (noRight) return pkMsg(noRight, true);
     return fblvShipAllOpen(b.dataset.lid);
   });
+  /* Ship on an Amazon order's row: its boxes are read back from the FBA list, then the same Ship as everywhere. */
+  $('pkTable').querySelectorAll('.pkShipOrd').forEach(b => b.onclick = async () => {
+    try {
+      const l = typeof fblLists === 'function' ? fblLists()[b.dataset.lid] : null, noRight = pkShipWhy(l);
+      if (noRight) return pkMsg(noRight, true);
+      const got = await packFbaSession(b.dataset.lid, {});
+      if (got.err) return pkMsg(got.err, true);
+      await pkShip(got.p.id);
+    } catch (e) { pkMsg('Could not open Ship: ' + (e.message || e), true); }
+  });
   /* Fill boxes on a list with no packing list yet: make it (as Scan to pack does), then open the box editor on it. */
   $('pkTable').querySelectorAll('.pkBoxes').forEach(b => b.onclick = async () => {
     try {
@@ -821,11 +833,12 @@ function pkOrdActions(x, may) {
   let onList = 0;
   mine.forEach(([, l]) => { onList += pkPieces(l, 'qty'); });
   if (mine.length) {
-    const [id, l] = mine[0], lid = `data-lid="${esc(id)}"`, pack = PK.find(p => p.id === packFbaIdOf(id));
-    main.push(pkBtn('pkScan pk-scanbtn', lid, pack ? 'Continue scan' : 'Scan to pack', "Scan this order's FBA list pieces"),
+    const [id, l] = mine[0], lid = `data-lid="${esc(id)}"`, boxed = !!(l.box && (l.box.boxes || []).length) || pkPieces(l, 'packed') > 0;
+    /* Ship rebuilds the boxes from the list itself (packFbaSession), so it is right after a reload too: boxed pieces ship as boxed,
+     * a list with no boxes ships whole as listed. */
+    main.push(pkBtn('pkScan pk-scanbtn', lid, boxed ? 'Continue scan' : 'Scan to pack', "Scan this order's FBA list pieces"),
       pkBtn('ghost pkBoxes', lid, 'Fill boxes', 'Type the boxes by hand: pieces in each box, size and weight'),
-      pack ? pkBtn('ghost pkShip', `data-id="${esc(pack.id)}"`, 'Ship', PK_SHIP_TITLE)
-        : pkBtn('ghost pkShipAll', lid, 'Ship', 'Ship every piece on the list as listed. Type the Amazon shipment id and the date.'));
+      pkBtn('ghost pkShipOrd', lid, 'Ship', PK_SHIP_TITLE));
     if (typeof fblvMayCancel === 'function' && fblvMayCancel(l)) menu.push(pkBtn('ghost pkCancelList', lid, 'Cancel list'));
   }
   if (may && x.pending > onList) main.push(pkBtn('ghost pkOrdMake', `data-ord="${esc(x.no)}"`, mine.length ? 'Make another list' : 'Make FBA list'));

@@ -193,6 +193,7 @@ async function pkAmzFill(file) {
 
 async function pkDelete(id) {
   const p = PK.find(x => x.id === id); if (!p) return;
+  if (p.virtual) return pkMsg('These boxes belong to the Amazon order’s FBA list, not to a packing document. Empty the boxes in Fill boxes, or use Cancel list.', true);
   /* A shipped list is a record of what left the store: it is not deleted from here. */
   if (p.status === 'done' || (p.scan && p.scan.done && p.scan.shipped)) return pkMsg('This list is shipped \u2014 it is a record of what left the store, so it cannot be deleted.', true);
   const held = (typeof packBoxTotals === 'function' && p.scan && p.scan.fbaListId) ? Object.values(packBoxTotals(p)).reduce((n, x) => n + (+x || 0), 0) : 0;

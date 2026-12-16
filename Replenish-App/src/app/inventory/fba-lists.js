@@ -251,7 +251,7 @@ function fblPackedLines(list, packed) {
   return { lines };
 }
 /** SAVE WHAT IS PACKED. packed: { SKU: pieces }. No stock moves. '' when saved, else the sentence to show. */
-async function fblPackSave(id, packId, packed) {
+async function fblPackSave(id, packId, packed, box) {
   const blocked = fblBlocked();
   if (blocked) return blocked;
   try {
@@ -260,7 +260,9 @@ async function fblPackSave(id, packId, packed) {
     const { lines, err } = fblPackedLines(open, packed);
     if (err) return err;
     const status = Object.values(lines).some(l => l.packed > 0) ? 'packed' : 'open';
-    const next = Object.assign({}, open, { lines, status, packId });
+    /* box (16 Dec, Umesh: "boxes saved on the order"): the boxes themselves ride on the list made for the Amazon order — no separate
+     * packing document. Left as it was when not given (the older callers). */
+    const next = Object.assign({}, open, { lines, status, packId }, box ? { box } : {});
     if (await ptCas(FBL_PATH + '/' + id, open, next)) return FBL_MOVED;
     fblKeep('_fbaLists', id, next);
   } catch (e) { return `The packing was not saved: ${e.message || e} — press Save again.`; }
