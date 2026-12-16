@@ -83,7 +83,7 @@ function pkvDialog() {
       : 'Scan each piece against the orders. A wrong article is blocked. Finish writes the Send to FBA rows and the packing list from the same scans.',
     wide: true,
     html: `
-      <div class="pkvhead">
+      <div class="pkvhead" id="pkvHead">
         ${fromFba ? `<label>FBA list<select id="pkvList">${packFbaOptions()}</select></label>` : ''}
         ${fromFba ? '' : `<label>FBA account<select id="pkvAcc">${FGI_FBA_ACCOUNTS.map(a => `<option>${esc(a)}</option>`).join('')}</select></label>`}
         <label>Invoice #<input id="pkvInv" placeholder="optional"></label>
@@ -95,19 +95,21 @@ function pkvDialog() {
       </div>
       ${pkvFnAgeHtml()}
       <div id="pkvWork" class="hide">
+        <div id="pkvSum" class="pkvsum"></div>
         <div class="pkvscan">
           <input id="pkvCode" placeholder="Scan here" autocomplete="off" autocapitalize="characters" spellcheck="false">
           <button type="button" id="pkvCamBtn" class="ghost">Use camera</button>
-          <span class="muted" style="font-size:12px"><b id="pkvN">0</b> scans · <b id="pkvSaved">saved</b></span>
+          <span class="pkvcount"><b id="pkvN">0</b> scans · <b id="pkvSaved">saved</b></span>
         </div>
         <div id="pkvCam" class="pkvcam hide"><video id="pkvVideo" playsinline muted></video><div class="roi"></div></div>
         <div class="pkvfb" id="pkvFb"><div class="img" id="pkvFbImg"></div><div><div class="msg" id="pkvFbMsg">Waiting for a scan…</div><div class="sub" id="pkvFbSub">Each scan is one piece.</div></div></div>
-        <div class="pkvtabs"><button type="button" id="pkvTabOrder" class="on">Scan against order</button><button type="button" id="pkvTabPiece">Scan a piece (F3)</button></div>
+        <div class="pkvtabs"><button type="button" id="pkvTabOrder" class="on">${fromFba ? 'Pack this list' : 'Scan against order'}</button><button type="button" id="pkvTabPiece">Look up a piece (F3)</button></div>
         <div id="pkvPaneOrder" class="pkvgrid">
-          <div><table class="pkvlines"><thead><tr><th>Article</th><th>${fromFba ? 'FBA list' : 'Orders'}</th><th class="num">${fromFba ? 'On list' : 'Ordered'}</th><th class="num">Packed</th><th class="num">Left</th></tr></thead><tbody id="pkvLines"></tbody></table></div>
-          <div>
-            <div id="pkvBoxes"></div>
-            <div class="row" style="gap:8px;margin-top:8px"><button type="button" id="pkvCloseBox" class="ghost">Close box (F2)</button><button type="button" id="pkvUndo" class="ghost">Undo last scan</button><button type="button" id="pkvFinish" class="primary">Finish</button></div>
+          <div><table class="pkvlines"><thead id="pkvLinesHead"></thead><tbody id="pkvLines"></tbody></table></div>
+          <div class="pkvside">
+            <div class="pkvacts"><button type="button" id="pkvCloseBox" class="ghost">Close box (F2)</button><button type="button" id="pkvUndo" class="ghost">Undo last scan</button></div>
+            <button type="button" id="pkvFinish" class="primary pkvfinish">Finish</button>
+            <div id="pkvBoxes" style="margin-top:10px"></div>
             <div style="margin-top:12px"><b>Wrong article</b> <span id="pkvWrongN" class="pill pill-out">0</span><ul id="pkvWrong" class="pkvwrong"></ul></div>
           </div>
         </div>
@@ -183,6 +185,9 @@ function pkvLoad(p) {
 }
 function pkvShowWork() {
   $('pkvWork').classList.remove('hide'); $('pkvMsg').textContent = '';
+  /* Once packing has started the choose-a-list row only takes room: the summary strip says which list this is (16 Dec, Ravi:
+   * "Scan to pack looks messy"). The boxes stay in the page, disabled, because Finish still reads the handover. */
+  $('pkvHead').classList.add('hide'); if ($('pkvFnAge')) $('pkvFnAge').classList.add('hide'); if ($('ptDlgWho')) $('ptDlgWho').classList.add('hide');
   ['pkvList', 'pkvAcc', 'pkvInv', 'pkvHand', 'pkvOrds', 'pkvPlanBtn', 'pkvResume', 'pkvStart'].forEach(id => { if ($(id)) $(id).disabled = true; });
   const ta = $('pkvPlanTa'); if (ta) ta.remove();
   const box = $('pkvCode');
@@ -211,7 +216,7 @@ function pkvTab(t) {
 }
 
 /* ---- saving: batched, never between two scans; the empty box at the end is never saved ---- */
-function pkvMark() { PKV.dirty = true; clearTimeout(PKV.saveT); PKV.saveT = setTimeout(pkvSaveNow, PKV_SAVE_MS); pkvSavedSay('pending'); }
+function pkvMark() { pkvFinishReset(); PKV.dirty = true; clearTimeout(PKV.saveT); PKV.saveT = setTimeout(pkvSaveNow, PKV_SAVE_MS); pkvSavedSay('pending'); }
 /** Save what is scanned. A save already running may have been taken before the last scans, so this waits for it and then saves
  *  what is still unsaved: when it answers, everything scanned before the call is saved, or PKV.err says why not (Finish relies on it). */
 async function pkvSaveNow() {
@@ -230,6 +235,9 @@ async function pkvSaveRun() {
   if (PKV.dirty && !PKV.err) pkvMark();
 }
 function pkvSavedSay(t) { const el = $('pkvSaved'); if (el) { el.textContent = t; el.style.color = /not saved/.test(t) ? 'var(--bad)' : ''; } }
+
+/** Finish stays pressed-in ("Finished") once the list is saved, so it is not pressed twice by habit; any scan, undo or take-out wakes it again. */
+function pkvFinishReset() { const f = $('pkvFinish'); if (!f) return; f.disabled = false; f.textContent = 'Finish'; }
 
 /* ---- a scan ---- */
 function pkvOnCode(raw, via) {
@@ -293,23 +301,38 @@ function pkvSay(kind, msg, sub, sku) {
 }
 
 /* ---- the board ---- */
+/** The one line that says what is being packed and how far it has got: the list, pieces packed of pieces listed, boxes closed, wrong scans. */
+function pkvSummaryHtml(p) {
+  const lines = packOrderLines(p.scan), total = lines.reduce((s, l) => s + l.qty, 0);
+  const got = Object.values(p.scan.packed || {}).reduce((s, byOrder) => s + Object.values(byOrder).reduce((a, n) => a + n, 0), 0);
+  const closed = (p.boxes || []).filter(b => (b.items || []).length && +b.n !== PKV.box).length;
+  const wrong = (p.scan.wrong || []).length;
+  const list = p.scan.fbaListId ? (fblLists()[p.scan.fbaListId] ? fblvTitle(fblLists()[p.scan.fbaListId]) : 'FBA list') : (p.title || 'Packing list');
+  const bits = [p.account, p.invoice && 'invoice ' + p.invoice, p.scan.handoverTo && 'to ' + p.scan.handoverTo].filter(Boolean);
+  const pct = total ? Math.min(100, Math.round(100 * got / total)) : 0;
+  return `<div class="pkvsum-top"><b>${esc(list)}</b><span class="muted">${esc(bits.join(' · '))}</span></div>`
+    + `<div class="pkvsum-bar"><i style="width:${pct}%"></i></div>`
+    + `<div class="pkvsum-n"><b>${nf(got)}</b> of ${nf(total)} pcs packed · ${nf(closed)} box${closed === 1 ? '' : 'es'} closed${wrong ? ` · <span class="bad">${nf(wrong)} wrong scan${wrong === 1 ? '' : 's'}</span>` : ''}</div>`;
+}
 function pkvArt(sku) {
   const m = mdbOf(sku) || {}, img = pksImg(sku);
-  return `<div class="pkvart">${img ? `<img src="${esc(img)}" alt="">` : '<span class="noimg"></span>'}<div><b>${esc(m.subcat || m.articleType || sku)}</b><span>${esc(sku)} · ${esc(m.color || '')} · ${esc(m.size || '')}</span></div></div>`;
+  return `<div class="pkvart">${img ? `<img src="${esc(img)}" alt="">` : '<span class="noimg"></span>'}<div><b>${esc(m.subcat || m.articleType || sku)}</b><span>${esc([sku, m.color, m.size].filter(Boolean).join(' · '))}</span></div></div>`;
 }
 function pkvRender() {
   const p = PKV.p; if (!p || !$('pkvLines')) return;
   const listed = !!p.scan.fbaListId;
-  const takeOut = (n, sku) => (listed ? ` <button type="button" class="ghost" data-pkvbox="${n}" data-pkvout="${esc(sku)}" aria-label="Take one ${esc(sku)} out of box ${n}" style="padding:1px 7px;font-size:12px">−1</button>` : '');
+  const takeOut = (n, sku) => (listed ? ` <button type="button" class="ghost" data-pkvbox="${n}" data-pkvout="${esc(sku)}" aria-label="Take one ${esc(sku)} out of box ${n}" style="padding:1px 7px;font-size:12px" title="Take one piece out of this box">take out</button>` : '');
   $('pkvN').textContent = nf(p.scan.scans || 0);
+  $('pkvSum').innerHTML = pkvSummaryHtml(p);
+  $('pkvLinesHead').innerHTML = `<tr><th>Article</th>${listed ? '' : '<th>Orders</th>'}<th class="num">${listed ? 'On list' : 'Ordered'}</th><th class="num">Packed</th><th class="num">Left</th></tr>`;
   const ls = PACK_CORE.lines(packOrderLines(p.scan), p.scan.packed);
   const rows = [...ls.entries()].map(([sku, l]) => ({ sku, l, qty: l.reduce((s, x) => s + x.qty, 0), got: l.reduce((s, x) => s + x.got, 0), left: l.reduce((s, x) => s + x.left, 0) })).sort((a, b) => (b.left > 0) - (a.left > 0));
-  $('pkvLines').innerHTML = rows.length ? rows.map(r => `<tr class="${r.left ? '' : 'done'}"><td>${pkvArt(r.sku)}</td><td class="mono">${r.l.map(x => `${listed ? 'FBA list' : esc(x.orderNo)} ${nf(x.got)}/${nf(x.qty)}${x.store < x.qty ? ` <span class="muted" title="pieces of this order in the India Store">(${nf(x.store)} in store)</span>` : ''}`).join('<br>')}</td><td class="num">${nf(r.qty)}</td><td class="num">${nf(r.got)}</td><td class="num"><b>${nf(r.left)}</b></td></tr>`).join('')
-    : '<tr><td colspan="5" class="muted">No open lines — the orders have no pieces of their SKUs in the India Store. Receive them in Finished Goods first.</td></tr>';
+  $('pkvLines').innerHTML = rows.length ? rows.map(r => `<tr class="${r.left ? '' : 'done'}"><td>${pkvArt(r.sku)}</td>${listed ? '' : `<td class="mono">${r.l.map(x => `${esc(x.orderNo)} ${nf(x.got)}/${nf(x.qty)}${x.store < x.qty ? ` <span class="muted" title="pieces of this order in the India Store">(${nf(x.store)} in store)</span>` : ''}`).join('<br>')}</td>`}<td class="num">${nf(r.qty)}</td><td class="num">${nf(r.got)}</td><td class="num"><b>${nf(r.left)}</b></td></tr>`).join('')
+    : '<tr><td colspan="${listed ? 4 : 5}" class="muted">No open lines — the orders have no pieces of their SKUs in the India Store. Receive them in Finished Goods first.</td></tr>';
   const boxes = (p.boxes || []).filter(b => (b.items || []).length || +b.n === PKV.box);
   $('pkvBoxes').innerHTML = boxes.map(b => {
     const open = +b.n === PKV.box, w = PACK_CORE.boxWeights(b, s => packWtOf(s).wt, p.pkgWt || PK_DEF.pkgWt, p.volDiv || PK_DEF.volDiv), n = PACK_CORE.boxQty(b);
-    return `<div class="pkvbox ${open ? 'open' : ''}"><div class="bh"><b>Box ${b.n}</b> <span class="pill ${open ? 'pill-ok' : 'muted'}">${open ? 'open' : 'closed'}</span><span class="muted">${nf(n)} pcs · net ${w.net.toFixed(2)} kg · gross ${w.gross.toFixed(2)} kg${pkNum(b.grossWtOverride) > 0 ? ' (scale)' : ''}${b.L ? ` · ${b.L}×${b.W}×${b.H} cm` : ''}</span>${open ? '' : `<button type="button" class="ghost" data-pkvreopen="${b.n}" style="padding:2px 8px;font-size:12px">Reopen</button>`}</div><ul>${(b.items || []).length ? b.items.map(it => { const wt = packWtOf(it.sku); return `<li><span>${esc(it.sku)}${wt.approx ? ` <span class="pill pill-low" title="${esc(wt.how)}">${wt.wt ? 'approx' : 'no weight'}</span>` : ''}</span><span>${nf(it.qty)}${takeOut(b.n, it.sku)}</span></li>`; }).join('') : '<li class="muted">empty</li>'}</ul></div>`;
+    return `<div class="pkvbox ${open ? 'open' : ''}"><div class="bh"><b>Box ${b.n}</b> <span class="pill ${open ? 'pill-ok' : 'muted'}">${open ? 'open' : 'closed'}</span><span class="muted">${nf(n)} pcs · net ${w.net.toFixed(2)} kg · gross ${w.gross.toFixed(2)} kg${pkNum(b.grossWtOverride) > 0 ? ' (scale)' : ''}${b.L ? ` · ${b.L}×${b.W}×${b.H} cm` : ''}</span>${open ? '' : `<button type="button" class="ghost" data-pkvreopen="${b.n}" style="padding:2px 8px;font-size:12px">Reopen</button>`}</div><ul>${(b.items || []).length ? b.items.map(it => { const wt = packWtOf(it.sku); return `<li><span>${esc(it.sku)}${wt.approx ? ` <span class="pill pill-low" title="${esc(wt.how)}">${wt.wt ? 'approx weight' : 'weight unknown'}</span>` : ''}</span><span>${nf(it.qty)}${takeOut(b.n, it.sku)}</span></li>`; }).join('') : '<li class="muted">empty</li>'}</ul></div>`;
   }).join('');
   $('pkvWrongN').textContent = nf((p.scan.wrong || []).length);
   $('pkvWrong').innerHTML = (p.scan.wrong || []).length ? p.scan.wrong.slice().reverse().map(w => { const m = mdbOf(w.sku) || {}; return `<li><span><b>${esc(w.sku)}</b> <span class="muted">${esc(m.subcat || '')} ${esc(m.color || '')} ${esc(m.size || '')}</span></span><span class="muted">${esc(String(w.at).slice(11, 19))}</span></li>`; }).join('') : '<li class="muted">Nothing blocked yet.</li>';
@@ -368,6 +391,7 @@ async function pkvFinish() {
   const live = (p.boxes || []).filter(b => (b.items || []).length);
   if (!live.length) return pkvSay('full', 'Nothing packed yet', 'Scan at least one piece before finishing.');
   $('pkvFinish').disabled = true;
+  let finished = false;
   try {
     const res = await packLedgerWrite(p, $('pkvHand') ? $('pkvHand').value : undefined);
     if (res.err) { pkvSay('bad', 'Not finished: ' + esc(res.err), (p.scan.ledgerIds || []).length ? '' : 'Nothing was written.'); return; }
@@ -378,13 +402,14 @@ async function pkvFinish() {
     PKV.dirty = true; await pkvSaveNow();
     if (PKV.err) { pkvSay('bad', (res.fbaList ? 'Saved as packed on the FBA list' : 'The rows are written') + ', but the list did not save: ' + esc(PKV.err), 'Press Finish again — nothing is written twice.'); return; }
     pkvCamStop();
+    finished = true;
     try { renderFgi(); if (res.fbaList) renderFba(); } catch (e) { console.warn('Pack & verify: the packing is saved, but the screen behind did not redraw:', e); }
     if (typeof renderPack === 'function' && PK_LOADED) { try { renderPack(); } catch (e) { /* not on that tab */ } }
     if (res.fbaList) pkvSay('good', 'Packed', `${nf(live.length)} box(es) saved on the FBA list · pack ${esc(p.id)}. No stock has left: it ships from FBA Dispatch. The Packing List tab has the sheet, labels and the Amazon file.`);
     else pkvSay('good', res.already ? 'Packing list saved' : 'Packing list built', `${nf(live.length)} box(es) · ${nf((p.scan.ledgerIds || []).length)} Send to FBA row(s) · pack ${esc(p.id)}. The FBA Dispatch tab has the rows; the Packing List tab has the sheet, labels and the Amazon file.`);
     $('pkvMsg').innerHTML = `Done. <button type="button" id="pkvAgain" class="ghost">Start another session</button>`;
     $('pkvAgain').onclick = () => { PKV.p = null; ptDlgClose(); pkvOpen(); };
-  } finally { $('pkvFinish').disabled = false; }
+  } finally { $('pkvFinish').disabled = finished; if (finished) $('pkvFinish').textContent = 'Finished'; }
 }
 
 /* ---- camera: the phone's own reader where it reads code_128, else ZXing (Scan to pack's loader); the middle strip only ---- */

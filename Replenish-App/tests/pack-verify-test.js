@@ -42,9 +42,9 @@ function load(o) {
     shpHoldKey: k => String(k).toUpperCase(),
     fgiOutAlloc: (sku, n) => ({ orders: [{ orderNo: 'AUTO', qty: n }], loose: 0 }), fgiNewId: p => p + '-' + Math.random().toString(36).slice(2, 7).toUpperCase(), fgiStockReread: async () => '',
     ptGet: async () => null, ptPatch: async patch => { if (o.patchFails) throw new Error('offline'); patches.push(patch); }, fbaBadge: () => {}, fgiOverBadge: () => {}, lstAlertFor: async () => '',
-    fbaState: r => ({ st: r.fbaShippedAt ? 'shipped' : 'waiting' }),
+    fbaState: r => ({ st: r.fbaShippedAt ? 'shipped' : 'waiting' }), fblLists: () => ({ FBL1: { title: 'Air · test list' } }), fblvTitle: l => l.title,
   };
-  const api = new Function(...Object.keys(ctx), SRC + '\n;return { PKV: () => PKV.p, pkvOpen, pkvStart, pkvOnCode, pkvUndo, pkvCloseBox, pkvReopen, pkvFinish, pkvTab, pkvRender, pkvSaveNow, pksFrame, PKS };')(...Object.values(ctx));
+  const api = new Function(...Object.keys(ctx), SRC + '\n;return { PKV: () => PKV.p, pkvOpen, pkvStart, pkvOnCode, pkvUndo, pkvCloseBox, pkvReopen, pkvFinish, pkvTab, pkvRender, pkvArt, pkvSaveNow, pksFrame, PKS };')(...Object.values(ctx));
   return Object.assign(api, { els, saved, patches, dialogs, ctx });
 }
 /* open the dialog and start a session the way the person would */
@@ -112,6 +112,13 @@ async function start(A, fields) {
   A.pkvOnCode('X00QL34Q00', 'camera');
   ok('…into box 1 indeed', p.boxes[0].items.some(it => it.sku === 'RQL34-Q' && it.qty === 1));
 
+  console.log('== the summary strip (16 Dec: what is being packed, how far) ==');
+  A.pkvRender();
+  const strip = A.els.pkvSum.innerHTML;
+  ok('says pieces packed of pieces listed, and the boxes closed', /<b>4<\/b> of 4 pcs packed · 1 box closed/.test(strip), strip);
+  ok('once packing has started the choose-a-list row is hidden, and the strip is the heading', A.els.pkvHead._hidden && /pkvsum-bar/.test(strip));
+  ok('an article with no colour or size shows its SKU alone, no stray dots', !/· ·|· <\/span>/.test(A.pkvArt('RQL34-Q')) , A.pkvArt('RQL34-Q'));
+
   console.log('== Scan a piece: read-only ==');
   A.pkvTab('piece');
   const before = JSON.stringify(p);
@@ -133,6 +140,20 @@ async function start(A, fields) {
   ok('a scan after Finish is refused', /finished/.test(A.els.pkvFbMsg.innerHTML) && p.boxes[1].items[0].qty === 1);
   await A.pkvFinish();
   ok('Finish again writes nothing twice', A.patches.length === 1);
+
+  console.log('== Finish stays pressed once the list is saved (16 Dec) ==');
+  ok('after Finish the button reads Finished and cannot be pressed again', A.els.pkvFinish.disabled === true && A.els.pkvFinish.textContent === 'Finished');
+  A.pkvReopen(1);
+  ok('opening a box again wakes it: Finish, pressable', A.els.pkvFinish.disabled === false && A.els.pkvFinish.textContent === 'Finish');
+
+  console.log('== the board layout (16 Dec: Scan to pack looks messy) ==');
+  const html = A.dialogs[0].html;
+  ok('Close box, Undo and Finish come before the boxes, so a box form never pushes them out of sight', html.indexOf('id="pkvFinish"') > 0 && html.indexOf('id="pkvFinish"') < html.indexOf('id="pkvBoxes"') && html.indexOf('id="pkvCloseBox"') < html.indexOf('id="pkvBoxes"'));
+  ok('the tab that is a lookup says so', /Look up a piece \(F3\)/.test(html) && !/Scan a piece/.test(html));
+  ok('an order board lists the orders column', /<th>Orders<\/th>/.test(A.els.pkvLinesHead.innerHTML) && /Ordered/.test(A.els.pkvLinesHead.innerHTML));
+  ok('once packing has started the grey instruction line is gone', A.els.ptDlgWho._hidden === true);
+  const F = load(); await start(F); F.PKV().scan.fbaListId = 'FBL1'; F.pkvRender();
+  ok('an FBA list board has no column that repeats the counts: On list / Packed / Left only', !/<th>Orders<\/th>/.test(F.els.pkvLinesHead.innerHTML) && /On list/.test(F.els.pkvLinesHead.innerHTML) && !/OC-1/.test(F.els.pkvLines.innerHTML) && !/FBA list/.test(F.els.pkvLines.innerHTML), F.els.pkvLines.innerHTML.slice(0, 200));
 
   console.log('== Finish when something is wrong ==');
   let S = load({ stock: { RTC136060: 1, 'RQL34-Q': 1 } }); await start(S); S.pkvOnCode('X0045G8P3B'); S.pkvOnCode('X0045G8P3B');
