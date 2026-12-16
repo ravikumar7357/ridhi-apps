@@ -700,10 +700,10 @@ function pkCounts() {
 }
 function pkChipsHtml() {
   /* the two views of this page, when the Amazon sales-order code is on the page: by packing list, or by Amazon order + SKUs */
-  const seg = typeof fbaoOrders === 'function'
+  const seg = typeof fbaoOrders === 'function' && pkListsViewOn()
     ? '<span class="pk-seg">' + [['lists', 'Packing lists'], ['orders', 'Amazon orders']].map(([k, label]) =>
       `<button type="button" class="pk-chip${PK_VIEW === k ? ' on' : ''}" data-pkview="${k}">${label}</button>`).join('') + '</span> ' : '';
-  if (PK_VIEW === 'orders' && seg) {
+  if (PK_VIEW === 'orders' && typeof fbaoOrders === 'function') {
     const all = typeof SOX !== 'undefined' && SOX.rows && FGI.rows ? fbaoOrders() : [], n = m => all.filter(x => x.mode === m).length;
     const mc = (m, label) => `<button type="button" class="pk-chip${(FBAO.mode || '') === m ? ' on' : ''}" data-pkmode="${m}">${label}</button>`;
     return seg + mc('', 'AIR + SEA') + mc('AIR', `AIR · ${n('AIR')}`) + mc('SEA', `SEA · ${n('SEA')}`);
@@ -806,6 +806,9 @@ function pkWireTable() {
  * (figures from fba-amazon-orders.js, nothing new counted), a ▸ that opens its SKUs under it, and on the row the buttons of the
  * order's FBA list — Scan to pack, Fill boxes, Ship — or Make FBA list while the order has none. Nothing is stored here. */
 let PK_VIEW = 'lists';           // 'lists' | 'orders'
+/** THE PACKING-LISTS VIEW IS HIDDEN (Umesh, 16 Dec: "remove packing list, we follow from the Amazon order only"). The page opens on the
+ *  Amazon orders and the switch is not drawn. The code stays: set window.PK_LISTS_VIEW = true (or return true here) to bring it back. */
+const pkListsViewOn = () => typeof window !== 'undefined' && window.PK_LISTS_VIEW === true;
 const PK_ORD_OPEN = new Set();   // the orders whose SKUs are open
 
 /** The FBA lists made for this order that are still waiting: [[id, list]]. */
@@ -881,6 +884,7 @@ function pkFilterBoxes(show) {
 }
 
 function renderPack() {
+  if (typeof fbaoOrders === 'function' && !pkListsViewOn()) PK_VIEW = 'orders';   // the packing-lists view is hidden: orders only
   pkFilterBoxes(PK_VIEW !== 'orders');
   if (PK_VIEW === 'orders' && typeof fbaoOrders === 'function') return pkRenderOrders();
   // The account list is built from what has actually been saved, so it can never offer a filter that

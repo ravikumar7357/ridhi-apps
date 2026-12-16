@@ -221,6 +221,7 @@ const fbaList = (over) => Object.assign({ lane: 'air', account: 'Ridhi FBA', sta
     let loads = 0;
     c.fbaoOrders = () => orders; c.fbaoLoad = () => { loads++; }; c.fbaoMake = async no => { S.calls.push(['make', no]); };
     c.fblvMayList = () => true;
+    c.PK_LISTS_VIEW = true;   // the packing-lists view is hidden by default; these checks are of the switch itself
     S.render([], { L9: fbaList({ orderNo: 'amz-1', lines: { A: { sku: 'A', qty: 10, packed: 0 } } }) });
     ok('the page opens on the packing lists, as before', /pk-waiting/.test(S.table.innerHTML) && /data-pkview="orders"/.test(S.el('pkChips').innerHTML));
     S.el('pkChips').onclick(key('pkview', 'orders'));
@@ -244,6 +245,12 @@ const fbaList = (over) => Object.assign({ lane: 'air', account: 'Ridhi FBA', sta
     c.FBAO.err = '';
     S.el('pkChips').onclick(key('pkview', 'lists'));
     ok('back to the packing lists', /pk-waiting/.test(html()) && !/AMZ-2/.test(html()));
+    c.PK_LISTS_VIEW = false;
+    S.render([], { L9: fbaList({ orderNo: 'amz-1', lines: { A: { sku: 'A', qty: 10, packed: 0 } } }) });
+    ok('packing-lists view hidden (the default): the page opens on the Amazon orders, with no switch and no packing-list row',
+      /AMZ-1/.test(html()) && !/pk-waiting/.test(html()) && !/data-pkview/.test(S.el('pkChips').innerHTML) && /data-pkmode/.test(S.el('pkChips').innerHTML));
+    S.el('pkChips').onclick(key('pkview', 'lists'));
+    ok('and a press that asks for the lists cannot bring them back', /AMZ-1/.test(html()) && !/pk-waiting/.test(html()));
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);
