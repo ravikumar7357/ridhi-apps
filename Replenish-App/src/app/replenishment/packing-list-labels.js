@@ -514,11 +514,24 @@ async function ensurePack() {
  * and date), so the stock leaves ONLY when this is shipped. Only a list made from an FBA list can be shipped here; a list imported
  * from a file has no pieces held in the store and is just a document. */
 const pkListIdOf = p => (p && p.scan && p.scan.fbaListId) || '';
+/** Who may ship (Umesh, 16 Dec): an admin, or the person who made the list — the stock leaves the store on Ship. '' = may. */
+function pkShipWhy(l) {
+  if (!l) return '';
+  if ((typeof ME !== 'undefined') && (ME.admin || l.by === ME.email)) return '';
+  return 'Only an admin or the person who made this FBA list (' + String(l.by || '?').split('@')[0] + ') can ship it.';
+}
+/** Pieces on the list that the boxes do not hold: { left, listed } — the pieces that go back to the store on Ship. */
+function pkBoxShort(l, p) {
+  const boxed = packBoxTotals(p), listed = Object.values(l.lines || {}).reduce((n, x) => n + (+x.qty || 0), 0);
+  const inBoxes = Object.values(boxed).reduce((n, x) => n + (+x || 0), 0);
+  return { left: Math.max(0, listed - inBoxes), listed, inBoxes };
+}
 async function pkShip(id) {
   const p = PK.find(x => x.id === id), listId = pkListIdOf(p);
   if (!p || !listId) return pkMsg('This list was imported from a file — it has no pieces held in the store to ship.', true);
   const l = typeof fblLists === 'function' ? fblLists()[listId] : null;
   if (!l) return pkMsg('That FBA list is no longer waiting — press Refresh on FBA Dispatch.', true);
+  const noRight = pkShipWhy(l); if (noRight) return pkMsg(noRight, true);
   try {
     /* ONE SHIP BUTTON (Umesh, 16 Dec: "if no difference remove the ship"): scanned or boxed pieces ship as they are; a list with no
      * boxes and no scans ships whole, as listed — the same road, the box says which. */
@@ -526,6 +539,9 @@ async function pkShip(id) {
     /* BOXES FILLED BY HAND (Umesh, 16 Dec): a list that was not scanned is packed from what its boxes hold when Ship is pressed —
      * exactly those pieces ship (the Ship box shows them), the rest of the list goes back to the store. */
     if (l.status === 'open' && typeof fblPackSave === 'function') {
+      /* Said BEFORE anything is saved: the boxes hold fewer pieces than the list, and the rest go back to the store. */
+      const sh = pkBoxShort(l, p);
+      if (sh.left > 0 && !confirm(`The boxes hold ${nf(sh.inBoxes)} of the ${nf(sh.listed)} pieces on this list.\n\nShip ${nf(sh.inBoxes)} and send the other ${nf(sh.left)} back to the store?`)) return pkMsg('Not shipped — nothing changed.');
       const why = await fblPackSave(listId, p.id, packBoxTotals(p));
       if (why) return pkMsg(why, true);
     }
@@ -625,15 +641,20 @@ function pkWaitingLists() {
     return !q || (fblvTitle(l) + ' ' + l.account + ' ' + id).toLowerCase().includes(q);
   });
 }
+/** The account as a coloured chip, so a Ridhi list and a CPC list are told apart at a glance (Umesh, 16 Dec). */
+function pkAccChip(account) {
+  const a = String(account || '').trim(); if (!a) return '';
+  return `<span class="pk-chip ${/cpc/i.test(a) ? 'pk-chip-cpc' : 'pk-chip-ridhi'}">${esc(a)}</span>`;
+}
 function pkWaitingRow(id, l) {
   const qty = pkPieces(l, 'qty'), actions = pkActionsHtml(pkWaitingActions(id, l)), by = esc((l.by || '').split('@')[0]);
   const day = String(l.at || '').slice(0, 10).split('-').reverse().join('-');
   if (typeof mobOn === 'function' && mobOn()) return `<tr class="pk-waiting"><td class="pk-mc"><div class="pk-mc-top"><b>${esc(fblvTitle(l))}</b>${pkStatusHtml('new')}</div>`
-    + `<div class="pk-mc-figs"><span><b>${qty.toLocaleString('en-US')}</b> pcs</span><span>${esc(l.account || '')}</span><span class="muted">${esc(day)}</span></div>`
+    + `<div class="pk-mc-figs"><span><b>${qty.toLocaleString('en-US')}</b> pcs</span><span>${pkAccChip(l.account)}</span><span class="muted">${esc(day)}</span></div>`
     + `<div class="pk-mc-acts">${actions}</div></td></tr>`;
   return `<tr class="pk-waiting"><td>${esc(day)}</td><td class="muted">—</td>`
     + `<td><b>${esc(fblvTitle(l))}</b><div class="muted" style="font-size:11px">made by ${by}</div></td><td>${pkStatusHtml('new')}</td>`
-    + `<td>${esc(l.account || '')}</td><td class="num">0</td><td class="num">${qty.toLocaleString('en-US')}</td><td class="num muted">—</td>`
+    + `<td>${pkAccChip(l.account)}</td><td class="num">0</td><td class="num">${qty.toLocaleString('en-US')}</td><td class="num muted">—</td>`
     + `<td>${actions}</td></tr>`;
 }
 /** The "Scan to pack" button on the right of the toolbar: the Pack & verify board on FBA lists when they are on, else the old scan. */
@@ -719,7 +740,7 @@ function pkSavedRow(p) {
       <div class="pk-mc-row">
         <label>Date<input class="pkCell" data-id="${esc(p.id)}" data-f="date" type="date" value="${esc(p.date || '')}"></label>
         <label>Invoice #${pkBox(p, 'invoice', p.invoice, '100%')}</label>
-        <label class="pk-mc-wide">FBA account${pkBox(p, 'account', p.account, '100%')}</label>
+        <label class="pk-mc-wide">FBA account ${pkAccChip(p.account)}${pkBox(p, 'account', p.account, '100%')}</label>
       </div>
       <div class="pk-mc-acts">${actions}</div></td></tr>`;
   return `<tr>
@@ -729,7 +750,7 @@ function pkSavedRow(p) {
       <td style="padding:2px 4px">${pkBox(p, 'title', p.title, '210px', '(untitled)')}
         <div class="muted" style="font-size:11px">${esc(p.updatedBy || p.by || '')}</div></td>
       <td>${pkStatusHtml(kind, p)}</td>
-      <td style="padding:2px 4px">${pkBox(p, 'account', p.account, '150px')}</td>
+      <td style="padding:2px 4px">${pkAccChip(p.account)}${pkBox(p, 'account', p.account, '150px')}</td>
       <td class="num">${t.boxes}</td>
       <td class="num">${t.qty.toLocaleString('en-US')}</td>
       <td class="num">${t.net.toFixed(2)}</td>
@@ -779,7 +800,11 @@ function renderPack() {
   $('pkTable').querySelectorAll('.pkOpen').forEach(b => b.onclick = () => pkOpen(b.dataset.id));
   $('pkTable').querySelectorAll('.pkShip').forEach(b => b.onclick = () => pkShip(b.dataset.id));
   $('pkTable').querySelectorAll('.pkScan').forEach(b => b.onclick = () => pkvOpenFbaList(b.dataset.lid).catch(e => pkMsg('Scan to pack could not start: ' + (e.message || e), true)));
-  $('pkTable').querySelectorAll('.pkShipAll').forEach(b => b.onclick = () => fblvShipAllOpen(b.dataset.lid));
+  $('pkTable').querySelectorAll('.pkShipAll').forEach(b => b.onclick = () => {
+    const l = typeof fblLists === 'function' ? fblLists()[b.dataset.lid] : null, noRight = pkShipWhy(l);
+    if (noRight) return pkMsg(noRight, true);
+    return fblvShipAllOpen(b.dataset.lid);
+  });
   /* Fill boxes on a list with no packing list yet: make it (as Scan to pack does), then open the box editor on it. */
   $('pkTable').querySelectorAll('.pkBoxes').forEach(b => b.onclick = async () => {
     try {

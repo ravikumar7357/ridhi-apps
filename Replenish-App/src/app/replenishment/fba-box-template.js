@@ -193,7 +193,12 @@ async function pkAmzFill(file) {
 
 async function pkDelete(id) {
   const p = PK.find(x => x.id === id); if (!p) return;
-  if (!confirm(`Delete the packing list \u201c${p.title || id}\u201d? This cannot be undone.`)) return;
+  /* A shipped list is a record of what left the store: it is not deleted from here. */
+  if (p.status === 'done' || (p.scan && p.scan.done && p.scan.shipped)) return pkMsg('This list is shipped \u2014 it is a record of what left the store, so it cannot be deleted.', true);
+  const held = (typeof packBoxTotals === 'function' && p.scan && p.scan.fbaListId) ? Object.values(packBoxTotals(p)).reduce((n, x) => n + (+x || 0), 0) : 0;
+  if (!confirm(`Delete the packing list \u201c${p.title || id}\u201d?`
+    + (held ? `\n\nIts boxes hold ${nf(held)} piece(s) of an FBA list: they go back to unpacked, and the FBA list stays waiting.` : '')
+    + '\n\nThis cannot be undone.')) return;
   try {
     if (typeof packFbaKeepInStep === 'function') await packFbaKeepInStep(Object.assign({}, p, { boxes: [] }));
     await deleteDoc(doc(db, 'packlist', id));
@@ -492,6 +497,12 @@ function pkRenderBoxes() {
   p.pkgWt = pkNum($('pkEdPkg').value);
   p.volDiv = pkNum($('pkEdVdiv').value) || 5000;
   const t = pkTotals(p);
+  /* FILL BOXES BY HAND (Umesh, 16 Dec): a packing list made from an FBA list knows its SKUs and pieces (scan.plan), so each box
+   * gets a pieces box per SKU, boxes can be added and removed, and what is still to put in boxes is said under the table.
+   * A list imported from a file has no plan and keeps the plain read-only Contents it always had. */
+  const plan = (p.scan && p.scan.fbaListId && Array.isArray(p.scan.plan)) ? p.scan.plan.filter(l => l && l.sku) : null;
+  const boxedOf = sku => p.boxes.reduce((n, b) => n + b.items.filter(it => obUC(it.sku) === obUC(sku)).reduce((m, it) => m + pkNum(it.qty), 0), 0);
+  const qtyIn = (b, sku) => { const it = b.items.find(x => obUC(x.sku) === obUC(sku)); return it ? pkNum(it.qty) : 0; };
   $('pkEdBoxes').innerHTML = '<thead><tr><th>Box</th><th>Contents</th><th class="num">Qty</th>'
     + '<th class="num">L</th><th class="num">W</th><th class="num">H</th>'
     + '<th class="num">Net</th><th class="num">Gross</th><th class="num">Vol wt</th><th class="num">CBM</th></tr></thead><tbody>'
@@ -499,9 +510,13 @@ function pkRenderBoxes() {
       const c = pkCalc(b, p.pkgWt, p.volDiv);
       const items = b.items.map(it => `${esc(it.sku)} \u00d7 ${it.qty}`).join(', ');
       const dim = (k, v) => `<td class="num" style="padding:2px 4px"><input class="pkDim" data-i="${i}" data-k="${k}" type="number" step="0.1" min="0" value="${v}" style="width:62px;text-align:right"></td>`;
+      const contents = plan
+        ? `<td>${plan.map(l => `<label style="display:inline-flex;gap:4px;align-items:center;margin:2px 10px 2px 0;white-space:nowrap"><span class="mono">${esc(obUC(l.sku))}</span>`
+          + `<input class="pkBoxQty" data-i="${i}" data-sku="${esc(obUC(l.sku))}" type="number" min="0" step="1" inputmode="numeric" value="${qtyIn(b, l.sku) || ''}" placeholder="0" style="width:64px;text-align:right"></label>`).join('')}</td>`
+        : `<td title="${esc(items)}" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(items)}</td>`;
       return `<tr>
-        <td><b>${b.n}</b></td>
-        <td title="${esc(items)}" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(items)}</td>
+        <td><b>${b.n}</b>${plan ? ` <button class="ghost pkBoxDel" data-i="${i}" title="Take this box out" style="width:auto;padding:0 6px;font-size:11px">✕</button>` : ''}</td>
+        ${contents}
         <td class="num">${c.qty}</td>
         ${dim('L', b.L)}${dim('W', b.W)}${dim('H', b.H)}
         <td class="num">${c.net.toFixed(2)}</td>
@@ -517,7 +532,46 @@ function pkRenderBoxes() {
     + `<tr><td colspan="2"><b>${t.boxes} box(es)</b></td><td class="num"><b>${t.qty}</b></td>
         <td colspan="3"></td><td class="num"><b>${t.net.toFixed(2)}</b></td>
         <td class="num"><b>${t.gross.toFixed(2)}</b></td><td class="num"><b>${t.vol.toFixed(2)}</b></td>
-        <td class="num"><b>${t.cbm.toFixed(4)}</b></td></tr></tbody>`;
+        <td class="num"><b>${t.cbm.toFixed(4)}</b></td></tr>`
+    + (plan ? `<tr><td colspan="10" style="padding:8px"><button id="pkAddBox" class="ghost" style="width:auto">+ Add box</button> `
+      + `<span class="muted" id="pkBoxLeft">${(() => {
+        const left = plan.map(l => ({ sku: obUC(l.sku), n: pkNum(l.qty) - boxedOf(l.sku) })).filter(x => x.n !== 0);
+        return left.length ? 'Still to put in boxes: ' + left.map(x => x.n > 0 ? `${esc(x.sku)} ${x.n}` : `<span class="err">${esc(x.sku)} ${-x.n} too many</span>`).join(' · ')
+          + '. Pieces left out go back to the store when you press Ship.' : 'Every piece on the list is in a box.';
+      })()}</span></td></tr>` : '')
+    + '</tbody>';
+  if (plan) {
+    const box = $('pkEdBoxes');
+    const add = box.querySelector('#pkAddBox');
+    if (add) add.onclick = () => {
+      p.boxes.push({ n: p.boxes.length + 1, L: PK_DEF.L, W: PK_DEF.W, H: PK_DEF.H, grossWtOverride: '', items: [] });
+      pkRenderBoxes(); pkRenderWt();
+    };
+    box.querySelectorAll('.pkBoxDel').forEach(el => el.onclick = () => {
+      const b = p.boxes[Number(el.dataset.i)]; if (!b) return;
+      if (b.items.length && !confirm(`Take box ${b.n} out? Its ${b.items.reduce((n, it) => n + pkNum(it.qty), 0)} piece(s) go back to "still to put in boxes".`)) return;
+      p.boxes.splice(Number(el.dataset.i), 1);
+      p.boxes.forEach((x, k) => { x.n = k + 1; });
+      pkRenderBoxes(); pkRenderWt();
+    });
+    box.querySelectorAll('.pkBoxQty').forEach(el => el.onchange = () => {
+      const b = p.boxes[Number(el.dataset.i)]; if (!b) return;
+      const sku = el.dataset.sku, line = plan.find(l => obUC(l.sku) === sku);
+      let v = Math.max(0, Math.floor(pkNum(el.value)));
+      const others = boxedOf(sku) - qtyIn(b, sku), room = Math.max(0, pkNum(line && line.qty) - others);
+      let msg = '';
+      if (v > room) { msg = `${sku}: the list has ${pkNum(line && line.qty)} piece(s) — only ${room} more fit in boxes, so this box was set to ${room}.`; v = room; }
+      const at = b.items.findIndex(it => obUC(it.sku) === sku);
+      if (!v) { if (at >= 0) b.items.splice(at, 1); }
+      else if (at >= 0) b.items[at].qty = v;
+      else {
+        const meta = (typeof PK_META !== 'undefined' && PK_META[sku]) || {};
+        b.items.push({ sku, desc: meta.desc || sku, size: meta.size || '', material: PK_DEF.material, qty: v, perPcsWt: pkNum((typeof PK_WT !== 'undefined' && PK_WT[sku]) || 0) });
+      }
+      pkRenderBoxes(); pkRenderWt();
+      if (msg) $('pkEdMsg').textContent = msg;
+    });
+  }
   $('pkEdBoxes').querySelectorAll('.pkDim').forEach(el => {
     el.onchange = () => {
       const b = PK_EDIT.boxes[Number(el.dataset.i)]; if (!b) return;
@@ -548,6 +602,11 @@ $('pkEdSave').onclick = async () => {
   p.volDiv = pkNum($('pkEdVdiv').value) || 5000;
   const btn = $('pkEdSave'); btn.disabled = true; btn.textContent = 'Saving\u2026';
   try {
+    /* TWO PEOPLE, ONE LIST: if somebody saved it after this copy was opened, saving now would wipe their boxes. Refused, with why. */
+    const nowDoc = await getDoc(doc(db, 'packlist', p.id));
+    if (nowDoc.exists() && String(nowDoc.data().updatedAt || '') !== String(p.updatedAt || '')) {
+      throw new Error('Somebody saved this list after you opened it (' + String(nowDoc.data().updatedBy || '?').split('@')[0] + ', ' + (nowDoc.data().updatedAt || '') + ') — press Close, open it again, and redo your change so theirs is not lost.');
+    }
     // The weights go to the MASTER as well as onto this list, so the next shipment of the same goods
     // starts with them already filled in. That is the whole point of typing them once.
     const wtD = (p._wtDirty && Object.keys(p._wtDirty).length) ? p._wtDirty : null;
