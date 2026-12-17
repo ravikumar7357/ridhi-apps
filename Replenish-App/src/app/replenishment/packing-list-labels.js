@@ -623,11 +623,47 @@ function pkSavedActions(p, kind) {
 
 /** The buttons of an FBA list nobody has scanned or boxed yet. */
 function pkWaitingActions(id, l) {
-  const lid = `data-lid="${esc(id)}"`;
+  const lid = `data-lid="${esc(id)}"`, kind = pkWaitKind(l);
   const cancel = typeof fblvMayCancel === 'function' && fblvMayCancel(l) ? [pkBtn('ghost pkCancelList', lid, 'Cancel list')] : [];
-  return { main: [pkBtn('pkScan pk-scanbtn', lid, 'Scan to pack'),
-    pkBtn('ghost pkBoxes', lid, 'Fill boxes', 'Type the boxes by hand: pieces in each box, size and weight'),
-    pkBtn('ghost pkShipAll', lid, 'Ship', 'Ship every piece on the list as listed, with no scan and no boxes. Type the Amazon shipment id and the date.')], menu: cancel };
+  /* A list made for an Amazon order keeps its boxes on the list itself, so its Ship reads them back (pkShipOrd, as on the order's row);
+   * a list with no order ships as listed (pkShipAll), as before. */
+  const ship = l && l.orderNo ? pkBtn('ghost pkShipOrd', lid, 'Ship', PK_SHIP_TITLE)
+    : pkBtn('ghost pkShipAll', lid, 'Ship', 'Ship every piece on the list as listed, with no scan and no boxes. Type the Amazon shipment id and the date.');
+  return { main: [pkBtn('pkScan pk-scanbtn', lid, kind === 'new' ? 'Scan to pack' : 'Continue scan'),
+    pkBtn('ghost pkBoxes', lid, 'Fill boxes', 'Type the boxes by hand: pieces in each box, size and weight'), ship], menu: cancel };
+}
+
+/** Where a waiting FBA list stands: ready (packed), packing (boxes typed or pieces scanned) or new (nothing yet). */
+function pkWaitKind(l) {
+  if (l && l.status === 'packed') return 'ready';
+  return l && ((l.box && (l.box.boxes || []).length) || pkPieces(l, 'packed') > 0) ? 'packing' : 'new';
+}
+/** The Amazon order a packing list belongs to: the order its FBA list was made for (a document with no FBA list may carry one itself). */
+function pkOrderOf(p) {
+  const l = pkFbaListOf(p);
+  return String((l && l.orderNo) || (p && p.orderNo) || '').trim();
+}
+/** The order as a button: it opens that order and its SKUs on the "Amazon orders to send" tab. */
+const pkOrderChip = no => no ? `<button type="button" class="pk-chip pkGoOrder" data-ord="${esc(no)}" title="Open this Amazon order and its SKUs">${esc(no)}</button>` : '<span class="muted">—</span>';
+/** A waiting list's boxes (kept on the list) in the shape pkTotals / pkStatusHtml read. */
+const pkWaitDoc = (id, l) => ({ id: packFbaIdOf(id), scan: { fbaListId: id }, boxes: (l.box && l.box.boxes) || [], pkgWt: l.box && l.box.pkgWt, volDiv: l.box && l.box.volDiv });
+/** Open an order from its packing list: the Amazon orders to send tab, with the SKUs of that order. */
+function pkGoOrder(no) {
+  if (typeof FBAO === 'undefined' || typeof fbaoRender !== 'function') return;
+  FBAO.tab = 'orders'; FBAO.mode = '';
+  fbaoRender();
+  if (typeof SOX !== 'undefined' && !SOX.rows && typeof fbaoLoad === 'function') return fbaoLoad(false);
+  if (typeof fbaoSkusOpen === 'function') fbaoSkusOpen(no);
+}
+/** And back: the packing list(s) of an order — the FBA lists waiting tab, searched for that order. */
+function pkGoLists(no) {
+  if (typeof FBAO === 'undefined' || typeof fbaoRender !== 'function') return;
+  FBAO.tab = 'lists';
+  fbaoRender();
+  const s = $('pkSearch'); if (s) s.value = no;
+  const st = $('pkStatus'); if (st) st.value = 'open';
+  PK_CHIP = '';
+  renderPack();
 }
 
 /* ---- FBA LISTS NOT YET SCANNED, AS ROWS OF THIS PAGE (Umesh, 16 Dec: one page for FBA lists and the packing list, no double entry) ----
@@ -640,13 +676,14 @@ function pkWaitingAll() {
 }
 function pkWaitingLists() {
   const q = ($('pkSearch').value || '').trim().toLowerCase(), acc = $('pkAccount').value, st = $('pkStatus').value;
-  if (st === 'done' || st === 'doc' || (st === 'open' && PK_CHIP && PK_CHIP !== 'new')) return [];
+  if (st === 'done' || st === 'doc') return [];
   return pkWaitingAll().filter(([id, l]) => {
     const day = String(l.at || '').slice(0, 10);
+    if (st === 'open' && PK_CHIP && pkWaitKind(l) !== PK_CHIP) return false;
     if (acc && l.account !== acc) return false;
     if ($('pkFrom').value && day < $('pkFrom').value) return false;
     if ($('pkTo').value && day && day > $('pkTo').value) return false;
-    return !q || (fblvTitle(l) + ' ' + l.account + ' ' + id).toLowerCase().includes(q);
+    return !q || (fblvTitle(l) + ' ' + l.account + ' ' + id + ' ' + (l.orderNo || '')).toLowerCase().includes(q);
   });
 }
 /** The account as a coloured chip, so a Ridhi list and a CPC list are told apart at a glance (Umesh, 16 Dec). */
@@ -657,12 +694,15 @@ function pkAccChip(account) {
 function pkWaitingRow(id, l) {
   const qty = pkPieces(l, 'qty'), actions = pkActionsHtml(pkWaitingActions(id, l)), by = esc((l.by || '').split('@')[0]);
   const day = String(l.at || '').slice(0, 10).split('-').reverse().join('-');
-  if (typeof mobOn === 'function' && mobOn()) return `<tr class="pk-waiting"><td class="pk-mc"><div class="pk-mc-top"><b>${esc(fblvTitle(l))}</b>${pkStatusHtml('new')}</div>`
-    + `<div class="pk-mc-figs"><span><b>${qty.toLocaleString('en-US')}</b> pcs</span><span>${pkAccChip(l.account)}</span><span class="muted">${esc(day)}</span></div>`
-    + `<div class="pk-mc-acts">${actions}</div></td></tr>`;
-  return `<tr class="pk-waiting"><td>${esc(day)}</td><td class="muted">—</td>`
-    + `<td><b>${esc(fblvTitle(l))}</b><div class="muted" style="font-size:11px">made by ${by}</div></td><td>${pkStatusHtml('new')}</td>`
-    + `<td>${pkAccChip(l.account)}</td><td class="num">0</td><td class="num">${qty.toLocaleString('en-US')}</td><td class="num muted">—</td>`
+  /* the boxes typed for this list (kept on the list) and how far it is packed, so a list being packed does not read "0 boxes" */
+  const kind = pkWaitKind(l), doc = pkWaitDoc(id, l), t = pkTotals(doc), pill = pkStatusHtml(kind === 'ready' ? 'ready' : kind, doc);
+  const order = String(l.orderNo || '').trim(), inv = esc((l.box && l.box.invoice) || '');
+  if (typeof mobOn === 'function' && mobOn()) return `<tr class="pk-waiting"><td class="pk-mc"><div class="pk-mc-top"><b>${esc(fblvTitle(l))}</b>${pill}</div>`
+    + `<div class="pk-mc-figs"><span><b>${t.boxes}</b> boxes</span><span><b>${qty.toLocaleString('en-US')}</b> pcs</span><span>${pkAccChip(l.account)}</span><span class="muted">${esc(day)}</span></div>`
+    + (order ? `<div class="pk-mc-figs"><span>${pkOrderChip(order)}</span></div>` : '') + `<div class="pk-mc-acts">${actions}</div></td></tr>`;
+  return `<tr class="pk-waiting"><td>${esc(day)}</td><td class="muted">${inv || '—'}</td>`
+    + `<td><b>${esc(fblvTitle(l))}</b><div class="muted" style="font-size:11px">made by ${by}</div></td><td>${pkOrderChip(order)}</td><td>${pill}</td>`
+    + `<td>${pkAccChip(l.account)}</td><td class="num">${t.boxes}</td><td class="num">${qty.toLocaleString('en-US')}</td><td class="num${t.boxes ? '' : ' muted'}">${t.boxes ? t.net.toFixed(2) : '—'}</td>`
     + `<td>${actions}</td></tr>`;
 }
 /** The "Scan to pack" button on the right of the toolbar: the Pack & verify board on FBA lists when they are on, else the old scan. */
@@ -693,21 +733,22 @@ function pkFiltered() {
     if (acc && (p.account || '') !== acc) return false;
     if (from && String(p.date || '') < from) return false;
     if (to && String(p.date || '') > to) return false;
-    if (q && !((p.title || '') + ' ' + (p.invoice || '') + ' ' + (p.account || '')).toLowerCase().includes(q)) return false;
+    if (q && !((p.title || '') + ' ' + (p.invoice || '') + ' ' + (p.account || '') + ' ' + pkOrderOf(p)).toLowerCase().includes(q)) return false;
     return true;
   });
 }
 
 /* ---- the chips under the filters: how many lists stand where, and a press shows just those ---- */
 function pkCounts() {
-  const c = { new: pkWaitingAll().length, packing: 0, ready: 0, shipping: 0, closed: 0, doc: 0 };
+  const c = { new: 0, packing: 0, ready: 0, shipping: 0, closed: 0, doc: 0 };
+  pkWaitingAll().forEach(([, l]) => { c[pkWaitKind(l)]++; });   // a waiting list with boxes typed or pieces scanned is "packing", not "not scanned"
   PK.forEach(p => { const kind = pkKindOf(p); if (kind in c) c[kind]++; });
   c.active = PK_TO_SHIP.reduce((n, kind) => n + c[kind], 0);
   return c;
 }
 function pkChipsHtml() {
   /* the two views of this page, when the Amazon sales-order code is on the page: by packing list, or by Amazon order + SKUs */
-  const seg = typeof fbaoOrders === 'function' && pkListsViewOn()
+  const seg = typeof fbaoOrders === 'function' && pkOrdersViewOn()
     ? '<span class="pk-seg">' + [['lists', 'Packing lists'], ['orders', 'Amazon orders']].map(([k, label]) =>
       `<button type="button" class="pk-chip${PK_VIEW === k ? ' on' : ''}" data-pkview="${k}">${label}</button>`).join('') + '</span> ' : '';
   if (PK_VIEW === 'orders' && typeof fbaoOrders === 'function') {
@@ -761,6 +802,7 @@ function pkSavedRow(p) {
       <div class="pk-mc-top">${pkBox(p, 'title', p.title, '100%', '(untitled)')}${pkStatusHtml(kind, p)}</div>
       <div class="pk-mc-figs"><span><b>${t.boxes}</b> boxes</span><span><b>${t.qty.toLocaleString('en-US')}</b> pcs</span>
         <span><b>${t.net.toFixed(2)}</b> kg net</span><span class="muted">${by}</span></div>
+      ${pkOrderOf(p) ? `<div class="pk-mc-figs"><span>${pkOrderChip(pkOrderOf(p))}</span></div>` : ''}
       <div class="pk-mc-row">
         <label>Date<input class="pkCell" data-id="${esc(p.id)}" data-f="date" type="date" value="${esc(p.date || '')}"></label>
         <label>Invoice #${pkBox(p, 'invoice', p.invoice, '100%')}</label>
@@ -773,6 +815,7 @@ function pkSavedRow(p) {
       <td style="padding:2px 4px">${pkBox(p, 'invoice', p.invoice, '108px')}</td>
       <td style="padding:2px 4px">${pkBox(p, 'title', p.title, '210px', '(untitled)')}
         <div class="muted" style="font-size:11px">${esc(p.updatedBy || p.by || '')}</div></td>
+      <td>${pkOrderChip(pkOrderOf(p))}</td>
       <td>${pkStatusHtml(kind, p)}</td>
       <td style="padding:2px 4px">${pkAccChip(p.account)}${pkBox(p, 'account', p.account, '150px')}</td>
       <td class="num">${t.boxes}</td>
@@ -819,6 +862,7 @@ function pkOrderPress(btn, e) {
   if (has('pkShipOrd')) { pkDoShipOrd(lid); return true; }
   if (has('pkCancelList')) { FBLV_ACTIONS.cancel(lid); return true; }
   if (has('pkOrdMake')) { pkDoOrdMake(btn.dataset.ord); return true; }
+  if (has('pkOrdGo')) { pkGoLists(btn.dataset.ord); return true; }
   return false;
 }
 function pkWireTable() {
@@ -829,6 +873,7 @@ function pkWireTable() {
   $('pkTable').querySelectorAll('.pkShipAll').forEach(b => b.onclick = () => pkDoShipAll(b.dataset.lid));
   $('pkTable').querySelectorAll('.pkShipOrd').forEach(b => b.onclick = () => pkDoShipOrd(b.dataset.lid));
   $('pkTable').querySelectorAll('.pkBoxes').forEach(b => b.onclick = () => pkDoBoxes(b.dataset.lid));
+  $('pkTable').querySelectorAll('.pkGoOrder').forEach(b => b.onclick = () => pkGoOrder(b.dataset.ord));
   $('pkTable').querySelectorAll('.pkCancelList').forEach(b => b.onclick = () => FBLV_ACTIONS.cancel(b.dataset.lid));
   $('pkTable').querySelectorAll('.pkPrint').forEach(b => b.onclick = () => pkPrintList(PK.find(x => x.id === b.dataset.id)));
   $('pkTable').querySelectorAll('.pkLbl').forEach(b => b.onclick = () => pkLabelsAsk(PK.find(x => x.id === b.dataset.id)));
@@ -841,9 +886,10 @@ function pkWireTable() {
  * (figures from fba-amazon-orders.js, nothing new counted), a ▸ that opens its SKUs under it, and on the row the buttons of the
  * order's FBA list — Scan to pack, Fill boxes, Ship — or Make FBA list while the order has none. Nothing is stored here. */
 let PK_VIEW = 'lists';           // 'lists' | 'orders'
-/** THE PACKING-LISTS VIEW IS HIDDEN (Umesh, 16 Dec: "remove packing list, we follow from the Amazon order only"). The page opens on the
- *  Amazon orders and the switch is not drawn. The code stays: set window.PK_LISTS_VIEW = true (or return true here) to bring it back. */
-const pkListsViewOn = () => typeof window !== 'undefined' && window.PK_LISTS_VIEW === true;
+/** THE PACKING LISTS ARE BACK AS THE PAGE UNDER "FBA LISTS WAITING" (Umesh, 17 Dec: "make it like the old packing list ... connect the Amazon
+ *  orders to their packing list"). The Amazon orders have their own tab ("Amazon orders to send"), so the orders view INSIDE this page and
+ *  its switch stay hidden. The code stays: set window.PK_ORDERS_VIEW = true to draw the switch (Packing lists | Amazon orders) again. */
+const pkOrdersViewOn = () => typeof window !== 'undefined' && window.PK_ORDERS_VIEW === true;
 const PK_ORD_OPEN = new Set();   // the orders whose SKUs are open
 
 /** The FBA lists made for this order that are still waiting: [[id, list]]. */
@@ -862,10 +908,14 @@ function pkOrdActions(x, may) {
     main.push(pkBtn('pkScan pk-scanbtn', lid, boxed ? 'Continue scan' : 'Scan to pack', "Scan this order's FBA list pieces"),
       pkBtn('ghost pkBoxes', lid, 'Fill boxes', 'Type the boxes by hand: pieces in each box, size and weight'),
       pkBtn('ghost pkShipOrd', lid, 'Ship', PK_SHIP_TITLE));
+    menu.push(pkBtn('ghost pkOrdGo', `data-ord="${esc(x.no)}"`, 'Open packing list', "Open this order's packing list on the FBA lists waiting tab"));
     if (typeof fblvMayCancel === 'function' && fblvMayCancel(l)) menu.push(pkBtn('ghost pkCancelList', lid, 'Cancel list'));
   }
   if (may && x.pending > onList) main.push(pkBtn('ghost pkOrdMake', `data-ord="${esc(x.no)}"`, mine.length ? 'Make another list' : 'Make FBA list'));
-  return { html: pkActionsHtml({ main, menu }) + (mine.length > 1 ? `<div class="muted" style="font-size:11px">${mine.length} FBA lists on this order</div>` : ''), lists: mine.length };
+  /* the order and its packing list(s), said on the row: how many lists, how many boxes are typed on them */
+  const boxes = mine.reduce((n, [, l]) => n + ((l.box && l.box.boxes) || []).length, 0);
+  const said = mine.length ? `<div class="muted" style="font-size:11px">${mine.length} packing list${mine.length > 1 ? 's' : ''} · ${boxes} box${boxes === 1 ? '' : 'es'}</div>` : '';
+  return { html: pkActionsHtml({ main, menu }) + said, lists: mine.length };
 }
 function pkOrdSkusHtml(x) {
   const rows = x.skus.map(s => `<tr><th scope="row">${esc(s.sku)}</th><td class="num">${nf(s.ordered)}</td><td class="num">${nf(s.ready)}</td>`
@@ -922,7 +972,7 @@ function pkFilterBoxes(show) {
 }
 
 function renderPack() {
-  if (typeof fbaoOrders === 'function' && !pkListsViewOn()) PK_VIEW = 'orders';   // the packing-lists view is hidden: orders only
+  if (!pkOrdersViewOn()) PK_VIEW = 'lists';   // the orders have their own tab: this page is the packing lists
   pkFilterBoxes(PK_VIEW !== 'orders');
   if (PK_VIEW === 'orders' && typeof fbaoOrders === 'function') return pkRenderOrders();
   // The account list is built from what has actually been saved, so it can never offer a filter that
@@ -937,13 +987,13 @@ function renderPack() {
   const rows = pkFiltered();
   const waiting = pkWaitingLists();
   const phone = typeof mobOn === 'function' && mobOn();
-  const head = '<thead><tr><th>Date</th><th>Invoice #</th><th>Title</th><th>Status</th><th>FBA account</th>'
+  const head = '<thead><tr><th>Date</th><th>Invoice #</th><th>Title</th><th>Amazon order</th><th>Status</th><th>FBA account</th>'
     + '<th class="num">Boxes</th><th class="num">Pieces</th>'
     + '<th class="num">Net wt (kg)</th><th></th></tr></thead>';
   if ($('pkChips')) $('pkChips').innerHTML = pkChipsHtml();
   if ($('pkTable').classList) $('pkTable').classList.toggle('pk-cards', phone);
   if (!rows.length && !waiting.length) {
-    $('pkTable').innerHTML = (phone ? '' : head) + `<tbody><tr><td colspan="9" class="muted" style="padding:14px">`
+    $('pkTable').innerHTML = (phone ? '' : head) + `<tbody><tr><td colspan="10" class="muted" style="padding:14px">`
       + (PK.length ? 'No packing list matches these filters.'
         : 'Nothing saved yet \u2014 press \u201cImport\u201d and pick your packing sheet (.xlsx or .csv).')
       + '</td></tr></tbody>';

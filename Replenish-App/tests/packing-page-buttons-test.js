@@ -221,7 +221,7 @@ const fbaList = (over) => Object.assign({ lane: 'air', account: 'Ridhi FBA', sta
     let loads = 0;
     c.fbaoOrders = () => orders; c.fbaoLoad = () => { loads++; }; c.fbaoMake = async no => { S.calls.push(['make', no]); };
     c.fblvMayList = () => true;
-    c.PK_LISTS_VIEW = true;   // the packing-lists view is hidden by default; these checks are of the switch itself
+    c.PK_ORDERS_VIEW = true;   // the orders view inside this page is hidden by default (orders have their own tab); these checks are of the switch itself
     S.render([], { L9: fbaList({ orderNo: 'amz-1', lines: { A: { sku: 'A', qty: 10, packed: 0 } } }) });
     ok('the page opens on the packing lists, as before', /pk-waiting/.test(S.table.innerHTML) && /data-pkview="orders"/.test(S.el('pkChips').innerHTML));
     S.el('pkChips').onclick(key('pkview', 'orders'));
@@ -247,12 +247,21 @@ const fbaList = (over) => Object.assign({ lane: 'air', account: 'Ridhi FBA', sta
     c.FBAO.err = '';
     S.el('pkChips').onclick(key('pkview', 'lists'));
     ok('back to the packing lists', /pk-waiting/.test(html()) && !/AMZ-2/.test(html()));
-    c.PK_LISTS_VIEW = false;
+    c.PK_ORDERS_VIEW = false;
     S.render([], { L9: fbaList({ orderNo: 'amz-1', lines: { A: { sku: 'A', qty: 10, packed: 0 } } }) });
-    ok('packing-lists view hidden (the default): the page opens on the Amazon orders, with no switch and no packing-list row',
-      /AMZ-1/.test(html()) && !/pk-waiting/.test(html()) && !/data-pkview/.test(S.el('pkChips').innerHTML) && /data-pkmode/.test(S.el('pkChips').innerHTML));
-    S.el('pkChips').onclick(key('pkview', 'lists'));
-    ok('and a press that asks for the lists cannot bring them back', /AMZ-1/.test(html()) && !/pk-waiting/.test(html()));
+    ok('default: the page is the packing lists, with no orders switch (the orders have their own tab)',
+      /pk-waiting/.test(html()) && !/data-pkview/.test(S.el('pkChips').innerHTML) && !/data-pkmode/.test(S.el('pkChips').innerHTML));
+    S.el('pkChips').onclick(key('pkview', 'orders'));
+    ok('and a press that asks for the orders view cannot bring it back', /pk-waiting/.test(html()) && !/ST-A/.test(html()));
+    ok('each packing list names its Amazon order, as a button that opens the order', /Amazon order/.test(html()) && t.buttons('pkGoOrder').length === 1 && t.buttons('pkGoOrder')[0].dataset.ord === 'amz-1');
+    const boxed = fbaList({ orderNo: 'AMZ-7', lines: { A: { sku: 'A', qty: 10, packed: 0 } }, box: { boxes: [{ n: 1, L: 40, W: 30, H: 20, items: [{ sku: 'A', qty: 4, perPcsWt: 0.5 }] }] } });
+    S.render([], { L9: boxed });
+    ok('a list with boxes typed on its order reads "Packing" with its box count, not "0 boxes"', /Packing/.test(html()) && !/Not scanned/.test(html()) && />1<\/td>/.test(html()) && /Continue scan/.test(html()));
+    ok('and its Ship reads the boxes back from the list (an order list), not "as listed"', t.buttons('pkShipOrd').length === 1 && t.buttons('pkShipAll').length === 0);
+    ok('a list with no order still ships as listed', (S.render([], { L8: fbaList({}) }), t.buttons('pkShipAll').length === 1 && t.buttons('pkShipOrd').length === 0));
+    S.render([], { L9: boxed, L8: fbaList({ orderNo: 'AMZ-8' }) });
+    ok('the search finds a list by its Amazon order', (S.el('pkSearch').value = 'amz-8', S.ctx.__x.renderPack(), /AMZ-8/.test(html()) && !/AMZ-7/.test(html())));
+    S.el('pkSearch').value = '';
   }
 
   console.log('== the buttons on an order row of "Amazon orders to send" ==');
