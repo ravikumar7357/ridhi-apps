@@ -270,7 +270,7 @@ function teeth() {
     [TABS, "if (id === 'fgEntry' && tab.key === 'send' && fblOn()) return false;", ''],
     [TABS, "if (holds(now) && (!now.kpi || now.kpi === FGI_KPI)) return now;", 'if (holds(now)) return now;'],
     [TABS, 'return FGT_TABS.find(t => !t.kpi && holds(t)) || FGT_TABS[0];', 'return FGT_TABS.find(holds) || FGT_TABS[0];'],
-    [TABS, "'fgScan', 'fgOpening', 'fgExport'", "'fgScan', 'fgExport'"],
+    [TABS, "'fgScan', 'fgPrev', 'fgOpening', 'fgExport'", "'fgScan', 'fgPrev', 'fgExport'"],
     [TABS, "const offered = (typeof window !== 'undefined' && !!window.__TEST_ERP && window.__TEST_ERP.mode !== 'live') && ", 'const offered = '],
     [TABS, "  FGI_KPI = '';\n  renderFgi();\n}", '  renderFgi();\n}'],
     [TABS, "el && !el.classList.contains('hide') ? String", 'el ? String'],

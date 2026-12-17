@@ -19,7 +19,7 @@ const FGT_MOVES = 10;   // the article panel shows this many of the latest movem
  *  keeps. kpi: the movements it narrows to (FGI_KPI_ROWS). entry: the kind of stock entry its entry button opens on. */
 const FGT_TABS = [
   { key: 'stock', label: 'Stock', views: ['stock'], controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgShootAllot', 'fgShoot', 'fgExport', 'fgRefresh'] },
-  { key: 'receive', label: 'Receive', views: ['flow', 'pending'], controls: ['fgQ', 'fgEntry', 'fgScan', 'fgOpening', 'fgExport', 'fgRefresh'] },
+  { key: 'receive', label: 'Receive', views: ['flow', 'pending'], controls: ['fgQ', 'fgEntry', 'fgScan', 'fgPrev', 'fgOpening', 'fgExport', 'fgRefresh'] },
   { key: 'issue', label: 'Issue', views: ['ledger'], kpi: 'out', entry: 'ISSUE',
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgEntry', 'fgShootIssue', 'fgScan', 'fgPack', 'fgEditPicked', 'fgDelPicked', 'fgExport', 'fgRefresh'] },
   { key: 'send', label: 'Send to FBA', views: ['stock'], entry: 'FBA',

@@ -332,6 +332,7 @@ function renderFgi() {
   $('fgScan').classList.toggle('hide', !scanners);
   $('fgPack').classList.toggle('hide', !scanners);
   $('fgOpening').classList.toggle('hide', !fgiCanEdit());
+  if ($('fgPrev')) $('fgPrev').classList.toggle('hide', !fgiCanEdit());
   fgiPickCount();
   if (typeof fblvPickCount === 'function') fblvPickCount();
   /* Cards are drawn by the India Store and the waiting list only; every other view is a table, on a phone too. */
@@ -541,7 +542,8 @@ const FGI_KPI_ROWS = {
 
 /** What a movement is called on screen. */
 const fgiMoveWord = r => (r.txnType === 'OPENING' && r.adjust ? 'count correction'
-  : (r.txnType === 'FBA_RETURN' ? 'back from FBA' : String(r.txnType || '').replace(/_/g, ' ').toLowerCase()));
+  : (r.txnType === 'OPENING' && r.prevStock ? 'previous stock (no QC)'
+  : (r.txnType === 'FBA_RETURN' ? 'back from FBA' : String(r.txnType || '').replace(/_/g, ' ').toLowerCase())));
 
 function fgiRenderLedger() {
   const q = $('fgQ').value.trim().toLowerCase();

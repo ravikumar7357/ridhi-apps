@@ -1030,6 +1030,7 @@
           <button id="fgFbaList" class="hide" title="Make a list of the ticked SKUs for one FBA account and lane — packed and shipped on FBA Dispatch">Make FBA list</button>
           <button id="fgEntry">+ Stock entry</button>
           <!-- Receive / Issue from Excel taken off (Ravi, 2026-09-29: "excel se remove kro bas excel me export kar pay"). -->
+          <button id="fgPrev" class="ghost" title="Stock already on the shelf that never went through QC here: date, where it came from, SKU and pieces">Previous stock (no QC)</button>
           <button id="fgOpening" class="ghost">Opening stock</button>
           <button id="fgShootIssue" class="ghost" title="Give pieces kept for the photo shoot to the person who takes them">Issue to photoshoot</button>
                     <button id="fgShootAllot" class="ghost" title="Keep fewer pieces of a SKU for the photo shoot than its cap, or none">Allot to photoshoot</button>
@@ -3007,7 +3008,7 @@ html.mob #paneShop .so-find>#soGo{order:-1;flex:1 1 100%}
 html.mob #paneShop .so-band{gap:8px}
 html.mob #paneShop .so-figs{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;gap:8px!important;scrollbar-width:none;margin:0 -2px}
 html.mob #paneShop .so-figs .so-fig{flex:0 0 auto;min-width:118px}
-html.mob #paneFgi.mob-tools:not(.mob-tools-open) :is(#fgBrand,#fgZeroWrap,#fgOpening,#fgExport,.card>.toolbar>.ftwrap){display:none!important}
+html.mob #paneFgi.mob-tools:not(.mob-tools-open) :is(#fgBrand,#fgZeroWrap,#fgOpening,#fgPrev,#fgExport,.card>.toolbar>.ftwrap){display:none!important}
 html.mob #paneFgi .card>.toolbar{display:flex!important;flex-wrap:wrap;gap:8px}
 html.mob #paneFgi .card>.toolbar>#fgView{order:-6;flex:1 1 0}
 html.mob #paneFgi .card>.toolbar>#fgPendBadge{order:-5;align-self:center}
@@ -3358,7 +3359,7 @@ html.mob #paneShop .so-find>#soGo{order:-1;flex:1 1 100%}
 html.mob #paneShop .so-band{gap:8px}
 html.mob #paneShop .so-figs{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;gap:8px!important;scrollbar-width:none;margin:0 -2px}
 html.mob #paneShop .so-figs .so-fig{flex:0 0 auto;min-width:118px}
-html.mob #paneFgi.mob-tools:not(.mob-tools-open) :is(#fgBrand,#fgZeroWrap,#fgOpening,#fgExport,.card>.toolbar>.ftwrap){display:none!important}
+html.mob #paneFgi.mob-tools:not(.mob-tools-open) :is(#fgBrand,#fgZeroWrap,#fgOpening,#fgPrev,#fgExport,.card>.toolbar>.ftwrap){display:none!important}
 html.mob #paneFgi .card>.toolbar{display:flex!important;flex-wrap:wrap;gap:8px}
 html.mob #paneFgi .card>.toolbar>#fgView{order:-6;flex:1 1 0}
 html.mob #paneFgi .card>.toolbar>#fgPendBadge{order:-5;align-self:center}
