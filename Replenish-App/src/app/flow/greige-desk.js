@@ -386,13 +386,13 @@ function fabCounts(r) {
  *   - it does not take greige out of the store (no "Greige received" row exists for it: the lot has nothing to take it from);
  *   - while the cloth is still at the processor it is in no value, no total and no analysis (the lot's toReceive; the fabric's
  *     withProcessor leaves it out). Value and analysis begin when "RFD received" puts it on the shelf.
- * One switch, off until Ravi's PC and then everybody (localStorage rfdToReceive = '1', per computer, as the other desk
- * switches are). With the switch off a flagged row counts nowhere (fabCounts), so the desk reads as it did before the rows were loaded.
+ * One switch, on for everybody since 17 Dec (Ravi). The way back, per computer: localStorage rfdToReceive = '0'. With the switch
+ * off a flagged row counts nowhere (fabCounts), so the desk reads as it did before the rows were loaded.
  * WHEN SOMETHING GOES WRONG: loading the rows fails loudly, in words (admin only; nothing is written while any line has a
  * problem); a browser that blocks its saved settings reads the switch as off, with a console line. */
 var RTR_SWITCH_KEY = 'rfdToReceive';
 function rtrOn() {
-  try { return window.localStorage.getItem(RTR_SWITCH_KEY) === '1'; }   /* the page's own storage: the desk's local copy of localStorage is a stub */
+  try { return window.localStorage.getItem(RTR_SWITCH_KEY) !== '0'; }   /* the page's own storage: the desk's local copy of localStorage is a stub */
   catch (e) { console.warn('RFD to receive: this browser blocks saved settings, so the switch stays off.'); return false; }
 }
 /** The ledger row that records cloth already at a processor when counting began. */
