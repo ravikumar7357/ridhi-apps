@@ -34182,15 +34182,17 @@ function shpbExport() {
   if (!list.length) return;
   const cmp = (x, y) => String(x).localeCompare(String(y));
   const sums = shpbOrderSummary(shown.map(r => ({ r, s: shpbStages([r]) }))).sort((a, c) => cmp(a.date, c.date) || cmp(a.order, c.order));
-  const sumRows = sums.map(o => [o.date, o.order, o.lines, o.linesDone, o.pcs, o.issD, o.recD, o.qcD, o.prsD, o.complete, o.pending, o.pcs ? Math.round(100 * o.complete / o.pcs) : 0,
+  /* the printers an order's lines are with (Ravi, 16 Dec: "printer ka name bhi add karo") */
+  const prOf = new Map(); shown.forEach(r => { const n = shpbPrinterOf(r); if (n) (prOf.get(r.orderNo) || prOf.set(r.orderNo, new Set()).get(r.orderNo)).add(n); });
+  const sumRows = sums.map(o => [o.date, o.order, [...(prOf.get(o.order) || [])].join(', '), o.lines, o.linesDone, o.pcs, o.issD, o.recD, o.qcD, o.prsD, o.complete, o.pending, o.pcs ? Math.round(100 * o.complete / o.pcs) : 0,
     o.prc, o.cut, o.iss, o.rec, o.qc, o.prs, !o.pending ? 'Complete' : o.complete ? 'Part complete' : 'Pending']);
   const detRows = list.slice().sort((a, b) => cmp(a.orderDate, b.orderDate) || cmp(a.orderNo, b.orderNo) || cmp(a.sku, b.sku)).map(r => {
     const s = shpbStages([r]), rd = shpbReadyOf(r);
-    return [ptIsoDate(r.orderDate) || '', r.orderNo, r.sku, r.articleType || r.itemName || '', r.articleSubtype || '', r.color || '', r.size || ''].concat(shpbLineRow(r, s), [shpbStatusInfo(r).label, shpbPrinterOf(r), rd.date || '', r.shopOrderNo || '']);
+    return [ptIsoDate(r.orderDate) || '', r.orderNo, r.sku, r.articleType || r.itemName || '', r.articleSubtype || '', r.color || '', r.size || '', shpbPrinterOf(r)].concat(shpbLineRow(r, s), [shpbStatusInfo(r).label, rd.date || '', r.shopOrderNo || '']);
   });
   const sheets = [
-    { name: 'Summary', head: ['Order date', 'Order ID', 'Lines', 'Lines complete'].concat(SHPB_XL_FIGS), rows: sumRows },
-    { name: 'Detail', head: ['Order date', 'Order ID', 'SKU', 'Article', 'Subtype', 'Colour', 'Size'].concat(SHPB_XL_FIGS, ['Production status', 'Printer', 'Ready on', 'Shopify order no']), rows: detRows }];
+    { name: 'Summary', head: ['Order date', 'Order ID', 'Printer', 'Lines', 'Lines complete'].concat(SHPB_XL_FIGS), rows: sumRows },
+    { name: 'Detail', head: ['Order date', 'Order ID', 'SKU', 'Article', 'Subtype', 'Colour', 'Size', 'Printer'].concat(SHPB_XL_FIGS, ['Production status', 'Ready on', 'Shopify order no']), rows: detRows }];
   const name = shpbKind() + '-board-order-report-' + (SHPB.stage ? 'waiting-' + SHPB.stage + '-' : SHPB.late ? 'late-' : '') + dToday();
   if (typeof p1Xlsx !== 'function') { ptDownload(name, [sheets[1].head].concat(detRows).map(r => r.map(csvCell).join(','))); return; }
   const a = document.createElement('a');

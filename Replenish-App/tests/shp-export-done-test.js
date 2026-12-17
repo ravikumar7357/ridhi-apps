@@ -50,4 +50,5 @@ const rowsIn = [{ r: L({ orderNo: 'A', qty: 22 }), s: S({ issW: 1, qcW: 7, qcD: 
 const tot = rowsIn.map(z => lr(z.r, z.s)).reduce((a, v) => a.map((n, i) => n + (typeof v[i] === 'number' ? v[i] : 0)), new Array(14).fill(0));
 const so = BB.shpbOrderSummary(rowsIn)[0];
 ok('detail lines add up to the summary row (pieces, issued, received, QC, complete, pending)', tot[0] === so.pcs && tot[1] === so.issD && tot[2] === so.recD && tot[3] === so.qcD && tot[5] === so.complete && tot[6] === so.pending, JSON.stringify([tot, so]));
+ok('Printer sits beside the line (Detail) and the order (Summary)', /'Size', 'Printer'\]\.concat\(SHPB_XL_FIGS/.test(ex) && /'Order ID', 'Printer', 'Lines'/.test(ex) && /shpbPrinterOf\(r\)\]\.concat\(shpbLineRow/.test(ex));
 console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
