@@ -126,7 +126,10 @@ function fbaoRow(x, may) {
   return `<tr><td>${pill}</td><th scope="row">${esc(x.no)}</th><td>${esc(x.month || '—')}</td><td>${esc(x.by || '—')}</td>`
     + `<td class="num">${nf(x.skus.length)}</td><td class="num"><b>${nf(x.ordered)}</b></td><td class="num">${nf(x.ready)}</td><td class="num">${nf(x.sent)}</td>`
     + `<td class="num">${fbaoPendingCell(x)}</td><td>${fbaoCompleteCell(x)}</td>`
-    + `<td class="num fbao-acts">${may ? `<button type="button" data-fbao-make="${esc(x.no)}">Make FBA list</button>` : ''}`
+    /* the buttons of the order's FBA list (Scan to pack, Fill boxes, Ship — and Make FBA list while pieces are on no list) come from
+     * the packing code, so the order is packed and shipped from this row; without it the row is as it was */
+    + `<td class="num fbao-acts">${typeof pkOrdActions === 'function' ? pkOrdActions(x, may).html
+      : (may ? `<button type="button" data-fbao-make="${esc(x.no)}">Make FBA list</button>` : '')}`
     + `<button type="button" class="ghost" data-fbao-skus="${esc(x.no)}">See SKUs</button></td></tr>`;
 }
 
@@ -145,11 +148,12 @@ function fbaoModeChips(all) {
 }
 
 function fbaoHtml() {
+  /* #fbaoMsg: where the packing buttons on the rows say what they did or why not (the FBA line above is hidden on this tab) */
   if (FBAO.err) return `<div class="err">The sales orders could not be read: ${esc(FBAO.err)} — press Refresh.</div>`;
   if (FBAO.busy || !SOX.rows || FGI.busy || !FGI.rows) return '<div class="muted">Reading the Amazon sales orders…</div>';
   const all = fbaoOrders(), list = all.filter(x => !FBAO.mode || x.mode === FBAO.mode), may = fblvMayList();
   if (!all.length) return '<div class="muted">No approved Amazon sales order has pieces still to send.</div>';
-  return fbaoModeChips(all) + '<div class="xlwrap"><table class="xl fbao-t"><thead><tr>'
+  return fbaoModeChips(all) + '<div id="fbaoMsg" class="muted" role="status"></div><div class="xlwrap"><table class="xl fbao-t"><thead><tr>'
     + ['Mode', 'Sales order', 'For month', 'Deliver by', 'SKUs', 'Ordered', 'Ready in store', 'Sent to FBA', 'Pending', '% complete', '']
       .map((h, i) => `<th scope="col"${i >= 4 && i <= 8 ? ' class="num"' : ''}>${h}</th>`).join('') + '</tr></thead><tbody>'
     + (list.length ? list.map(x => fbaoRow(x, may)).join('') : '<tr><td colspan="11" class="muted">No order by this mode.</td></tr>')
@@ -160,20 +164,19 @@ function fbaoHtml() {
 function fbaoTabs() {
   const listsOn = typeof fblOn === 'function' && fblOn();
   if (!FBAO.tab) { let t = ''; try { t = localStorage.getItem(FBAO_TAB_KEY) || ''; } catch (e) { /* the browser keeps no settings: start on orders */ } FBAO.tab = FBAO_TABS.includes(t) ? t : 'orders'; }
-  /* "AMAZON ORDERS TO SEND" IS SWITCHED OFF (Umesh, 16 Dec: "remove this, don't delete, just comment"): FBA lists waiting is where the
-   * FBA team scans to pack. The code of the tab stays below; a tab kept from before opens on the lists instead. */
-  if (FBAO.tab === 'orders') FBAO.tab = listsOn ? 'lists' : 'disp';
+  /* "AMAZON ORDERS TO SEND" IS BACK (Umesh, 17 Dec: "make this page like this ... we don't have to delete the Amazon orders to send"):
+   * it was switched off on 16 Dec and is on again, as the first tab. Its rows now carry the buttons of the order's FBA list —
+   * Scan to pack, Fill boxes, Ship — so an order is packed and shipped from its own row (see pkOrdActions, packing-list-labels.js). */
   if (FBAO.tab === 'lists' && !listsOn) FBAO.tab = 'disp';
   const lists = listsOn && FGI.rows ? fblvWaiting().length : null;
-  // const orders = SOX.rows && FGI.rows ? fbaoOrders().length : null;
+  const orders = SOX.rows && FGI.rows ? fbaoOrders().length : null;
   const tab = (key, label, n) => `<button type="button" role="tab" data-fbao-tab="${key}" aria-selected="${FBAO.tab === key}" class="${FBAO.tab === key ? 'on' : ''}">${label}${n == null ? '' : ' · ' + nf(n)}</button>`;
-  // $('fbaTabs').innerHTML = tab('orders', 'Amazon orders to send', orders) + (listsOn ? tab('lists', 'FBA lists waiting', lists) : '') + tab('disp', 'Dispatches', null);
+  $('fbaTabs').innerHTML = tab('orders', 'Amazon orders to send', orders) + (listsOn ? tab('lists', 'FBA lists waiting', lists) : '') + tab('disp', 'Dispatches', null) + (listsOn ? '' : tab('pack', 'Packing list', null));
   /* ONE PAGE FOR FBA LISTS AND THE PACKING LIST (Umesh, 16 Dec: "take the packing list page and put it here, scan from here, no double
    * entries"). With FBA lists on, the "FBA lists" tab IS the packing-list page: every waiting FBA list is a row on it (scanned or not),
    * with Scan to pack, Ship, and Ship without scanning. The old cards (#fbaLists) stay in the page, switched off. Without FBA lists the
    * Packing list tab stays as it was. */
   if (FBAO.tab === 'pack' && listsOn) FBAO.tab = 'lists';
-  $('fbaTabs').innerHTML = (listsOn ? tab('lists', 'FBA lists', lists) : '') + tab('disp', 'Dispatches', null) + (listsOn ? '' : tab('pack', 'Packing list', null));
   const t = FBAO.tab, onPack = t === 'pack' || t === 'lists';
   $('fbaAmz').classList.toggle('fbt-off', t !== 'orders');
   $('fbaTop').classList.toggle('fbt-off', t === 'orders' || onPack);
@@ -257,6 +260,9 @@ if ($('paneFba')) {
     if (FBAO.tab === 'orders') fbaoLoad(false);
   });
   $('fbaAmz').addEventListener('click', e => {
+    /* the packing buttons on an order's row (packing-list-labels.js): Scan to pack, Fill boxes, Ship, Make FBA list, Cancel list, ⋯ */
+    const pb = e.target.closest('button');
+    if (pb && typeof pkOrderPress === 'function' && pkOrderPress(pb, e)) return;
     const mode = e.target.closest('[data-fbao-mode]');
     if (mode) { FBAO.mode = mode.getAttribute('data-fbao-mode'); return fbaoRender(); }
     const skus = e.target.closest('[data-fbao-skus]'); if (skus) return fbaoSkusOpen(skus.getAttribute('data-fbao-skus'));

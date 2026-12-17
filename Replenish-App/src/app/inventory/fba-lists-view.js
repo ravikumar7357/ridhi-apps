@@ -19,6 +19,10 @@ const fblvWho = email => String(email || '').split('@')[0];
 function fblvSay(lineId, text, bad) {
   $(lineId).className = bad ? 'err' : 'muted';
   $(lineId).textContent = text;
+  /* The FBA line is hidden while the Amazon orders to send tab is open: the same words go to that tab's own line, so a list made or
+   * a shipment done from an order's row is never said to nobody. */
+  const own = lineId === 'fbaMsg' && $('fbaoMsg');
+  if (own) { own.className = bad ? 'err' : 'muted'; own.textContent = text; }
 }
 
 /** Read the stock and the open lists as they are now. '' when read, else the sentence to show. */

@@ -478,7 +478,12 @@ function pkBuild(rows, m, defaults) {
 
 /* ---------- storing ---------- */
 const PK_STATUS = { draft: 'Draft', progress: 'In progress', done: 'Completed' };
-function pkMsg(t, bad) { const el = $('pkMsg'); if (el) { el.textContent = t || ''; el.className = bad ? 'err' : 'muted'; } }
+function pkMsg(t, bad) {
+  let el = $('pkMsg');
+  /* on the Amazon orders to send tab this page is not on screen: the message goes to that tab's own line instead */
+  if (el && el.offsetParent === null && $('fbaoMsg')) el = $('fbaoMsg');
+  if (el) { el.textContent = t || ''; el.className = bad ? 'err' : 'muted'; }
+}
 
 /* READ INTO A LIST OF ITS OWN, THEN SWAPPED IN (16 Dec): this is started from the FBA lists page, the Scan to pack board and the Packing
  * list tab, and two reads running together both pushed into the one shared list, so every saved list showed twice. */
@@ -777,35 +782,53 @@ function pkSavedRow(p) {
 }
 
 /** The buttons of the table, wired. The same for the packing-list rows and for the rows of the Amazon-orders view. */
+/* What the buttons of an FBA list do, as functions: the packing page wires them to its rows (pkWireTable) and the Amazon orders to
+ * send tab calls them from the rows of its orders (pkOrderPress), so one road is walked wherever the button is. */
+const pkDoScan = lid => pkvOpenFbaList(lid).catch(e => pkMsg('Scan to pack could not start: ' + (e.message || e), true));
+function pkDoShipAll(lid) {
+  const l = typeof fblLists === 'function' ? fblLists()[lid] : null, noRight = pkShipWhy(l);
+  if (noRight) return pkMsg(noRight, true);
+  return fblvShipAllOpen(lid);
+}
+/** Ship on an Amazon order's row: its boxes are read back from the FBA list, then the same Ship as everywhere. */
+async function pkDoShipOrd(lid) {
+  try {
+    const l = typeof fblLists === 'function' ? fblLists()[lid] : null, noRight = pkShipWhy(l);
+    if (noRight) return pkMsg(noRight, true);
+    const got = await packFbaSession(lid, {});
+    if (got.err) return pkMsg(got.err, true);
+    await pkShip(got.p.id);
+  } catch (e) { pkMsg('Could not open Ship: ' + (e.message || e), true); }
+}
+/** Fill boxes on a list with no packing list yet: make it (as Scan to pack does), then open the box editor on it. */
+async function pkDoBoxes(lid) {
+  try {
+    if (typeof loadPkWt === 'function') await loadPkWt();   // the per-piece weights the editor fills in
+    const got = await packFbaSession(lid, {});
+    if (got.err) return pkMsg(got.err, true);
+    renderPack();
+    pkOpen(got.p.id);
+  } catch (e) { pkMsg('Could not open the boxes: ' + (e.message || e), true); }
+}
+/** A press on a button of an order's row in the Amazon orders to send tab. true = it was one of ours and has been answered. */
+function pkOrderPress(btn, e) {
+  const has = c => btn.classList && btn.classList.contains(c), lid = btn.dataset && btn.dataset.lid;
+  if (has('pkMore')) { if (e) e.stopPropagation(); pkToggleMenu(btn); return true; }
+  if (has('pkScan')) { pkDoScan(lid); return true; }
+  if (has('pkBoxes')) { pkDoBoxes(lid); return true; }
+  if (has('pkShipOrd')) { pkDoShipOrd(lid); return true; }
+  if (has('pkCancelList')) { FBLV_ACTIONS.cancel(lid); return true; }
+  if (has('pkOrdMake')) { pkDoOrdMake(btn.dataset.ord); return true; }
+  return false;
+}
 function pkWireTable() {
   $('pkTable').querySelectorAll('.pkMore').forEach(b => b.onclick = e => { e.stopPropagation(); pkToggleMenu(b); });
   $('pkTable').querySelectorAll('.pkOpen').forEach(b => b.onclick = () => pkOpen(b.dataset.id));
   $('pkTable').querySelectorAll('.pkShip').forEach(b => b.onclick = () => pkShip(b.dataset.id));
-  $('pkTable').querySelectorAll('.pkScan').forEach(b => b.onclick = () => pkvOpenFbaList(b.dataset.lid).catch(e => pkMsg('Scan to pack could not start: ' + (e.message || e), true)));
-  $('pkTable').querySelectorAll('.pkShipAll').forEach(b => b.onclick = () => {
-    const l = typeof fblLists === 'function' ? fblLists()[b.dataset.lid] : null, noRight = pkShipWhy(l);
-    if (noRight) return pkMsg(noRight, true);
-    return fblvShipAllOpen(b.dataset.lid);
-  });
-  /* Ship on an Amazon order's row: its boxes are read back from the FBA list, then the same Ship as everywhere. */
-  $('pkTable').querySelectorAll('.pkShipOrd').forEach(b => b.onclick = async () => {
-    try {
-      const l = typeof fblLists === 'function' ? fblLists()[b.dataset.lid] : null, noRight = pkShipWhy(l);
-      if (noRight) return pkMsg(noRight, true);
-      const got = await packFbaSession(b.dataset.lid, {});
-      if (got.err) return pkMsg(got.err, true);
-      await pkShip(got.p.id);
-    } catch (e) { pkMsg('Could not open Ship: ' + (e.message || e), true); }
-  });
-  /* Fill boxes on a list with no packing list yet: make it (as Scan to pack does), then open the box editor on it. */
-  $('pkTable').querySelectorAll('.pkBoxes').forEach(b => b.onclick = async () => {
-    try {
-      const got = await packFbaSession(b.dataset.lid, {});
-      if (got.err) return pkMsg(got.err, true);
-      renderPack();
-      pkOpen(got.p.id);
-    } catch (e) { pkMsg('Could not open the boxes: ' + (e.message || e), true); }
-  });
+  $('pkTable').querySelectorAll('.pkScan').forEach(b => b.onclick = () => pkDoScan(b.dataset.lid));
+  $('pkTable').querySelectorAll('.pkShipAll').forEach(b => b.onclick = () => pkDoShipAll(b.dataset.lid));
+  $('pkTable').querySelectorAll('.pkShipOrd').forEach(b => b.onclick = () => pkDoShipOrd(b.dataset.lid));
+  $('pkTable').querySelectorAll('.pkBoxes').forEach(b => b.onclick = () => pkDoBoxes(b.dataset.lid));
   $('pkTable').querySelectorAll('.pkCancelList').forEach(b => b.onclick = () => FBLV_ACTIONS.cancel(b.dataset.lid));
   $('pkTable').querySelectorAll('.pkPrint').forEach(b => b.onclick = () => pkPrintList(PK.find(x => x.id === b.dataset.id)));
   $('pkTable').querySelectorAll('.pkLbl').forEach(b => b.onclick = () => pkLabelsAsk(PK.find(x => x.id === b.dataset.id)));
@@ -868,6 +891,15 @@ function pkOrdersBody() {
   if (!list.length) return '<tbody><tr><td colspan="11" class="muted" style="padding:14px">No approved Amazon order has pieces still to send under these filters.</td></tr></tbody>';
   return '<tbody>' + list.map(x => pkOrdRow(x, may)).join('') + '</tbody>';
 }
+/** Make FBA list for an order (the box of fba-lists-view.js on the order's lane and what it still needs). */
+async function pkDoOrdMake(no) {
+  try {
+    await fbaoMake(no);
+    const m = $('fbaMsg');   // fbaoMake says a refusal on the FBA line, which may not be on screen: say it here too
+    if (m && m.className === 'err' && m.textContent) pkMsg(m.textContent, true);
+    renderPack();
+  } catch (e) { pkMsg('Could not start the FBA list: ' + (e.message || e), true); }
+}
 function pkRenderOrders() {
   const head = '<thead><tr><th></th><th>Mode</th><th>Sales order</th><th>For month</th><th>Deliver by</th><th class="num">Ordered</th><th class="num">Ready in store</th>'
     + '<th class="num">Sent to FBA</th><th class="num">Pending</th><th>% complete</th><th></th></tr></thead>';
@@ -881,14 +913,7 @@ function pkRenderOrders() {
     const no = b.dataset.ord; if (PK_ORD_OPEN.has(no)) PK_ORD_OPEN.delete(no); else PK_ORD_OPEN.add(no);
     renderPack();
   });
-  $('pkTable').querySelectorAll('.pkOrdMake').forEach(b => b.onclick = async () => {
-    try {
-      await fbaoMake(b.dataset.ord);
-      const m = $('fbaMsg');   // fbaoMake says a refusal on the FBA line, which is not on this page: say it here
-      if (m && m.className === 'err' && m.textContent) pkMsg(m.textContent, true);
-      renderPack();
-    } catch (e) { pkMsg('Could not start the FBA list: ' + (e.message || e), true); }
-  });
+  $('pkTable').querySelectorAll('.pkOrdMake').forEach(b => b.onclick = () => pkDoOrdMake(b.dataset.ord));
   pkMsg('Approved Amazon sales orders with pieces still to send · complete = sent to FBA, pending = ordered − sent. Press ▸ to see the SKUs of an order.');
 }
 /** The filters that belong to packing lists (account, dates, status) are hidden in the orders view. */

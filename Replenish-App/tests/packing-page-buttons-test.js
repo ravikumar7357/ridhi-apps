@@ -69,7 +69,7 @@ function page() {
   S.ctx = ctx;
   const body = SRC('replenishment/packing-list-labels.js');
   /* the page's own file, minus the lines that call out to other files at load */
-  vm.runInNewContext(body + '\n;this.__x = { renderPack, pkShip, loadPk, PKset: v => { PK = v; }, PKget: () => PK };', ctx);
+  vm.runInNewContext(body + '\n;this.__x = { renderPack, pkShip, pkOrderPress, loadPk, PKset: v => { PK = v; }, PKget: () => PK };', ctx);
   S.render = (pk, waiting) => { S.waiting = waiting || {}; S.pk = pk; ctx.__x.PKset(pk); ctx.__x.renderPack(); };
   S.ship = id => ctx.__x.pkShip(id);
   S.view = v => { el('pkStatus').value = v; ctx.__x.renderPack(); };
@@ -253,6 +253,21 @@ const fbaList = (over) => Object.assign({ lane: 'air', account: 'Ridhi FBA', sta
       /AMZ-1/.test(html()) && !/pk-waiting/.test(html()) && !/data-pkview/.test(S.el('pkChips').innerHTML) && /data-pkmode/.test(S.el('pkChips').innerHTML));
     S.el('pkChips').onclick(key('pkview', 'lists'));
     ok('and a press that asks for the lists cannot bring them back', /AMZ-1/.test(html()) && !/pk-waiting/.test(html()));
+  }
+
+  console.log('== the buttons on an order row of "Amazon orders to send" ==');
+  {
+    const S = page(), press = (cls, data) => S.ctx.__x.pkOrderPress({ classList: { contains: c => c === cls }, dataset: data }, { stopPropagation() {} });
+    S.render([], { L9: fbaList({ orderNo: 'AMZ-1' }) });
+    S.ctx.loadPkWt = async () => {};
+    S.ctx.pkvOpenFbaList = async id => { S.calls.push(['scan', id]); };
+    const handled = [press('pkScan', { lid: 'L9' }), press('pkShipOrd', { lid: 'L9' }), press('pkBoxes', { lid: 'L9' }), press('pkCancelList', { lid: 'L9' }), press('pkOrdMake', { ord: 'AMZ-1' })];
+    S.ctx.fbaoMake = async no => { S.calls.push(['make', no]); };
+    await new Promise(r => setTimeout(r, 10));
+    ok('Scan to pack, Ship, Fill boxes, Cancel list and Make FBA list on an order row are answered', handled.every(Boolean));
+    ok('a button that is not one of ours is left alone', press('somethingElse', {}) === false);
+    const said = S.calls.map(c => c[0]);
+    ok('each goes the road of the packing page: scan, session (Ship and Fill boxes read the boxes from the list), cancel', said.includes('scan') && said.filter(x => x === 'session').length === 2 && said.includes('cancel'), JSON.stringify(said));
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);
