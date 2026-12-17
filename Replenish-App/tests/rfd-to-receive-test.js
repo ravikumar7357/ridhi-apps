@@ -24,7 +24,7 @@ function desk(switchOn) {
   const store = {};
   const ctx = {
     console, __ROOT: root, ptPatch: async () => {}, ptPut: async () => {}, setTimeout: () => 0, clearTimeout: () => {}, ME: { admin: true, name: 'Test Admin' },
-    window: { document: {}, localStorage: { getItem: k => (k === 'rfdToReceive' && switchOn ? '1' : null) } },
+    window: { document: {}, localStorage: { getItem: k => (k === 'rfdToReceive' ? (switchOn === 'unset' ? null : switchOn ? '1' : '0') : null) } },
     ptCas: async (p, expected, row) => { if (p in store) return true; store[p] = row; return false; },   // true = somebody wrote it first
   };
   vm.createContext(ctx);
@@ -60,6 +60,11 @@ console.log('== switch off: the rows count nowhere ==');
   ok('no fabric line is made of them', G.fabFlowRows(G.getDB().fab).length === 0);
 }
 
+console.log('== switch never touched: on for everybody ==');
+{
+  const G = desk('unset'); load(G, [owed(4261)]);
+  ok('a computer that never set the switch counts the owed cloth as at the processor', G.fabLots(G.getDB().fab).length === 1);
+}
 console.log('== switch on: owed cloth, not stock ==');
 {
   const G = desk(true); load(G, [owed(4261)]);
