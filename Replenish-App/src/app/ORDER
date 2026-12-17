@@ -140,6 +140,7 @@ reports/meeting-slides.js
 inventory/fg-other-movements.js
 inventory/fg-receive-excel.js
 inventory/fg-change-remove.js
+inventory/fg-prev-stock.js
 inventory/fba-dispatch.js
 inventory/fba-ship-excel.js
 inventory/fba-dispatch-view.js
