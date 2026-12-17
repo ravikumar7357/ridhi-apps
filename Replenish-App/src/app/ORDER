@@ -166,6 +166,7 @@ inventory/fba-lists-view.js
 inventory/fba-dispatch-redesign.js
 inventory/fba-amazon-orders.js
 inventory/fba-list-link.js
+inventory/fg-amz-order.js
 inventory/fba-onway.js
 inventory/fg-tabs.js
 inventory/fg-send-fba.js

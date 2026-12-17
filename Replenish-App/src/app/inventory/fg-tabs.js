@@ -24,7 +24,7 @@ const FGT_TABS = [
     controls: ['fgQ', 'fgFilters', 'fgD1', 'fgD2', 'fgEntry', 'fgIssXl', 'fgShootIssue', 'fgScan', 'fgPack', 'fgExport', 'fgRefresh'] },
   { key: 'send', label: 'Send to FBA', views: ['stock'], entry: 'FBA',
     /* Only FBA (Umesh, 16 Dec): no stock entry, scanners, Edit or Delete here — the list, the account, Make FBA list and the Excel import. */
-    controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgFbaList', 'fgFbaImport', 'fgExport', 'fgRefresh'] },
+    controls: ['fgQ', 'fgBrand', 'fgFilters', 'fgaView', 'fgFbaList', 'fgAmzOrder', 'fgFbaImport', 'fgExport', 'fgRefresh'] },
   { key: 'shoot', label: 'Photoshoot', views: ['shoot'], controls: ['fgQ', 'shdScope', 'shdAdd', 'shdSend', 'fgExport', 'fgRefresh'] },
   { key: 'todo', label: 'To do', views: ['alerts', 'corr', 'fbarep', 'over'], controls: ['fgQ', 'fgLstRefresh', 'fgExport', 'fgRefresh'] },
   { key: 'history', label: 'History', views: ['ledger'],
