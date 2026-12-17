@@ -20,7 +20,7 @@ const ACCOUNT = { A: 'Ridhi FBA', B: 'Ridhi FBA', C: 'Ridhi FBA', M: 'CPC FBA' }
 
 /** o: { stock: { SKU: pieces the store can give }, lists, orders, readFails, unread, may, refuse, openFails } */
 function world(o = {}) {
-  const els = {}, W = { made: [], opened: [], said: [], dialogs: [], n: 0, els, stock: Object.assign({ A: 50, B: 50, C: 50, M: 50 }, o.stock || {}), lists: copy(o.lists || {}) };
+  const els = {}, W = { made: [], opened: [], said: [], dialogs: [], msgs: [], n: 0, els, stock: Object.assign({ A: 50, B: 50, C: 50, M: 50 }, o.stock || {}), lists: copy(o.lists || {}) };
   W.orders = o.orders || ORDERS();
   const el = id => els[id] = els[id] || { id, value: '', textContent: '', innerHTML: '', className: '', disabled: false, onclick: null, onchange: null };
   const ctx = {
@@ -28,19 +28,25 @@ function world(o = {}) {
     shpHoldKey: s => String(s || '').trim().toUpperCase(), fgiNum: v => Number(v) || 0,
     FBAO_LANE: { AIR: 'air', SEA: 'sea' }, FBL_ALLOTTING: ['open', 'packed', 'shipping'], FBLV_LANE_NAMES: { air: 'Air', sea: 'Sea', awd: 'AWD' },
     FBL_PATH: 'x', FBL_MOVED: 'MOVED', ME: { email: 'me@test' }, SOX: { rows: [1] }, FGI: { rows: [1] }, FBAO: { err: '' },
-    fbaoOrders: () => W.orders, fbaoLoad: async () => { W.loads = (W.loads || 0) + 1; if (o.onLoad) o.onLoad(W); if (o.readFails) ctx.FBAO.err = 'offline'; },
+    fbaoOrders: () => W.orders, fbaoLoad: async () => { W.loads = (W.loads || 0) + 1; if (!o.readFails) ctx.SOX.rows = [1]; if (o.onLoad) o.onLoad(W); if (o.readFails) ctx.FBAO.err = 'offline'; },
     fblLists: () => W.lists, fblvReread: async () => o.unread || '', fblvMayList: () => o.may !== false,
     fgaBook: () => ({}), fgiOf: s => ({ current: W.stock[s] || 0 }), fgiFbaAcctFor: s => ACCOUNT[s] || '',
     fblvCap: (s, account, lane) => W.stock[s] || 0,   // what the store may give of the SKU to a list of this account and lane
     fgiNewId: p => p + '-N' + (++W.n), renderFgi: () => { W.redrawn = (W.redrawn || 0) + 1; },
     fblvSay: (line, text, bad) => W.said.push({ line, text, bad: !!bad }),
-    fblMake: async v => { W.made.push(copy(v)); if (o.refuse) return o.refuse; W.lists[v.id] = { account: v.account, lane: v.lane, status: 'open', orderNo: v.orderNo, lines: Object.fromEntries(v.lines.map(l => [l.sku, { sku: l.sku, qty: Number(l.qty), packed: 0 }])) }; return ''; },
+    fblMake: async v => { W.disabledDuring = W.button && W.button.disabled; W.made.push(copy(v)); if (o.refuse) return o.refuse; W.lists[v.id] = { account: v.account, lane: v.lane, status: 'open', orderNo: v.orderNo, lines: Object.fromEntries(v.lines.map(l => [l.sku, { sku: l.sku, qty: Number(l.qty), packed: 0 }])) }; return ''; },
     pkvOpenFbaList: async id => { if (o.openFails) throw new Error('camera'); W.opened.push(id); },
-    ptOpenDialog: cfg => { W.dialogs.push(cfg); const m = /<option value="([^"]*)"/.exec(cfg.html); if (m) el('amoPick').value = m[1]; },
+    ptOpenDialog: cfg => { W.dialogs.push(cfg); },
+    ptDlgMsg: (t, bad) => W.msgs.push({ t, bad: !!bad }), ptDlgClose: () => { W.closed = (W.closed || 0) + 1; },
   };
   vm.createContext(ctx);
-  vm.runInContext(SRC + '\n;this.__x = { amoCheck, amoSummary, amoShortHtml, amoOpen, amoMake, amoCheckNow, amoLabel };', ctx);
+  vm.runInContext(SRC + '\n;this.__x = { amoCheck, amoSummary, amoOpen, amoMake, amoCheckNow, amoLabel };', ctx);
   W.x = ctx.__x; W.ctx = ctx;
+  /** The card's rows: { no: { tone, pill, tip, button } } read from the markup the card drew. */
+  W.rows = () => Object.fromEntries([...W.dialogs[W.dialogs.length - 1].html.matchAll(/<b>([^<]+)<\/b>.*?<span class="pill ([^"]*)"[^>]*title="([^"]*)">([^<]*)<\/span>(<button[^>]*data-amo-make="([^"]*)")?/g)]
+    .map(m => [m[1], { tone: m[2], tip: m[3], pill: m[4], button: !!m[5] }]));
+  /** Press Make packing list on a row, as a click on the card would. */
+  W.press = async no => { W.button = { disabled: false, getAttribute: () => no }; els.ptDlgBody.onclick({ target: { closest: () => W.button } }); await tick(); await tick(); };
   W.check = no => W.x.amoCheckNow(W.orders.find(x => x.no === no), {});
   return W;
 }
@@ -55,7 +61,6 @@ function world(o = {}) {
     ok('lane and account come from the order and its SKUs', c.lane === 'air' && c.account === 'Ridhi FBA' && c.why === '');
     const s = W.x.amoSummary(c);
     ok('the pill says how many SKUs are not in store, red', s.pill === '1 SKU not in store' && s.tone === 'pill-out', s.pill);
-    ok('the short table names the SKU, the need and what the store can give', /B<\/td><td class="num">5<\/td><td class="num">2<\/td>/.test(W.x.amoShortHtml(c)));
     ok('stock exactly equal to the need counts as there', world({ stock: { B: 5 } }).check('AMZ-1').short.length === 0);
     ok('no stock at all: both SKUs are short, plural pill', world({ stock: { A: 0, B: 0 } }).x.amoSummary(world({ stock: { A: 0, B: 0 } }).check('AMZ-1')).pill === '2 SKUs not in store');
   }
@@ -74,27 +79,46 @@ function world(o = {}) {
     ok('pieces already on the order\'s other lists are not needed again', JSON.stringify(part.check('AMZ-1').lines) === '[{"sku":"A","qty":4},{"sku":"B","qty":5}]');
     ok('a shipped or cancelled list holds nothing', world({ lists: { X1: { status: 'shipped', orderNo: 'AMZ-1', lines: { A: { sku: 'A', qty: 10 } } } } }).check('AMZ-1').lines.length === 2);
   }
-  console.log('== the window ==');
+  console.log('== the card ==');
   {
     const W = world({ stock: { B: 2 } });
     await W.x.amoOpen();
-    const d = W.dialogs[0];
-    ok('it lists every order the page offers, in the page\'s order, with SKUs and pieces', d && (d.html.match(/<option /g) || []).length === 4 && d.html.indexOf('AMZ-1') < d.html.indexOf('AMZ-2') && /AMZ-1 · AIR · 2 SKU\(s\) · 15 pcs to send/.test(d.html));
-    ok('the button is called Make packing list and starts off while a SKU is short', d.saveLabel === 'Make packing list' && W.els.ptDlgSave.disabled === true && W.els.amoPill.textContent === '1 SKU not in store');
-    W.els.amoPick.value = 'AMZ-2'; W.els.amoPick.onchange();
-    ok('picking an order with everything in store turns the pill green and the button on', W.els.amoPill.className === 'pill pill-ok' && W.els.ptDlgSave.disabled === false);
-    W.els.amoPick.value = 'AMZ-4'; W.els.amoPick.onchange();
-    ok('an order that cannot make a list keeps the button off', W.els.ptDlgSave.disabled === true && /both Ridhi/.test(W.els.amoSay.textContent));
+    const d = W.dialogs[0], rows = W.rows();
+    ok('one card, titled AMZ order, holding the list: no dropdown, no table', d && d.title === 'AMZ order' && !/<select|<table|<option/.test(d.html));
+    ok('every running order is a row, in the page\'s order, with mode, SKUs and pieces', Object.keys(rows).join() === 'AMZ-1,AMZ-2,AMZ-3,AMZ-4' && /AIR · 2 SKU\(s\) · 15 pcs to send/.test(d.html));
+    ok('a short order: red pill beside it saying how many SKUs are not in store, no button', rows['AMZ-1'].tone === 'pill-out' && rows['AMZ-1'].pill === '1 SKU not in store' && rows['AMZ-1'].button === false);
+    ok('the pill\'s tooltip names the short SKU, what the order needs and what the store can give', /B: order needs 5, store can give 2/.test(rows['AMZ-1'].tip));
+    ok('an order with everything in store: green pill and its Make packing list button', rows['AMZ-2'].tone === 'pill-ok' && rows['AMZ-2'].pill === 'All 1 SKU in store' && rows['AMZ-2'].button === true);
+    ok('an order that cannot make a list: grey pill, no button, the reason in the tooltip', rows['AMZ-3'].button === false && /no AIR or SEA mode/.test(rows['AMZ-3'].tip) && rows['AMZ-4'].button === false && /both Ridhi/.test(rows['AMZ-4'].tip));
+    ok('the card has no Save button of its own (a list, Close only)', !d.onSave);
   }
   {
-    const W = world({ may: false }); await W.x.amoOpen();
-    ok('a person who may not make FBA lists gets no window', W.dialogs.length === 0);
+    const E = world({ stock: { B: 5 } }); await E.x.amoOpen();
+    ok('stock exactly equal to the need counts as in store', E.rows()['AMZ-1'].tone === 'pill-ok' && E.rows()['AMZ-1'].button === true);
+    const H = world({ lists: { X1: { account: 'Ridhi FBA', lane: 'sea', status: 'open', orderNo: 'AMZ-2', lines: { C: { sku: 'C', qty: 4 } } } } }); await H.x.amoOpen();
+    ok('an order already fully on an FBA list says so and has no button', H.rows()['AMZ-2'].pill === 'Already on an FBA list' && H.rows()['AMZ-2'].button === false);
+    const M = world({ may: false }); await M.x.amoOpen();
+    ok('a person who may not make FBA lists gets no card', M.dialogs.length === 0);
     const U = world({ unread: 'The FBA lists could not be read.' }); await U.x.amoOpen();
-    ok('lists that could not be read: said, no window', U.dialogs.length === 0 && U.said[0].bad && /could not be read/.test(U.said[0].text));
+    ok('lists that could not be read: said, no card', U.dialogs.length === 0 && U.said[0].bad && /could not be read/.test(U.said[0].text));
     const F = world({ readFails: true, orders: [] }); F.ctx.SOX.rows = null; await F.x.amoOpen();
-    ok('orders that could not be read: said in words, no window', F.dialogs.length === 0 && /could not be read/.test(F.said[0].text));
-    const E = world({ orders: [] }); await E.x.amoOpen();
-    ok('no order with pieces to send: said, no window', E.dialogs.length === 0 && /No approved Amazon order/.test(E.said[0].text));
+    ok('orders that could not be read: said in words, no card', F.dialogs.length === 0 && /could not be read/.test(F.said[0].text));
+    const L = world(); L.ctx.SOX.rows = null; await L.x.amoOpen();
+    ok('orders not yet read are read once, when the card opens', L.loads === 1 && L.dialogs.length === 1);
+    const N = world({ orders: [] }); await N.x.amoOpen();
+    ok('no running order: said, no card', N.dialogs.length === 0 && /No Amazon order is running/.test(N.said[0].text));
+  }
+  console.log('== a row\'s Make packing list button ==');
+  {
+    const W = world(); await W.x.amoOpen(); await W.press('AMZ-1');
+    ok('it makes the order\'s list and opens Scan to pack on it, and the card closes', W.made.length === 1 && W.made[0].orderNo === 'AMZ-1' && W.opened.length === 1 && W.closed === 1);
+    ok('the button is off while the list is being made (a double click makes nothing twice)', W.disabledDuring === true);
+    const S = world(); await S.x.amoOpen(); S.stock.C = 0; await S.press('AMZ-2');
+    ok('a SKU that fell short since the card opened: said on the card in red, nothing made, card stays open, button back on', S.made.length === 0 && S.msgs.length === 1 && S.msgs[0].bad && /not in the store in full now/.test(S.msgs[0].t) && S.button.disabled === false);
+    const X = world({ refuse: 'The stock changed.' }); await X.x.amoOpen(); await X.press('AMZ-1');
+    ok('the list maker\'s refusal is shown on the card as it is; Scan to pack does not open', X.msgs[0].t === 'The stock changed.' && X.opened.length === 0 && !X.closed);
+    const P = world(); await P.x.amoOpen(); P.ctx.fblMake = async () => { throw new Error('offline'); }; await P.press('AMZ-1');
+    ok('an error while making is said on the card, never lost', /The packing list was not made: offline/.test(P.msgs[0].t) && P.button.disabled === false);
   }
   console.log('== Make packing list ==');
   {
