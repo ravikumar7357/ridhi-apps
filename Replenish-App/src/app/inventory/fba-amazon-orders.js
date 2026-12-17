@@ -94,7 +94,7 @@ function fbaoOrders() {
     const skus = fbaoSkus(o, store), sum = k => skus.reduce((t, s) => t + s[k], 0);
     /* the order's own Ready: what could go now, so a SKU with 900 in store and 12 ordered adds 12, not 900 */
     const ready = skus.reduce((t, s) => t + Math.min(s.ready, s.pending), 0);
-    return { no: fbaoNo(o), mode: soShipMode(o), month: fbaoMonth(o.saleMonth), by: fbaoDay(o.deliveryDate), date: o.orderDate || '',
+    return { no: fbaoNo(o), mode: soShipMode(o), month: fbaoMonth(o.saleMonth), by: fbaoDay(o.deliveryDate), byIso: String(o.deliveryDate || '').slice(0, 10), date: o.orderDate || '',
       skus, ordered: sum('ordered'), ready, sent: sum('sent'), pending: sum('pending') };
   }).filter(x => x.pending > 0)
     .sort((a, b) => (a.mode === 'AIR' ? 0 : 1) - (b.mode === 'AIR' ? 0 : 1) || String(b.date).localeCompare(String(a.date)) || b.no.localeCompare(a.no));

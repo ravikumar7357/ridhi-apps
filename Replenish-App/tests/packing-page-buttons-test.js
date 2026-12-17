@@ -279,6 +279,22 @@ const fbaList = (over) => Object.assign({ lane: 'air', account: 'Ridhi FBA', sta
     ok('each goes the road of the packing page: scan, session (Ship and Fill boxes read the boxes from the list), cancel', said.includes('scan') && said.filter(x => x === 'session').length === 2 && said.includes('cancel'), JSON.stringify(said));
   }
 
+  console.log('== Link to Amazon order (⋯ menu of a list) ==');
+  {
+    const S = page(), t = S.table;
+    S.render([], { L9: fbaList({}) });
+    ok('without the link code on the page there is no such button', t.buttons('pkLink').length === 0);
+    S.ctx.fllMayLink = l => l.status === 'open'; S.ctx.fllLinkOpen = id => { S.calls.push(['link', id]); };
+    S.render([], { L9: fbaList({}) });
+    ok('a list that may be linked has it, wired to its own list', t.buttons('pkLink').length === 1 && /Link to Amazon order/.test(t.innerHTML));
+    t.buttons('pkLink')[0].onclick();
+    ok('pressing it opens the link box for that list', JSON.stringify(S.calls.splice(0)) === '[["link","L9"]]');
+    S.render([], { L9: fbaList({ orderNo: 'AMZ-1' }) });
+    ok('a list that has an order offers to change it', /Change Amazon order/.test(t.innerHTML));
+    S.render([], { L9: fbaList({ status: 'shipping' }) });
+    ok('a list that is being shipped has none', t.buttons('pkLink').length === 0);
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

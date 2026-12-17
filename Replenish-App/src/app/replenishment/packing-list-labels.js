@@ -603,6 +603,8 @@ function pkActionsHtml({ main, menu }) {
   return `<div class="pk-act">${main.join('')}${more}</div>`;
 }
 
+/** "Link to Amazon order" (fba-list-link.js): sets, changes or takes off the order of an FBA list (⋯ menu). */
+const pkLinkBtn = (lid, l) => pkBtn('ghost pkLink', lid, l && l.orderNo ? 'Change Amazon order' : 'Link to Amazon order', 'Count this list against an Amazon order: shipping it then books to that order first');
 /** The buttons of a saved row, by what the row is. */
 function pkSavedActions(p, kind) {
   const id = `data-id="${esc(p.id)}"`, lid = `data-lid="${esc(pkListIdOf(p))}"`;
@@ -618,13 +620,16 @@ function pkSavedActions(p, kind) {
     ready: { main: [ship(true)], menu: [open, print, labels, amz, del] },
     doc: { main: [print], menu: [open, labels, amz, del] },
   };
-  return plan[kind] || { main: [], menu: [open, print, labels, amz, del] };
+  const out = plan[kind] || { main: [], menu: [open, print, labels, amz, del] }, l = pkFbaListOf(p);
+  if (pkListIdOf(p) && typeof fllMayLink === 'function' && fllMayLink(l)) out.menu = [pkLinkBtn(lid, l)].concat(out.menu);
+  return out;
 }
 
 /** The buttons of an FBA list nobody has scanned or boxed yet. */
 function pkWaitingActions(id, l) {
   const lid = `data-lid="${esc(id)}"`, kind = pkWaitKind(l);
-  const cancel = typeof fblvMayCancel === 'function' && fblvMayCancel(l) ? [pkBtn('ghost pkCancelList', lid, 'Cancel list')] : [];
+  const cancel = (typeof fblvMayCancel === 'function' && fblvMayCancel(l) ? [pkBtn('ghost pkCancelList', lid, 'Cancel list')] : []);
+  if (typeof fllMayLink === 'function' && fllMayLink(l)) cancel.unshift(pkLinkBtn(lid, l));
   /* A list made for an Amazon order keeps its boxes on the list itself, so its Ship reads them back (pkShipOrd, as on the order's row);
    * a list with no order ships as listed (pkShipAll), as before. */
   const ship = l && l.orderNo ? pkBtn('ghost pkShipOrd', lid, 'Ship', PK_SHIP_TITLE)
@@ -873,6 +878,7 @@ function pkWireTable() {
   $('pkTable').querySelectorAll('.pkShipAll').forEach(b => b.onclick = () => pkDoShipAll(b.dataset.lid));
   $('pkTable').querySelectorAll('.pkShipOrd').forEach(b => b.onclick = () => pkDoShipOrd(b.dataset.lid));
   $('pkTable').querySelectorAll('.pkBoxes').forEach(b => b.onclick = () => pkDoBoxes(b.dataset.lid));
+  $('pkTable').querySelectorAll('.pkLink').forEach(b => b.onclick = () => fllLinkOpen(b.dataset.lid));
   $('pkTable').querySelectorAll('.pkGoOrder').forEach(b => b.onclick = () => pkGoOrder(b.dataset.ord));
   $('pkTable').querySelectorAll('.pkCancelList').forEach(b => b.onclick = () => FBLV_ACTIONS.cancel(b.dataset.lid));
   $('pkTable').querySelectorAll('.pkPrint').forEach(b => b.onclick = () => pkPrintList(PK.find(x => x.id === b.dataset.id)));

@@ -86,7 +86,7 @@ function fblvRepeatNote(sku) {
     : 'Only the FBA repeat approver or an admin can list it — put 0 to leave it off.');
 }
 
-function fblvMakeHtml(skus) {
+function fblvMakeHtml(skus, forOrder) {
   const options = list => list.map(([value, label]) => `<option value="${esc(value)}">${esc(label)}</option>`).join('');
   /* Ridhi SKUs are offered only Ridhi FBA, CPC SKUs only CPC FBA (Umesh, 16 Dec); a brand that names neither keeps both. */
   const named = [...new Set(skus.map(sku => (typeof fgiFbaAcctFor === 'function' ? fgiFbaAcctFor(obUC(sku)) : '')).filter(Boolean))];
@@ -95,6 +95,8 @@ function fblvMakeHtml(skus) {
       <label>FBA account<select id="fblvAccount">${options(accounts.map(a => [a, a]))}</select></label>
       <label>Lane<select id="fblvLane">${options(FBL_LANES.map(l => [l, FBLV_LANE_NAMES[l]]))}</select></label>
     </div>`
+    /* a list made from ticked SKUs can be linked to an Amazon order as it is made (fba-list-link.js); one made from an order already is */
+    + (!forOrder && typeof fllWire === 'function' ? `<label style="display:block;margin-top:10px">Amazon order <span class="muted">(optional)</span><select id="fblvOrder"><option value="">No Amazon order (Auto)</option></select></label><div id="fllNote" class="muted" style="font-size:12px;margin-top:4px"></div>` : '')
     + skus.map((sku, i) => {
       const notes = [fblvRepeatNote(sku), fgaNewDevWhy(sku)].filter(Boolean);
       return `<div style="margin-top:10px"><label style="display:block"><b>${esc(sku)}</b> — pieces <span id="fblvMax${i}" class="muted"></span>
@@ -127,6 +129,8 @@ async function fblvMakeOpen(order) {
   if (named.length > 1) return fblvSay(line, 'The ticked SKUs are for both Ridhi FBA and CPC FBA — one list is for one account. Tick one brand\'s SKUs, make that list, then the other.', true);
   const unread = await fblvReread();
   if (unread) return fblvSay(line, unread, true);
+  /* the Amazon orders the box offers to link the list to are read once, here, when the page has not read them yet */
+  if (!order && typeof fllWire === 'function' && typeof SOX !== 'undefined' && !SOX.rows) { try { await fbaoLoad(false); } catch (e) { console.error('FBA list: the Amazon orders were not read', e); } }
   const id = fgiNewId('FBL');   // once per form, so a second press saves nothing new
   const start = fblvStart(skus, fgaBook());
   if (order && order.lane) start.lane = order.lane;
@@ -135,7 +139,7 @@ async function fblvMakeOpen(order) {
     subtitle: `${nf(skus.length)} SKU(s)`,
     note: 'The pieces are kept for this list. Nothing leaves the store until it is shipped on FBA Dispatch. Put 0 to leave a SKU off.'
       + (order ? ' Each box starts at what this order still needs, or what the store can give if that is less.' : fblvStartNote(start)),
-    html: fblvMakeHtml(skus),
+    html: fblvMakeHtml(skus, !!order),
     msg: fgiFbaAgeWhy(),
     saveLabel: 'Make the list',
     onSave: () => fblvMakeSave(id, skus, order),
@@ -145,13 +149,17 @@ async function fblvMakeOpen(order) {
   const want = order ? order.want : null;
   ['fblvAccount', 'fblvLane'].forEach(box => { $(box).onchange = () => fblvFillCaps(skus, want); });
   fblvFillCaps(skus, want);
+  if (!order && typeof fllWire === 'function') fllWire(skus);
 }
 
 async function fblvMakeSave(id, skus, order) {
   const lines = skus.map((sku, i) => ({ sku, qty: String($('fblvQty' + i).value).trim() }))
     .filter(l => l.qty !== '' && Number(l.qty) !== 0);
   if (!lines.length) return 'Put in the pieces for at least one SKU.';
-  const refused = await fblMake({ id, account: $('fblvAccount').value, lane: $('fblvLane').value, lines, orderNo: order ? order.orderNo : '' });
+  const pick = !order && $('fblvOrder') ? $('fblvOrder').value : '';
+  const refused = pick && typeof fllMake === 'function'
+    ? await fllMake(id, $('fblvAccount').value, $('fblvLane').value, lines, pick)
+    : await fblMake({ id, account: $('fblvAccount').value, lane: $('fblvLane').value, lines, orderNo: order ? order.orderNo : '' });
   if (refused) return refused;
   if (order) {
     renderFba();
@@ -160,7 +168,7 @@ async function fblvMakeSave(id, skus, order) {
   }
   FGI_PICK.stock = new Set();
   renderFgi();
-  fblvSay('fgMsg', `FBA list made: ${nf(lines.length)} SKU(s). Pack and ship it on FBA Dispatch.`);
+  fblvSay('fgMsg', (pick && typeof fllSaid === 'function' && fllSaid(id) || `FBA list made: ${nf(lines.length)} SKU(s).`) + ' Pack and ship it on FBA Dispatch.');
   return '';
 }
 
