@@ -41,6 +41,7 @@ function fblvPickCount() {
   const button = $('fgFbaList'); if (!button) return;
   const n = FGI_PICK.stock.size;
   button.classList.toggle('hide', !(fblvMayList() && $('fgView').value === 'stock'));
+  const amz = $('fgAmzOrder'); if (amz) amz.classList.toggle('hide', !(fblvMayList() && $('fgView').value === 'stock'));   // AMZ order (fg-amz-order.js) is on the same views
   button.disabled = !n;
   button.textContent = n ? `Make FBA list (${nf(n)})` : 'Make FBA list';
 }
