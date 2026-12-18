@@ -35,7 +35,7 @@ export function McfTab({ brand }) {
     const d = q.data;
     if (d.enabled === false)
         return (<Empty icon="send" title="Send to Amazon is switched off">
-          This page is being tried out first. It appears once the setting SHIPPING_MCF_PAGE=on is added.</Empty>);
+          This page is switched off by the setting SHIPPING_MCF_PAGE=off.</Empty>);
     const c = d.counts;
     return (<div className="col" style={{ gap: 16 }}>
       <McfNotices d={d}/>
@@ -70,7 +70,7 @@ export function McfTab({ brand }) {
 function McfNotices({ d }) {
     const missing = Object.entries(d.accounts ?? {}).filter(([, ok]) => !ok).map(([s]) => s);
     return (<>
-      {!d.sendOn ? <Notice tone="info" title="Prices and tracking only.">Sending is switched off (SHIPPING_MCF_SEND), so no order can be sent to Amazon from here yet.</Notice>
+      {!d.sendOn ? <Notice tone="info" title="Prices and tracking only.">Sending is switched off (SHIPPING_MCF_SEND=off), so no order can be sent to Amazon from here.</Notice>
         : !d.canSend ? <Notice tone="info">Only an administrator can send orders to Amazon. You can check prices and tracking.</Notice> : null}
       {missing.length ? <Notice tone="warn">The Amazon account of {missing.join(' and ')} is not connected, so its orders cannot be priced or sent. Each order ships only from its own store's Amazon account.</Notice> : null}
       {d.unavailable?.length ? <Notice tone="warn" title="Some data is unavailable:">{d.unavailable.join('; ')}. Orders are shown without it; try Reload in a minute.</Notice> : null}

@@ -46,7 +46,7 @@ export const NAV = [
         { to: '/shipping', tab: 'overview', label: 'Overview', icon: 'overview' },
         { to: '/shipping', tab: 'production', label: 'In production', icon: 'clock', switch: 'shippingProduction' },
         { to: '/shipping', tab: 'shipments', label: 'Shipments', icon: 'truck' },
-        // Shopify orders sent to Amazon for fulfilment, with their tracking (Dec 2026; off until SHIPPING_MCF_PAGE is on)
+        // Shopify orders sent to Amazon for fulfilment, with their tracking (Dec 2026; hidden when SHIPPING_MCF_PAGE=off)
         { to: '/shipping', tab: 'mcf', label: 'Send to Amazon', icon: 'send', switch: 'shippingMcf' },
         { to: '/shipping', tab: 'checks', label: 'Hand checks', icon: 'alert' },
     ], advanced: [

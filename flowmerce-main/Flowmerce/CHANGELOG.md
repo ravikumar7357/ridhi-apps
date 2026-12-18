@@ -14,16 +14,18 @@ Format: newest first. Types: Added, Changed, Fixed, Removed, Architecture.
   - Backend `shipping/mcf_send.py`; routes `GET /api/shipping/mcf`, `POST /api/shipping/mcf/preview`,
     `POST /api/shipping/mcf/send`, `GET /api/shipping/mcf/track`. The page makes one request when it opens; prices and
     live tracking load only when asked.
-  - Sending creates a real order at Amazon, which charges its fee. It needs `SHIPPING_MCF_SEND=on`, the new permission
+  - Sending creates a real order at Amazon, which charges its fee. It needs `SHIPPING_MCF_SEND` not set to off, the new permission
     `shipping:mcf_send` (administrators only), the order number typed to confirm, and a second tick for an order Amazon
     can ship only part of. One send at a time per order; a repeat, or an open MCF order, is answered "already sent".
     Every send, repeat and failure is audited.
   - The customer's address is read live from Shopify for the send and never stored, logged or shown (only city, state
     and country). Nothing is written to Shopify.
   - `amazon_sp.py` gained `post()` (its only caller is the send).
-- Switches, both **off by default**: `SHIPPING_MCF_PAGE=on` shows the page (prices and tracking only);
-  `SHIPPING_MCF_SEND=on` also allows sending. Works on the new database (`flowmerce` schema) only.
-- Undo: remove `SHIPPING_MCF_SEND` (no more sends) and `SHIPPING_MCF_PAGE` (page leaves the sidebar, reads nothing). To
+- Switches, both **ON by default** (owner, 18 Dec 2026: "everything on for now"): `SHIPPING_MCF_PAGE=off` hides the
+  page; `SHIPPING_MCF_SEND=off` stops sending (prices and tracking stay). Works on the new database (`flowmerce` schema)
+  only.
+- Undo: set `SHIPPING_MCF_SEND=off` (no more sends) and `SHIPPING_MCF_PAGE=off` (page leaves the sidebar, reads
+  nothing) in the Droplet's `.env` and restart. To
   remove the code, delete `shipping/mcf_send.py`, `frontend/src/components/shippingMcf.jsx`, `frontend/src/lib/mcf.js`
   and their tests, and revert the small edits listed in the file registry.
 
