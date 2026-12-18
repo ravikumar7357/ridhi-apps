@@ -2,11 +2,18 @@
 
 Workflow and support board (tickets, projects, comments), served at https://erp.ridhiblockprint.info/flowdesk/
 
-- **Page:** `index.html` + `supabase-config.js` (one static page, no build step, no outside libraries).
+| Folder | What it is |
+|---|---|
+| `frontend/` | the page: `index.html` + `supabase-config.js` |
+| `database/` | the SQL that is its backend (`03_table_auth.sql` …), and the one-time export of the old data |
+| `deploy/` | the server files for the Droplet (was `droplet/` until 18 Dec 2026) |
+| `tests/` | the page check |
+
+- **Page:** `frontend/index.html` + `frontend/supabase-config.js` (one static page, no build step, no outside libraries).
 - **Login and data:** our own tables in the Ridhi Apps Supabase project, schema `flowdesk` (same idea as Flowmerce's users + sessions):
   `users` (bcrypt hashes), `sessions` (only a hash of the token is stored, 14 days), `access` (person x workspace x role), `roles`
   (`can_write`, `can_manage`), `workspaces` (the board's JSON + a version number), `login_attempts` (5 wrong tries lock an email for 15 min).
-  Every table is closed to the browser; the page can only call the functions in `03_table_auth.sql`, and each one re-checks the token and role.
+  Every table is closed to the browser; the page can only call the functions in `database/03_table_auth.sql`, and each one re-checks the token and role.
 - **Roles** are per workspace: `admin` (edit + manage people), `member` (edit), `viewer` (read only). Change what a role may do in the
   `flowdesk.roles` table. The database enforces read / save / manage-people per workspace; rules inside the ticket JSON
   (for example "only edit your own tickets") are page-only.
@@ -31,7 +38,7 @@ Workflow and support board (tickets, projects, comments), served at https://erp.
 **A. Supabase dashboard (Ridhi Apps):** Settings > API > Exposed schemas: add `flowdesk`, Save. (No Authentication settings are needed:
 this login does not use Supabase Auth.)
 
-**B. SQL editor, in order:** `03_table_auth.sql`, then `04_first_admin.sql` (edit your email, full name, a temporary password first).
+**B. SQL editor, in order (files in `database/`):** `03_table_auth.sql`, then `04_first_admin.sql` (edit your email, full name, a temporary password first).
 `03` refuses to run if any workspace already holds data. If you ran the first version of `03`, also run `05_login_lockout_fix.sql`.
 Undo: `drop schema flowdesk cascade;`
 
@@ -41,7 +48,7 @@ ssh-keygen -t ed25519 -f $env:USERPROFILE\.ssh\flowdesk_deploy -C flowdesk-ci -N
 ```
 The private key stays on your PC and goes into GitHub (step E). The public half goes to the server (step D).
 
-**D. Server (needs the sudo password), once.** From the `FlowDesk/droplet` folder of a checkout:
+**D. Server (needs the sudo password), once.** From the `FlowDesk/deploy` folder of a checkout:
 ```
 ssh -t ridhi@143.244.134.189 "sudo install -d -o ridhi -g ridhi /opt/flowdesk-site"
 scp docker-compose.yml site.conf front-door-flowdesk.location install-front-door.sh deploy-flowdesk.sh setup-deploy-flowdesk-user.sh ridhi@143.244.134.189:/opt/flowdesk-site/
@@ -62,7 +69,7 @@ Add three environment secrets:
 the first admin, choose your own password, and add everyone on the People screen.
 
 ## Old data (from the Firebase version)
-Run `02_export_old_data.js` in the OLD Flowdesk's console, then for each workspace:
+Run `database/02_export_old_data.js` in the OLD Flowdesk's console, then for each workspace:
 `update flowdesk.workspaces set version = <v>, json = $j$<json text>$j$ where id = '<id>';`
 Do this BEFORE people start working in the new one, or their first saves bump the version.
 

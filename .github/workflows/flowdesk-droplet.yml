@@ -3,7 +3,7 @@
 # Pull requests that touch FlowDesk/ only run the page check. A DEPLOY is STARTED BY HAND ONLY (Actions > this workflow > Run
 # workflow, on main), so it never runs by itself. After the check, and after a person approves in the flowdesk-production
 # environment, the two page files (index.html, supabase-config.js) are sent to the Droplet. Nothing else is deployed: the database
-# (FlowDesk/03_table_auth.sql ...) is run by hand in Supabase.
+# (FlowDesk/database/03_table_auth.sql ...) is run by hand in Supabase.
 #
 # What the deploy needs (GitHub -> Settings -> Environments -> flowdesk-production, with a required reviewer, branch main only):
 #   DEPLOY_HOST         the Droplet's address
@@ -39,14 +39,14 @@ jobs:
         run: node FlowDesk/tests/check-page.js
       - name: Shell scripts are valid
         run: |
-          bash -n FlowDesk/droplet/deploy-flowdesk.sh
-          bash -n FlowDesk/droplet/setup-deploy-flowdesk-user.sh
-          bash -n FlowDesk/droplet/install-front-door.sh
+          bash -n FlowDesk/deploy/deploy-flowdesk.sh
+          bash -n FlowDesk/deploy/setup-deploy-flowdesk-user.sh
+          bash -n FlowDesk/deploy/install-front-door.sh
       - name: Assemble the site (the folder the server serves at /flowdesk/)
         if: github.event_name == 'workflow_dispatch'
         run: |
           mkdir -p site/flowdesk
-          cp FlowDesk/index.html FlowDesk/supabase-config.js site/flowdesk/
+          cp FlowDesk/frontend/index.html FlowDesk/frontend/supabase-config.js site/flowdesk/
           ls -l site/flowdesk
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
