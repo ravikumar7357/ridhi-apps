@@ -322,27 +322,59 @@ function flowRecvDayXl(q, testOnly) {
  * challan or the RFD team has not sent it yet — so whoever takes printed goods in knows what each printer owes. Printed
  * stock taken and cloth already in hand are not owed by anybody, so they are not here. */
 function flowDueRows(q, testOnly) {
-  const out = [];
-  flowRows().forEach(({ r, s }) => {
-    const p = s.plan; if (!p || !flowPrinted(s.route) || s.fromStock || flowInHand(p) || (testOnly && !r.__t)) return;
-    const pr = p.printer || {}; if (!pr.code && !pr.name) return;
-    /* EXTRA AN ADMIN APPROVED (16 Nov, vpVsCounts): the printer sent more than ordered and it was approved, so the line owes that
-     * much more and stays here until it is in. Pieces only — cloth already has its 10% allowance. */
-    const unit = s.fabUnit || 'm', extra = unit === 'pcs' && !r.__t && typeof vpVsApproved === 'function' ? flowR2(flowVsOfKey(s.key, false, unit, s.po, vpVsApproved) || 0) : 0;
-    const qty = +r.qty || 0; if (s.back >= qty + extra) return;
-    const cx = s.challan || null, need = flowR2((+s.fabNeed || 0) + extra), sent = flowR2(+s.fabSent || 0), back = flowR2(cx ? +cx.recv || 0 : 0);
-    const left = flowR2(need - back); if (!(left > 0.001)) return;
-    const l = { key: s.key, sku: obUC(r.sku), item: flowChItem(r), print: flowPrintWhat(r, p), fabric: (p.fabric && p.fabric.name) || '' };
-    const tp = flowToPrint(r, p), mPerPc = tp.pcs ? flowR2(tp.metres / tp.pcs) : (+(p.fabric && p.fabric.perPc) || 0);
-    out.push({ printer: pr.name || String(pr.code), code: String(pr.code || ''), orderNo: r.orderNo, sku: obUC(r.sku), orderDate: ptIsoDate(r.orderDate) || '', l, r, mPerPc,
-      unit, extra, need, sent, back, left, withPrinter: flowR2(Math.max(0, sent - back)), notSent: flowR2(Math.max(0, need - Math.max(sent, back))),
-      challan: cx ? cx.no : '', po: s.po || '', test: !!r.__t, due: String((p.dates && p.dates.cut) || '').slice(0, 10) });
-  });
+  const out = flowRows().map(({ r, s }) => flowDueRowOf(r, s, testOnly)).filter(Boolean);
   /* the colour, the article and the size too (Ravi, 4 Nov: "search bar me color name dale to bhi … printer receive window me") */
   const hay = x => [x.printer, x.orderNo, x.sku, x.challan, x.po, x.l.fabric, (x.l.print && x.l.print.code) || '', x.l.item,
     x.r.color, x.r.articleSubtype, x.r.articleType, x.r.size, x.r.shopOrderNo].join(' ').toLowerCase();
   return out.filter(x => !q || hay(x).includes(q))
     .sort((a, b) => a.printer.localeCompare(b.printer) || String(a.orderDate).localeCompare(String(b.orderDate)) || a.orderNo.localeCompare(b.orderNo));
+}
+/** One line a printer still owes, as the receive lists show it; null when nothing is owed on it. */
+function flowDueRowOf(r, s, testOnly) {
+  const p = s.plan; if (!p || !flowPrinted(s.route) || s.fromStock || flowInHand(p) || (testOnly && !r.__t)) return null;
+  const pr = p.printer || {}; if (!pr.code && !pr.name) return null;
+  /* EXTRA AN ADMIN APPROVED (16 Nov, vpVsCounts): the printer sent more than ordered and it was approved, so the line owes that
+   * much more and stays here until it is in. Pieces only — cloth already has its 10% allowance. */
+  const unit = s.fabUnit || 'm', extra = unit === 'pcs' && !r.__t && typeof vpVsApproved === 'function' ? flowR2(flowVsOfKey(s.key, false, unit, s.po, vpVsApproved) || 0) : 0;
+  const qty = +r.qty || 0; if (s.back >= qty + extra) return null;
+  const cx = s.challan || null, need = flowR2((+s.fabNeed || 0) + extra), sent = flowR2(+s.fabSent || 0), back = flowR2(cx ? +cx.recv || 0 : 0);
+  const left = flowR2(need - back); if (!(left > 0.001)) return null;
+  const l = { key: s.key, sku: obUC(r.sku), item: flowChItem(r), print: flowPrintWhat(r, p), fabric: (p.fabric && p.fabric.name) || '' };
+  const tp = flowToPrint(r, p), mPerPc = tp.pcs ? flowR2(tp.metres / tp.pcs) : (+(p.fabric && p.fabric.perPc) || 0);
+  return { printer: pr.name || String(pr.code), code: String(pr.code || ''), orderNo: r.orderNo, sku: obUC(r.sku), orderDate: ptIsoDate(r.orderDate) || '', l, r, mPerPc,
+    unit, extra, need, sent, back, left, withPrinter: flowR2(Math.max(0, sent - back)), notSent: flowR2(Math.max(0, need - Math.max(sent, back))),
+    challan: cx ? cx.no : '', po: s.po || '', test: !!r.__t, due: String((p.dates && p.dates.cut) || '').slice(0, 10) };
+}
+/* SENT BY THE PRINTER AFTER THE LINE WAS CLOSED (Ravi, 18 Dec, SHP-RBP9688 RTC301-6060: "even when the printer has sent it already
+ * why we are not able to receive this"). A line closed on the order board (fulfilled, handed over) more than a week ago leaves the
+ * flow, so its printed goods could not be taken in. The receive lists still show it while the printer has entered more as sent than
+ * came back; reminders and the "what printers owe" Excel do not. Switch closedRecv (this PC, default off): off, nothing changes. */
+const flowClosedRecvOn = () => { try { return localStorage.getItem('closedRecv') === '1'; } catch (e) { return false; } };
+/** Every line a printer owes, plus the closed lines it has sent goods for that are not in yet — what a receive screen offers. */
+function flowDueToTakeIn() {
+  const open = flowDueRows('', false);
+  return flowClosedRecvOn() ? open.concat(flowClosedSentRows()) : open;
+}
+/** Closed lines on a print order whose printer entered goods as sent beyond what came back; a line still in the flow is already on the
+ * owed list. Never throws: a line it cannot read is left out, with a console line. */
+function flowClosedSentRows() {
+  if (typeof ordLines !== 'function') return [];
+  const inFlow = new Set(flowRows().map(({ s }) => s.key)), po = flowPoIndex(), out = [];
+  ordLines().forEach(r => {
+    if (!(r.handedAt || r.shopDoneAt)) return;
+    const k = flowKey(r.orderNo, r.sku); if (inFlow.has(k) || !po[k]) return;
+    const sent = flowPrinterSent(k, po[k]); if (!(sent > 0)) return;   // read first: the line's whole state is worked out only for these few
+    try {
+      const x = flowDueRowOf(r, flowState(r), false);
+      if (x && sent > x.back + 0.005) out.push(x);
+    } catch (e) { console.warn('[receive] closed line not read:', k, (e && e.message) || e); }
+  });
+  return out;
+}
+/** What the printer entered as sent for one line of a print order, in the unit it was ordered in; 0 when nothing. */
+function flowPrinterSent(k, poNo) {
+  const it = ((FLOW.po || {})[poNo] || {}).items || {}, unit = it[k] && it[k].unit === 'pcs' ? 'pcs' : 'm';
+  return flowVsOfKey(k, false, unit, poNo) || 0;
 }
 /* RECEIVING MOVED TO THE PRINTER'S VIEW (Ravi, 19 Nov: "merge these two pages … receive from this page"). Printed fabric in keeps the
  * reminders, the challans and what came by date; its button opens Vendors → Printer's portal (view), where printed goods are taken in
@@ -486,7 +518,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
  * What came is put on the line's open challans, oldest first, up to what each still owes. What came beyond the cloth on
  * challans — the RFD team never made one — goes on ONE record challan for that printer (noChallan): its cloth given and
  * received in the same breath, closed, and taken off RFD stock unless the box is cleared. */
-const flowDueOf = key => flowDueRows('', false).filter(x => (x.code || x.printer) === key);
+const flowDueOf = key => flowDueToTakeIn().filter(x => (x.code || x.printer) === key);
 function flowDueOpenChs(lineKey) {
   return Object.values(FLOW.ch || {}).filter(c => c && !c.cancelled && !c.closed).map(c => {
     const l = (c.lines || []).find(y => y.key === lineKey && !y.ruffleOnly && !flowChMoved(c, y)); if (!l) return null;
