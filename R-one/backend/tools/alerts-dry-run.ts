@@ -9,7 +9,7 @@ import { RegistersCache } from '../src/erp/registers-cache.ts';
 
 const db = pgFromEnv(k => process.env[k] || '');
 if (!db) { console.log('DATABASE_URL is not set'); process.exit(1); }
-const page = new URL('../../../Replenish-App/public/index.html', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const page = new URL('../../../ERP/frontend/app/public/index.html', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const cache = new RegistersCache(db, [...SOURCES.map(s => s.path), 'pt_baseDone', 'pt_orderAlerts']);
 
 for (const round of [1, 2]) {

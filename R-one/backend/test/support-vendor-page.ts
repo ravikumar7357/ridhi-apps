@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const APP = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+export const APP = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 export const PAGE_FILES = {
   dbread: 'core/database-read.js', gates: 'core/gates.js', lookups: 'core/lookups.js', vo: 'vendors/orders/vendor-orders.js',
   accept: 'vendors/orders/accept-delivery.js', place: 'vendors/orders/place-vendor-order.js', day: 'vendors/orders/day-by-day.js',

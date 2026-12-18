@@ -8,16 +8,13 @@
 !/.github/
 !/tools/
 !/.vscode/
-!/Replenish-App/
+# THE ERP, all in one folder since 18 Dec 2026 (CODE_STRUCTURE_PLAN.md): frontend/app (was Replenish-App), frontend/shared
+# (was shared), frontend/meera (was meera), frontend/inventory (was Inventory-App), backend/repl-api (was Repl-API),
+# backend/repl-api-cpc (was Repl-API-CPC), backend/backup (was Backup-Script), backend/report-mail (was Report-Mail),
+# database (was ERP-DB), deploy (was ERP-Hosting).
+!/ERP/
 # Sellora: its page (frontend/, was Pricing-App/) and its Apps Script (backend/, was Pricing-API/), since 18 Dec 2026
 !/Sellora/
-!/Repl-API/
-!/Repl-API-CPC/
-!/shared/
-!/Inventory-App/
-!/.github/
-!/meera-router/
-!/meera/
 # Sellora's own backend was here (Ravi, 21 Nov 2026). It is now R-one/backend/src/mis, 7 Dec 2026.
 # Flowmerce's sync backend (Firebase Functions → Supabase schema flowmerce), Ravi 24 Nov 2026
 !/Flowmerce-Sync/
@@ -34,50 +31,43 @@ firebase-debug.log
 
 # LIVE DATA the suites read when it is there — employee names, payouts, the master database. It stays
 # on this disk beside the tests and never goes into history.
-/Replenish-App/tests/pa/
-/Replenish-App/tests/mix/
-/Replenish-App/tests/*.json
+/ERP/frontend/app/tests/pa/
+/ERP/frontend/app/tests/mix/
+/ERP/frontend/app/tests/*.json
 # …including the backups and undo files the probes write (18 Dec 2026: 12 of them had been committed by mistake)
-/Replenish-App/tests/probes/*.json
+/ERP/frontend/app/tests/probes/*.json
 # …and what a run writes out.
-/Replenish-App/tests/*.xlsx
-/Replenish-App/tests/*.csv
+/ERP/frontend/app/tests/*.xlsx
+/ERP/frontend/app/tests/*.csv
 
 # Office lock files.
 ~$*
 
-# Built copy of Replenish-App/public (node tests/build-dist.js); never edited by hand
-Replenish-App/dist/
-!/Backup-Script/
-# Monday/Thursday company report mail and Tuesday/Friday printer delay mail (Apps Script), Ravi 17-19 Nov 2026
-!/Report-Mail/
-# The ERP database (Supabase): every function, rule and table as SQL. Copied from migration/sql on 27 Nov 2026.
-!/ERP-DB/
+# Built copy of ERP/frontend/app/public (node tests/build-dist.js); never edited by hand
+ERP/frontend/app/dist/
 # Creator Setu, the creator marketing portal (Next.js; moving here from Netlify), Khushi 7 Dec 2026.
 # Was Creator-Setu/; since 18 Dec 2026 the app is in Setu/app/ (one Next.js app: its pages and server code build together).
 !/Setu/
-# The ERP pages on the DigitalOcean Droplet beside Firebase: container, deploy script, front-door file (2 Dec 2026)
-!/ERP-Hosting/
-# Lighter local builds (node Replenish-App/tests/build-dist-opt.js [app folder]); for trying out, never deployed
-Replenish-App/dist-opt/
+# Lighter local builds (node ERP/frontend/app/tests/build-dist-opt.js [app folder]); for trying out, never deployed
+ERP/frontend/app/dist-opt/
 Sellora/frontend/dist-opt/
-Replenish-App/src/.last-assembled.sha256
+ERP/frontend/app/src/.last-assembled.sha256
 Sellora/frontend/src/.last-assembled.sha256
-Replenish-App/src/deps.json
+ERP/frontend/app/src/deps.json
 Sellora/frontend/src/deps.json
 
 # Data pulled for one-off audits (9 Oct 2026): master database, order book and Amazon exports. Not code.
-/Replenish-App/tests/sku-audit/
-/Replenish-App/tests/probes/store-beyond.json
+/ERP/frontend/app/tests/sku-audit/
+/ERP/frontend/app/tests/probes/store-beyond.json
 /Sellora/frontend/tests/image-audit/*.csv
 
 # the test ERP build (GitHub Pages)
 _site/
-# Meera v2: the offline timing copy (meera/tests/preview-make.cjs)
-meera/.preview/
-meera/docs/phase3/
-meera/docs/phase4/
-meera/router/kb.sql
+# Meera v2: the offline timing copy (ERP/frontend/meera/tests/preview-make.cjs)
+ERP/frontend/meera/.preview/
+ERP/frontend/meera/docs/phase3/
+ERP/frontend/meera/docs/phase4/
+ERP/frontend/meera/router/kb.sql
 
 # Flowdesk (own login in Supabase schema flowdesk), 17 Dec 2026
 !/FlowDesk/

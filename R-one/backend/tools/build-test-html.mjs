@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const repl = path.resolve(here, '..', '..', '..', 'Replenish-App');
+const repl = path.resolve(here, '..', '..', '..', 'ERP', 'frontend', 'app');
 const esbuild = createRequire(path.join(repl, 'package.json'))('esbuild');
 
 const r = await esbuild.build({

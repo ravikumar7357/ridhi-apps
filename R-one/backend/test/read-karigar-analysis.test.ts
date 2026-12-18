@@ -89,7 +89,7 @@ test('a study over its time budget is refused', () => {
 });
 
 /* ---- against the page's own functions, run as written ---- */
-const APP = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const APP = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const F = { dbr: join(APP, 'core/database-read.js'), last: join(APP, 'reports/last-week.js'), hr: join(APP, 'people-pay/finance-hr.js'), pa: join(APP, 'reports/production-karigar-analysis.js'),
   day: join(APP, 'reports/day-by-day-target.js'), cpp: join(APP, 'masters/cloth-per-piece.js') };
 const havePage = Object.values(F).every(f => existsSync(f));

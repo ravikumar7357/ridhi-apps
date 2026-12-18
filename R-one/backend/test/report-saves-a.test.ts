@@ -136,7 +136,7 @@ test('a refused request writes nothing and the first save of a fresh store works
 test('the source asks for the page\'s right and the page has it', () => {
   const HERE = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(HERE, '..', 'src', 'erp', 'actions', 'report-saves-a.ts'), 'utf8');
-  const page = readFileSync(join(HERE, '..', '..', '..', 'Replenish-App', 'src', 'app', 'core', 'access-design.js'), 'utf8');
+  const page = readFileSync(join(HERE, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app', 'core', 'access-design.js'), 'utf8');
   assert.match(src, /\bprodEdit\b/);
   assert.ok(new RegExp(`\\['prodEdit',`).test(page.slice(page.indexOf('const RIGHTS = ['))), 'the page has no right prodEdit');
 });

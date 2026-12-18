@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const page = readFileSync(join(HERE, '..', '..', '..', 'Replenish-App', 'src', 'app', 'core', 'access-design.js'), 'utf8');
+const page = readFileSync(join(HERE, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app', 'core', 'access-design.js'), 'utf8');
 
 /** the keys of the page's RIGHTS list: ['approve', 'Sellora approvals'], ... */
 const rightsBlock = page.slice(page.indexOf('const RIGHTS = ['), page.indexOf('];', page.indexOf('const RIGHTS = [')));

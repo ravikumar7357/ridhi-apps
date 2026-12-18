@@ -7,7 +7,7 @@ import { fakeTxDb } from './fake-tx-db.ts';
 
 /* Step 2b (9 Dec): the Cutting entry's own checks from the page's code: cutGuard (ordered cap), cutBelowIssued, the Shopify bulk
  * "extra" way past the cap, and flowPlanQcDirect. They run over the real built page, with this SKU's rows read fresh in the transaction. */
-const PAGE = resolve(import.meta.dirname, '../../../Replenish-App/public/index.html');
+const PAGE = resolve(import.meta.dirname, '../../../ERP/frontend/app/public/index.html');
 const NOW = Date.parse('2026-12-09T06:00:00Z');
 const skip = existsSync(PAGE) ? false : 'the built page is not here';
 

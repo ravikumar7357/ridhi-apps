@@ -63,7 +63,7 @@ const regs = (over: Record<string, unknown> = {}) => ({ pt_gdTest: desk(), pt_fa
 const NAMES = [SHEET, 'SHEETING 72', GREIGE, 'Cambric', 'Cambric G', 'Voil 92', 'Rayon 44', 'Blank G', 'Mill X', 'Nothing Here', 'Old'];
 
 /* ---------------- the page's own functions, run as written (skipped when the page source is not beside the backend) ---------------- */
-const PAGE = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const PAGE = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const FILES = ['core/database-read.js', 'production/whatsapp.js', 'inventory/fabric.js', 'vendors/rfd/rfd-stock-auto.js', 'vendors/rfd/ask-for-now.js',
   'vendors/greige/fabric-flow.js', 'flow/flow-demand.js', 'flow/flow-ppc.js', 'flow/greige-desk.js'];
 const havePage = FILES.every(f => existsSync(join(PAGE, f)));

@@ -92,7 +92,7 @@ test('empty and broken registers do not break it', () => {
 });
 
 /* ---- the page's own functions, run as they are written ---- */
-const APP = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const APP = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const FILES = ['core/database-read.js', 'masters/masters.js', 'inventory/accessories.js', 'masters/asin-from-amazon.js'];
 const havePage = FILES.every(f => existsSync(join(APP, f)));
 const src = (f: string) => readFileSync(join(APP, f), 'utf8');

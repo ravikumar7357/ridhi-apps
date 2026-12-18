@@ -112,7 +112,7 @@ test('check: bad questions are refused in plain words, page views not ported are
 });
 
 /* ---- against the page's own functions, run as written ---- */
-const APP = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const APP = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const F = { dbr: join(APP, 'core/database-read.js'), gates: join(APP, 'core/gates.js'), look: join(APP, 'core/lookups.js'), rep: join(APP, 'reports/reports.js'),
   last: join(APP, 'reports/last-week.js'), charts: join(APP, 'reports/charts.js') };
 const havePage = Object.values(F).every(f => existsSync(f));

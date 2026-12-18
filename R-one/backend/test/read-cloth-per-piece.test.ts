@@ -106,7 +106,7 @@ test('nothing in the registers, or junk, does not break it', () => {
 });
 
 /* ---- the page's own functions, run as they are written ---- */
-const APP = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const APP = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const FILES = ['core/database-read.js', 'core/gates.js', 'core/look-alike-skus.js', 'masters/cloth-per-piece.js', 'masters/master-database.js', 'masters/master-database-edit.js',
   'masters/asin-from-amazon.js', 'vendors/orders/day-by-day.js', 'vendors/printing/printed-on-what.js'];
 const havePage = FILES.every(f => existsSync(join(APP, f)));

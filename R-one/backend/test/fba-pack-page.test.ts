@@ -42,7 +42,7 @@ test('boxesChanged refuses, saving nothing: a SKU not on the list, more than the
   assert.equal(db.writes(), 0);
 });
 
-const PAGE = resolve(import.meta.dirname, '../../../Replenish-App/public/index.html');
+const PAGE = resolve(import.meta.dirname, '../../../ERP/frontend/app/public/index.html');
 const skip = existsSync(PAGE) ? false : 'the built page is not here';
 const listings = (rows: string[]) => ({ at: '2026-12-09', list: rows.join('\n') });
 const jw = (idx: unknown) => new JobWorkPage({

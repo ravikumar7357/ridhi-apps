@@ -1,6 +1,6 @@
 # THE REPLENISH APP GOES LIVE FROM GITHUB (Ravi, 22 Oct: "mujhe abhi ka firebase host direct github ki main branch se krna hai").
 #
-#   main          every push that touches Replenish-App/ (or shared/) is tested and built, NOT put live.
+#   main          every push that touches ERP/frontend/app/ (or ERP/frontend/shared/) is tested and built, NOT put live.
 #                 TWO RELEASES A DAY (Ravi, 12 Nov): at 1:17 pm and 6:47 pm India time (off the half hour, when GitHub's timer is on time) GitHub puts whatever main has on
 #                 the live site, https://fabricrush-replenish.web.app — only if main changed since the last release
 #                 (the tag live-site marks what is live), so open ERP tabs reload at most twice a day.
@@ -19,7 +19,7 @@ name: Replenish app — test, build, deploy
 on:
   push:
     branches: [main, 'preview/**']
-    paths: ['Replenish-App/**', 'shared/**', 'meera/**', '.github/workflows/replenish-hosting.yml']
+    paths: ['ERP/frontend/app/**', 'ERP/frontend/shared/**', 'ERP/frontend/meera/**', '.github/workflows/replenish-hosting.yml']
   schedule:
     - cron: '47 7 * * *'    # 1:17 pm India time (07:47 UTC)
     - cron: '17 13 * * *'   # 6:47 pm India time (13:17 UTC)
@@ -49,7 +49,7 @@ jobs:
       HAS_KEY: ${{ (secrets.FIREBASE_SERVICE_ACCOUNT || secrets.FIREBASE_SERVICE_ACCOUNT_PRICE_RESEARCH_48FF3) != '' }}
     defaults:
       run:
-        working-directory: Replenish-App
+        working-directory: ERP/frontend/app
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,7 +78,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: Replenish-App/package-lock.json
+          cache-dependency-path: ERP/frontend/app/package-lock.json
 
       - name: Install
         run: npm ci
@@ -129,7 +129,7 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT || secrets.FIREBASE_SERVICE_ACCOUNT_PRICE_RESEARCH_48FF3 }}
           projectId: price-research-48ff3
           channelId: live
-          entryPoint: Replenish-App
+          entryPoint: ERP/frontend/app
 
       - name: Mark what is live (tag live-site)
         if: github.ref == 'refs/heads/main' && steps.rel.outputs.go == 'true' && env.HAS_KEY == 'true'
@@ -154,7 +154,7 @@ jobs:
           projectId: price-research-48ff3
           channelId: ${{ steps.ch.outputs.name }}
           expires: 30d
-          entryPoint: Replenish-App
+          entryPoint: ERP/frontend/app
 
       - name: No deploy key yet
         if: env.HAS_KEY != 'true'

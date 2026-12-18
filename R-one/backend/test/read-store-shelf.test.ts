@@ -10,7 +10,7 @@ import { ptIsoDate } from '../src/erp/reads/rfd-cover-feed.ts';
 process.env.TZ = 'Asia/Kolkata';       // the page runs in India; its dates are the browser's local time
 
 /* ---------------- the page's own code, run as written (skipped when the page source is not beside the backend) ---------------- */
-const PAGE = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const PAGE = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const FILES = ['inventory/store.js', 'core/database-read.js', 'core/gates.js', 'production/whatsapp.js', 'vendors/rfd/rfd-stock-auto.js'];
 const havePage = FILES.every(f => existsSync(join(PAGE, f)));
 const india = new Date(2026, 5, 1).getTimezoneOffset() === -330;

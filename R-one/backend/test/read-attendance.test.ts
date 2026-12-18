@@ -62,7 +62,7 @@ test('check: bad questions are refused in plain words', () => {
 });
 
 /* ---- against the page's own renderAtt / renderAttMonth, run as written with a fake page ---- */
-const APP = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const APP = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const ATTJS = join(APP, 'production/attendance.js'), HRJS = join(APP, 'people-pay/finance-hr.js');
 const havePage = existsSync(ATTJS) && existsSync(HRJS);
 

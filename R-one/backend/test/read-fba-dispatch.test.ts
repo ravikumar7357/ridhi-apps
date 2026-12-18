@@ -213,7 +213,7 @@ test('service: a read that never answers is given up', async () => {
 });
 
 /* ---------- against the page's own functions, run as written ---------- */
-const APP = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const APP = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const FILES = ['core/helpers.js', 'core/gates.js', 'core/lookups.js', 'core/database-read.js', 'production/whatsapp.js', 'orders/production-to-shipping.js',
   'orders/vendor-holdings.js', 'orders/raise-sales-order.js', 'orders/sales-orders.js', 'inventory/finished-goods.js', 'inventory/fg-change-remove.js',
   'inventory/fg-fba-repeat.js', 'inventory/fg-store-alloc.js', 'inventory/fba-ship-excel.js', 'inventory/fba-dispatch.js', 'inventory/fba-dispatch-view.js',

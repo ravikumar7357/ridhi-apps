@@ -7,7 +7,7 @@ import { issueJobWork } from '../src/erp/actions/job-work.ts';
 import { jobWorkDeps } from '../src/erp/actions/job-work-deps.ts';
 import { fakeTxDb } from './fake-tx-db.ts';
 
-const PAGE = resolve(import.meta.dirname, '../../../Replenish-App/public/index.html');
+const PAGE = resolve(import.meta.dirname, '../../../ERP/frontend/app/public/index.html');
 const NOW = Date.parse('2026-12-09T06:00:00Z');
 const skip = existsSync(PAGE) ? false : 'the built page is not here';
 

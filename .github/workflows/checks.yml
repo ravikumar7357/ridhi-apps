@@ -26,17 +26,17 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: Replenish-App/package-lock.json
+          cache-dependency-path: ERP/frontend/app/package-lock.json
 
       # the ERP page is joined with esbuild since Meera's files became TypeScript (main, 2 Nov) — as replenish-hosting.yml does
       - name: Install
-        working-directory: Replenish-App
+        working-directory: ERP/frontend/app
         run: npm ci
 
       - name: Generated pages match their source
         run: |
-          node Replenish-App/tests/assemble.js --check
-          node Replenish-App/tests/assemble.js --root Sellora/frontend --check
+          node ERP/frontend/app/tests/assemble.js --check
+          node ERP/frontend/app/tests/assemble.js --root Sellora/frontend --check
 
       - name: Database rules draft matches its builder
         run: |
@@ -44,14 +44,14 @@ jobs:
           git diff --exit-code -- Sellora/frontend/database.rules.next.json
 
       - name: Apps Script files parse
-        run: node Replenish-App/tests/gs-syntax-test.js
+        run: node ERP/frontend/app/tests/gs-syntax-test.js
 
       # 21 Nov: a bare apostrophe in one label stopped the whole factory ERP page; "matches its source" cannot see that
       - name: The factory ERP page's scripts parse
-        run: node Replenish-App/tests/page-scripts-parse-test.js
+        run: node ERP/frontend/app/tests/page-scripts-parse-test.js
 
       - name: Test suites
-        working-directory: Replenish-App
+        working-directory: ERP/frontend/app
         run: |
           node tests/flow-test.js
           node tests/delta-test.js

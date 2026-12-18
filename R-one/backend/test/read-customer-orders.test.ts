@@ -72,7 +72,7 @@ test('refuses what it cannot read, in plain words', () => {
 });
 
 /* ---- against the page's own renderCx, fgiStock, replRowMap and ptList, run as written ---- */
-const APP = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const APP = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const CXJS = join(APP, 'orders/customer-orders.js'), FGJS = join(APP, 'inventory/finished-goods.js'), SHJS = join(APP, 'replenishment/shared-lookups.js');
 const DBJS = join(APP, 'core/database-read.js'), GATES = join(APP, 'core/gates.js'), SETUP = join(APP, 'core/setup.js');
 const havePage = [CXJS, FGJS, SHJS, DBJS, GATES, SETUP].every(f => existsSync(f));
