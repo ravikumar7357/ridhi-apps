@@ -14,7 +14,7 @@
  * but nothing that changes the outside world — MCF parcels, Shopify, mails, login changes — leaves the test link).
  *
  * Used by Replenish-App/tests/build-dist.js (factory ERP) and by the Sellora workflow:
- *   node shared/erp-data/build.js sellora Pricing-App/public/index.html      (rewrites that file — in CI only)
+ *   node shared/erp-data/build.js sellora Sellora/frontend/public/index.html      (rewrites that file — in CI only)
  * The build STOPS if any change cannot be made exactly: a page half on Firebase and half on ERP data is worse than none. */
 const fs = require('fs'), path = require('path');
 

@@ -54,7 +54,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok('leading and doubled slashes are ignored', eq(A.ptSyncPaths(['/pt_shopProd//s1/']), { 'pt_sync/pt_shopProd/s1': SV }));
   ok('every one of the eight registers is noted', ['pt_orderBook', 'pt_masterDB', 'pt_cuttingData', 'pt_pressInventory', 'pt_shopProd',
     'pt_masters', 'pt_cuttingFreezes', 'pt_qcChecks'].every(n => Object.keys(A.ptSyncPaths([n + '/k']))[0] === 'pt_sync/' + n + '/k'));
-  const rules = fs.readFileSync(path.join(__dirname, '..', '..', 'Pricing-App', 'rules', 'build-rules.js'), 'utf8');
+  const rules = fs.readFileSync(path.join(__dirname, '..', '..', 'Sellora', 'frontend', 'rules', 'build-rules.js'), 'utf8');
   const ruleList = (rules.match(/const SYNC_NODES = \[([^\]]+)\]/) || [, ''])[1].match(/pt_\w+/g) || [];
   const appList = (SRC.match(/const PT_SYNC_NODES = new Set\(\[([^\]]+)\]/) || [, ''])[1].match(/pt_\w+/g) || [];
   ok('the app and the rules name the same registers', ruleList.length === 8 && eq(ruleList.slice().sort(), appList.slice().sort()), ruleList.join(','));

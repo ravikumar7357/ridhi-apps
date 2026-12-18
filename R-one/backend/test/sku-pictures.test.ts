@@ -14,7 +14,7 @@ import { FakeDb, envFrom } from './fakes.ts';
 
 /* ------------------------------------------------------------------ the .gs, run as written in a node:vm */
 
-const GS = join(import.meta.dirname, '..', '..', '..', 'Pricing-API');
+const GS = join(import.meta.dirname, '..', '..', '..', 'Sellora', 'backend');
 const F = { pics: join(GS, 'SkuPictures.gs'), research: join(GS, 'Research.gs') };
 const haveGs = Object.values(F).every(f => existsSync(f));
 const read = (f: string) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');

@@ -35,7 +35,7 @@ jobs:
       - name: Pages match their source
         run: |
           node Replenish-App/tests/assemble.js --check
-          node Replenish-App/tests/assemble.js --root Pricing-App --check
+          node Replenish-App/tests/assemble.js --root Sellora/frontend --check
       - name: Build the test ERP (saving off)
         run: node Replenish-App/tests/build-test-erp.js
       - uses: actions/upload-pages-artifact@v3

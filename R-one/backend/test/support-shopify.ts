@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const gsPath = (f: string) => join(import.meta.dirname, '..', '..', '..', 'Pricing-API', f);
+export const gsPath = (f: string) => join(import.meta.dirname, '..', '..', '..', 'Sellora', 'backend', f);
 export const haveGs = (...f: string[]) => f.every(x => existsSync(gsPath(x)));
 
 /** A seeded random generator (mulberry32). */

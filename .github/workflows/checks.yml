@@ -36,12 +36,12 @@ jobs:
       - name: Generated pages match their source
         run: |
           node Replenish-App/tests/assemble.js --check
-          node Replenish-App/tests/assemble.js --root Pricing-App --check
+          node Replenish-App/tests/assemble.js --root Sellora/frontend --check
 
       - name: Database rules draft matches its builder
         run: |
-          node Pricing-App/rules/build-rules.js
-          git diff --exit-code -- Pricing-App/database.rules.next.json
+          node Sellora/frontend/rules/build-rules.js
+          git diff --exit-code -- Sellora/frontend/database.rules.next.json
 
       - name: Apps Script files parse
         run: node Replenish-App/tests/gs-syntax-test.js

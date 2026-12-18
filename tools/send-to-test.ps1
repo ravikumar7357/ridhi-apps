@@ -19,7 +19,7 @@ if ($LASTEXITCODE -ne 0) { Stop-With "your changes clash with a teammate's. Open
 Write-Host "`n== 2/5  Rebuilding the pages from src/ ==" -ForegroundColor Cyan
 node Replenish-App/tests/assemble.js
 if ($LASTEXITCODE -ne 0) { Stop-With "the factory ERP page could not be rebuilt." }
-node Replenish-App/tests/assemble.js --root Pricing-App
+node Replenish-App/tests/assemble.js --root Sellora/frontend
 if ($LASTEXITCODE -ne 0) { Stop-With "the Sellora page could not be rebuilt." }
 
 Write-Host "`n== 3/5  Checks ==" -ForegroundColor Cyan

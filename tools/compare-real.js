@@ -76,9 +76,9 @@ function compare(label, built, served, builtName, servedName) {
       realOk = compare('factory ERP (real) vs main', dist, realF.t, 'MAIN', 'REAL');
     }
     /* Sellora is deployed as public/ itself. main's public can lag its own src, so it is also built from src. */
-    const sPub = fs.readFileSync(path.join(MAINCOPY, 'Pricing-App', 'public', 'index.html'), 'utf8');
-    tryd(() => sh('node Replenish-App/tests/assemble.js --root Pricing-App --force', MAINCOPY), null);
-    const sSrc = fs.readFileSync(path.join(MAINCOPY, 'Pricing-App', 'public', 'index.html'), 'utf8');
+    const sPub = fs.readFileSync(path.join(MAINCOPY, 'Sellora', 'frontend', 'public', 'index.html'), 'utf8');
+    tryd(() => sh('node Replenish-App/tests/assemble.js --root Sellora/frontend --force', MAINCOPY), null);
+    const sSrc = fs.readFileSync(path.join(MAINCOPY, 'Sellora', 'frontend', 'public', 'index.html'), 'utf8');
     const sOk = compare('Sellora (real) vs main', sSrc, realS.t, 'MAIN', 'REAL');
     if (clean(sPub) !== clean(sSrc)) say('   (main\'s Sellora public/index.html is behind its own src — it was not re-assembled before committing)', C.y);
     realOk = realOk !== false && sOk;
@@ -107,7 +107,7 @@ function compare(label, built, served, builtName, servedName) {
   verdict.push(r1Ok ? C.g('TEST ERP (R1) = GitHub dev') : C.r('TEST ERP (R1) is NOT GitHub dev (lines above)'));
 
   head('4. What R1 has that the REAL ERP has not (dev vs main)');
-  const files = sh('git diff --stat origin/main origin/dev -- . ":(exclude)Replenish-App/public/index.html" ":(exclude)Pricing-App/public/index.html"');
+  const files = sh('git diff --stat origin/main origin/dev -- . ":(exclude)Replenish-App/public/index.html" ":(exclude)Sellora/frontend/public/index.html"');
   say(files || 'nothing — dev and main are the same code');
   const commits = sh('git log --format="%h %s" --no-merges origin/main..origin/dev');
   if (commits) { say('\ncommits on dev, not yet on main:'); commits.split('\n').forEach(l => say('  ' + l)); }

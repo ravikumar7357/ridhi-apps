@@ -14,7 +14,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 const SRC = fs.readFileSync(process.env.SO_COPY_SRC || path.join(ROOT, 'src', 'app', 'shopify', 'shopify-copy.js'), 'utf8');
-const GS = fs.readFileSync(process.env.SO_GS || path.join(ROOT, '..', 'Pricing-API', 'Shopify.gs'), 'utf8');
+const GS = fs.readFileSync(process.env.SO_GS || path.join(ROOT, '..', 'Sellora', 'backend', 'Shopify.gs'), 'utf8');
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')); } };
 const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
@@ -403,7 +403,7 @@ const ord = (id, over) => Object.assign({ id: String(id), upd: '2026-10-15T10:00
 
 /* ================= PHASE 3: the shared copy — the real ShopifyCache.gs against a fake Firestore, and the app reading
  * the very same fake Firestore ================= */
-const GSC = fs.readFileSync(process.env.SO_GSC || path.join(ROOT, '..', 'Pricing-API', 'ShopifyCache.gs'), 'utf8');
+const GSC = fs.readFileSync(process.env.SO_GSC || path.join(ROOT, '..', 'Sellora', 'backend', 'ShopifyCache.gs'), 'utf8');
 function cacheScript(o) {
   const fsm = o.fs, commits = [], mails = [], props = new Map(Object.entries(o.props || {}));
   const T = { now: o.now || Date.now(), lockFree: true };
@@ -626,7 +626,7 @@ async function phase3() {
   ok('a day too big for one Firestore document is refused out loud, not cut short', !rb.ok && /over what one document holds/.test(rb.stores.SP.err || ''));
   ok('the script reaches Firestore only with its owner\'s own token (no key file)', !/private_key|client_email|serviceAccount/i.test(GSC)
     && /ScriptApp\.getOAuthToken\(\)/.test(GSC));
-  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, '..', 'Pricing-API', 'appsscript.json'), 'utf8').replace(/^﻿/, ''));
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, '..', 'Sellora', 'backend', 'appsscript.json'), 'utf8').replace(/^﻿/, ''));
   ok('…the manifest asks for Firestore and keeps every scope the script used before', ['script.send_mail', 'script.external_request', 'spreadsheets', 'drive',
     'script.scriptapp', 'userinfo.email', 'script.container.ui', 'datastore'].every(s => manifest.oauthScopes.includes('https://www.googleapis.com/auth/' + s)));
 }

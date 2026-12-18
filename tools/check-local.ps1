@@ -10,7 +10,7 @@ Set-Location (Join-Path $PSScriptRoot '..')
 Write-Host "`n== 1/3  Rebuilding the pages from src/ ==" -ForegroundColor Cyan
 node Replenish-App/tests/assemble.js
 if ($LASTEXITCODE -ne 0) { Write-Host "Stopped: the factory ERP page could not be rebuilt (see above)." -ForegroundColor Red; exit 1 }
-node Replenish-App/tests/assemble.js --root Pricing-App
+node Replenish-App/tests/assemble.js --root Sellora/frontend
 if ($LASTEXITCODE -ne 0) { Write-Host "Stopped: the Sellora page could not be rebuilt (see above)." -ForegroundColor Red; exit 1 }
 
 Write-Host "`n== 2/3  Building the test copy (saving off) ==" -ForegroundColor Cyan

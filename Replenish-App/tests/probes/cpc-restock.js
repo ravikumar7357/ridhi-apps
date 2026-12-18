@@ -4,7 +4,7 @@
 const fs = require('fs'), https = require('https'), pathm = require('path');
 const FTL = 'C:/Users/ravik/AppData/Roaming/npm/node_modules/firebase-tools/lib/';
 const FS = 'https://firestore.googleapis.com/v1/projects/price-research-48ff3/databases/(default)/documents/';
-const OUT = 'C:/AMAZON/Amazon Inventory/Pricing-App/tests/image-audit/cpc-restock.csv';
+const OUT = 'C:/AMAZON/Amazon Inventory/Sellora/frontend/tests/image-audit/cpc-restock.csv';
 
 const LINES = {
   CPCFP: { label: 'Embroidery placemat', article: 'Placemat', size: '15x15', pcs: 4 },

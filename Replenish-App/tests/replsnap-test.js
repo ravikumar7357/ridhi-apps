@@ -1,6 +1,6 @@
 // Pricing-API ReplSnap.gs (25 Oct): the Replenish snapshot built from FabriCrush Inventory. Runs InvSync.gs + ReplSnap.gs in node against a fake store. node tests/replsnap-test.js
 const fs = require('fs'), vm = require('vm');
-const P = require('path').join(__dirname, '..', '..', 'Pricing-API') + '/';
+const P = require('path').join(__dirname, '..', '..', 'Sellora', 'backend') + '/';
 const SRC = "var ORDERS_DATA_IDS = ['RIDHI-ORD', 'CPC-ORD'], RIDHI_SHEET_ID = 'RIDHI-MAIN', CPC_SHEET_ID = 'CPC-MAIN';\n"
   + fs.readFileSync(P + 'InvSync.gs', 'utf8') + '\n' + fs.readFileSync(P + 'ReplSnap.gs', 'utf8') + '\n' + fs.readFileSync(P + 'FriBooks.gs', 'utf8');
 const FRI = {}, WRITES = []; let pass = 0, fail = 0;

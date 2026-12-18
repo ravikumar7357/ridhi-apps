@@ -1,7 +1,7 @@
 """Exact-text edits to the page's source in src/ (2026-10-01, step 1 of the module plan).
 
     from src_patch import Src            # run from Replenish-App/tests, or put that folder on sys.path
-    p = Src()                            # Src('../Pricing-App') edits Sellora's src/ instead
+    p = Src()                            # Src('../../Sellora/frontend') edits Sellora's src/ instead
     p.one('old text', 'new text', 'what this is')   # the old text must appear exactly once across ALL of src/
     p.save()                              # writes the changed files (CRLF kept) and runs tests/assemble.js
 
@@ -42,7 +42,7 @@ class Src:
         # A file in shared/ is joined into BOTH apps, so both are assembled when one changed.
         roots = [self.root]
         if any(p.startswith(self.shared) for p in self.changed):
-            roots = [os.path.abspath(os.path.join(self.shared, '..', a)) for a in ('Replenish-App', 'Pricing-App')]
+            roots = [os.path.abspath(os.path.join(self.shared, '..', a)) for a in ('Replenish-App', os.path.join('Sellora', 'frontend'))]
         for root in roots:
             r = subprocess.run(['node', os.path.join(HERE, 'assemble.js'), '--root', root], capture_output=True, text=True)
             print(os.path.basename(root) + ': ' + (r.stdout.strip() or r.stderr.strip()))

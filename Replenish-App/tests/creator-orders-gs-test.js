@@ -2,8 +2,8 @@
  * Apps Script (UrlFetchApp, PropertiesService, ScriptApp) and an in-memory Firestore and Creator Setu.
  *   node Replenish-App/tests/creator-orders-gs-test.js */
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const SRC = fs.readFileSync(path.join(__dirname, '..', '..', 'Pricing-API', 'CreatorOrders.gs'), 'utf8');
-const CODE = fs.readFileSync(path.join(__dirname, '..', '..', 'Pricing-API', 'Code.gs'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', '..', 'Sellora', 'backend', 'CreatorOrders.gs'), 'utf8');
+const CODE = fs.readFileSync(path.join(__dirname, '..', '..', 'Sellora', 'backend', 'Code.gs'), 'utf8');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log('  PASS ' + m); } else { fail++; console.log('  FAIL ' + m); } };
 
@@ -212,7 +212,7 @@ const iLog = CODE.indexOf("console.log('POST '", iPost);
 ok(iDoor > 0 && iKey > 0 && iDoor < iKey && (iLog < 0 || iDoor < iLog), 'Creator Setu\'s door is answered before the apps\' key check and before anything is logged');
 const iRep = CODE.indexOf("p.creator === 'report') return json_(coReport_(p, typeof who === 'undefined' ? null : who))");
 ok(iRep > iKey, 'the report goes through the apps\' key check, and works whether or not this Code.gs knows "who"');
-ok(/^ {4}"CreatorOrders\.gs",$/m.test(fs.readFileSync(path.join(__dirname, '..', '..', 'Pricing-API', '.clasp.json'), 'utf8')), 'CreatorOrders.gs is in .clasp.json, so clasp pushes it');
+ok(/^ {4}"CreatorOrders\.gs",$/m.test(fs.readFileSync(path.join(__dirname, '..', '..', 'Sellora', 'backend', '.clasp.json'), 'utf8')), 'CreatorOrders.gs is in .clasp.json, so clasp pushes it');
 
 console.log('== the log ==');
 const all = LOG.join('\n');

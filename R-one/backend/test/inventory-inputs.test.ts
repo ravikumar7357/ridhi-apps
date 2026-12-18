@@ -19,7 +19,7 @@ import { MemInventoryStore } from './support-inventory.ts';
 
 const NOW = Date.UTC(2026, 11, 12, 6, 30);                  // 12 Dec 2026 12:00 India; 11 Dec 22:30 in Los Angeles
 const TODAY_LA = '2026-12-11';
-const GS = join(import.meta.dirname, '..', '..', '..', 'Pricing-API');
+const GS = join(import.meta.dirname, '..', '..', '..', 'Sellora', 'backend');
 const read = (f: string) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 const mkRnd = (seed: number) => { let s = seed; return (n: number) => { s = (s * 1103515245 + 12345) & 0x7fffffff; return (s >> 8) % n; }; };   // high bits: the low ones of this generator repeat
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));

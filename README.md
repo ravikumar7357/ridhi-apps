@@ -17,9 +17,9 @@ comments stripped, and it is what is deployed.
 | Folder | What it is | Runs on | Source to read |
 |---|---|---|---|
 | `Replenish-App/` | **Replenishment / factory ERP**: FBA replenishment, Shopify orders, sales orders, production, vendors, inventory, masters, pay, reports | fabricrush-replenish.web.app (Firebase project `price-research-48ff3`) | `src/` — 131 files in 12 groups, see `src/README.md` |
-| `Pricing-App/` | **Sellora**: research, sales, listing health, Image Manager, advertising | price-research-48ff3.web.app (same Firebase project) | `src/` — 41 files in 6 groups, see `src/README.md` |
+| `Sellora/frontend/` | **Sellora**: research, sales, listing health, Image Manager, advertising | price-research-48ff3.web.app (same Firebase project) | `src/` — 41 files in 6 groups, see `src/README.md` |
 | `shared/` | Code joined into both apps (adjustments, courier templates, imported orders) | — | the files themselves |
-| `Pricing-API/` | Apps Script backend for Sellora and for Shopify/MCF. Amazon SP-API, Ads API, Shopify | Google Apps Script web app | 23 `.gs` files by topic. Start at `Code.gs`: a file map at the top, and the routes (`doGet` / `doPost`). Files load in the order set by `.clasp.json` `filePushOrder` |
+| `Sellora/backend/` | Apps Script backend for Sellora and for Shopify/MCF. Amazon SP-API, Ads API, Shopify | Google Apps Script web app | 23 `.gs` files by topic. Start at `Code.gs`: a file map at the top, and the routes (`doGet` / `doPost`). Files load in the order set by `.clasp.json` `filePushOrder` |
 | `Repl-API/`, `Repl-API-CPC/` | Apps Script backends for the Replenishment app, one per brand (Ridhi, CPC) | Google Apps Script | `Code.js` |
 | `Backup-Script/` | Nightly backup of the database to Google Drive | Google Apps Script | `Code.gs` |
 | `docs/` | Design notes (`module-plan.html` explains why `src/` exists) | — | — |
@@ -33,12 +33,12 @@ Realtime Database (`pt_*` nodes: production, orders, inventory). Both are in the
 1. Edit the files in `src/` (never `public/` or `dist/`; the tools refuse to build from a hand-edited copy).
 2. Join them into the page:
    - Replenishment: `node Replenish-App/tests/assemble.js`
-   - Sellora: `node Replenish-App/tests/assemble.js --root Pricing-App`
+   - Sellora: `node Replenish-App/tests/assemble.js --root Sellora/frontend`
 3. Test (Replenishment): `node Replenish-App/tests/prod-test.js`, plus `shop-test`, `tabs-test`, `load-test`,
    `appv-test` and `fba-test` in the same folder.
 4. Deploy:
    - Replenishment: `node Replenish-App/tests/build-dist.js`, then `firebase deploy --only hosting` in `Replenish-App/`.
-   - Sellora: `firebase deploy --only hosting` in `Pricing-App/`.
+   - Sellora: `firebase deploy --only hosting` in `Sellora/frontend/`.
    - Apps Script: `clasp push -f`, then `clasp create-deployment -i <the existing deployment id>`. Reuse the same
      id, or the apps keep calling the old code.
 
