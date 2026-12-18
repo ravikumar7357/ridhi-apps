@@ -110,6 +110,10 @@ function pclLineHtml(o, l) {
       : `<div style="font-size:10.5px;font-weight:600;color:#92400e;margin-top:3px">${esc(txt)} sent to you · ${esc(c.no)} · ${esc(c.date || '')} · in transit</div>` + (may ? pclRecvButton(c, keys) : '');
   }).join('');
 }
+/* CUSTOM ORDERS AND THE OFFICE'S PRINTER'S VIEW TOO (Ravi, 18 Dec: "I want to see what we have done"): the cloth of each line
+ * showed only on the Bulk order sheet, so an SHP line had no Cloth received anywhere. With the line switch it shows on every order
+ * table; the office sees the same words with no button (only the printer presses it). Switched off: nothing new shows. */
+const pclLineNote = (o, l) => (flowClothLinesOn() ? pclLineHtml(o, l) : '');
 /** The printer has recorded printed goods as sent on this order line (printer side: its own batches, vpVsOf). Only with the line switch. */
 const pclPrinterSent = (o, l) => flowClothLinesOn() && typeof vpVsOf === 'function' && typeof vpVsSum === 'function' && vpVsSum(vpVsOf(o, l)) > 0;
 /* CLOTH SENT FOR ORDERS NOT ON YOUR LIST (Ravi, 17 Dec): a copy can carry cloth for an order that has no Vendor Order line for this

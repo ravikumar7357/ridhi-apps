@@ -43,7 +43,7 @@ function makeWorld(switchOn, stored) {
   vm.createContext(ctx);
   const ch = read('CH_FILE', 'flow/flow-challan.js');
   vm.runInContext(read('PL_FILE', 'inventory/printer-ledger-core.js') + '\n' + read('CH_FILE', 'flow/flow-challan.js') + '\n' + read('PCL_FILE', 'vendors/portal/printer-cloth.js')
-    + '\n;globalThis.__X = { plCopyMarkLines, flowClothInTransit, flowClothArrived, pclReceive, pclLineHtml, pclOrphans, pclOrphanBlock, PCL };', Object.assign(ctx, { ptGet: ctx.ptGet }));
+    + '\n;globalThis.__X = { plCopyMarkLines, flowClothInTransit, flowClothArrived, pclReceive, pclLineHtml, pclLineNote, pclOrphans, pclOrphanBlock, PCL };', Object.assign(ctx, { ptGet: ctx.ptGet }));
   w.X = ctx.__X; w.ctx = ctx;
   return w;
 }
@@ -161,6 +161,20 @@ const transitNos = (w, fab) => w.X.flowClothInTransit(fab || 'Sheeting 62', '202
     ok('the printer has put the goods as sent: its row says received, with no button', /✓ 1 pcs received/.test(html) && !/data-pclrecv/.test(html), html);
     const none = rowFor('SHP-1', 'AAA');
     ok('…nothing sent yet: still in transit with the button', /in transit/.test(X.pclLineHtml(none, none.lines[0])));
+  }
+
+  console.log('\n== Every order table shows the line\'s cloth (Ravi, 18 Dec) ==');
+  for (const on of [true, false]) {
+    const w = makeWorld(on), X = w.X, row = rowFor('SHP-1', 'AAA');
+    w.ctx.VP.rows = [row]; X.PCL.rows = [copy()]; X.PCL.code = 'P1';
+    const note = X.pclLineNote(row, row.lines[0]);
+    ok(on ? 'SWITCH ON: the note is the line\'s cloth, in transit with its button' : 'SWITCH OFF: no note, the tables stay as they were',
+      on ? note === X.pclLineHtml(row, row.lines[0]) && /in transit/.test(note) : note === '', note);
+  }
+  {
+    const body = (env, rel, name) => { const s = read(env, rel), i = s.indexOf('function ' + name + '('); return i < 0 ? '' : s.slice(i, s.indexOf('\nfunction ', i + 1)); };
+    ok('the Custom orders table puts the note under the order number', /pclLineNote\(o, l\)/.test(body('VP_FILE', 'vendors/portal/vendor-portal.js', 'vpCustomSheet')));
+    ok('the office\'s Printer\'s view puts it there too', /pclLineNote\(o, l\)/.test(body('PR_FILE', 'vendors/portal/printer-receive.js', 'vprGridLine')));
   }
 
   console.log('\n== Cloth sent for an order not on the printer\'s list ==');
