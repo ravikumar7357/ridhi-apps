@@ -348,8 +348,9 @@ function flowDueRowOf(r, s, testOnly) {
 /* SENT BY THE PRINTER AFTER THE LINE WAS CLOSED (Ravi, 18 Dec, SHP-RBP9688 RTC301-6060: "even when the printer has sent it already
  * why we are not able to receive this"). A line closed on the order board (fulfilled, handed over) more than a week ago leaves the
  * flow, so its printed goods could not be taken in. The receive lists still show it while the printer has entered more as sent than
- * came back; reminders and the "what printers owe" Excel do not. Switch closedRecv (this PC, default off): off, nothing changes. */
-const flowClosedRecvOn = () => { try { return localStorage.getItem('closedRecv') === '1'; } catch (e) { return false; } };
+ * came back; reminders and the "what printers owe" Excel do not. Switch closedRecv: on for everybody (flowSwitchOn, flow-challan.js);
+ * off, nothing changes. */
+const flowClosedRecvOn = () => flowSwitchOn('closedRecv');
 /** Every line a printer owes, plus the closed lines it has sent goods for that are not in yet — what a receive screen offers. */
 function flowDueToTakeIn() {
   const open = flowDueRows('', false);
@@ -374,7 +375,9 @@ function flowClosedSentRows() {
 /** What the printer entered as sent for one line of a print order, in the unit it was ordered in; 0 when nothing. */
 function flowPrinterSent(k, poNo) {
   const it = ((FLOW.po || {})[poNo] || {}).items || {}, unit = it[k] && it[k].unit === 'pcs' ? 'pcs' : 'm';
-  return flowVsOfKey(k, false, unit, poNo) || 0;
+  /* every order counts here, old or new: the 15 Dec "only what the printer sent" rule (FLOW_VS_FROM) is about how much may be taken in,
+   * not about whether a closed line shows at all (Ravi, 18 Dec) */
+  return flowVsOfKey(k, false, unit, poNo, vpVsSum) || 0;
 }
 /* RECEIVING MOVED TO THE PRINTER'S VIEW (Ravi, 19 Nov: "merge these two pages … receive from this page"). Printed fabric in keeps the
  * reminders, the challans and what came by date; its button opens Vendors → Printer's portal (view), where printed goods are taken in

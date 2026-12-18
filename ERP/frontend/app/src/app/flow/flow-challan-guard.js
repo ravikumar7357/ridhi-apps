@@ -14,9 +14,9 @@
  * Errors: this fails loudly. One line that does not pass stops the whole challan, and the words name the order, the SKU and
  * who puts it right. If the sales orders or the printer's orders cannot be read, nothing is sent: cloth is stock, so the
  * check never guesses. A test order's challan is not checked (its orders are made up).
- * Behind the switch chGuard (this PC, default off): switched off, challans are made exactly as before.
+ * Switch chGuard: on for everybody (flowSwitchOn, flow-challan.js); switched off, challans are made exactly as before.
  */
-const flowChGuardOn = () => { try { return localStorage.getItem('chGuard') === '1'; } catch (e) { return false; } };
+const flowChGuardOn = () => flowSwitchOn('chGuard');
 const FLOW_CH_GUARD_SHOWN = 6;   // lines named in the refusal; the rest are counted
 
 /** '' when every line of the challan may go to printer `code`, else the refusal in words. Reads each sales order once and the
