@@ -98,6 +98,7 @@ body.staging{border-top:5px solid #f59e0b}
 #wstabs button{border-radius:999px;padding:6px 14px}
 #wstabs button[aria-selected=true]{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:700}
 #wstabs button.stg::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#f59e0b;margin-right:6px}
+.tt{width:100%;border-collapse:collapse}.tt th,.tt td{padding:8px 10px;text-align:center;border-bottom:1px solid var(--col)}.tt th:first-child{text-align:left}.tt thead th{color:var(--mute);font-size:13px;font-weight:600}.tt tbody td{font-size:22px;font-weight:700}.tt td:last-child{min-width:110px}.tw{overflow-x:auto}
 </style></head><body>
 <div class="bar"><h1>Flowdesk</h1>
 <select id="proj" aria-label="Project"></select><button id="newProj">New project</button>
@@ -116,7 +117,8 @@ let db={users:['Asha','Ravi'],projects:[{key:'PROJ',name:'My project',n:3}],issu
 [['Set up the database','Task','High','Done'],['Sign-up and login','Story','Highest','In progress'],['Card jumps back after drop','Bug','Medium','To do']].forEach((a,i)=>db.issues.push({id:'PROJ-'+(i+1),p:'PROJ',title:a[0],desc:'',type:a[1],pri:a[2],status:a[3],who:i%2?'Ravi':'Asha',by:'Asha',comments:[],files:[],log:[]}));
 let q=Promise.resolve(),VER=window.VER,pending=0;
 db=window.STATE||db;db.me=window.ME;try{const c=localStorage.getItem('cur');if(db.projects.some(p=>p.key===c))db.cur=c}catch(e){}db.cur||=db.projects[0].key;
-(window.TEAM||[]).forEach(n=>{if(!db.users.includes(n))db.users.push(n)});
+(window.TEAM||[]).forEach(n=>{if(!db.users.some(x=>x.toLowerCase()===n.toLowerCase()))db.users.push(n)});
+db.users=db.users.filter((u,i,a)=>a.findIndex(x=>x.toLowerCase()===u.toLowerCase())===i);
 const ini=u=>u.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
 if(!db.cleaned){const gone=u=>u==='Asha'||u==='Ravi';db.users=db.users.filter(u=>!gone(u));
  if(gone(db.me))db.me=db.users[0];
@@ -201,8 +203,8 @@ const note=(to,text)=>{if(to&&to!==db.me)db.notes.unshift({to,text,read:false})}
 const flash=t=>{$('flash').textContent=t;setTimeout(()=>$('flash').textContent='',4000)};
 function stamp(i){if(isDone(i))i.doneAt||=Date.now();else delete i.doneAt}
 function onStatus(i){stamp(i);db.rules.filter(r=>r.on===i.status).forEach(r=>{
- if(r.act===ACTS[0])note(i.by,i.id+' is now '+i.status);
- if(r.act===ACTS[1])note(i.who,i.id+' is now '+i.status);
+ if(r.act===ACTS[0])note(i.by,i.title+' is now '+i.status);
+ if(r.act===ACTS[1])note(i.who,i.title+' is now '+i.status);
  if(r.act===ACTS[2])i.who=i.by;
  if(r.act===ACTS[3])i.pri='Highest';
  log(i,'ran rule: '+r.act)})}
@@ -224,25 +226,25 @@ openIssue=id=>{
  const under=x=>{for(let n=0;x&&n<50;n++){if(x.id===id)return true;x=db.issues.find(y=>y.id===x.parent)}return false};
  const defs=(db.fields[db.cur]||[]).map(d=>d.split('@')),box=document.createElement('div');box.className='grid';
  box.innerHTML=`<label>Story points<input id="x_pts" type="number" min="0" value="${esc(i?.pts??'')}"></label><label>Estimate (hours)<input id="x_est" type="number" min="0" value="${esc(i?.est??'')}"></label>
- <label>Parent (epic or task)<select id="x_parent">${opts(mine().filter(x=>!id||!under(x)).map(x=>x.id),i?.parent,'None')}</select></label>`+defs.map(([n,t],k)=>`<label data-t="${esc(t||'')}">${esc(n)}<input id="x_c${k}" value="${esc(i?.custom?.[n]||'')}"></label>`).join('');
+ <label>Sprint<select id="x_sprint"><option value="">No sprint</option>${sprints().filter(s=>s.state!=='closed'||s.id===i?.sprint).map(s=>`<option value="${s.id}" ${(i?i.sprint:(active()&&active().id))===s.id?'selected':''}>${esc(sn(s.id))}</option>`).join('')}<option value="__new">+ New sprint</option></select></label><label>Team<select id="x_team">${opts(window.TEAMS||[],i?.team,'No team')}</select></label><label>Parent<select id="x_parent"><option value="">None</option>${mine().filter(x=>!id||!under(x)).map(x=>`<option value="${x.id}" ${x.id===i?.parent?'selected':''}>${esc(x.title)}</option>`).join('')}</select></label>`+defs.map(([n,t],k)=>`<label data-t="${esc(t||'')}">${esc(n)}<input id="x_c${k}" value="${esc(i?.custom?.[n]||'')}"></label>`).join('');
  $('ok').parentNode.before(box);
  const show=()=>box.querySelectorAll('[data-t]').forEach(l=>l.hidden=l.dataset.t&&l.dataset.t!==$('e_type').value);show();$('e_type').onchange=show;
  const kids=db.issues.filter(x=>id&&x.parent===id);
- if(kids.length)box.insertAdjacentHTML('afterend',`<p>Child issues: ${kids.map(k=>esc(k.id+' '+k.title+' ('+k.status+')')).join(', ')}</p>`);
+ if(kids.length)box.insertAdjacentHTML('afterend',`<p>Child issues: ${kids.map(k=>esc(k.title+' ('+k.status+')')).join(', ')}</p>`);
  const base=$('ok').onclick;
  $('ok').onclick=()=>{
   const was=i&&i.status,who=i&&i.who;
   if(i&&!allowed(was,$('e_status').value)){$('msg').textContent='The workflow doesn’t allow that status change.';return}
   base();if(dlg.open)return;
   const t=i||db.issues.at(-1);
-  t.pts=$('x_pts').value;t.est=$('x_est').value;t.parent=$('x_parent').value;t.custom||={};defs.forEach(([n],k)=>t.custom[n]=$('x_c'+k).value.trim());
-  if(!i&&active())t.sprint=active().id;
-  if(t.who!==who)note(t.who,db.me+' assigned you '+t.id);
+  t.pts=$('x_pts').value;t.est=$('x_est').value;t.parent=$('x_parent').value;t.team=$('x_team').value;t.sprint=$('x_sprint').value;if(t.sprint==='__new'){const n={id:'s'+Date.now(),p:db.cur,name:'Sprint '+(sprints().length+1),state:'planned'};db.sprints.push(n);t.sprint=n.id}t.custom||={};defs.forEach(([n],k)=>t.custom[n]=$('x_c'+k).value.trim());
+  
+  if(t.who!==who)note(t.who,db.me+' assigned you '+t.title);
   if(t.status!==was)onStatus(t);save();render()};
  const add=$('addCom');
- if(add){const h=add.onclick;add.onclick=()=>{const v=$('com').value;db.users.filter(u=>v.includes('@'+u)).forEach(u=>note(u,db.me+' mentioned you on '+id+': '+v));h()}}
+ if(add){const h=add.onclick;add.onclick=()=>{const v=$('com').value;db.users.filter(u=>v.includes('@'+u)).forEach(u=>note(u,db.me+' mentioned you on '+(i?i.title:'a ticket')+': '+v));h()}}
  if(role()==='viewer')dlg.querySelectorAll('input,select,textarea,button:not(#close)').forEach(e=>e.disabled=true)};
-const card=i=>`<div class="bar"><button class="card ${i.type}" data-id="${i.id}" style="flex:1;margin:0">${i.id} ${esc(i.title)} (${esc(i.pts||0)} pts)</button><select data-move="${i.id}" aria-label="Sprint"><option value="">Backlog</option>${sprints().filter(s=>s.state!=='closed').map(s=>`<option value="${s.id}" ${i.sprint===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>`;
+const card=i=>`<div class="bar"><button class="card ${i.type}" data-id="${i.id}" style="flex:1;margin:0">${esc(i.title)} (${esc(i.pts||0)} pts)</button><select data-move="${i.id}" aria-label="Sprint"><option value="">Backlog</option>${sprints().filter(s=>s.state!=='closed').map(s=>`<option value="${s.id}" ${i.sprint===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>`;
 const sum=a=>a.reduce((n,i)=>n+(+i.pts||0),0);
 function backlog(){return '<button data-act="new">Create sprint</button>'+sprints().filter(s=>s.state!=='closed').map(s=>{const a=mine().filter(i=>i.sprint===s.id);return `<h2>${esc(s.name)}, ${s.state}, ${sum(a)} pts <button data-act="${s.state==='active'?'close':'start'}" data-s="${s.id}">${s.state==='active'?'Close sprint':'Start sprint'}</button></h2>${a.map(card).join('')}`}).join('')+'<h2>Backlog</h2>'+mine().filter(i=>!i.sprint&&!isDone(i)).map(card).join('')}
 function burn(s){
@@ -250,14 +252,14 @@ function burn(s){
  const y=v=>110-(total?v/total*100:0),x=d=>10+d*20;
  const pts=[...Array(last+1).keys()].map(d=>[x(d),y(total-sum(items.filter(i=>i.doneAt&&i.doneAt<s.start+(d+1)*D)))]);
  return `<svg viewBox="0 0 300 120" style="width:100%;max-width:600px" role="img" aria-label="Burndown"><line x1="10" y1="${y(total)}" x2="290" y2="110" stroke="var(--mute)" stroke-dasharray="4"/><polyline points="${pts.join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2"/>${pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="var(--acc)"/>`).join('')}</svg><p class="mute">${total} points in scope over 14 days. The dashed line is the ideal pace.</p>`}
-function reports(){const l=sprints().filter(s=>s.start).reverse();return l.length?l.map(s=>`<h2>${esc(s.name)}</h2>${burn(s)}${s.state==='closed'?`<p>Sprint report: committed ${s.committed} pts, completed ${s.done} pts. Unfinished: ${s.left.join(', ')||'none'}.</p><p>Velocity <meter max="${Math.max(1,...l.map(z=>z.done||0))}" value="${s.done}"></meter> ${s.done}</p>`:''}`).join(''):'<p>Start a sprint in Backlog to see reports.</p>'}
+function reports(){const l=sprints().filter(s=>s.start).reverse();return l.length?l.map(s=>`<h2>${esc(s.name)}</h2>${burn(s)}${s.state==='closed'?`<p>Sprint report: committed ${s.committed} pts, completed ${s.done} pts. Unfinished: ${s.left.map(k=>db.issues.find(x=>x.id===k)?.title||k).join(', ')||'none'}.</p><p>Velocity <meter max="${Math.max(1,...l.map(z=>z.done||0))}" value="${s.done}"></meter> ${s.done}</p>`:''}`).join(''):'<p>Start a sprint in Backlog to see reports.</p>'}
 function settings(){if(role()!=='admin')return '<p>Only project admins can change settings.</p>';const w=wf();
  return `<h2>Workflow</h2><label>Statuses in order, comma separated. The last one counts as done.<input id="sStat" value="${esc(w.stat.join(', '))}"></label><button data-act="stat">Save statuses</button>
  <p>Allowed moves</p>${w.stat.map(f=>`<p>From ${esc(f)}: ${w.stat.filter(t=>t!==f).map(t=>`<span style="margin-right:10px"><input type="checkbox" data-f="${esc(f)}" data-to="${esc(t)}" ${allowed(f,t)?'checked':''}> ${esc(t)}</span>`).join('')}</p>`).join('')}
  <h2>Custom fields</h2><label>Comma separated. Add @Bug to show a field on one issue type only.<input id="sFields" value="${esc((db.fields[db.cur]||[]).join(', '))}"></label><button data-act="fields">Save fields</button>
  <h2>Roles in this project</h2>${db.users.map(u=>`<p>${esc(u)} <select data-role="${esc(u)}">${opts(['admin','member','viewer'],role(u))}</select></p>`).join('')}
  <h2>Automation (all projects)</h2>${db.rules.map((r,k)=>`<p>When status is ${esc(r.on)}: ${r.act} <button data-act="del" data-s="${k}">Remove</button></p>`).join('')}<div class="bar">When status becomes <select id="rOn">${opts(w.stat)}</select><select id="rAct">${opts(ACTS)}</select><button data-act="rule">Add rule</button></div>`}
-const latest=()=>mine().filter(i=>i.updated).sort((x,y)=>y.updated-x.updated).slice(0,30).map(i=>`<button class="card" data-id="${i.id}">${i.id} ${esc(i.title)}<span class="meta">${esc(i.log[0]||'')}</span></button>`).join('')||'<p>No updates yet.</p>';
+const latest=()=>mine().filter(i=>i.updated).sort((x,y)=>y.updated-x.updated).slice(0,30).map(i=>`<button class="card" data-id="${i.id}">${esc(i.title)}<span class="meta">${esc(i.log[0]||'')}</span></button>`).join('')||'<p>No updates yet.</p>';
 const baseRender=render;
 render=()=>{sync();const board=view==='Board';b.className=board?'':'list';
  if(board)baseRender();else b.innerHTML={Latest:latest,Backlog:backlog,Reports:reports,Settings:settings}[view]();
@@ -307,7 +309,7 @@ render=()=>{const ep=$('fEpic').value,epics=mine().filter(i=>i.type==='Epic');
  $('people').innerHTML=db.users.map(u=>`<button class="av ${$('fWho').value===u?'on':''}" title="${esc(u)}">${esc(ini(u))}</button>`).join('');
  $('nav').querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('on',x.dataset.v===view));
  if(view==='Board')b.querySelectorAll('.card').forEach(c=>{const i=db.issues.find(x=>x.id===c.dataset.id),p=db.issues.find(x=>x.id===i.parent);
-  c.innerHTML=`${esc(i.title)}${p?`<span class="tag">${esc(p.title)}</span>`:''}<span class="foot"><span class="ic ${i.type}" title="${i.type}"></span>${i.id}<span>${i.pri}</span>${i.pts?`<span class="tag" style="margin:0">${esc(i.pts)}</span>`:''}${av(i.who)}</span>`})};
+  c.innerHTML=`${esc(i.title)}${p?`<span class="tag">${esc(p.title)}</span>`:''}<span class="foot"><span class="ic ${i.type}" title="${i.type}"></span>${esc(sn(i.sprint))}<span>${i.pri}</span>${i.pts?`<span class="tag" style="margin:0">${esc(i.pts)}</span>`:''}${av(i.who)}</span>`})};
 const nextOpen=openIssue;
 openIssue=id=>{nextOpen(id);const i=db.issues.find(x=>x.id===id);if(!i)return;
  const lab=n=>$(n).closest('label'),h2=[...dlg.querySelectorAll(':scope>h2')],uls=[...dlg.querySelectorAll(':scope>ul')];
@@ -326,9 +328,9 @@ openIssue=id=>{nextOpen(id);const i=db.issues.find(x=>x.id===id);if(!i)return;
  const created=el('p','Created: '+when(i.log.find(l=>l.includes('created this')))),updated=el('p','Updated: '+when(i.log[0]));
  const side=el('div',h('People'),whoL,mineBtn,byL,watch,h('Dates'),created,updated);
  const two=el('div',main,side);two.className='two';
- const crumb=el('div',db.projects.find(p=>p.key===i.p).name+' / '+i.id);crumb.className='mute';
+ const crumb=el('div','Sprint: '+sn(i.sprint));crumb.className='mute';
  dlg.replaceChildren(crumb,lab('e_title')||'',bar,two,msg);
- const add=$('addCom'),old=add.onclick;add.onclick=()=>{if($('com').value.trim())i.watch.forEach(u=>note(u,db.me+' commented on '+id));old()}};
+ const add=$('addCom'),old=add.onclick;add.onclick=()=>{if($('com').value.trim())i.watch.forEach(u=>note(u,db.me+' commented on '+i.title));old()}};
 const hue=s=>[...s].reduce((h,c)=>(h*31+c.charCodeAt(0))%360,7);
 $('fType').insertAdjacentHTML('beforebegin','<button id="clear" hidden>Clear filters</button>');
 $('clear').onclick=()=>{['fType','fPri','fWho','fEpic','q','jql'].forEach(k=>$(k).value='');jql='';render()};
@@ -372,20 +374,28 @@ render=()=>{const adm=role()==='admin';if(!adm&&view==='Settings')view='Board';g
  $('newUser').hidden=!adm;const s=$('nav').querySelector('[data-v="Settings"]');if(s)s.hidden=!adm};
 
 $('nav').insertAdjacentHTML('afterbegin','<button data-v="Overview">Overview</button>');
-$('board').insertAdjacentHTML('beforebegin','<div id="stats"></div>');
+$('board').insertAdjacentHTML('beforebegin','<div id="stats"></div><div id="teams" class="panel"></div>');
 const PC={Highest:'#e5484d',High:'#f08c00',Medium:'#e6b800',Low:'#3b82f6'};
 const bar=(n,max,c)=>`<div class="bar2"><i style="width:${max?Math.round(n/max*100):0}%;${c?'background:'+c:''}"></i></div>`;
+const sn=id=>{const s=db.sprints.find(x=>x.id===id);return s?s.name.replace(/^[A-Z]{2,6} (?=Sprint)/,''):'No sprint'};
+function ttable(first,rows){const body=rows.map(([t,a])=>{const d=a.filter(isDone).length,p=a.filter(i=>!isDone(i)&&i.status!==STAT[0]).length;return `<tr><th scope="row">${esc(t)}</th><td>${a.length}</td><td>${p}</td><td>${d}</td><td><div class="bar2"><i style="width:${a.length?Math.round(d/a.length*100):0}%;background:#22a06b"></i></div></td></tr>`}).join('');
+ return `<div class="tw"><table class="tt"><thead><tr><th>${first}</th><th>Assigned</th><th>In process</th><th>Completed</th><th>Progress</th></tr></thead><tbody>${body}</tbody></table></div>`}
+function teamsHtml(){const T=window.TEAMS||[];if(!T.length)return '';const l=mine().filter(sprintOK),opt=$('fSprint').selectedOptions[0],lab=opt&&$('fSprint').value?opt.textContent:'all sprints';
+ const rows=T.map(t=>[t,l.filter(i=>i.team===t)]),none=l.filter(i=>!T.includes(i.team));if(none.length)rows.push(['No team',none]);
+ return `<h2>Team workload <span class="mute">(${esc(lab)})</span></h2>`+ttable('Team',rows)+'<p class="mute">Pick a sprint in the filter above to see each team for that sprint. Assigned is every ticket given to the team. In process is started but not finished. Completed is done. Numbers update on their own.</p>'}
+function sprintsHtml(){const l=mine(),S=sprints(),rows=S.map(s=>[sn(s.id)+(s.state==='active'?' (active)':s.state==='closed'?' (closed)':''),l.filter(i=>i.sprint===s.id)]),ns=l.filter(i=>!i.sprint||!S.some(s=>s.id===i.sprint));
+ if(ns.length||!rows.length)rows.push(['No sprint (backlog)',ns]);return '<h2>Sprint workload</h2>'+ttable('Sprint',rows)}
 function statsHtml(){const l=mine(),t=l.length,d=l.filter(isDone).length,w=l.filter(i=>!isDone(i)&&i.status!==STAT[0]).length,u=l.filter(i=>!i.who&&!isDone(i)).length;
  const card=(n,s,x='')=>`<div class="stat"><b>${n}</b><span>${s}</span>${x}</div>`;
  return card(t,'Total issues')+card(w,'In progress')+card(d,'Done')+card(u,'Unassigned')+card((t?Math.round(d/t*100):0)+'%','Completed',bar(d,t,'#22a06b'))}
 function overview(){const l=mine(),max=Math.max(1,...STAT.map(s=>l.filter(i=>i.status===s).length));
  const names=[...db.users,'Unassigned'],open=n=>l.filter(i=>!isDone(i)&&(i.who||'Unassigned')===n).length,m2=Math.max(1,...names.map(open));
  const sp=sprints().filter(s=>s.state!=='closed').map(s=>{const a=l.filter(i=>i.sprint===s.id),d=a.filter(isDone).length;return `<div class="row"><span>${esc(s.name.replace(/^[A-Z]{2,6} (?=Sprint)/,''))} (${s.state})</span>${bar(d,a.length,'#22a06b')}<span>${d}/${a.length}</span></div>`}).join('')||'<p class="mute">No sprints yet.</p>';
- return `<div class="statgrid">${statsHtml()}</div><div class="ovgrid"><div class="panel"><h2>Issues by status</h2>${STAT.map(s=>{const n=l.filter(i=>i.status===s).length;return `<div class="row"><span>${esc(s)}</span>${bar(n,max)}<span>${n}</span></div>`}).join('')}</div><div class="panel"><h2>Open work by person</h2>${names.filter(n=>open(n)||n!=='Unassigned').map(n=>`<div class="row"><span>${esc(n)}</span>${bar(open(n),m2)}<span>${open(n)}</span></div>`).join('')}</div><div class="panel"><h2>Sprint progress</h2>${sp}</div></div>`}
+ return `<div class="statgrid">${statsHtml()}</div><div class="panel">${teamsHtml()}</div><div class="panel">${sprintsHtml()}</div><div class="ovgrid"><div class="panel"><h2>Issues by status</h2>${STAT.map(s=>{const n=l.filter(i=>i.status===s).length;return `<div class="row"><span>${esc(s)}</span>${bar(n,max)}<span>${n}</span></div>`}).join('')}</div><div class="panel"><h2>Open work by person</h2>${names.filter(n=>open(n)||n!=='Unassigned').map(n=>`<div class="row"><span>${esc(n)}</span>${bar(open(n),m2)}<span>${open(n)}</span></div>`).join('')}</div><div class="panel"><h2>Sprint progress</h2>${sp}</div></div>`}
 const outer=render;
 render=()=>{const ov=view==='Overview';if(ov)view='Reports';outer();if(ov)view='Overview';
- $('stats').innerHTML=statsHtml();$('stats').hidden=view!=='Board';
- b.querySelectorAll('.card').forEach(c=>{const i=db.issues.find(x=>x.id===c.dataset.id);if(i)c.style.setProperty('--p',PC[i.pri]||'#8892a6')});
+ $('stats').innerHTML=statsHtml();$('stats').hidden=view!=='Board';$('teams').hidden=true;
+ b.querySelectorAll('.card').forEach(c=>{const i=db.issues.find(x=>x.id===c.dataset.id);if(i){c.style.setProperty('--p',PC[i.pri]||'#8892a6');if(i.team){const f=c.querySelector('.foot');if(f)f.insertAdjacentHTML('beforebegin','<span class="tag">'+esc(i.team)+'</span>')}}});
  if(ov){b.className='list ov';b.innerHTML=overview();$('page').textContent='Overview'}
  $('nav').querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('on',x.dataset.v===view));document.body.classList.toggle('ovbg',view==='Overview')};
 
