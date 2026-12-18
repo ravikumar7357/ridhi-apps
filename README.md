@@ -1,6 +1,36 @@
-# Ridhi / Sellora apps — start here
+# ridhi-apps — start here
 
-This repository holds two web apps, their Google Apps Script backends and the tools that build and test them.
+This repository holds five products — **ERP, Sellora, Flowmerce, Setu, FlowDesk** — plus the R-one backend they share.
+How each one goes live, and what a folder move must not break: [HOSTING.md](HOSTING.md).
+
+## Map: product → folder
+
+The folders still have their old names (a move to `ERP/`, `Sellora/`, … is planned, one product at a time, see HOSTING.md
+section 5). Until then this table is the map.
+
+| Product | Part | Folder today | Runs on | Goes live |
+|---|---|---|---|---|
+| **ERP** | frontend | `Replenish-App/` (pages, `src/`), `shared/` (joined into the page), `meera/` (Meera, the assistant) | Firebase: fabricrush-replenish.web.app · Droplet copy: erp.ridhiblockprint.info/ | 1:17 pm / 6:47 pm IST release, or "Put it live now" |
+| | frontend | `Inventory-App/` (inventory admin console) | Firebase project `fabricrush-inventory` | by hand only |
+| | backend | `Repl-API/`, `Repl-API-CPC/`, `Backup-Script/`, `Report-Mail/` | Google Apps Script | clasp from the office PC |
+| | database | `ERP-DB/` (Supabase `core`, rights, sync, cron) | Supabase (ERP project) | SQL run by hand |
+| | deploy | `ERP-Hosting/` (Droplet container + front door) | Droplet | by hand + approval |
+| **Sellora** | frontend | `Pricing-App/` | Firebase: price-research-48ff3.web.app | **every push to main, about a minute** |
+| | backend | `Pricing-API/` (Apps Script; shrinking as routes move to R-one) | Google Apps Script | clasp from the office PC |
+| **Flowmerce** | frontend + backend | `flowmerce-main/Flowmerce/` (`frontend/` Next.js, `src/` Python) | Droplet: erp.ridhiblockprint.info/flowmerce | merge to main → build → approval |
+| | backend | `Flowmerce-Sync/` (Shopify → Supabase `flowmerce`) | Firebase Functions | push to main |
+| | deploy | `flowmerce-main/droplet/` | Droplet | copied by hand |
+| **Setu** | one app | `Creator-Setu/` (Next.js: screens and server code together) | Netlify now; Droplet erp.ridhiblockprint.info/setu after Switch day | merge to main → build → approval |
+| **FlowDesk** | frontend + database | `FlowDesk/` (one page + SQL) | Droplet: erp.ridhiblockprint.info/flowdesk/ | by hand + approval |
+| **R-one** (shared) | backend | `Backend/` (Node + TS; Sellora routes, MIS jobs, ERP reads) | Droplet: erp.ridhiblockprint.info/backend/ | by hand + approval |
+
+Repository tools: `.github/workflows/` (one workflow per app, see HOSTING.md), `tools/`, `RELEASE.md` (how the ERP and
+Sellora are released).
+
+---
+
+The rest of this page is about the two single-page apps, **ERP** (`Replenish-App/`) and **Sellora** (`Pricing-App/`).
+Flowmerce, Setu, FlowDesk and R-one each have their own README in their folder.
 
 ## The one thing to know first
 
@@ -12,17 +42,17 @@ The generated `public/index.html` says this in a banner at the top. Inside it, e
 `FILE: src/app/...` comment and every group with a `GROUP:` heading. `dist/index.html` is the same page with the
 comments stripped, and it is what is deployed.
 
-## What is where
+## Where to read the source
 
-| Folder | What it is | Runs on | Source to read |
-|---|---|---|---|
-| `Replenish-App/` | **Replenishment / factory ERP**: FBA replenishment, Shopify orders, sales orders, production, vendors, inventory, masters, pay, reports | fabricrush-replenish.web.app (Firebase project `price-research-48ff3`) | `src/` — 131 files in 12 groups, see `src/README.md` |
-| `Pricing-App/` | **Sellora**: research, sales, listing health, Image Manager, advertising | price-research-48ff3.web.app (same Firebase project) | `src/` — 41 files in 6 groups, see `src/README.md` |
-| `shared/` | Code joined into both apps (adjustments, courier templates, imported orders) | — | the files themselves |
-| `Pricing-API/` | Apps Script backend for Sellora and for Shopify/MCF. Amazon SP-API, Ads API, Shopify | Google Apps Script web app | 23 `.gs` files by topic. Start at `Code.gs`: a file map at the top, and the routes (`doGet` / `doPost`). Files load in the order set by `.clasp.json` `filePushOrder` |
-| `Repl-API/`, `Repl-API-CPC/` | Apps Script backends for the Replenishment app, one per brand (Ridhi, CPC) | Google Apps Script | `Code.js` |
-| `Backup-Script/` | Nightly backup of the database to Google Drive | Google Apps Script | `Code.gs` |
-| `docs/` | Design notes (`module-plan.html` explains why `src/` exists) | — | — |
+| Folder | What it is | Source to read |
+|---|---|---|
+| `Replenish-App/` | **ERP**: FBA replenishment, Shopify orders, sales orders, production, vendors, inventory, masters, pay, reports | `src/` (about 210 files), see `src/README.md`; order in `src/app/ORDER` |
+| `Pricing-App/` | **Sellora**: research, sales, listing health, Image Manager, advertising, MIS | `src/` (49 files in 7 groups), see `src/README.md` |
+| `shared/` | Code joined into the ERP page (adjustments, courier templates, imported orders), and `erp-data/` — the Firebase/Supabase switch Sellora's release reads | the files themselves |
+| `meera/` | Meera, the ERP's assistant; her files are joined into the ERP page | `meera/README.md` |
+| `Pricing-API/` | Apps Script backend for Sellora and for Shopify/MCF. Amazon SP-API, Ads API, Shopify | about 47 `.gs` files by topic. Start at `Code.gs`: the routes (`doGet` / `doPost`) |
+| `Repl-API/`, `Repl-API-CPC/` | Apps Script backends for the ERP, one per brand (Ridhi, CPC) | `Code.js` |
+| `Backup-Script/` | Nightly backup of the database to Google Drive | `Code.gs` |
 
 **Where the data lives:** Firestore (Sellora's caches and settings, `perms/{email}` access rights) and the
 Realtime Database (`pt_*` nodes: production, orders, inventory). Both are in the Firebase project
@@ -36,11 +66,12 @@ Realtime Database (`pt_*` nodes: production, orders, inventory). Both are in the
    - Sellora: `node Replenish-App/tests/assemble.js --root Pricing-App`
 3. Test (Replenishment): `node Replenish-App/tests/prod-test.js`, plus `shop-test`, `tabs-test`, `load-test`,
    `appv-test` and `fba-test` in the same folder.
-4. Deploy:
-   - Replenishment: `node Replenish-App/tests/build-dist.js`, then `firebase deploy --only hosting` in `Replenish-App/`.
-   - Sellora: `firebase deploy --only hosting` in `Pricing-App/`.
-   - Apps Script: `clasp push -f`, then `clasp create-deployment -i <the existing deployment id>`. Reuse the same
-     id, or the apps keep calling the old code.
+4. Deploy: GitHub does it from `main` (see [HOSTING.md](HOSTING.md) and `RELEASE.md`). Nobody runs `firebase deploy`
+   by hand any more.
+   - ERP: merged to `main`, it goes live at the next 1:17 pm or 6:47 pm IST release.
+   - Sellora: merged to `main`, it goes live in about a minute.
+   - Apps Script (not deployed by GitHub): `clasp push -f`, then `clasp create-deployment -i <the existing deployment
+     id>`. Reuse the same id, or the apps keep calling the old code.
 
 ## Why the code is one script, joined from files
 
