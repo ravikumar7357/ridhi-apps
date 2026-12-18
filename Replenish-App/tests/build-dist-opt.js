@@ -14,7 +14,7 @@
  * The app needs no eval, new Function or with, and reads no function's own name, so renaming local names is safe. */
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const esbuild = require('esbuild');
-/* Either app: no argument builds the Replenish app; `node tests/build-dist-opt.js ../Pricing-App` builds Sellora. */
+/* Either app: no argument builds the Replenish app; `node tests/build-dist-opt.js ../../Sellora/frontend` builds Sellora. */
 const ROOT = process.argv[2] ? path.resolve(process.argv[2]) : path.join(__dirname, '..');
 const PUB = path.join(ROOT, 'public'), OUT = path.join(ROOT, 'dist-opt');
 

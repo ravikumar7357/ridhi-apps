@@ -289,7 +289,7 @@ const ledgerRow = (S, id) => S.writes.map(w => w['pt_fgiLedger/' + id]).filter(B
     const core = f => SRC('app/core/' + f);
     ok('the right is on the ERP\'s Access page, in its words', /\['fgshootreq', 'Finished Goods — ask for photoshoot pieces'\]/.test(core('access-design.js')));
     ok('…and a factory right everywhere the others are', ['access-host.js', 'auth.js', 'setup.js', 'friendly.js'].every(f => /fgshootreq/.test(core(f))));
-    ok('Sellora is left alone', !/fgshootreq/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'Pricing-App', 'src', 'app', 'core', 'access-design.js'), 'utf8')));
+    ok('Sellora is left alone', !/fgshootreq/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'Sellora', 'frontend', 'src', 'app', 'core', 'access-design.js'), 'utf8')));
     ok('the file is built in, after the photoshoot pieces', /inventory\/fg-photoshoot\.js\r?\ninventory\/fg-shoot-demand\.js\r?\ninventory\/fg-shoot-requests\.js/.test(SRC('app/ORDER')));
     const page = SRC('index.html');
     ok('the page has the list choice, the Issue list and the count, and no toolbar request button or card', !/id="fgShootReq"/.test(page) && !/id="shrModal"/.test(page) && /value="shoot" id="shrOpt"/.test(page) && /id="shrIssueStrip"/.test(page) && !/id="fgShootList"/.test(page) && /id="shrBadge"[^>]*data-fgview="shoot"/.test(page));

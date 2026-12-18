@@ -11,7 +11,7 @@
  * public/index.html is generated. An edit made there by hand would be lost the next time this runs, so this refuses to
  * overwrite a public/index.html that is neither what src/ makes nor what it last wrote (--force to overwrite anyway). */
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-/* Either app: `--root ../Pricing-App` (or any app folder with src/ and public/) — the Replenish app by default. */
+/* Either app: `--root ../../Sellora/frontend` (or any app folder with src/ and public/) — the Replenish app by default. */
 const rootArg = process.argv.indexOf('--root');
 const ROOT = rootArg > 0 ? path.resolve(process.argv[rootArg + 1]) : path.join(__dirname, '..'), SRC = path.join(ROOT, 'src'), PUB = path.join(ROOT, 'public', 'index.html');
 const STAMP = path.join(SRC, '.last-assembled.sha256');
@@ -72,14 +72,18 @@ function readApp(f) {
   const js = esbuild.transformSync(src.replace(/\r\n/g, '\n'), { loader: 'ts', legalComments: 'inline' }).code;
   return js.endsWith('\n') ? js : js + '\n';
 }
+/* The app's folder as seen from the top of the repository (18 Dec 2026: Sellora is Sellora/frontend, two levels down,
+ * so its folder name alone, "frontend", no longer says which app it is). */
+const APP_DIR = path.relative(path.join(__dirname, '..', '..'), ROOT).split(path.sep).join('/');
+const SELF = path.relative(path.join(__dirname, '..', '..'), __filename).split(path.sep).join('/');
 function banner(files) {
   const groups = [...new Set(files.map(groupOf))];
   return `<!-- ${'='.repeat(96)}
      GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the ${files.length} files of src/ joined into one page.
-     The real, grouped source: ${path.basename(ROOT)}/src/   (map and workflow: src/README.md)
+     The real, grouped source: ${APP_DIR}/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: ${groups.join(', ')}
-     Rebuild after editing src/:  node Replenish-App/tests/assemble.js${path.basename(ROOT) === 'Replenish-App' ? '' : ' --root ' + path.basename(ROOT)}
+     Rebuild after editing src/:  node ${SELF}${ROOT === path.join(__dirname, '..') ? '' : ' --root ' + APP_DIR}
      Inside the script below, every source file starts with a "FILE: src/app/..." comment, every group with "GROUP:".
      ${'='.repeat(96)} -->`;   // no newline after it: build-dist strips the comment, and the page must come out unchanged
 }

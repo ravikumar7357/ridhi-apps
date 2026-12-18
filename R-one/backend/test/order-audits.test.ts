@@ -20,7 +20,7 @@ const NOW = Date.UTC(2026, 10, 18, 6, 30);                  // Wed 18 Nov 2026 1
 
 /* ------------------------------------------------------------------ the .gs, run as written in a node:vm */
 
-const GS = join(import.meta.dirname, '..', '..', '..', 'Pricing-API');
+const GS = join(import.meta.dirname, '..', '..', '..', 'Sellora', 'backend');
 const F = { audits: join(GS, 'OrderAudits.gs'), code: join(GS, 'Code.gs'), research: join(GS, 'Research.gs'), weekly: join(GS, 'WeeklyPpc.gs') };
 const haveGs = Object.values(F).every(f => existsSync(f));
 const read = (f: string) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');

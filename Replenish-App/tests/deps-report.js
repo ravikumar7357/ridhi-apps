@@ -6,7 +6,7 @@
  *     imported variable — every one of these is a blocker),
  *   - how many statements run the moment the page loads (button wiring etc.), which would then run later.
  *
- *   node tests/deps-report.js [../Pricing-App]      → prints a table; writes src/deps.json
+ *   node tests/deps-report.js [../../Sellora/frontend]      → prints a table; writes src/deps.json
  *
  * Names are found with patterns on code whose comments and strings were removed by esbuild, so the counts are close
  * but not exact (a name inside a template literal's ${…} is seen; a name built from a string is not). */

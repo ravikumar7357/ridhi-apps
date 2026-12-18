@@ -27,7 +27,7 @@ Removed 1 Oct 2026 at Ravi's word: the hidden Shopify Orders + Adjustments code 
 
 ## Workflow
 
-1. Edit files in `src/` (`Replenish-App/tests/src_patch.py`: `Src('../../Pricing-App')` from that tests folder).
-2. `node ../Replenish-App/tests/assemble.js --root .` from this folder — writes `public/index.html`.
+1. Edit files in `src/` (`Replenish-App/tests/src_patch.py`: `Src('../../Sellora/frontend')` from that tests folder).
+2. `node ../../Replenish-App/tests/assemble.js --root .` from this folder — writes `public/index.html`.
 3. Load the page and read the console (Sellora has no test suite).
 4. `firebase deploy --only hosting` — its predeploy step refuses when `public/index.html` is not what `src/` makes.

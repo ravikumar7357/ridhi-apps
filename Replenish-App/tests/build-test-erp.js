@@ -2,7 +2,7 @@
  *
  *   node Replenish-App/tests/build-test-erp.js        → _site/  (GitHub Actions publishes it; see .github/workflows/test-erp.yml)
  *
- * It is the code on the dev branch, as it is: Replenish-App/public and Pricing-App/public are copied whole. Nothing in
+ * It is the code on the dev branch, as it is: Replenish-App/public and Sellora/frontend/public are copied whole. Nothing in
  * src/ or public/ is edited — only the copy in _site/ is changed, in four ways:
  *
  *   1. A "TEST ERP" label on every screen, with the commit it was built from, so nobody takes it for the real ERP.
@@ -818,7 +818,7 @@ fs.writeFileSync(path.join(OUT, 'uat', 'index.html'), `<!doctype html><html lang
 
 /* Sellora */
 {
-  const src = path.join(ROOT, 'Pricing-App', 'public'), dst = path.join(OUT, 'sellora');
+  const src = path.join(ROOT, 'Sellora', 'frontend', 'public'), dst = path.join(OUT, 'sellora');
   copyDir(src, dst, ['index.html']);
   let html = fs.readFileSync(path.join(src, 'index.html'), 'utf8');
   html = guardPage(html, 'Sellora');
@@ -845,7 +845,7 @@ if (TEST_SAVES) {
   const cfgM = fsrc.match(/const firebaseConfig = \{([\s\S]*?)\};/);
   if (!key || !cfgM) throw new Error('copier: the Firebase web settings were not found in the factory ERP');
   const cfg = '{' + cfgM[1].replace('apiKey: FB_KEY', 'apiKey: ' + JSON.stringify(key)) + '}';
-  const rules = fs.readFileSync(path.join(ROOT, 'Pricing-App', 'firestore.rules'), 'utf8');
+  const rules = fs.readFileSync(path.join(ROOT, 'Sellora', 'frontend', 'firestore.rules'), 'utf8');
   const colls = [...new Set([...rules.matchAll(/match\s+\/([A-Za-z_]+)\//g)].map(m => m[1]).filter(c => c !== 'databases'))].sort();
   if (colls.length < 20) throw new Error('copier: the collections were not read from firestore.rules');
   const OFTEN = ['repl', 'replrows', 'replslim', 'replslimrows', 'replshop', 'replshoprows', 'shopify_cache', 'shopify_cache_days'].filter(c => colls.includes(c));

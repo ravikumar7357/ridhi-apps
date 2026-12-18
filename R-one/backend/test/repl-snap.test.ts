@@ -183,7 +183,7 @@ test('only the order months that matter are read (from the month 15 months back)
 });
 
 /* ---------------- the .gs functions, run as written, against the port ---------------- */
-const GS = join(import.meta.dirname, '..', '..', '..', 'Pricing-API', 'ReplSnap.gs'), SBM = join(import.meta.dirname, '..', '..', '..', 'Pricing-API', 'SbMirror.gs');
+const GS = join(import.meta.dirname, '..', '..', '..', 'Sellora', 'backend', 'ReplSnap.gs'), SBM = join(import.meta.dirname, '..', '..', '..', 'Sellora', 'backend', 'SbMirror.gs');
 const haveGs = existsSync(GS) && existsSync(SBM);
 const cut = (src0: string, from: string, to: string) => { const src = src0.replace(/\r\n/g, '\n'); const i = src.indexOf(from); assert.ok(i >= 0, from); const j = src.indexOf(to, i); assert.ok(j > i, to); return src.slice(i, j); };
 

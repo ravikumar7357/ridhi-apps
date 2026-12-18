@@ -2,7 +2,7 @@
 const fs = require('fs'), https = require('https'), pathm = require('path');
 const FTL = 'C:/Users/ravik/AppData/Roaming/npm/node_modules/firebase-tools/lib/';
 const PROJ = 'price-research-48ff3';
-const src = fs.readFileSync('C:/AMAZON/Amazon Inventory/Pricing-App/firestore.rules', 'utf8');
+const src = fs.readFileSync('C:/AMAZON/Amazon Inventory/Sellora/frontend/firestore.rules', 'utf8');
 const DB = `/databases/(default)/documents`;
 const who = {
   vendor: { email: 'v@x.com', perms: { admin: false, repl: true, replTabs: ['vend'] } },

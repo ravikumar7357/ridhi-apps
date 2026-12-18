@@ -7,7 +7,7 @@
 const fs = require('fs'), path = require('path');
 const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n');
 const BR = rd('src/app/orders/board-report.js'), SB = rd('src/app/orders/shp-board.js'), AU = rd('src/app/core/auth.js');
-const AX = rd('src/app/core/access-design.js'), AXS = rd('../Pricing-App/src/app/core/access-design.js');
+const AX = rd('src/app/core/access-design.js'), AXS = rd('../Sellora/frontend/src/app/core/access-design.js');
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) { pass++; console.log('  PASS ' + n); } else { fail++; console.log('  FAIL ' + n + (d ? ' - ' + d : '')); } };
 

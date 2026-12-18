@@ -22,7 +22,7 @@ Production is never changed directly. Every change is made on `dev`, checked, re
 2. **Change only `src/`, never `public/` or `dist/`.** Rebuild the page after each change:
    ```
    node Replenish-App/tests/assemble.js
-   node Replenish-App/tests/assemble.js --root Pricing-App
+   node Replenish-App/tests/assemble.js --root Sellora/frontend
    ```
 
 3. **Commit small and often**, one idea per commit, with a message that says what changed and why.
@@ -50,9 +50,9 @@ Production is never changed directly. Every change is made on `dev`, checked, re
 7. **Release.** Open a pull request from `dev` into `main` titled with the date and what is in it. After it is merged,
    after 7 pm, deploy **from a computer, from `main` only**, exactly as before:
    - Replenish: `node Replenish-App/tests/build-dist.js`, then `firebase deploy --only hosting` in `Replenish-App/`
-   - Sellora: `firebase deploy --only hosting` in `Pricing-App/`
+   - Sellora: `firebase deploy --only hosting` in `Sellora/frontend/`
    - Apps Script: `clasp push -f`, then `clasp create-deployment -i <the existing deployment id>`
-   - Database rules: `node Pricing-App/rules/rules-tool.js deploy` (rolls itself back if any account gets a wrong answer)
+   - Database rules: `node Sellora/frontend/rules/rules-tool.js deploy` (rolls itself back if any account gets a wrong answer)
 
    Nothing on GitHub deploys the real ERP.
 
@@ -62,7 +62,7 @@ Production is never changed directly. Every change is made on `dev`, checked, re
 
 - **The app:** Firebase console → Hosting → release history → roll back to the previous release.
 - **Apps Script:** Deploy → Manage deployments → edit the deployment → choose the previous version.
-- **Database rules:** `node Pricing-App/rules/rules-tool.js rollback <the rules-before-… file it saved>`
+- **Database rules:** `node Sellora/frontend/rules/rules-tool.js rollback <the rules-before-… file it saved>`
 - **Data:** `restoreNode(day, path)` in Backup-Script, into the test database first.
 
 Then fix it on `dev` and release again. Never fix it by editing production directly.

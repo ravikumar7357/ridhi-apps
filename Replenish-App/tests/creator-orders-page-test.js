@@ -94,7 +94,7 @@ const run = js => vm.runInContext(js, ctx);
   const openSrc = SRC.slice(SRC.indexOf('function croOpen'), SRC.indexOf('async function croDelete'));
   ok(/\.\.\.\(a\.orderId \? \{\} : \{ onDelete: \(\) => croDelete\(o\.reference\), deleteAllowed: true/.test(openSrc), 'the order window offers Delete only when there is no Amazon order id');
   ok(/Creator Setu is NOT told\. To tell them, set the status to Cancelled instead\./.test(openSrc), 'a Creator Setu gift warns that Creator Setu is not told');
-  const rules = fs.readFileSync(path.join(__dirname, '..', '..', 'Pricing-App', 'firestore.rules'), 'utf8');
+  const rules = fs.readFileSync(path.join(__dirname, '..', '..', 'Sellora', 'frontend', 'firestore.rules'), 'utf8');
   const block = rules.slice(rules.indexOf('match /creatorOrders/{ref}'), rules.indexOf('match /creatorOrders/{ref}') + 900);
   ok(/allow delete: if canCreators\(\) && !\(\('amazon' in resource\.data\) && \('orderId' in resource\.data\.amazon\)\s+&& resource\.data\.amazon\.orderId != ''\);/.test(block), 'the Firestore rule allows delete only without an Amazon order id');
 

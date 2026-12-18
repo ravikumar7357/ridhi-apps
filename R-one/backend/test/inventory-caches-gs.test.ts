@@ -16,7 +16,7 @@ import type { Brand, OrderRow } from '../src/lib/inventory-store.ts';
 import { MemInventoryStore } from './support-inventory.ts';
 import { rng, type Rng } from './support-shopify.ts';
 
-const GS = join(import.meta.dirname, '..', '..', '..', 'Pricing-API');
+const GS = join(import.meta.dirname, '..', '..', '..', 'Sellora', 'backend');
 const FILES = ['Nightly.gs', 'WeeklyPpc.gs', 'Code.gs', 'Research.gs'];
 const haveGs = FILES.every(f => existsSync(join(GS, f)));
 const skip = haveGs ? false : 'the Pricing-API .gs files are not next to the Backend folder';

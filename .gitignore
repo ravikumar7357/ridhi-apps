@@ -9,8 +9,8 @@
 !/tools/
 !/.vscode/
 !/Replenish-App/
-!/Pricing-App/
-!/Pricing-API/
+# Sellora: its page (frontend/, was Pricing-App/) and its Apps Script (backend/, was Pricing-API/), since 18 Dec 2026
+!/Sellora/
 !/Repl-API/
 !/Repl-API-CPC/
 !/shared/
@@ -60,16 +60,16 @@ Replenish-App/dist/
 !/ERP-Hosting/
 # Lighter local builds (node Replenish-App/tests/build-dist-opt.js [app folder]); for trying out, never deployed
 Replenish-App/dist-opt/
-Pricing-App/dist-opt/
+Sellora/frontend/dist-opt/
 Replenish-App/src/.last-assembled.sha256
-Pricing-App/src/.last-assembled.sha256
+Sellora/frontend/src/.last-assembled.sha256
 Replenish-App/src/deps.json
-Pricing-App/src/deps.json
+Sellora/frontend/src/deps.json
 
 # Data pulled for one-off audits (9 Oct 2026): master database, order book and Amazon exports. Not code.
 /Replenish-App/tests/sku-audit/
 /Replenish-App/tests/probes/store-beyond.json
-/Pricing-App/tests/image-audit/*.csv
+/Sellora/frontend/tests/image-audit/*.csv
 
 # the test ERP build (GitHub Pages)
 _site/

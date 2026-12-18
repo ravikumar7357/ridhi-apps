@@ -3,7 +3,7 @@
  * pull request). */
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
-const DIRS = ['Pricing-API', 'Repl-API', 'Repl-API-CPC', 'Backup-Script'];
+const DIRS = ['Sellora/backend', 'Repl-API', 'Repl-API-CPC', 'Backup-Script'];
 let bad = 0, n = 0;
 for (const d of DIRS) {
   const dir = path.join(ROOT, d);
