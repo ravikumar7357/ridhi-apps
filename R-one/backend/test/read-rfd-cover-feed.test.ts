@@ -29,6 +29,7 @@ const desk = () => ({
     gdRow('b6', { txnType: 'RECEIVE_RFD', fabricType: 'RAYON 44', qty: 25, date: '2026-10-09' }),
     gdRow('b7', { txnType: 'RECEIVE_RFD', fabricType: 'Blank G', qty: 11, date: '2026-10-09' }),                    // pair with a blank rfd: stays under its own name
     gdRow('b8', { txnType: 'DAMAGE', fabricType: 'Rayon 44', qty: 2, date: '2026-10-10' }),                          // no state: PRINTED, so taken as not-greige
+    gdRow('b9', { txnType: 'ISSUE_TO_RFD', fabricType: GREIGE, qty: 400, openingOut: true, date: '2026-10-02' }),    // cloth already at the processor (17 Dec): greige side only, no RFD
   ]),
 });
 const ledger = () => ({
@@ -83,8 +84,10 @@ function pageSandbox(regsIn: Record<string, any>) {
   const gdSrc = src('flow/greige-desk.js'), fabSrc = src('inventory/fabric.js'), autoSrc = src('vendors/rfd/rfd-stock-auto.js'), dr = src('core/database-read.js');
   const dem = src('flow/flow-demand.js');
   /* the Greige Desk's own functions (inside GD) */
-  const G: any = vm.createContext({ console });
-  vm.runInContext([upto(gdSrc, 'var FAB_TXN_STATE = {', '};'), fn(gdSrc, 'function fabCounts(r)'), fn(gdSrc, 'function fabQty(r)'), fn(gdSrc, 'function fabState(r)'),
+  /* window: the page's "RFD to receive" switch (rtrOn) reads localStorage; nothing saved = on, as for everybody since 17 Dec */
+  const G: any = vm.createContext({ console, window: { localStorage: { getItem: () => null } } });
+  vm.runInContext([upto(gdSrc, 'var FAB_TXN_STATE = {', '};'), line(gdSrc, "var RTR_SWITCH_KEY = "), fn(gdSrc, 'function rtrOn()'), fn(gdSrc, 'function fabIsOpeningOut(r)'),
+    fn(gdSrc, 'function fabCounts(r)'), fn(gdSrc, 'function fabQty(r)'), fn(gdSrc, 'function fabState(r)'),
     fn(gdSrc, 'function fabRfdOfGreige(greige)'), fn(gdSrc, 'function fabLineOf(r)'), fn(gdSrc, 'function fabFlowRows(rows)'), fn(gdSrc, 'function fabLots(rows)'),
     fn(gdSrc, 'function gdRfdShelf(name)'), fn(gdSrc, 'function gdRfdOpened(name)'), fn(gdSrc, 'function gdFromStore(v)'),
     'function lmList(a) { return a.join(", "); } var FAB_SKIP = null; var DB = null; function fabRows() { return DB.fab; }'].join('\n'), G);
