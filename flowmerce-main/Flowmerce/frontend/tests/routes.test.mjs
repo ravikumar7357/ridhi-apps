@@ -19,7 +19,7 @@ test('the menu has exactly the agreed modules and pages, in order, with rarely u
     assert.deepEqual(NAV.map((e) => [e.label, e.kind === 'module' ? labels(e.items) : null, e.kind === 'module' ? labels(e.advanced) : null]), [
         ['Home', null, null],
         ['SEO & Blog', ['Overview', 'Blog pipeline', 'Content calendar', 'Publishing', 'Articles', 'Article scorecard'], ['Topics', 'Keywords', 'Search Console', 'GA4 traffic', 'Automation', 'Learning']],
-        ['Shipping', ['Overview', 'In production', 'Shipments', 'Hand checks'], ['Analytics']],
+        ['Shipping', ['Overview', 'In production', 'Shipments', 'Send to Amazon', 'Hand checks'], ['Analytics']],
         ['Conversion (CRO)', ['Overview', 'Action plan', 'Site health'], ['Alarms', 'Change log']],
         ['Ads', ['Today', 'Checks', 'Overview', 'Campaigns', 'Creatives', 'ABO → CBO', 'Audiences'], ['Diagnosis', 'Rules']],
         ['Creative Strategist', ['Insights', 'This week', 'Concepts', 'Video hooks', 'AI pack', 'Ad tags', 'Competitor ads', 'Product context', 'Video briefs', 'Static briefs', 'My creatives'], []],

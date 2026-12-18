@@ -252,12 +252,13 @@ def pages_off() -> list[str]:
         version_briefs_on,
     )
     from ..cro.config import checkout_why_on, competitors_on, team_tasks_on
-    from ..shipping.config import order_journey_on, production_page_on
+    from ..shipping.config import mcf_page_on, order_journey_on, production_page_on
     # One row per switch: the sidebar name and its reader, which only reads the environment. A new switched
     # page is one more row.
     switches = (
         ("shippingProduction", production_page_on),
         ("shippingJourney", order_journey_on),
+        ("shippingMcf", mcf_page_on),  # Send to Amazon (MCF), Dec 2026
         ("croCompetitors", competitors_on),
         ("creativeCompetitorAds", competitor_ads_on),
         ("creativeBriefs", version_briefs_on),  # Video and Static briefs (owner, 14 Dec 2026)

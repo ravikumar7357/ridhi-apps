@@ -1,5 +1,6 @@
-"""Asking Amazon's Selling Partner API for the sync jobs (MCF orders, FBA stock). READS ONLY:
-nothing here changes anything at Amazon.
+"""Asking Amazon's Selling Partner API for the sync jobs (MCF orders, FBA stock). The sync jobs
+only READ (`get`). `post` has one caller: Shipping > Send to Amazon (shipping/mcf_send.py), which
+previews and creates MCF orders behind the SHIPPING_MCF_SEND switch and an admin's confirm.
 
 Login: each store's Login-with-Amazon keys, AMAZON_RBP_CLIENT_ID / _CLIENT_SECRET / _REFRESH_TOKEN
 for Ridhi and AMAZON_CPC_... for Cotton Print Club. The Firebase backend kept the same keys as
@@ -96,15 +97,27 @@ class SellingPartner:
 
     def get(self, what: str, path: str, query: dict[str, str] | None = None) -> dict[str, Any]:
         """One GET's JSON answer, keeping GAP_SECONDS after this store's previous call."""
+        headers = self._headers()
+        answer = self._send(what, "GET", SP_HOST + path, params=query or {}, headers=headers)
+        return json_body(what, answer)
+
+    def post(self, what: str, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        """One POST's JSON answer (an empty dict when Amazon answers with no body). Asked again
+        like `get`, so only for calls that are safe to repeat: an MCF preview, or an MCF create
+        with a fixed order id (Amazon refuses the second copy as a duplicate)."""
+        headers = {**self._headers(), "Content-Type": "application/json"}
+        answer = self._send(what, "POST", SP_HOST + path, json=body, headers=headers)
+        return json_body(what, answer)
+
+    def _headers(self) -> dict[str, str]:
+        """Waits GAP_SECONDS after this store's previous call, then the call's login headers."""
         wait = self._last + GAP_SECONDS - self._clock()
         if wait > 0:
             self._sleep(wait)
         self._last = self._clock()
         token = self._token()
         self.calls += 1
-        headers = {"x-amz-access-token": token, "Accept": "application/json"}
-        answer = self._send(what, "GET", SP_HOST + path, params=query or {}, headers=headers)
-        return json_body(what, answer)
+        return {"x-amz-access-token": token, "Accept": "application/json"}
 
     def _token(self) -> str:
         """An access token, kept until TOKEN_SPARE_SECONDS before it runs out."""
