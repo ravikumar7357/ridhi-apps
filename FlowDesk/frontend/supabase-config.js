@@ -14,3 +14,5 @@ window.WORKSPACES = [
   {id:"cpc-production", admin:"CPC Admin", team:["CPC Admin","CPC Person 2"]},
   {id:"cpc-staging", admin:"CPC Admin", team:["CPC Admin","CPC Person 2"]}
 ];
+// Teams shown in the Team workload table and the Team field on each ticket.
+window.TEAMS = ["ERP team","Sellora team","Flowmerce team"];
