@@ -1,5 +1,5 @@
 # THE ERP PAGES ON THE DIGITALOCEAN DROPLET (beside Firebase Hosting, not instead of it).
-# Frontend = Replenish-App/ (kept under that name), backend = Backend/. Both are served from one address,
+# Frontend = Replenish-App/ (kept under that name), backend = R-one/backend/. Both are served from one address,
 # https://erp.ridhiblockprint.info/ (the pages) and /backend/ (the backend). See ERP-Hosting/README.md.
 #
 # STARTED BY HAND ONLY (Run workflow on main), so it never runs by itself and never touches the live Firebase release.

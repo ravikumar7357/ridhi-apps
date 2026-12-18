@@ -18,11 +18,12 @@
 !/.github/
 !/meera-router/
 !/meera/
-# Sellora's own backend was here (Ravi, 21 Nov 2026). It is now Backend/src/mis, 7 Dec 2026.
+# Sellora's own backend was here (Ravi, 21 Nov 2026). It is now R-one/backend/src/mis, 7 Dec 2026.
 # Flowmerce's sync backend (Firebase Functions → Supabase schema flowmerce), Ravi 24 Nov 2026
 !/Flowmerce-Sync/
-# R-one's own backend, replacing Apps Script one job at a time (Firebase Functions → Supabase schema backend), 24 Nov 2026
-!/Backend/
+# R-one's own backend, replacing Apps Script one job at a time (Supabase schema backend), 24 Nov 2026.
+# Was Backend/; since 18 Dec 2026 it is R-one/backend/ (used by the ERP, Sellora and MIS, so it has its own top folder).
+!/R-one/
 # The Flowmerce app (Flowmerce Main folder), 1 Dec 2026
 !/flowmerce-main/
 
