@@ -536,6 +536,9 @@ async function flowChallanWrite(ch, v, how) {
   if (how.fromCutNos) ch.fromCutNos = how.fromCutNos;
   const tooMuch = flowClothOver(ch.lines || []);
   if (tooMuch) return wpRefuse(tooMuch);
+  /* only for orders on a sales order and on this printer's list (flow-challan-guard.js) */
+  const unordered = typeof flowChGuard === 'function' ? await flowChGuard(ch, v.code, how) : '';
+  if (unordered) return wpRefuse(unordered);
   if (how.fromPrinterStock) ch.fromPrinterStock = true;
   /* a number reserved by the caller (the held challan, whose fabric at the printer was set aside under that number) is used as it is */
   let no = how.reservedNo || await flowServerNo(flowChallanNo(ch.date, how.isTest)); ch.no = no;   // the number comes from the server counter (27 Nov), the same format; the local number if the server does not answer

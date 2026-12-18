@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 235 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 236 files of src/ joined into one page.
      The real, grouped source: Replenish-App/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, replenishment, masters, production, vendors, orders, shopify, flow, dashboard, people-pay, inventory, reports, shared, meera
@@ -39176,6 +39176,9 @@ async function flowChallanWrite(ch, v, how) {
   if (how.fromCutNos) ch.fromCutNos = how.fromCutNos;
   const tooMuch = flowClothOver(ch.lines || []);
   if (tooMuch) return wpRefuse(tooMuch);
+  /* only for orders on a sales order and on this printer's list (flow-challan-guard.js) */
+  const unordered = typeof flowChGuard === 'function' ? await flowChGuard(ch, v.code, how) : '';
+  if (unordered) return wpRefuse(unordered);
   if (how.fromPrinterStock) ch.fromPrinterStock = true;
   /* a number reserved by the caller (the held challan, whose fabric at the printer was set aside under that number) is used as it is */
   let no = how.reservedNo || await flowServerNo(flowChallanNo(ch.date, how.isTest)); ch.no = no;   // the number comes from the server counter (27 Nov), the same format; the local number if the server does not answer
@@ -42524,6 +42527,92 @@ function flowDocsHtml(x) {
       : `<b style="color:var(--ink,#1c2033)">${esc(e.no)}</b>`)
     + (!one && e.who ? ` → ${esc(e.who)}` : '') + '</div>').join('')
     + (one ? `<div>Printer: ${esc(whos[0])}</div>` : '') + '</div>';
+}
+/* ============================== FILE: src/app/flow/flow-challan-guard.js ============================== */
+/* ================= CLOTH GOES ONLY WHERE AN ORDER SAYS WHAT TO PRINT ================= *
+ *
+ * Ravi, 18 Dec: "the printer order and challan only should be made of the orders that are in the sales order, it's wrong how
+ * can it be sent". Cloth had reached printers with nothing on their list to print it for: on 1 Dec RFD-202612-001 went to
+ * RBP-Bagru and that evening a clean-up deleted 13 of its lines' orders; on 12 Dec four Choudhary orders were deleted after
+ * their cloth had gone.
+ *
+ * Before any RFD challan is saved (flowChallanWrite: the Demand window, the Send to printer card and Cut to size all come
+ * there), every line must
+ *   1. be on its sales order: the same order number and SKU (case, spaces and dashes ignored, so RTC-165 = RTC165), the order
+ *      not cancelled;
+ *   2. have an open line on a vendor order at that same printer: the printer's own list says what to print on that cloth.
+ *
+ * Errors: this fails loudly. One line that does not pass stops the whole challan, and the words name the order, the SKU and
+ * who puts it right. If the sales orders or the printer's orders cannot be read, nothing is sent: cloth is stock, so the
+ * check never guesses. A test order's challan is not checked (its orders are made up).
+ * Behind the switch chGuard (this PC, default off): switched off, challans are made exactly as before.
+ */
+const flowChGuardOn = () => { try { return localStorage.getItem('chGuard') === '1'; } catch (e) { return false; } };
+const FLOW_CH_GUARD_SHOWN = 6;   // lines named in the refusal; the rest are counted
+
+/** '' when every line of the challan may go to printer `code`, else the refusal in words. Reads each sales order once and the
+ *  printer's orders fresh, so an order deleted a minute ago is not trusted. */
+async function flowChGuard(ch, code, how) {
+  if (!flowChGuardOn() || (how && how.isTest)) return '';
+  const lines = (ch.lines || []).filter(Boolean), who = (ch.vendor && ch.vendor.name) || code;
+  let sales, orders;
+  try { [sales, orders] = await Promise.all([flowChSalesOf(lines), ptGetFresh('pt_vendorOrders/' + code)]); }
+  catch (e) { return `Could not check the sales orders and ${who}'s orders (${(e && e.message) || e}) — nothing was sent. Try again.`; }
+  return flowChGuardWords(flowChGuardMisses(lines, sales, ptList(orders || {})), who);
+}
+
+/** The lines that may not go: [{ orderNo, sku, why: 'sales' | 'sku' | 'printer' }]. Plain: the records are handed in. */
+function flowChGuardMisses(lines, salesByOrder, printerOrders) {
+  const open = flowChOpenKeys(printerOrders);
+  return lines.map(l => {
+    const orderNo = flowChOrderOf(l), sku = String(l.sku || '');
+    const so = salesByOrder[orderNo];
+    if (!so || /cancel/i.test(String(so.status || ''))) return { orderNo, sku, why: 'sales' };
+    if (!flowChOnSalesOrder(so, sku)) return { orderNo, sku, why: 'sku' };
+    if (!open.has(l.ruffleOnly ? l.key + FLOW_RUF : l.key)) return { orderNo, sku, why: 'printer' };
+    return null;
+  }).filter(Boolean);
+}
+
+/** One read per sales order on the challan: { orderNo: sales order or null }. */
+async function flowChSalesOf(lines) {
+  const nos = [...new Set(lines.map(flowChOrderOf).filter(Boolean))];
+  const got = await Promise.all(nos.map(no => ptGet('pt_salesOrders/' + no)));
+  return Object.fromEntries(nos.map((no, i) => [no, got[i] || null]));
+}
+
+/** The order a challan line is for: its own, else the order part of its key ("<order>__<sku>"). */
+const flowChOrderOf = l => String(l.orderNo || String(l.key || '').split('__')[0] || '').trim();
+
+/** The same SKU, the way people write it: case, spaces and dashes do not count. */
+const flowChSameSku = s => String(s || '').toUpperCase().replace(/[\s-]/g, '');
+const flowChOnSalesOrder = (so, sku) => ptList(so.lines || []).some(x => x && flowChSameSku(x.sku) === flowChSameSku(sku));
+
+/** Every order line a printer still has open (order and line not cancelled), as flow keys — a ruffle part as <key>~ruffle. */
+function flowChOpenKeys(printerOrders) {
+  const keys = new Set();
+  (printerOrders || []).forEach(o => {
+    if (!o || o.status === 'Cancelled') return;
+    ptList(o.lines || []).forEach(l => { if (l && !l.cancelled) flowVoLineKeys(l).forEach(k => keys.add(k)); });
+  });
+  return keys;
+}
+
+/** The flow keys one vendor order line stands for: each part of its flowPart ("<key>|<what>+…"), and its flowKey. */
+function flowVoLineKeys(l) {
+  const parts = String((l && l.flowPart) || '').split('+').filter(Boolean).map(flowVoPartKey);
+  return l && l.flowKey ? parts.concat([l.flowKey]) : parts;
+}
+
+/** The refusal: each line that cannot go and who puts it right; '' when none. */
+function flowChGuardWords(misses, who) {
+  if (!misses.length) return '';
+  const say = m => `${m.orderNo} ${m.sku}: ${m.why === 'sales' ? 'no sales order — raise it first'
+    : m.why === 'sku' ? 'this SKU is not on its sales order — put the right SKU on the sales order or the Order Book first'
+      : `${who} has no open order for it — PPC makes the print order first`}`;
+  const more = misses.length - FLOW_CH_GUARD_SHOWN;
+  return `Not sent — cloth goes only for orders on a sales order and on ${who}'s list. `
+    + misses.slice(0, FLOW_CH_GUARD_SHOWN).map(say).join(' · ') + (more > 0 ? ` · and ${nf(more)} more line(s)` : '');
 }
 /* ============================== FILE: src/app/flow/flow-vendor.js ============================== */
 /* ================= PRODUCTION FLOW · WHAT THE PRINTER SEES =================
@@ -59156,18 +59245,54 @@ function renderVoCards(rows) {
 /** Every delivery recorded against an order — what a delete would destroy. */
 const voDeliveredCount = o => voLines(o).reduce((n, l) => n + voDels(l).length, 0);
 
+/* NOTHING THAT HAS MOVED IS DELETED (Ravi, 18 Dec): on 12 Dec four Choudhary orders were deleted after their cloth had gone on
+ * challans and the printer had put the goods under Vendor sent; the cloth then sat at the printer with nothing on his list. A
+ * vendor order is deleted only while nothing has happened on it: no delivery, no cloth sent for it on a challan, nothing the
+ * printer recorded as sent, nothing rejected. Otherwise Cancel is the answer — it stops the order counting and keeps what moved.
+ * Errors: a refusal says why in words. The delete reads the order fresh and deletes only if it has not changed since that read
+ * (ptCas), so a printer recording Vendor sent at the same moment stops it. The order is first copied to the recycle bin
+ * (auditTrash, as ptDelete does) and the delete itself writes the history line (ptCas), so every delete can be traced and undone. */
+/** Why this order may not be deleted, in words ('' when it may). */
+function voDeleteBlocker(o) {
+  const dels = voDeliveredCount(o);
+  if (dels) return `${nf(dels)} delivery(ies) are recorded against it`;
+  const challan = voClothChallanOf(o);
+  if (challan) return `cloth has gone to the printer for it on challan ${challan}`;
+  if (Object.values(o.vSent || {}).some(x => x && !x.removed)) return 'the printer has recorded goods as sent on it';
+  if (Object.values(o.vRej || {}).some(Boolean)) return 'goods from it have been rejected';
+  return '';
+}
+/** The challan that took cloth for one of this order's lines: its number, '' when none (or the challans are not read here). */
+function voClothChallanOf(o) {
+  if (o.flowProg && +o.flowProg.given > 0) return ((o.flowProg.challans || [])[0] || {}).no || 'an RFD challan';
+  if (typeof flowChIndex !== 'function' || typeof flowVoLineKeys !== 'function' || typeof FLOW === 'undefined' || !FLOW || !FLOW.ch) return '';
+  const index = flowChIndex(), hit = voLines(o).flatMap(flowVoLineKeys).find(k => index[k]);
+  return hit ? index[hit].no : '';
+}
+/** The refusal for one order, ready to show. */
+const voDeleteRefusal = (o, why) => `${o.orderNo || o.id} cannot be deleted: ${why}. Cancel it instead — that stops it counting and keeps what moved.`;
+
+/** Deletes one order if nothing has moved on it since a fresh read. '' when deleted, else why not. */
+async function voDeleteOne(code, id) {
+  const path = 'pt_vendorOrders/' + code + '/' + id;
+  const now = await ptGetFresh(path);
+  if (!now) return 'That order is gone — press Refresh.';
+  const why = voDeleteBlocker(now);
+  if (why) return voDeleteRefusal(Object.assign({ id }, now), why);
+  if (typeof auditTrash === 'function') await auditTrash([path], 'vendor order deleted');
+  if (await ptCas(path, now, null) === 'changed') return `${now.orderNo || id} changed just now — press Refresh and look again.`;
+  return '';
+}
+
 async function voDelete(key) {
   if (!ME.admin) return 'Only an admin can delete a vendor order.';
   const cut = String(key).indexOf('/');
   const code = String(key).slice(0, cut), id = String(key).slice(cut + 1);
   const o = (VO.rows || []).find(x => x.vendorCode === code && x.id === id); if (!o) return 'That order is gone.';
-  const dels = voDeliveredCount(o);
-  if (dels) {
-    return `${o.orderNo || id} has ${nf(dels)} delivery(ies) recorded against it. Deleting it would take `
-      + 'those out of the receiving logbook as well. Cancel it instead — that stops it counting and keeps '
-      + 'what the printer actually sent.';
-  }
-  await ptDelete('pt_vendorOrders/' + code + '/' + id);
+  const why = voDeleteBlocker(o);
+  if (why) return voDeleteRefusal(o, why);
+  const err = await voDeleteOne(code, id);
+  if (err) return err;
   VO.rows = (VO.rows || []).filter(x => !(x.id === id && x.vendorCode === code));
   VO_PICKED.delete(key);
   renderVo();
@@ -59183,33 +59308,34 @@ async function voDeletePicked() {
     const c = k.indexOf('/');
     return (VO.rows || []).find(x => x.vendorCode === k.slice(0, c) && x.id === k.slice(c + 1));
   }).filter(Boolean);
-  const held = rows.filter(o => voDeliveredCount(o) > 0);
-  const free = rows.filter(o => voDeliveredCount(o) === 0);
+  const held = rows.filter(o => voDeleteBlocker(o));
+  const free = rows.filter(o => !voDeleteBlocker(o));
 
   if (!free.length) {
     $('voMsg').className = 'err';
-    $('voMsg').textContent = `None of the ${nf(rows.length)} ticked order(s) can be deleted — every one has `
-      + 'deliveries recorded against it. Cancel them instead; that keeps what the printer sent.';
+    $('voMsg').textContent = `None of the ${nf(rows.length)} ticked order(s) can be deleted — on every one something has `
+      + 'moved (deliveries, cloth sent, goods sent or rejected). Cancel them instead; that keeps what moved.';
     return;
   }
   /* Said before it happens, and it names what is being kept as well as what is going. */
   if (!confirm(`Delete ${nf(free.length)} vendor order(s)?\n\n`
     + 'They disappear from this list and from the printer\'s portal. This cannot be undone.\n\n'
-    + (held.length ? `${held.length} of the ticked order(s) will be LEFT ALONE because deliveries have been `
-      + 'recorded against them: ' + held.map(o => o.orderNo || o.id).slice(0, 5).join(', ') + '.' : ''))) return;
+    + (held.length ? `${held.length} of the ticked order(s) will be LEFT ALONE because something has moved on them: `
+      + held.map(o => o.orderNo || o.id).slice(0, 5).join(', ') + '.' : ''))) return;
 
-  const patch = {};
-  free.forEach(o => { patch['pt_vendorOrders/' + o.vendorCode + '/' + o.id] = null; });
-  try { await ptPatch(patch); }
-  catch (e) { $('voMsg').className = 'err'; $('voMsg').textContent = 'Not deleted: ' + (e.message || e); return; }
-  const gone = new Set(free.map(o => o.vendorCode + '/' + o.id));
+  const refused = [], gone = new Set();
+  for (const o of free) {
+    let err = '';
+    try { err = await voDeleteOne(o.vendorCode, o.id); } catch (e) { err = `${o.orderNo || o.id}: not deleted (${e.message || e})`; }
+    if (err) refused.push(err); else gone.add(o.vendorCode + '/' + o.id);
+  }
   VO.rows = (VO.rows || []).filter(x => !gone.has(x.vendorCode + '/' + x.id));
   VO_PICKED = new Set();
   renderVo();
-  $('voMsg').className = held.length ? 'err' : 'muted';
-  $('voMsg').textContent = `${nf(free.length)} order(s) deleted.`
-    + (held.length ? ` ${nf(held.length)} were kept because deliveries are recorded against them: `
-      + held.map(o => o.orderNo || o.id).join(', ') + '.' : '');
+  $('voMsg').className = held.length || refused.length ? 'err' : 'muted';
+  $('voMsg').textContent = `${nf(gone.size)} order(s) deleted.`
+    + (held.length ? ` ${nf(held.length)} were kept because something has moved on them: ` + held.map(o => o.orderNo || o.id).join(', ') + '.' : '')
+    + (refused.length ? ' ' + refused.join(' ') : '');
 }
 
 /* ============================== FILE: src/app/vendors/orders/history.js ============================== */
@@ -60042,7 +60168,7 @@ function voOpen(key) {
   const s = voSummary(o), run = voRunning(o), u = voUnit(o);
   const lines = voLines(o).slice(0, 500);
   const editable = !!ME.admin && o.status !== 'Cancelled';
-  const dels = voDeliveredCount(o);
+  const stopDelete = voDeleteBlocker(o);
   /* The dialog's own copy of which lines are cancelled, so a row can be toggled and redrawn without
    * a checkbox to lose. Seeded from the order as it stands. */
   VOE = { key: o.vendorCode + '/' + o.id, lines: null,
@@ -60087,11 +60213,11 @@ function voOpen(key) {
       .concat([{ key: 'notes', label: 'Notes for this order', value: o.notes || '', span: true }]) : [],
     onSave: editable ? voEditSave : null,
     saveLabel: 'Save changes',
-    /* Delete is offered only where it destroys nothing: an order that has taken a delivery keeps the
-     * receiving logbook honest, and Cancel is the right answer for it. */
-    onDelete: (ME.admin && !dels) ? (async () => {
+    /* Delete is offered only where nothing has moved yet (voDeleteBlocker): an order with a delivery, cloth sent on a challan,
+     * goods the printer sent or goods rejected keeps its record, and Cancel is the right answer for it. */
+    onDelete: (ME.admin && !stopDelete) ? (async () => {
       if (!confirm('Delete ' + (o.orderNo || o.id) + '?\n\nIt disappears from this list and from the '
-        + 'printer\'s portal. Nothing has been delivered against it, so no receiving history is lost. '
+        + 'printer\'s portal. Nothing has moved on it yet, so no history is lost. '
         + 'This cannot be undone.')) return 'stay';
       const err = await voDelete(o.vendorCode + '/' + o.id);
       if (err) return err;
@@ -60099,9 +60225,8 @@ function voOpen(key) {
       $('voMsg').textContent = (o.orderNo || o.id) + ' deleted.';
       return '';
     }) : null,
-    adminNote: dels
-      ? `${nf(dels)} delivery(ies) are recorded against this order, so it cannot be deleted — that would `
-        + 'take them out of the receiving logbook too. Cancel it instead.'
+    adminNote: stopDelete
+      ? `This order cannot be deleted: ${stopDelete}. Cancel it instead — that keeps what moved.`
       : 'Changing a quantity changes what the printer sees in their own portal.',
   });
   /* A line is cancelled or restored in place: the flag lives in VOE.cancel and the table is redrawn,
@@ -66686,7 +66811,9 @@ let PCL_LIST_SHOWN = false;   // the tests switch the old list back on to check 
 function pclSection(q) {
   if (!VP.code) return '';
   if (PCL.code !== VP.code) { pclLoad(VP.code); return ''; }
-  return pclOldList(q) + pclOrphanBlock();
+  /* Cloth for an order not on this printer's list is not shown to him (Ravi, 18 Dec): he sees only cloth for his own orders,
+   * under each order. Such cloth is stopped at the challan instead (flow-challan-guard.js). */
+  return pclOldList(q);
 }
 function pclOldList(q) {
   if (!PCL_LIST_SHOWN) return '';
@@ -66777,33 +66904,6 @@ function pclLineHtml(o, l) {
 const pclLineNote = (o, l) => (flowClothLinesOn() ? pclLineHtml(o, l) : '');
 /** The printer has recorded printed goods as sent on this order line (printer side: its own batches, vpVsOf). Only with the line switch. */
 const pclPrinterSent = (o, l) => flowClothLinesOn() && typeof vpVsOf === 'function' && typeof vpVsSum === 'function' && vpVsSum(vpVsOf(o, l)) > 0;
-/* CLOTH SENT FOR ORDERS NOT ON YOUR LIST (Ravi, 17 Dec): a copy can carry cloth for an order that has no Vendor Order line for this
- * printer, so no order row exists to hold "Cloth received". Those lines are listed here, each with its own button. Only with the
- * line switch (flowClothLinesOn); nothing shows when every line has its order. */
-function pclOrphans() {
-  if (!flowClothLinesOn() || !PCL.rows || !VP.rows) return [];
-  const known = new Set();
-  VP.rows.forEach(o => voLines(o).forEach(l => pclLineKeys(l).forEach(k => known.add(k))));
-  const out = [];
-  PCL.rows.forEach(c => {
-    if (c.cancelled || c.kind !== 'cloth') return;
-    (c.lines || []).forEach(l => { const key = flowKey(l.orderNo, l.sku); if (!known.has(key) && !flowClothArrived(c, key)) out.push({ c, l, key }); });
-  });
-  return out;
-}
-function pclOrphanBlock() {
-  const rows = pclOrphans();
-  if (!rows.length) return '';
-  const may = pclMayReceive();
-  return `<div class="card" style="padding:12px 14px;margin-bottom:12px"><div style="font-weight:700;margin-bottom:6px">Cloth sent to you, no order on your list`
-    + ` <span class="muted" style="font-weight:400;font-size:12px">· press Cloth received when it reaches you</span></div>`
-    + `<div class="ff-grid"><table class="xl" style="width:100%"><thead><tr><th style="text-align:left">Our order</th><th style="text-align:left">SKU</th><th>Sent</th>`
-    + `<th style="text-align:left">Challan</th><th></th></tr></thead><tbody>`
-    + rows.map(({ c, l, key }) => `<tr><td style="text-align:left" class="mono">${esc(l.orderNo || '')}</td><td style="text-align:left" class="mono">${esc(l.sku || '')}</td>`
-      + `<td class="num">${pclSentTxt({ lines: [l], metres: l.metres })}</td><td style="text-align:left"><b class="mono">${esc(c.no)}</b><div class="muted" style="font-size:11.5px">${esc(c.date || '')}</div></td>`
-      + `<td>${may ? pclRecvButton(c, [key]) : ''}</td></tr>`).join('')
-    + '</tbody></table></div></div>';
-}
 /** The printer's own sign-in only — not an admin looking at the portal as that printer (8 Dec: only the printer knows whether the
  *  cloth has actually reached them). "Only the printer marks cloth received" below is said to anyone else, admin included. */
 const pclMayReceive = () => !!(typeof NAV_IS_VENDOR !== 'undefined' && NAV_IS_VENDOR);

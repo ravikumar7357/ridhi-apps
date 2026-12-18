@@ -811,7 +811,7 @@ function voOpen(key) {
   const s = voSummary(o), run = voRunning(o), u = voUnit(o);
   const lines = voLines(o).slice(0, 500);
   const editable = !!ME.admin && o.status !== 'Cancelled';
-  const dels = voDeliveredCount(o);
+  const stopDelete = voDeleteBlocker(o);
   /* The dialog's own copy of which lines are cancelled, so a row can be toggled and redrawn without
    * a checkbox to lose. Seeded from the order as it stands. */
   VOE = { key: o.vendorCode + '/' + o.id, lines: null,
@@ -856,11 +856,11 @@ function voOpen(key) {
       .concat([{ key: 'notes', label: 'Notes for this order', value: o.notes || '', span: true }]) : [],
     onSave: editable ? voEditSave : null,
     saveLabel: 'Save changes',
-    /* Delete is offered only where it destroys nothing: an order that has taken a delivery keeps the
-     * receiving logbook honest, and Cancel is the right answer for it. */
-    onDelete: (ME.admin && !dels) ? (async () => {
+    /* Delete is offered only where nothing has moved yet (voDeleteBlocker): an order with a delivery, cloth sent on a challan,
+     * goods the printer sent or goods rejected keeps its record, and Cancel is the right answer for it. */
+    onDelete: (ME.admin && !stopDelete) ? (async () => {
       if (!confirm('Delete ' + (o.orderNo || o.id) + '?\n\nIt disappears from this list and from the '
-        + 'printer\'s portal. Nothing has been delivered against it, so no receiving history is lost. '
+        + 'printer\'s portal. Nothing has moved on it yet, so no history is lost. '
         + 'This cannot be undone.')) return 'stay';
       const err = await voDelete(o.vendorCode + '/' + o.id);
       if (err) return err;
@@ -868,9 +868,8 @@ function voOpen(key) {
       $('voMsg').textContent = (o.orderNo || o.id) + ' deleted.';
       return '';
     }) : null,
-    adminNote: dels
-      ? `${nf(dels)} delivery(ies) are recorded against this order, so it cannot be deleted — that would `
-        + 'take them out of the receiving logbook too. Cancel it instead.'
+    adminNote: stopDelete
+      ? `This order cannot be deleted: ${stopDelete}. Cancel it instead — that keeps what moved.`
       : 'Changing a quantity changes what the printer sees in their own portal.',
   });
   /* A line is cancelled or restored in place: the flag lives in VOE.cancel and the table is redrawn,

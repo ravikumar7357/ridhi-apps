@@ -88,6 +88,7 @@ flow/flow-cutpiece.js
 flow/flow-test-order.js
 flow/flow-receive.js
 flow/flow-printorder.js
+flow/flow-challan-guard.js
 flow/flow-vendor.js
 flow/flow-edit.js
 flow/flow-back.js
