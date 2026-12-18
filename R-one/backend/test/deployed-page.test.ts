@@ -1,20 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { livePageSource, livePageHttp, livePageHttpSource } from '../src/erp/deployed-page.ts';
+import { livePageSource, livePageHttp, livePageHttpSource, PAGES } from '../src/erp/deployed-page.ts';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const SHA_C = 'c'.repeat(40), SHA_T = 't0'.repeat(20).replace(/t/g, 'a');
 const PAGE_HTML = '<html><script type="module">' + 'x'.repeat(120_000) + '</script></html>';
-function fakeGitHub(o: { annotated?: boolean; page?: string; down?: boolean } = {}) {
+function fakeGitHub(o: { annotated?: boolean; page?: string; down?: boolean; at?: string; rawStatus?: number } = {}) {
   const seen: string[] = [];
   const f = (async (url: string) => {
     seen.push(url);
     if (o.down) return new Response('no', { status: 503 });
     if (url.endsWith('/git/ref/tags/live-site')) return Response.json({ object: o.annotated ? { sha: SHA_T, type: 'tag' } : { sha: SHA_C, type: 'commit' } });
     if (url.endsWith('/git/tags/' + SHA_T)) return Response.json({ object: { sha: SHA_C, type: 'commit' } });
-    if (url.includes('raw.githubusercontent.com') && url.includes(SHA_C)) return new Response(o.page ?? PAGE_HTML);
+    if (url.includes('raw.githubusercontent.com') && url.includes(SHA_C) && o.rawStatus) return new Response('x', { status: o.rawStatus });
+    if (url.includes('raw.githubusercontent.com') && url.includes(SHA_C) && (!o.at || url.endsWith('/' + o.at))) return new Response(o.page ?? PAGE_HTML);
     return new Response('?', { status: 404 });
   }) as unknown as typeof fetch;
   return { f, seen };
@@ -30,6 +31,19 @@ test('over HTTPS: the live-site tag (plain or annotated) gives the commit, and t
     await livePageHttp(dir, { fetch: gh.f });
     assert.equal(gh.seen.filter(u => u.includes('raw.')).length, before, 'an unchanged release is not downloaded again');
   }
+});
+
+test('over HTTPS: the page is found before and after the ERP folder move (18 Dec)', async () => {
+  assert.deepEqual([...PAGES], ['ERP/frontend/app/public/index.html', 'Replenish-App/public/index.html']);
+  for (const at of PAGES) {
+    const gh = fakeGitHub({ at }), p = await livePageHttp(mkdtempSync(join(tmpdir(), 'pg-')), { fetch: gh.f });
+    assert.equal(readFileSync(p.path, 'utf8'), PAGE_HTML, at);
+    assert.ok(gh.seen.some(u => u.endsWith('/' + at)), at);
+  }
+  // at neither place: says so with both places named
+  await assert.rejects(livePageHttp(mkdtempSync(join(tmpdir(), 'pg-')), { fetch: fakeGitHub({ at: 'elsewhere/index.html' }).f }), /404.*ERP\/frontend\/app.*Replenish-App/);
+  // a failure that is not "not here" (GitHub down for the file) is reported, not skipped over to the old place
+  await assert.rejects(livePageHttp(mkdtempSync(join(tmpdir(), 'pg-')), { fetch: fakeGitHub({ rawStatus: 500 }).f }), /500 for ERP\/frontend\/app/);
 });
 
 test('over HTTPS: a page that does not look like the ERP is refused', async () => {
