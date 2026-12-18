@@ -1,4 +1,4 @@
-# CREATOR SETU CHECKS (7 Dec 2026). On every pull request that touches Creator-Setu/ (or these workflows) and every such push to
+# CREATOR SETU CHECKS (7 Dec 2026). On every pull request that touches Setu/app/ (or these workflows) and every such push to
 # dev: lint, the type check, the tests and the build under /setu, all blocking. The Droplet deploy (setu-droplet.yml) runs this
 # same file first on main and builds nothing unless it passes.
 #
@@ -9,10 +9,10 @@ name: Creator Setu — checks
 
 on:
   pull_request:
-    paths: ['Creator-Setu/**', '.github/workflows/setu-checks.yml', '.github/workflows/setu-droplet.yml']
+    paths: ['Setu/app/**', '.github/workflows/setu-checks.yml', '.github/workflows/setu-droplet.yml']
   push:
     branches: [dev]
-    paths: ['Creator-Setu/**', '.github/workflows/setu-checks.yml', '.github/workflows/setu-droplet.yml']
+    paths: ['Setu/app/**', '.github/workflows/setu-checks.yml', '.github/workflows/setu-droplet.yml']
   workflow_call:
   workflow_dispatch:
 
@@ -26,17 +26,17 @@ jobs:
     timeout-minutes: 20
     defaults:
       run:
-        working-directory: Creator-Setu
+        working-directory: Setu/app
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with:
-          package_json_file: Creator-Setu/package.json   # the pnpm version in "packageManager", as in the Dockerfile
+          package_json_file: Setu/app/package.json   # the pnpm version in "packageManager", as in the Dockerfile
       - uses: actions/setup-node@v4
         with:
           node-version: 22   # as in the Dockerfile and on Netlify
           cache: pnpm
-          cache-dependency-path: Creator-Setu/pnpm-lock.yaml
+          cache-dependency-path: Setu/app/pnpm-lock.yaml
       - name: Install (exactly what pnpm-lock.yaml specifies)
         run: pnpm install --frozen-lockfile
       - name: Database client
@@ -48,7 +48,7 @@ jobs:
       - name: Tests (no network, no real keys)
         run: pnpm test
       - name: Build, under /setu as on the Droplet
-        env:   # the same build settings as Creator-Setu/Dockerfile, so this checks the build that ships. No secrets.
+        env:   # the same build settings as Setu/app/Dockerfile, so this checks the build that ships. No secrets.
           NEXT_PUBLIC_BASE_PATH: /setu
           NEXT_OUTPUT_STANDALONE: '1'
           NEXT_TELEMETRY_DISABLED: '1'

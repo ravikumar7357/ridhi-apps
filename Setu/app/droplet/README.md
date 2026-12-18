@@ -22,7 +22,7 @@ Until "Switch day" (below) the live site stays on Netlify (`https://creator-grow
 | `.env.example` | the list of settings Setu needs (names only, no values) | becomes `/opt/setu/.env` |
 | `../Dockerfile`, `../.dockerignore` | how the image is built (no secrets, no build cache inside) | GitHub builds it |
 | `.github/workflows/setu-droplet.yml` | test, build the image, wait for approval, deploy | GitHub |
-| `.github/workflows/setu-checks.yml` | lint, type check, tests and the `/setu` build on every pull request that touches `Creator-Setu/` | GitHub |
+| `.github/workflows/setu-checks.yml` | lint, type check, tests and the `/setu` build on every pull request that touches `Setu/app/` | GitHub |
 
 ## Memory
 
@@ -186,9 +186,9 @@ A changed cap takes effect with `sudo /opt/setu/deploy-setu.sh "$(cat /opt/setu/
 
 ## How a change reaches the Droplet
 
-1. A pull request that touches `Creator-Setu/` runs "Creator Setu — checks": lint, type check, tests and the `/setu` build.
+1. A pull request that touches `Setu/app/` runs "Creator Setu — checks": lint, type check, tests and the `/setu` build.
    Merge only when green.
-2. A merge into `main` that changes `Creator-Setu/` (not its `docs/`, `droplet/`, README or the Netlify files) starts
+2. A merge into `main` that changes `Setu/app/` (not its `docs/`, `droplet/`, README or the Netlify files) starts
    "Creator Setu on the Droplet — build, deploy" by itself: the same checks again, then the image.
 3. The deploy waits for an approver in `setu-production` (Actions > the run > Review deployments). Approve when nobody is
    in the middle of an import, because Setu is down for about a minute while it switches. Rejecting it leaves the old image.
