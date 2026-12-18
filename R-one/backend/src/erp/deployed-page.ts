@@ -1,15 +1,20 @@
 /* WHICH ERP PAGE IS LIVE (30 Nov). The server must run the same page code the staff run, or the two disagree after every
  * release (30 Nov: 75 order lines differed only because today's release was on main but not yet live).
  * The ERP's deploy job marks the commit it put live with the git tag `live-site` (.github/workflows/replenish-hosting.yml).
- * This reads that tag from GitHub, takes Replenish-App/public/index.html of THAT commit, and keeps it in a cache folder
- * named by the commit, so a new release is picked up by itself and an unchanged one costs one small fetch. Read only. */
+ * This reads that tag from GitHub, takes the ERP page (public/index.html) of THAT commit, and keeps it in a cache folder
+ * named by the commit, so a new release is picked up by itself and an unchanged one costs one small fetch. Read only.
+ *
+ * WHERE THE PAGE IS (18 Dec): the ERP moves from Replenish-App/ to ERP/frontend/app/ (structure plan). The live-site tag
+ * can point at a commit from before or after that move, so the page is looked for at the new place first, then the old;
+ * only "not at this place" moves on to the next one, any other failure is reported as it is. */
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const PAGE = 'Replenish-App/public/index.html';
+export const PAGES = ['ERP/frontend/app/public/index.html', 'Replenish-App/public/index.html'] as const;
 const SHA = /^[0-9a-f]{40}$/;
+const looksLikeErp = (html: Buffer) => html.length >= 100_000 && html.includes('<script type="module">');
 
 export interface LivePage { sha: string; path: string }
 
@@ -26,8 +31,13 @@ export function livePage(repo: string, cacheDir: string, o: { fetch?: boolean } 
   mkdirSync(cacheDir, { recursive: true });
   const path = join(cacheDir, `erp-page-${sha.slice(0, 12)}.html`);
   if (!existsSync(path)) {
-    const html = git(repo, ['show', `${sha}:${PAGE}`]);
-    if (html.length < 100_000 || !html.includes('<script type="module">')) throw new Error(`deployed-page: ${PAGE} at ${sha.slice(0, 12)} does not look like the ERP page`);
+    let html: Buffer | null = null, at = '';
+    for (const p of PAGES) {
+      try { html = git(repo, ['show', `${sha}:${p}`]); at = p; break; }
+      catch (e: any) { if (!/does not exist|exists on disk, but not in/.test(String(e?.stderr || e?.message || ''))) throw e; }
+    }
+    if (!html) throw new Error(`deployed-page: no ERP page at ${sha.slice(0, 12)} (looked in ${PAGES.join(', ')})`);
+    if (!looksLikeErp(html)) throw new Error(`deployed-page: ${at} at ${sha.slice(0, 12)} does not look like the ERP page`);
     writeFileSync(path + '.part', html);
     renameSync(path + '.part', path);   // the finished file appears only when whole
   }
@@ -56,10 +66,15 @@ export async function livePageHttp(cacheDir: string, o: HttpPageOpts = {}): Prom
   mkdirSync(cacheDir, { recursive: true });
   const path = join(cacheDir, `erp-page-${sha.slice(0, 12)}.html`);
   if (!existsSync(path)) {
-    const r = await f(`https://raw.githubusercontent.com/${repo}/${sha}/${PAGE}`, { headers: { 'User-Agent': 'r-one-backend' }, signal: AbortSignal.timeout(ms * 2) });
-    if (!r.ok) throw new Error(`deployed-page: GitHub answered ${r.status} for ${PAGE} at ${sha.slice(0, 12)}`);
-    const html = Buffer.from(await r.arrayBuffer());
-    if (html.length < 100_000 || !html.includes('<script type="module">')) throw new Error(`deployed-page: ${PAGE} at ${sha.slice(0, 12)} does not look like the ERP page`);
+    let html: Buffer | null = null, at = '';
+    for (const p of PAGES) {
+      const r = await f(`https://raw.githubusercontent.com/${repo}/${sha}/${p}`, { headers: { 'User-Agent': 'r-one-backend' }, signal: AbortSignal.timeout(ms * 2) });
+      if (r.status === 404) continue;   // not at this place in that commit: try the next
+      if (!r.ok) throw new Error(`deployed-page: GitHub answered ${r.status} for ${p} at ${sha.slice(0, 12)}`);
+      html = Buffer.from(await r.arrayBuffer()); at = p; break;
+    }
+    if (!html) throw new Error(`deployed-page: GitHub answered 404 for the ERP page at ${sha.slice(0, 12)} (looked in ${PAGES.join(', ')})`);
+    if (!looksLikeErp(html)) throw new Error(`deployed-page: ${at} at ${sha.slice(0, 12)} does not look like the ERP page`);
     writeFileSync(path + '.part', html);
     renameSync(path + '.part', path);
   }
