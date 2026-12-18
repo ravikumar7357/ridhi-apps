@@ -47,7 +47,7 @@ function load(o) {
     vpRecvOf: (l, x) => ({ qty: +((x && x.recv && x.recv[l.lineId]) || 0), how: '' }), renderVp() {}, vpSay: (id, m, bad) => said.push({ m, bad }),
     ptPut: async (p, v) => { if (o.putFails) throw new Error('offline'); puts.push([p, v]); },
     document: { querySelector: () => o.box || null },
-    vpVsCan: () => true, flowDueRows: () => o.due || [], flowRows: () => flowRowsNow, dToday: () => '2026-11-16',
+    vpVsCan: () => true, flowDueToTakeIn: () => o.due || [], flowRows: () => flowRowsNow, dToday: () => '2026-11-16',
     flowMay: tab => !!(ctx.ME.admin || (ctx.ME.tabs || []).includes(tab)), cutSkuOf: sku => (o.master || {})[sku] || null,
     VP_PART: '', vpPartOk: () => true, vpQOk: () => true, vpLineOn: () => false, voLineMatches: () => true, voDueOf: (x, l) => l.dueX || null, voWant: () => '',
     vpDueClass: x => (x && x.st === 'late' ? 'vo-late' : ''), voDueHtml: x => (x ? x.due : '—'), vpIsShop: () => false, vpForOrders: l => ((l && l.forOrders) || []).map(x => x && x.orderNo).filter(Boolean),

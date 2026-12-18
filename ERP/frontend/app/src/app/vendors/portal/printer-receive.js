@@ -56,7 +56,7 @@ const vprKeys = l => { const parts = voParts(l).length ? voParts(l) : (l.flowKey
 let VPR_IX = { rows: null, vo: null, map: new Map() };
 function vprDueIndex() {
   const rows = flowRows(), vo = VO.rows;
-  if (VPR_IX.rows !== rows || VPR_IX.vo !== vo) VPR_IX = { rows, vo, map: new Map(flowDueRows('', false).map(x => [x.l.key, x])) };
+  if (VPR_IX.rows !== rows || VPR_IX.vo !== vo) VPR_IX = { rows, vo, map: new Map(flowDueToTakeIn().map(x => [x.l.key, x])) };
   return VPR_IX.map;
 }
 /** The flow lines behind a portal line that this printer still owes: each with its share of the line's order and what may still come.
