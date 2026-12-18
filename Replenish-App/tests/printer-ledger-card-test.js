@@ -395,7 +395,7 @@ const free = async w => w.ctx.plFreeFor(await w.ctx.plLoad('P1'), 'P1', FAB, SIZ
       flowKey: (o, s) => (String(o).toUpperCase() + '__' + String(s).toUpperCase()).replace(/[.#$\[\]\/]/g, '_'), ptGet: async () => ({}), ptPut: async () => {}, document: undefined };
     vm.createContext(ctx);
     let puts = 0; ctx.plCopyMark = async () => { puts++; return ''; };   // the real check-and-write is tested in printer-copy-race-test.js
-    vm.runInContext(src + '\n;globalThis.__P = { pclCopies, pclForLine, pclLineHtml, pclReceive, pclRow, pclShown, pclSentTxt, PCL };', ctx);
+    vm.runInContext(src + '\n' + (s => s.slice(s.indexOf('const flowClothLinesOn'), s.indexOf('/** The challan lines of one fabric')))(read('CH_FILE', 'flow/flow-challan.js')) + '\n;globalThis.__P = { pclCopies, pclForLine, pclLineHtml, pclReceive, pclRow, pclShown, pclSentTxt, PCL };', ctx);
     const held = { kind: 'held', no: 'RFD-202612-009', date: '2026-12-03', vendor: P1, lines: [{ orderNo: 'AMZ-1', sku: 'A', fabric: FAB, sizeKey: SIZE, pcs: 8, metres: 2 }] };
     const shelf = { kind: 'cloth', no: 'RFD-202612-010', date: '2026-12-03', vendor: P1, lines: [{ orderNo: 'AMZ-1', sku: 'A', fabric: FAB, pcs: 2, metres: 0.5, unit: 'pcs' }] };
     const daily = { no: 'DC-P1-1', date: '2026-12-03', lines: [] };

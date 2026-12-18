@@ -242,6 +242,24 @@ async function plCopyMark(code, no, what, stamp) {
   }
   return `Challan ${no} was changed at the same moment — press Refresh and try again.`;
 }
+/** Marks the printer's cloth received for these order lines only (copy.receivedLines[<order>__<sku>] = stamp), in ONE ptCas on a fresh read.
+ *  When that leaves every line of the copy marked, the copy itself is marked received too, so a reader that only knows the whole-copy
+ *  mark sees the same. A cancelled copy refuses; a line already marked is left as it was. Answers '' when done, else the sentence to show. */
+async function plCopyMarkLines(code, no, keys, stamp) {
+  const path = `pt_vendorChallans/${plKey(code)}/${plKey(no)}`;
+  for (let attempt = 0; attempt < PL_RETRIES; attempt++) {
+    const copy = await ptGet(path);
+    if (!copy) return `Challan ${no} is not in your list — press Refresh.`;
+    if (copy.cancelled) return `Challan ${no} was cancelled — it cannot be marked received.`;
+    const marks = Object.assign({}, copy.receivedLines), fresh = keys.filter(k => !marks[k]);
+    if (copy.received || !fresh.length) return '';
+    fresh.forEach(k => { marks[k] = stamp; });
+    const next = Object.assign({}, copy, { receivedLines: marks });
+    if ((copy.lines || []).every(l => marks[flowKey(l.orderNo, l.sku)])) next.received = stamp;
+    if (!(await ptCas(path, copy, next))) return '';
+  }
+  return `Challan ${no} was changed at the same moment — press Refresh and try again.`;
+}
 const plMoveList = branch => Object.values((branch && branch.moves) || {}).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
 
 /** The branch after the changes ({ add: [moves], void: [{ id, why }] }), with every rule checked on the way, and how many moves

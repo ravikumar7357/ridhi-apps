@@ -25,6 +25,11 @@ let PCL_LIST_SHOWN = false;   // the tests switch the old list back on to check 
 function pclSection(q) {
   if (!VP.code) return '';
   if (PCL.code !== VP.code) { pclLoad(VP.code); return ''; }
+  /* Cloth for an order not on this printer's list is not shown to him (Ravi, 18 Dec): he sees only cloth for his own orders,
+   * under each order. Such cloth is stopped at the challan instead (flow-challan-guard.js). */
+  return pclOldList(q);
+}
+function pclOldList(q) {
   if (!PCL_LIST_SHOWN) return '';
   if (PCL.err) return `<div class="card muted" style="padding:10px 14px;margin-bottom:10px;font-size:12.5px">Cloth sent to you: ${esc(PCL.err)}</div>`;
   const list = pclShown(PCL.rows || [], q);
@@ -69,8 +74,7 @@ function pclSentTxt(c) {
  *  matched to the copy lines by the same key. [{ c, qty, unit }] — qty in the unit the printer got. */
 function pclForLine(o, l) {
   if (!PCL.rows || PCL.code !== VP.code || !l) return [];
-  const parts = Array.isArray(l.parts) ? l.parts : String(l.flowPart || '').split('+').filter(Boolean);
-  const keys = new Set(parts.map(p => String(p).split('|')[0]).filter(Boolean));
+  const keys = new Set(pclLineKeys(l));
   if (!keys.size || typeof flowKey !== 'function') return [];
   const out = [];
   PCL.rows.forEach(c => {
@@ -79,29 +83,41 @@ function pclForLine(o, l) {
     if (!ls.length) return;
     const pcs = ls.filter(x => x.unit === 'pcs').reduce((a, x) => a + (+x.pcs || 0), 0), m = ls.filter(x => x.unit !== 'pcs').reduce((a, x) => a + (+x.metres || 0), 0);
     const sent = [pcs > 0 ? nf(pcs) + ' pcs' : '', m > 0.005 ? nf(Math.round(m * 100) / 100) + ' m' : ''].filter(Boolean).join(' · ') || '—';
-    out.push({ c, txt: pclIsHeld(c) ? pclHeldTxt(ls) : sent });
+    out.push({ c, txt: pclIsHeld(c) ? pclHeldTxt(ls) : sent, keys: ls.map(x => flowKey(x.orderNo, x.sku)) });
   });
   return out;
+}
+/** The "<order>__<sku>" keys of a Vendor Order line's parts (flowPart "<order>__<sku>|<what>", several joined by +). */
+function pclLineKeys(l) {
+  const parts = Array.isArray(l.parts) ? l.parts : String(l.flowPart || '').split('+').filter(Boolean);
+  return parts.map(p => String(p).split('|')[0]).filter(Boolean);
 }
 const pclIsHeld = c => !!c && c.kind === 'held';
 /** What a held copy says the printer owns, per line: "8 pcs 60×90 (5.2 m)". */
 const pclHeldTxt = ls => ls.map(x => `${nf(+x.pcs || 0)} pcs${x.sizeKey ? ' ' + x.sizeKey : ''}${+x.metres > 0 ? ` (${nf(Math.round(x.metres * 100) / 100)} m)` : ''}`).join(' · ');
 /** The "Cloth received" button of a challan on an order line. */
-const pclRecvButton = c => `<button type="button" data-pclrecv="${esc(c.no)}"${PCL.busy === c.no ? ' disabled' : ''} style="width:auto;height:28px;padding:0 10px;font-size:11.5px;margin-top:3px">${PCL.busy === c.no ? 'Saving…' : 'Cloth received'}</button>`;
+const pclRecvButton = (c, keys) => `<button type="button" data-pclrecv="${esc(c.no)}"${flowClothLinesOn() ? ` data-pclkeys="${esc((keys || []).join('|'))}"` : ''}${PCL.busy === c.no ? ' disabled' : ''} style="width:auto;height:28px;padding:0 10px;font-size:11.5px;margin-top:3px">${PCL.busy === c.no ? 'Saving…' : 'Cloth received'}</button>`;
+/** The day the printer pressed "Cloth received" for these lines, as " · 2026-12-10"; '' when the goods came back without a press. */
+const pclArrivedOn = (c, keys) => { const s = c.received || (c.receivedLines || {})[keys[0]]; return s && s.at ? ' · ' + esc(String(s.at).slice(0, 10)) : ''; };
 /** Under the order number on the order sheet: each challan that brought this line's cloth / cut pieces — in transit with
  *  "Cloth received", or received with its date. '' when we sent nothing for it (an older order, or the copies not read). */
 function pclLineHtml(o, l) {
   const may = pclMayReceive();
-  return pclForLine(o, l).map(({ c, txt }) => {
-    const done = c.received ? esc(String(c.received.at || '').slice(0, 10)) : '';
+  return pclForLine(o, l).map(({ c, txt, keys }) => {
     if (pclIsHeld(c)) return c.received
-      ? `<div style="font-size:10.5px;font-weight:600;color:#166534;margin-top:3px">✓ Used the fabric you hold: ${esc(txt)} · ${esc(c.no)} · received ${done}</div>`
-      : `<div style="font-size:10.5px;font-weight:600;color:#92400e;margin-top:3px">You own ${esc(txt)} of this fabric · ${esc(c.no)}</div>` + (may ? pclRecvButton(c) : '');
-    return c.received
-      ? `<div style="font-size:10.5px;font-weight:600;color:#166534;margin-top:3px">✓ ${esc(txt)} received · ${esc(c.no)} · ${done}</div>`
-      : `<div style="font-size:10.5px;font-weight:600;color:#92400e;margin-top:3px">${esc(txt)} sent to you · ${esc(c.no)} · ${esc(c.date || '')} · in transit</div>` + (may ? pclRecvButton(c) : '');
+      ? `<div style="font-size:10.5px;font-weight:600;color:#166534;margin-top:3px">✓ Used the fabric you hold: ${esc(txt)} · ${esc(c.no)} · received ${esc(String(c.received.at || '').slice(0, 10))}</div>`
+      : `<div style="font-size:10.5px;font-weight:600;color:#92400e;margin-top:3px">You own ${esc(txt)} of this fabric · ${esc(c.no)}</div>` + (may ? pclRecvButton(c, keys) : '');
+    return keys.every(k => flowClothArrived(c, k, o)) || pclPrinterSent(o, l)
+      ? `<div style="font-size:10.5px;font-weight:600;color:#166534;margin-top:3px">✓ ${esc(txt)} received · ${esc(c.no)}${pclArrivedOn(c, keys)}</div>`
+      : `<div style="font-size:10.5px;font-weight:600;color:#92400e;margin-top:3px">${esc(txt)} sent to you · ${esc(c.no)} · ${esc(c.date || '')} · in transit</div>` + (may ? pclRecvButton(c, keys) : '');
   }).join('');
 }
+/* CUSTOM ORDERS AND THE OFFICE'S PRINTER'S VIEW TOO (Ravi, 18 Dec: "I want to see what we have done"): the cloth of each line
+ * showed only on the Bulk order sheet, so an SHP line had no Cloth received anywhere. With the line switch it shows on every order
+ * table; the office sees the same words with no button (only the printer presses it). Switched off: nothing new shows. */
+const pclLineNote = (o, l) => (flowClothLinesOn() ? pclLineHtml(o, l) : '');
+/** The printer has recorded printed goods as sent on this order line (printer side: its own batches, vpVsOf). Only with the line switch. */
+const pclPrinterSent = (o, l) => flowClothLinesOn() && typeof vpVsOf === 'function' && typeof vpVsSum === 'function' && vpVsSum(vpVsOf(o, l)) > 0;
 /** The printer's own sign-in only — not an admin looking at the portal as that printer (8 Dec: only the printer knows whether the
  *  cloth has actually reached them). "Only the printer marks cloth received" below is said to anyone else, admin included. */
 const pclMayReceive = () => !!(typeof NAV_IS_VENDOR !== 'undefined' && NAV_IS_VENDOR);
@@ -118,26 +134,35 @@ function pclCopies(branch) {
   return ptList(branch || {}).filter(c => c && (c.kind === 'cloth' || c.kind === 'held')).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.no).localeCompare(String(a.no)));
 }
 
-/** "Cloth received": marks the copy received. Returns '' when saved, else what went wrong in words. */
-async function pclReceive(no) {
+/** "Cloth received": marks the copy received, or with the line switch on and keys given, only those order lines (plCopyMarkLines).
+ *  Returns '' when saved, else what went wrong in words. */
+async function pclReceive(no, keys) {
   const code = VP.code, c = (PCL.rows || []).find(x => x.no === no);
   if (!c) return `Challan ${no} is not in your list — press Refresh.`;
   if (c.cancelled) return `Challan ${no} was cancelled — it cannot be marked received.`;
   if (c.received) return '';
   if (!pclMayReceive()) return 'Only the printer marks cloth received.';
-  const rec = { at: new Date().toISOString(), by: ME.email || '' };
+  const rec = { at: new Date().toISOString(), by: ME.email || '' }, byLine = flowClothLinesOn() && !!(keys && keys.length);
   /* check and write in one step on a fresh read: if the store cancelled the challan a moment ago, the cancel wins (plCopyMark) */
-  try { const refused = await plCopyMark(code, no, 'received', rec); if (refused) return refused; }
+  try { const refused = await (byLine ? plCopyMarkLines(code, no, keys, rec) : plCopyMark(code, no, 'received', rec)); if (refused) return refused; }
   catch (e) { return `Challan ${no} was not marked received: ${e.message || e}. Try again.`; }
-  PCL.rows = PCL.rows.map(x => (x.no === no ? Object.assign({}, x, { received: rec }) : x));
-  if (typeof FLOW !== 'undefined' && FLOW && FLOW.cloth && FLOW.cloth[code] && FLOW.cloth[code][no]) FLOW.cloth[code][no] = Object.assign({}, FLOW.cloth[code][no], { received: rec });
+  const marked = x => (byLine ? pclWithLinesReceived(x, keys, rec) : Object.assign({}, x, { received: rec }));
+  PCL.rows = PCL.rows.map(x => (x.no === no ? marked(x) : x));
+  if (typeof FLOW !== 'undefined' && FLOW && FLOW.cloth && FLOW.cloth[code] && FLOW.cloth[code][no]) FLOW.cloth[code][no] = marked(FLOW.cloth[code][no]);
   return '';
+}
+/** The copy as it stands after these lines were marked: the same rule plCopyMarkLines wrote (every line marked = the copy received). */
+function pclWithLinesReceived(c, keys, rec) {
+  const marks = Object.assign({}, c.receivedLines);
+  keys.forEach(k => { marks[k] = marks[k] || rec; });
+  const next = Object.assign({}, c, { receivedLines: marks });
+  return (c.lines || []).every(l => marks[flowKey(l.orderNo, l.sku)]) ? Object.assign(next, { received: rec }) : next;
 }
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('click', async e => {
   const t = e.target && e.target.closest && e.target.closest('[data-pclrecv]'); if (!t || PCL.busy) return;
   const no = t.dataset.pclrecv;
   PCL.busy = no; renderVp();
-  const er = await pclReceive(no);
+  const er = await pclReceive(no, String(t.dataset.pclkeys || '').split('|').filter(Boolean));
   PCL.busy = '';
   if (er) toast(er);
   renderVp();
