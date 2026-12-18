@@ -33,7 +33,7 @@ function makeWorld() {
     },
   };
   vm.createContext(ctx);
-  vm.runInContext(read('PL_FILE', 'inventory/printer-ledger-core.js') + '\n' + read('PCL_FILE', 'vendors/portal/printer-cloth.js') + '\n;globalThis.__X = { plCopyMark, plCopyConflict, plDispatched, plReleased, plReserved, plOnHand, plChallanStands, plMove, pclReceive, PCL };', ctx);
+  vm.runInContext(read('PL_FILE', 'inventory/printer-ledger-core.js') + '\n' + (s => s.slice(s.indexOf('const FLOW_CLOTH_SWITCHES'), s.indexOf('/** The challan lines of one fabric')))(read('CH_FILE', 'flow/flow-challan.js')) + '\n' + read('PCL_FILE', 'vendors/portal/printer-cloth.js') + '\n;globalThis.__X = { plCopyMark, plCopyConflict, plDispatched, plReleased, plReserved, plOnHand, plChallanStands, plMove, pclReceive, PCL };', ctx);
   w.X = ctx.__X; w.ctx = ctx;
   return w;
 }

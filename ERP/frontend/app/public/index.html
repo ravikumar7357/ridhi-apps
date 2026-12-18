@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 231 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 232 files of src/ joined into one page.
      The real, grouped source: ERP/frontend/app/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, replenishment, masters, production, vendors, orders, shopify, flow, dashboard, people-pay, inventory, reports, shared, meera
@@ -6876,6 +6876,8 @@ onAuthStateChanged(auth, async user => {
         if (typeof b2bpsSaveFlag === 'function') b2bpsSaveFlag(!(d && d.printerLedgerOrders === false));   // on unless explicitly false (Ravi, 5 Dec)
         if (typeof pslSaveFlag === 'function') pslSaveFlag(!(d && d.printerLedgerLines === false));   // on unless explicitly false (Ravi, 5 Dec)
         if (typeof psaSaveFlag === 'function') psaSaveFlag(!(d && d.printerStockAlloc === false));   // Inventory counts cloth at printers: on unless explicitly false (Ravi, 7 Dec)
+        /* ...and the cloth switches, on unless config/flags says false (flow/flow-challan.js, Ravi 18 Dec), also from the next page load. */
+        if (typeof flowClothSaveFlags === 'function') flowClothSaveFlags(d);
       })
         .catch(() => { dmSaveFlag(false, dmKind); if (typeof flowHoldSaveFlag === 'function') flowHoldSaveFlag(true); if (typeof fgLiteSaveFlag === 'function') fgLiteSaveFlag(false); if (typeof pbSaveFlag === 'function') pbSaveFlag(false); if (typeof otkSaveFlag === 'function') otkSaveFlag(false); if (typeof prSaveFlag === 'function') prSaveFlag(false); if (typeof oalSaveFlag === 'function') oalSaveFlag(false); if (typeof otkListSaveFlag === 'function') otkListSaveFlag(false); if (typeof saSaveFlag === 'function') saSaveFlag(false); if (typeof deltaSaveFlag === 'function') deltaSaveFlag(false); if (typeof smmSaveFlag === 'function') smmSaveFlag(false); if (typeof smlSaveFlag === 'function') smlSaveFlag(false); if (typeof b2bpsSaveFlag === 'function') b2bpsSaveFlag(false); if (typeof pslSaveFlag === 'function') pslSaveFlag(false); });
     }
@@ -38506,6 +38508,9 @@ async function flowChallanWrite(ch, v, how) {
   if (how.fromCutNos) ch.fromCutNos = how.fromCutNos;
   const tooMuch = flowClothOver(ch.lines || []);
   if (tooMuch) return wpRefuse(tooMuch);
+  /* only for orders on a sales order and on this printer's list (flow-challan-guard.js) */
+  const unordered = typeof flowChGuard === 'function' ? await flowChGuard(ch, v.code, how) : '';
+  if (unordered) return wpRefuse(unordered);
   if (how.fromPrinterStock) ch.fromPrinterStock = true;
   /* a number reserved by the caller (the held challan, whose fabric at the printer was set aside under that number) is used as it is */
   let no = how.reservedNo || await flowServerNo(flowChallanNo(ch.date, how.isTest)); ch.no = no;   // the number comes from the server counter (27 Nov), the same format; the local number if the server does not answer
@@ -38587,13 +38592,70 @@ async function flowClothLoad() {
   try { FLOW.cloth = (await ptGet('pt_vendorChallans')) || {}; }
   catch (e) { FLOW.cloth = {}; console.warn(`Cloth on its way to printers: the printers' copies could not be read (${e.message || e}) — nothing shows as in transit.`); }
 }
+/* CLOTH RECEIVED, LINE BY LINE (Ravi, 17 Dec: "orders which the vendor has sent and we have received in should not show in the
+ * transit" and "when the vendor clicks cloth received against the order then the transit should also remove those lines").
+ * Switch clothLines: on for everybody (flowSwitchOn, below). Off, a copy is received as a whole, as before.
+ * A copy line is no longer in transit when ANY of these holds -- the one rule the Greige Desk and the printer's portal both ask:
+ *   1. the whole copy is marked received (the printer pressed it, or every line was marked);
+ *   2. the printer pressed "Cloth received" on that order's line: copy.receivedLines[<order>__<sku>] = { at, by };
+ *   3. the printed goods of that line are already back with us (receipts on the challan, or the printer's order progress);
+ *   4. the printer has recorded printed goods as sent for that line (Vendor sent on its portal) -- it could not print without the
+ *      cloth (Ravi, 18 Dec: "the orders that are already sent by vendor is still showing in the in transit").
+ * Nothing is written for 3 or 4: the figure follows the receipts and the printer's own sends. */
+/* THE CLOTH SWITCHES, ON FOR EVERYBODY (Ravi, 18 Dec: "put it live now with switch on"): clothLines (above), closedRecv
+ * (flow-receive.js) and chGuard (flow-challan-guard.js). Each is on unless switched off. Two ways back, no new release needed:
+ *   - one computer: localStorage <name> = '0' ('1' forces it on there);
+ *   - everybody: config/flags.<name> = false, read once at sign-in (core/auth.js -> flowClothSaveFlags) and kept as <name>Flag
+ *     for the NEXT page load.
+ * Errors: a browser that blocks saved settings uses the default (on) and says so on the console. */
+const FLOW_CLOTH_SWITCHES = ['clothLines', 'closedRecv', 'chGuard'];
+const flowFlagOff = v => v === false || v === 0 || v === '0' || v === 'off';
+function flowSwitchOn(name) {
+  try {
+    const own = localStorage.getItem(name);
+    if (own === '1') return true;
+    if (own === '0') return false;
+    return localStorage.getItem(name + 'Flag') !== '0';
+  } catch (e) { console.warn(`Switch ${name}: this browser blocks saved settings, so it uses its default (on).`); return true; }
+}
+/** Keep config/flags' word on the cloth switches for the next page load: '0' where switched off for everybody, nothing otherwise. */
+function flowClothSaveFlags(flags) {
+  FLOW_CLOTH_SWITCHES.forEach(name => {
+    try { if (flags && flowFlagOff(flags[name])) localStorage.setItem(name + 'Flag', '0'); else localStorage.removeItem(name + 'Flag'); }
+    catch (e) { console.warn(`Switch ${name}: config/flags could not be kept for the next page load; the default (on) stays.`); }
+  });
+}
+const flowClothLinesOn = () => flowSwitchOn('clothLines');
+function flowClothArrived(c, key, vendorOrder) {
+  if (c.received) return true;
+  if (!flowClothLinesOn()) return false;
+  return !!(c.receivedLines && c.receivedLines[key]) || flowClothPrintedBack(c.no, key) || flowProgBack(vendorOrder, key) || flowClothPrinterSent(c, key);
+}
+/** The printer has put printed goods for this line as sent on its portal (office side: the vendor orders are read; flowVsOfKey). */
+function flowClothPrinterSent(c, key) {
+  if (typeof flowVsOfKey !== 'function') return false;
+  const line = (c.lines || []).find(l => flowKey(l.orderNo, l.sku) === key);
+  return (flowVsOfKey(key, false, line && line.unit === 'pcs' ? 'pcs' : 'm') || 0) > 0;
+}
+/** The challan's own receipts cover what it sent for this line (office side: the challans are read). */
+function flowClothPrintedBack(no, key) {
+  const ch = (FLOW.ch || {})[no], line = ch && (ch.lines || []).find(x => x.key === key);
+  if (!line) return false;
+  const sent = flowChSent(line);
+  return sent > 0 && (flowChRecv(ch)[key] || 0) >= sent - 0.005;
+}
+/** The printer's order progress (written by the office) says everything given for this line has come back (printer side). */
+function flowProgBack(vendorOrder, key) {
+  const e = vendorOrder && vendorOrder.flowProg && vendorOrder.flowProg.items && vendorOrder.flowProg.items[key];
+  return !!e && +e.given > 0 && +e.back >= +e.given - 0.005;
+}
 /** The challan lines of one fabric not yet received by the printer, from fromDay on: [{ no, date, vendor, orderNo, sku, metres }]. */
 function flowClothInTransit(fabric, fromDay) {
   const k = flowFabKey(fabric), out = [];
   Object.values(FLOW.cloth || {}).forEach(byNo => Object.values(byNo || {}).forEach(c => {
-    if (!c || c.kind !== FLOW_CLOTH || c.received) return;
+    if (!c || c.kind !== FLOW_CLOTH) return;
     if ((FLOW.ch && FLOW.ch[c.no] && FLOW.ch[c.no].cancelled) || (fromDay && String(c.date || '') < fromDay)) return;
-    (c.lines || []).forEach(l => { if (l && +l.metres > 0 && flowFabKey(l.fabric) === k) out.push({ no: c.no, date: c.date, vendor: (c.vendor || {}).name || '', orderNo: l.orderNo, sku: l.sku, metres: +l.metres }); });
+    (c.lines || []).forEach(l => { if (l && +l.metres > 0 && flowFabKey(l.fabric) === k && !flowClothArrived(c, flowKey(l.orderNo, l.sku))) out.push({ no: c.no, date: c.date, vendor: (c.vendor || {}).name || '', orderNo: l.orderNo, sku: l.sku, metres: +l.metres }); });
   }));
   return out.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.no).localeCompare(String(b.no)));
 }
@@ -40837,27 +40899,62 @@ function flowRecvDayXl(q, testOnly) {
  * challan or the RFD team has not sent it yet — so whoever takes printed goods in knows what each printer owes. Printed
  * stock taken and cloth already in hand are not owed by anybody, so they are not here. */
 function flowDueRows(q, testOnly) {
-  const out = [];
-  flowRows().forEach(({ r, s }) => {
-    const p = s.plan; if (!p || !flowPrinted(s.route) || s.fromStock || flowInHand(p) || (testOnly && !r.__t)) return;
-    const pr = p.printer || {}; if (!pr.code && !pr.name) return;
-    /* EXTRA AN ADMIN APPROVED (16 Nov, vpVsCounts): the printer sent more than ordered and it was approved, so the line owes that
-     * much more and stays here until it is in. Pieces only — cloth already has its 10% allowance. */
-    const unit = s.fabUnit || 'm', extra = unit === 'pcs' && !r.__t && typeof vpVsApproved === 'function' ? flowR2(flowVsOfKey(s.key, false, unit, s.po, vpVsApproved) || 0) : 0;
-    const qty = +r.qty || 0; if (s.back >= qty + extra) return;
-    const cx = s.challan || null, need = flowR2((+s.fabNeed || 0) + extra), sent = flowR2(+s.fabSent || 0), back = flowR2(cx ? +cx.recv || 0 : 0);
-    const left = flowR2(need - back); if (!(left > 0.001)) return;
-    const l = { key: s.key, sku: obUC(r.sku), item: flowChItem(r), print: flowPrintWhat(r, p), fabric: (p.fabric && p.fabric.name) || '' };
-    const tp = flowToPrint(r, p), mPerPc = tp.pcs ? flowR2(tp.metres / tp.pcs) : (+(p.fabric && p.fabric.perPc) || 0);
-    out.push({ printer: pr.name || String(pr.code), code: String(pr.code || ''), orderNo: r.orderNo, sku: obUC(r.sku), orderDate: ptIsoDate(r.orderDate) || '', l, r, mPerPc,
-      unit, extra, need, sent, back, left, withPrinter: flowR2(Math.max(0, sent - back)), notSent: flowR2(Math.max(0, need - Math.max(sent, back))),
-      challan: cx ? cx.no : '', po: s.po || '', test: !!r.__t, due: String((p.dates && p.dates.cut) || '').slice(0, 10) });
-  });
+  const out = flowRows().map(({ r, s }) => flowDueRowOf(r, s, testOnly)).filter(Boolean);
   /* the colour, the article and the size too (Ravi, 4 Nov: "search bar me color name dale to bhi … printer receive window me") */
   const hay = x => [x.printer, x.orderNo, x.sku, x.challan, x.po, x.l.fabric, (x.l.print && x.l.print.code) || '', x.l.item,
     x.r.color, x.r.articleSubtype, x.r.articleType, x.r.size, x.r.shopOrderNo].join(' ').toLowerCase();
   return out.filter(x => !q || hay(x).includes(q))
     .sort((a, b) => a.printer.localeCompare(b.printer) || String(a.orderDate).localeCompare(String(b.orderDate)) || a.orderNo.localeCompare(b.orderNo));
+}
+/** One line a printer still owes, as the receive lists show it; null when nothing is owed on it. */
+function flowDueRowOf(r, s, testOnly) {
+  const p = s.plan; if (!p || !flowPrinted(s.route) || s.fromStock || flowInHand(p) || (testOnly && !r.__t)) return null;
+  const pr = p.printer || {}; if (!pr.code && !pr.name) return null;
+  /* EXTRA AN ADMIN APPROVED (16 Nov, vpVsCounts): the printer sent more than ordered and it was approved, so the line owes that
+   * much more and stays here until it is in. Pieces only — cloth already has its 10% allowance. */
+  const unit = s.fabUnit || 'm', extra = unit === 'pcs' && !r.__t && typeof vpVsApproved === 'function' ? flowR2(flowVsOfKey(s.key, false, unit, s.po, vpVsApproved) || 0) : 0;
+  const qty = +r.qty || 0; if (s.back >= qty + extra) return null;
+  const cx = s.challan || null, need = flowR2((+s.fabNeed || 0) + extra), sent = flowR2(+s.fabSent || 0), back = flowR2(cx ? +cx.recv || 0 : 0);
+  const left = flowR2(need - back); if (!(left > 0.001)) return null;
+  const l = { key: s.key, sku: obUC(r.sku), item: flowChItem(r), print: flowPrintWhat(r, p), fabric: (p.fabric && p.fabric.name) || '' };
+  const tp = flowToPrint(r, p), mPerPc = tp.pcs ? flowR2(tp.metres / tp.pcs) : (+(p.fabric && p.fabric.perPc) || 0);
+  return { printer: pr.name || String(pr.code), code: String(pr.code || ''), orderNo: r.orderNo, sku: obUC(r.sku), orderDate: ptIsoDate(r.orderDate) || '', l, r, mPerPc,
+    unit, extra, need, sent, back, left, withPrinter: flowR2(Math.max(0, sent - back)), notSent: flowR2(Math.max(0, need - Math.max(sent, back))),
+    challan: cx ? cx.no : '', po: s.po || '', test: !!r.__t, due: String((p.dates && p.dates.cut) || '').slice(0, 10) };
+}
+/* SENT BY THE PRINTER AFTER THE LINE WAS CLOSED (Ravi, 18 Dec, SHP-RBP9688 RTC301-6060: "even when the printer has sent it already
+ * why we are not able to receive this"). A line closed on the order board (fulfilled, handed over) more than a week ago leaves the
+ * flow, so its printed goods could not be taken in. The receive lists still show it while the printer has entered more as sent than
+ * came back; reminders and the "what printers owe" Excel do not. Switch closedRecv: on for everybody (flowSwitchOn, flow-challan.js);
+ * off, nothing changes. */
+const flowClosedRecvOn = () => flowSwitchOn('closedRecv');
+/** Every line a printer owes, plus the closed lines it has sent goods for that are not in yet — what a receive screen offers. */
+function flowDueToTakeIn() {
+  const open = flowDueRows('', false);
+  return flowClosedRecvOn() ? open.concat(flowClosedSentRows()) : open;
+}
+/** Closed lines on a print order whose printer entered goods as sent beyond what came back; a line still in the flow is already on the
+ * owed list. Never throws: a line it cannot read is left out, with a console line. */
+function flowClosedSentRows() {
+  if (typeof ordLines !== 'function') return [];
+  const inFlow = new Set(flowRows().map(({ s }) => s.key)), po = flowPoIndex(), out = [];
+  ordLines().forEach(r => {
+    if (!(r.handedAt || r.shopDoneAt)) return;
+    const k = flowKey(r.orderNo, r.sku); if (inFlow.has(k) || !po[k]) return;
+    const sent = flowPrinterSent(k, po[k]); if (!(sent > 0)) return;   // read first: the line's whole state is worked out only for these few
+    try {
+      const x = flowDueRowOf(r, flowState(r), false);
+      if (x && sent > x.back + 0.005) out.push(x);
+    } catch (e) { console.warn('[receive] closed line not read:', k, (e && e.message) || e); }
+  });
+  return out;
+}
+/** What the printer entered as sent for one line of a print order, in the unit it was ordered in; 0 when nothing. */
+function flowPrinterSent(k, poNo) {
+  const it = ((FLOW.po || {})[poNo] || {}).items || {}, unit = it[k] && it[k].unit === 'pcs' ? 'pcs' : 'm';
+  /* every order counts here, old or new: the 15 Dec "only what the printer sent" rule (FLOW_VS_FROM) is about how much may be taken in,
+   * not about whether a closed line shows at all (Ravi, 18 Dec) */
+  return flowVsOfKey(k, false, unit, poNo, vpVsSum) || 0;
 }
 /* RECEIVING MOVED TO THE PRINTER'S VIEW (Ravi, 19 Nov: "merge these two pages … receive from this page"). Printed fabric in keeps the
  * reminders, the challans and what came by date; its button opens Vendors → Printer's portal (view), where printed goods are taken in
@@ -41016,7 +41113,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
  * What came is put on the line's open challans, oldest first, up to what each still owes. What came beyond the cloth on
  * challans — the RFD team never made one — goes on ONE record challan for that printer (noChallan): its cloth given and
  * received in the same breath, closed, and taken off RFD stock unless the box is cleared. */
-const flowDueOf = key => flowDueRows('', false).filter(x => (x.code || x.printer) === key);
+const flowDueOf = key => flowDueToTakeIn().filter(x => (x.code || x.printer) === key);
 function flowDueOpenChs(lineKey) {
   return Object.values(FLOW.ch || {}).filter(c => c && !c.cancelled && !c.closed).map(c => {
     const l = (c.lines || []).find(y => y.key === lineKey && !y.ruffleOnly && !flowChMoved(c, y)); if (!l) return null;
@@ -41962,6 +42059,92 @@ function flowDocsHtml(x) {
       : `<b style="color:var(--ink,#1c2033)">${esc(e.no)}</b>`)
     + (!one && e.who ? ` → ${esc(e.who)}` : '') + '</div>').join('')
     + (one ? `<div>Printer: ${esc(whos[0])}</div>` : '') + '</div>';
+}
+/* ============================== FILE: src/app/flow/flow-challan-guard.js ============================== */
+/* ================= CLOTH GOES ONLY WHERE AN ORDER SAYS WHAT TO PRINT ================= *
+ *
+ * Ravi, 18 Dec: "the printer order and challan only should be made of the orders that are in the sales order, it's wrong how
+ * can it be sent". Cloth had reached printers with nothing on their list to print it for: on 1 Dec RFD-202612-001 went to
+ * RBP-Bagru and that evening a clean-up deleted 13 of its lines' orders; on 12 Dec four Choudhary orders were deleted after
+ * their cloth had gone.
+ *
+ * Before any RFD challan is saved (flowChallanWrite: the Demand window, the Send to printer card and Cut to size all come
+ * there), every line must
+ *   1. be on its sales order: the same order number and SKU (case, spaces and dashes ignored, so RTC-165 = RTC165), the order
+ *      not cancelled;
+ *   2. have an open line on a vendor order at that same printer: the printer's own list says what to print on that cloth.
+ *
+ * Errors: this fails loudly. One line that does not pass stops the whole challan, and the words name the order, the SKU and
+ * who puts it right. If the sales orders or the printer's orders cannot be read, nothing is sent: cloth is stock, so the
+ * check never guesses. A test order's challan is not checked (its orders are made up).
+ * Switch chGuard: on for everybody (flowSwitchOn, flow-challan.js); switched off, challans are made exactly as before.
+ */
+const flowChGuardOn = () => flowSwitchOn('chGuard');
+const FLOW_CH_GUARD_SHOWN = 6;   // lines named in the refusal; the rest are counted
+
+/** '' when every line of the challan may go to printer `code`, else the refusal in words. Reads each sales order once and the
+ *  printer's orders fresh, so an order deleted a minute ago is not trusted. */
+async function flowChGuard(ch, code, how) {
+  if (!flowChGuardOn() || (how && how.isTest)) return '';
+  const lines = (ch.lines || []).filter(Boolean), who = (ch.vendor && ch.vendor.name) || code;
+  let sales, orders;
+  try { [sales, orders] = await Promise.all([flowChSalesOf(lines), ptGetFresh('pt_vendorOrders/' + code)]); }
+  catch (e) { return `Could not check the sales orders and ${who}'s orders (${(e && e.message) || e}) — nothing was sent. Try again.`; }
+  return flowChGuardWords(flowChGuardMisses(lines, sales, ptList(orders || {})), who);
+}
+
+/** The lines that may not go: [{ orderNo, sku, why: 'sales' | 'sku' | 'printer' }]. Plain: the records are handed in. */
+function flowChGuardMisses(lines, salesByOrder, printerOrders) {
+  const open = flowChOpenKeys(printerOrders);
+  return lines.map(l => {
+    const orderNo = flowChOrderOf(l), sku = String(l.sku || '');
+    const so = salesByOrder[orderNo];
+    if (!so || /cancel/i.test(String(so.status || ''))) return { orderNo, sku, why: 'sales' };
+    if (!flowChOnSalesOrder(so, sku)) return { orderNo, sku, why: 'sku' };
+    if (!open.has(l.ruffleOnly ? l.key + FLOW_RUF : l.key)) return { orderNo, sku, why: 'printer' };
+    return null;
+  }).filter(Boolean);
+}
+
+/** One read per sales order on the challan: { orderNo: sales order or null }. */
+async function flowChSalesOf(lines) {
+  const nos = [...new Set(lines.map(flowChOrderOf).filter(Boolean))];
+  const got = await Promise.all(nos.map(no => ptGet('pt_salesOrders/' + no)));
+  return Object.fromEntries(nos.map((no, i) => [no, got[i] || null]));
+}
+
+/** The order a challan line is for: its own, else the order part of its key ("<order>__<sku>"). */
+const flowChOrderOf = l => String(l.orderNo || String(l.key || '').split('__')[0] || '').trim();
+
+/** The same SKU, the way people write it: case, spaces and dashes do not count. */
+const flowChSameSku = s => String(s || '').toUpperCase().replace(/[\s-]/g, '');
+const flowChOnSalesOrder = (so, sku) => ptList(so.lines || []).some(x => x && flowChSameSku(x.sku) === flowChSameSku(sku));
+
+/** Every order line a printer still has open (order and line not cancelled), as flow keys — a ruffle part as <key>~ruffle. */
+function flowChOpenKeys(printerOrders) {
+  const keys = new Set();
+  (printerOrders || []).forEach(o => {
+    if (!o || o.status === 'Cancelled') return;
+    ptList(o.lines || []).forEach(l => { if (l && !l.cancelled) flowVoLineKeys(l).forEach(k => keys.add(k)); });
+  });
+  return keys;
+}
+
+/** The flow keys one vendor order line stands for: each part of its flowPart ("<key>|<what>+…"), and its flowKey. */
+function flowVoLineKeys(l) {
+  const parts = String((l && l.flowPart) || '').split('+').filter(Boolean).map(flowVoPartKey);
+  return l && l.flowKey ? parts.concat([l.flowKey]) : parts;
+}
+
+/** The refusal: each line that cannot go and who puts it right; '' when none. */
+function flowChGuardWords(misses, who) {
+  if (!misses.length) return '';
+  const say = m => `${m.orderNo} ${m.sku}: ${m.why === 'sales' ? 'no sales order — raise it first'
+    : m.why === 'sku' ? 'this SKU is not on its sales order — put the right SKU on the sales order or the Order Book first'
+      : `${who} has no open order for it — PPC makes the print order first`}`;
+  const more = misses.length - FLOW_CH_GUARD_SHOWN;
+  return `Not sent — cloth goes only for orders on a sales order and on ${who}'s list. `
+    + misses.slice(0, FLOW_CH_GUARD_SHOWN).map(say).join(' · ') + (more > 0 ? ` · and ${nf(more)} more line(s)` : '');
 }
 /* ============================== FILE: src/app/flow/flow-vendor.js ============================== */
 /* ================= PRODUCTION FLOW · WHAT THE PRINTER SEES =================
@@ -58773,18 +58956,54 @@ function renderVoCards(rows) {
 /** Every delivery recorded against an order — what a delete would destroy. */
 const voDeliveredCount = o => voLines(o).reduce((n, l) => n + voDels(l).length, 0);
 
+/* NOTHING THAT HAS MOVED IS DELETED (Ravi, 18 Dec): on 12 Dec four Choudhary orders were deleted after their cloth had gone on
+ * challans and the printer had put the goods under Vendor sent; the cloth then sat at the printer with nothing on his list. A
+ * vendor order is deleted only while nothing has happened on it: no delivery, no cloth sent for it on a challan, nothing the
+ * printer recorded as sent, nothing rejected. Otherwise Cancel is the answer — it stops the order counting and keeps what moved.
+ * Errors: a refusal says why in words. The delete reads the order fresh and deletes only if it has not changed since that read
+ * (ptCas), so a printer recording Vendor sent at the same moment stops it. The order is first copied to the recycle bin
+ * (auditTrash, as ptDelete does) and the delete itself writes the history line (ptCas), so every delete can be traced and undone. */
+/** Why this order may not be deleted, in words ('' when it may). */
+function voDeleteBlocker(o) {
+  const dels = voDeliveredCount(o);
+  if (dels) return `${nf(dels)} delivery(ies) are recorded against it`;
+  const challan = voClothChallanOf(o);
+  if (challan) return `cloth has gone to the printer for it on challan ${challan}`;
+  if (Object.values(o.vSent || {}).some(x => x && !x.removed)) return 'the printer has recorded goods as sent on it';
+  if (Object.values(o.vRej || {}).some(Boolean)) return 'goods from it have been rejected';
+  return '';
+}
+/** The challan that took cloth for one of this order's lines: its number, '' when none (or the challans are not read here). */
+function voClothChallanOf(o) {
+  if (o.flowProg && +o.flowProg.given > 0) return ((o.flowProg.challans || [])[0] || {}).no || 'an RFD challan';
+  if (typeof flowChIndex !== 'function' || typeof flowVoLineKeys !== 'function' || typeof FLOW === 'undefined' || !FLOW || !FLOW.ch) return '';
+  const index = flowChIndex(), hit = voLines(o).flatMap(flowVoLineKeys).find(k => index[k]);
+  return hit ? index[hit].no : '';
+}
+/** The refusal for one order, ready to show. */
+const voDeleteRefusal = (o, why) => `${o.orderNo || o.id} cannot be deleted: ${why}. Cancel it instead — that stops it counting and keeps what moved.`;
+
+/** Deletes one order if nothing has moved on it since a fresh read. '' when deleted, else why not. */
+async function voDeleteOne(code, id) {
+  const path = 'pt_vendorOrders/' + code + '/' + id;
+  const now = await ptGetFresh(path);
+  if (!now) return 'That order is gone — press Refresh.';
+  const why = voDeleteBlocker(now);
+  if (why) return voDeleteRefusal(Object.assign({ id }, now), why);
+  if (typeof auditTrash === 'function') await auditTrash([path], 'vendor order deleted');
+  if (await ptCas(path, now, null) === 'changed') return `${now.orderNo || id} changed just now — press Refresh and look again.`;
+  return '';
+}
+
 async function voDelete(key) {
   if (!ME.admin) return 'Only an admin can delete a vendor order.';
   const cut = String(key).indexOf('/');
   const code = String(key).slice(0, cut), id = String(key).slice(cut + 1);
   const o = (VO.rows || []).find(x => x.vendorCode === code && x.id === id); if (!o) return 'That order is gone.';
-  const dels = voDeliveredCount(o);
-  if (dels) {
-    return `${o.orderNo || id} has ${nf(dels)} delivery(ies) recorded against it. Deleting it would take `
-      + 'those out of the receiving logbook as well. Cancel it instead — that stops it counting and keeps '
-      + 'what the printer actually sent.';
-  }
-  await ptDelete('pt_vendorOrders/' + code + '/' + id);
+  const why = voDeleteBlocker(o);
+  if (why) return voDeleteRefusal(o, why);
+  const err = await voDeleteOne(code, id);
+  if (err) return err;
   VO.rows = (VO.rows || []).filter(x => !(x.id === id && x.vendorCode === code));
   VO_PICKED.delete(key);
   renderVo();
@@ -58800,33 +59019,34 @@ async function voDeletePicked() {
     const c = k.indexOf('/');
     return (VO.rows || []).find(x => x.vendorCode === k.slice(0, c) && x.id === k.slice(c + 1));
   }).filter(Boolean);
-  const held = rows.filter(o => voDeliveredCount(o) > 0);
-  const free = rows.filter(o => voDeliveredCount(o) === 0);
+  const held = rows.filter(o => voDeleteBlocker(o));
+  const free = rows.filter(o => !voDeleteBlocker(o));
 
   if (!free.length) {
     $('voMsg').className = 'err';
-    $('voMsg').textContent = `None of the ${nf(rows.length)} ticked order(s) can be deleted — every one has `
-      + 'deliveries recorded against it. Cancel them instead; that keeps what the printer sent.';
+    $('voMsg').textContent = `None of the ${nf(rows.length)} ticked order(s) can be deleted — on every one something has `
+      + 'moved (deliveries, cloth sent, goods sent or rejected). Cancel them instead; that keeps what moved.';
     return;
   }
   /* Said before it happens, and it names what is being kept as well as what is going. */
   if (!confirm(`Delete ${nf(free.length)} vendor order(s)?\n\n`
     + 'They disappear from this list and from the printer\'s portal. This cannot be undone.\n\n'
-    + (held.length ? `${held.length} of the ticked order(s) will be LEFT ALONE because deliveries have been `
-      + 'recorded against them: ' + held.map(o => o.orderNo || o.id).slice(0, 5).join(', ') + '.' : ''))) return;
+    + (held.length ? `${held.length} of the ticked order(s) will be LEFT ALONE because something has moved on them: `
+      + held.map(o => o.orderNo || o.id).slice(0, 5).join(', ') + '.' : ''))) return;
 
-  const patch = {};
-  free.forEach(o => { patch['pt_vendorOrders/' + o.vendorCode + '/' + o.id] = null; });
-  try { await ptPatch(patch); }
-  catch (e) { $('voMsg').className = 'err'; $('voMsg').textContent = 'Not deleted: ' + (e.message || e); return; }
-  const gone = new Set(free.map(o => o.vendorCode + '/' + o.id));
+  const refused = [], gone = new Set();
+  for (const o of free) {
+    let err = '';
+    try { err = await voDeleteOne(o.vendorCode, o.id); } catch (e) { err = `${o.orderNo || o.id}: not deleted (${e.message || e})`; }
+    if (err) refused.push(err); else gone.add(o.vendorCode + '/' + o.id);
+  }
   VO.rows = (VO.rows || []).filter(x => !gone.has(x.vendorCode + '/' + x.id));
   VO_PICKED = new Set();
   renderVo();
-  $('voMsg').className = held.length ? 'err' : 'muted';
-  $('voMsg').textContent = `${nf(free.length)} order(s) deleted.`
-    + (held.length ? ` ${nf(held.length)} were kept because deliveries are recorded against them: `
-      + held.map(o => o.orderNo || o.id).join(', ') + '.' : '');
+  $('voMsg').className = held.length || refused.length ? 'err' : 'muted';
+  $('voMsg').textContent = `${nf(gone.size)} order(s) deleted.`
+    + (held.length ? ` ${nf(held.length)} were kept because something has moved on them: ` + held.map(o => o.orderNo || o.id).join(', ') + '.' : '')
+    + (refused.length ? ' ' + refused.join(' ') : '');
 }
 
 /* ============================== FILE: src/app/vendors/orders/history.js ============================== */
@@ -59659,7 +59879,7 @@ function voOpen(key) {
   const s = voSummary(o), run = voRunning(o), u = voUnit(o);
   const lines = voLines(o).slice(0, 500);
   const editable = !!ME.admin && o.status !== 'Cancelled';
-  const dels = voDeliveredCount(o);
+  const stopDelete = voDeleteBlocker(o);
   /* The dialog's own copy of which lines are cancelled, so a row can be toggled and redrawn without
    * a checkbox to lose. Seeded from the order as it stands. */
   VOE = { key: o.vendorCode + '/' + o.id, lines: null,
@@ -59704,11 +59924,11 @@ function voOpen(key) {
       .concat([{ key: 'notes', label: 'Notes for this order', value: o.notes || '', span: true }]) : [],
     onSave: editable ? voEditSave : null,
     saveLabel: 'Save changes',
-    /* Delete is offered only where it destroys nothing: an order that has taken a delivery keeps the
-     * receiving logbook honest, and Cancel is the right answer for it. */
-    onDelete: (ME.admin && !dels) ? (async () => {
+    /* Delete is offered only where nothing has moved yet (voDeleteBlocker): an order with a delivery, cloth sent on a challan,
+     * goods the printer sent or goods rejected keeps its record, and Cancel is the right answer for it. */
+    onDelete: (ME.admin && !stopDelete) ? (async () => {
       if (!confirm('Delete ' + (o.orderNo || o.id) + '?\n\nIt disappears from this list and from the '
-        + 'printer\'s portal. Nothing has been delivered against it, so no receiving history is lost. '
+        + 'printer\'s portal. Nothing has moved on it yet, so no history is lost. '
         + 'This cannot be undone.')) return 'stay';
       const err = await voDelete(o.vendorCode + '/' + o.id);
       if (err) return err;
@@ -59716,9 +59936,8 @@ function voOpen(key) {
       $('voMsg').textContent = (o.orderNo || o.id) + ' deleted.';
       return '';
     }) : null,
-    adminNote: dels
-      ? `${nf(dels)} delivery(ies) are recorded against this order, so it cannot be deleted — that would `
-        + 'take them out of the receiving logbook too. Cancel it instead.'
+    adminNote: stopDelete
+      ? `This order cannot be deleted: ${stopDelete}. Cancel it instead — that keeps what moved.`
       : 'Changing a quantity changes what the printer sees in their own portal.',
   });
   /* A line is cancelled or restored in place: the flag lives in VOE.cancel and the table is redrawn,
@@ -63502,7 +63721,7 @@ function renderVp() {
   /* COMPLETED AS CARDS (Ravi, 21 Nov): finished bulk orders follow the View box like the Bulk tab (colour board, orders,
    * product or table), for the office and the printer alike; finished custom lines keep their own table below. */
   /* the cloth we sent, above the Bulk orders (printer-cloth.js) */
-  const cloth = VP.tab === 'bulk' && typeof pclSection === 'function' ? pclSection(f.q) : '';
+  const cloth = (VP.tab === 'bulk' || (VP.tab === 'shop' && typeof flowClothLinesOn === 'function' && flowClothLinesOn())) && typeof pclSection === 'function' ? pclSection(f.q) : '';
   body.innerHTML = nag + cloth + (rows.length
     ? office ? vprSheet(rows, f)
     : doneTab ? (rows.some(o => !vpIsShop(o)) ? vpViewOf(rows.filter(o => !vpIsShop(o)), f) + (vpViewDropsCancelled() ? vpCancelledTable(rows.filter(o => !vpIsShop(o)), f) : '') : '') + (rows.some(vpIsShop) ? vpShopTable(rows.filter(vpIsShop), f) : '')
@@ -63717,7 +63936,7 @@ function vpCustomSheet(rows, f) {
     const extra = vpVsApproved(vpVsOf(o, l));
     const due = voDueOf(o, l);
     return `<tr class="${vpDueClass(due)}">`
-      + `<td style="text-align:left;font-weight:700;font-size:12.5px">${esc(vpIsShop(o) && (l.shopRef || l.shopOrderNo) ? (l.shopRef || l.shopOrderNo) : (o.orderNo || o.id))}<div class="muted" style="font-size:11px;font-weight:400">${esc(o.orderDate || '')}</div>${first ? `<div data-vpmsg="${esc(o.id)}" class="muted" style="font-size:11px;font-weight:400"></div>` : ''}</td>`
+      + `<td style="text-align:left;font-weight:700;font-size:12.5px">${esc(vpIsShop(o) && (l.shopRef || l.shopOrderNo) ? (l.shopRef || l.shopOrderNo) : (o.orderNo || o.id))}<div class="muted" style="font-size:11px;font-weight:400">${esc(o.orderDate || '')}</div>${first ? `<div data-vpmsg="${esc(o.id)}" class="muted" style="font-size:11px;font-weight:400"></div>` : ''}${typeof pclLineNote === 'function' ? pclLineNote(o, l) : ''}</td>`
       + pic
       + `<td style="text-align:left;font-size:12.5px;line-height:1.35">${esc(what) || '<span class="muted">—</span>'}${sub ? `<div class="muted" style="font-size:11px">${esc(sub)}</div>` : ''}</td>`
       + `<td style="font-size:12.5px">${esc(run ? '' : (l.size || '')) || '<span class="muted">—</span>'}</td>`
@@ -65490,7 +65709,7 @@ const vprKeys = l => { const parts = voParts(l).length ? voParts(l) : (l.flowKey
 let VPR_IX = { rows: null, vo: null, map: new Map() };
 function vprDueIndex() {
   const rows = flowRows(), vo = VO.rows;
-  if (VPR_IX.rows !== rows || VPR_IX.vo !== vo) VPR_IX = { rows, vo, map: new Map(flowDueRows('', false).map(x => [x.l.key, x])) };
+  if (VPR_IX.rows !== rows || VPR_IX.vo !== vo) VPR_IX = { rows, vo, map: new Map(flowDueToTakeIn().map(x => [x.l.key, x])) };
   return VPR_IX.map;
 }
 /** The flow lines behind a portal line that this printer still owes: each with its share of the line's order and what may still come.
@@ -65667,7 +65886,7 @@ function vprGridLine(o, l, i, due, may) {
   const recvNote = rc.qty > 0 ? `<div style="font-size:11px;color:#166534;margin-top:2px">✓ ${nf(rc.qty)} ${unit} received${rc.how ? ' · ' + esc(rc.how) : ''}</div>` : '';
   return `<td style="text-align:center;font-size:12px;white-space:nowrap">${esc(o.orderDate || '') || '<span class="muted">—</span>'}</td>`
     + `<td style="text-align:center;font-size:12px;white-space:normal">${voDueHtml(due, voWant(l))}</td>`
-    + `<td style="text-align:center;font-size:12.5px;font-weight:700">${vpOrderLabel(o, l)}${editNote}${recvNote}</td>`
+    + `<td style="text-align:center;font-size:12.5px;font-weight:700">${vpOrderLabel(o, l)}${editNote}${recvNote}${typeof pclLineNote === 'function' ? pclLineNote(o, l) : ''}</td>`
     + `<td style="text-align:center;font-size:12px;white-space:nowrap">${esc(vprSizeText(l, run)) || '<span class="muted">—</span>'}</td>`
     + (extra => `<td class="num" style="font-weight:700">${nf(ord)} <span class="muted" style="font-weight:400;font-size:10px">${unit}</span>${extra > 0 ? `<div class="muted" style="font-size:10.5px;font-weight:400">incl. +${nf(extra)} approved</div>` : ''}${vpTotalNote(l, ord, unit)}</td>`)(vpVsApproved(vpVsOf(o, l)))
     + (sent => `<td class="num">${nf(sent)}${sent > rc.qty + 0.01 && rc.qty > 0 ? `<div class="muted" style="font-size:10.5px;font-weight:400">${nf(vpOnTheWay(sent, rc.qty))} on the way</div>` : ''}</td>`)(vpSentKept(o, l))
@@ -66325,6 +66544,11 @@ let PCL_LIST_SHOWN = false;   // the tests switch the old list back on to check 
 function pclSection(q) {
   if (!VP.code) return '';
   if (PCL.code !== VP.code) { pclLoad(VP.code); return ''; }
+  /* Cloth for an order not on this printer's list is not shown to him (Ravi, 18 Dec): he sees only cloth for his own orders,
+   * under each order. Such cloth is stopped at the challan instead (flow-challan-guard.js). */
+  return pclOldList(q);
+}
+function pclOldList(q) {
   if (!PCL_LIST_SHOWN) return '';
   if (PCL.err) return `<div class="card muted" style="padding:10px 14px;margin-bottom:10px;font-size:12.5px">Cloth sent to you: ${esc(PCL.err)}</div>`;
   const list = pclShown(PCL.rows || [], q);
@@ -66369,8 +66593,7 @@ function pclSentTxt(c) {
  *  matched to the copy lines by the same key. [{ c, qty, unit }] — qty in the unit the printer got. */
 function pclForLine(o, l) {
   if (!PCL.rows || PCL.code !== VP.code || !l) return [];
-  const parts = Array.isArray(l.parts) ? l.parts : String(l.flowPart || '').split('+').filter(Boolean);
-  const keys = new Set(parts.map(p => String(p).split('|')[0]).filter(Boolean));
+  const keys = new Set(pclLineKeys(l));
   if (!keys.size || typeof flowKey !== 'function') return [];
   const out = [];
   PCL.rows.forEach(c => {
@@ -66379,29 +66602,41 @@ function pclForLine(o, l) {
     if (!ls.length) return;
     const pcs = ls.filter(x => x.unit === 'pcs').reduce((a, x) => a + (+x.pcs || 0), 0), m = ls.filter(x => x.unit !== 'pcs').reduce((a, x) => a + (+x.metres || 0), 0);
     const sent = [pcs > 0 ? nf(pcs) + ' pcs' : '', m > 0.005 ? nf(Math.round(m * 100) / 100) + ' m' : ''].filter(Boolean).join(' · ') || '—';
-    out.push({ c, txt: pclIsHeld(c) ? pclHeldTxt(ls) : sent });
+    out.push({ c, txt: pclIsHeld(c) ? pclHeldTxt(ls) : sent, keys: ls.map(x => flowKey(x.orderNo, x.sku)) });
   });
   return out;
+}
+/** The "<order>__<sku>" keys of a Vendor Order line's parts (flowPart "<order>__<sku>|<what>", several joined by +). */
+function pclLineKeys(l) {
+  const parts = Array.isArray(l.parts) ? l.parts : String(l.flowPart || '').split('+').filter(Boolean);
+  return parts.map(p => String(p).split('|')[0]).filter(Boolean);
 }
 const pclIsHeld = c => !!c && c.kind === 'held';
 /** What a held copy says the printer owns, per line: "8 pcs 60×90 (5.2 m)". */
 const pclHeldTxt = ls => ls.map(x => `${nf(+x.pcs || 0)} pcs${x.sizeKey ? ' ' + x.sizeKey : ''}${+x.metres > 0 ? ` (${nf(Math.round(x.metres * 100) / 100)} m)` : ''}`).join(' · ');
 /** The "Cloth received" button of a challan on an order line. */
-const pclRecvButton = c => `<button type="button" data-pclrecv="${esc(c.no)}"${PCL.busy === c.no ? ' disabled' : ''} style="width:auto;height:28px;padding:0 10px;font-size:11.5px;margin-top:3px">${PCL.busy === c.no ? 'Saving…' : 'Cloth received'}</button>`;
+const pclRecvButton = (c, keys) => `<button type="button" data-pclrecv="${esc(c.no)}"${flowClothLinesOn() ? ` data-pclkeys="${esc((keys || []).join('|'))}"` : ''}${PCL.busy === c.no ? ' disabled' : ''} style="width:auto;height:28px;padding:0 10px;font-size:11.5px;margin-top:3px">${PCL.busy === c.no ? 'Saving…' : 'Cloth received'}</button>`;
+/** The day the printer pressed "Cloth received" for these lines, as " · 2026-12-10"; '' when the goods came back without a press. */
+const pclArrivedOn = (c, keys) => { const s = c.received || (c.receivedLines || {})[keys[0]]; return s && s.at ? ' · ' + esc(String(s.at).slice(0, 10)) : ''; };
 /** Under the order number on the order sheet: each challan that brought this line's cloth / cut pieces — in transit with
  *  "Cloth received", or received with its date. '' when we sent nothing for it (an older order, or the copies not read). */
 function pclLineHtml(o, l) {
   const may = pclMayReceive();
-  return pclForLine(o, l).map(({ c, txt }) => {
-    const done = c.received ? esc(String(c.received.at || '').slice(0, 10)) : '';
+  return pclForLine(o, l).map(({ c, txt, keys }) => {
     if (pclIsHeld(c)) return c.received
-      ? `<div style="font-size:10.5px;font-weight:600;color:#166534;margin-top:3px">✓ Used the fabric you hold: ${esc(txt)} · ${esc(c.no)} · received ${done}</div>`
-      : `<div style="font-size:10.5px;font-weight:600;color:#92400e;margin-top:3px">You own ${esc(txt)} of this fabric · ${esc(c.no)}</div>` + (may ? pclRecvButton(c) : '');
-    return c.received
-      ? `<div style="font-size:10.5px;font-weight:600;color:#166534;margin-top:3px">✓ ${esc(txt)} received · ${esc(c.no)} · ${done}</div>`
-      : `<div style="font-size:10.5px;font-weight:600;color:#92400e;margin-top:3px">${esc(txt)} sent to you · ${esc(c.no)} · ${esc(c.date || '')} · in transit</div>` + (may ? pclRecvButton(c) : '');
+      ? `<div style="font-size:10.5px;font-weight:600;color:#166534;margin-top:3px">✓ Used the fabric you hold: ${esc(txt)} · ${esc(c.no)} · received ${esc(String(c.received.at || '').slice(0, 10))}</div>`
+      : `<div style="font-size:10.5px;font-weight:600;color:#92400e;margin-top:3px">You own ${esc(txt)} of this fabric · ${esc(c.no)}</div>` + (may ? pclRecvButton(c, keys) : '');
+    return keys.every(k => flowClothArrived(c, k, o)) || pclPrinterSent(o, l)
+      ? `<div style="font-size:10.5px;font-weight:600;color:#166534;margin-top:3px">✓ ${esc(txt)} received · ${esc(c.no)}${pclArrivedOn(c, keys)}</div>`
+      : `<div style="font-size:10.5px;font-weight:600;color:#92400e;margin-top:3px">${esc(txt)} sent to you · ${esc(c.no)} · ${esc(c.date || '')} · in transit</div>` + (may ? pclRecvButton(c, keys) : '');
   }).join('');
 }
+/* CUSTOM ORDERS AND THE OFFICE'S PRINTER'S VIEW TOO (Ravi, 18 Dec: "I want to see what we have done"): the cloth of each line
+ * showed only on the Bulk order sheet, so an SHP line had no Cloth received anywhere. With the line switch it shows on every order
+ * table; the office sees the same words with no button (only the printer presses it). Switched off: nothing new shows. */
+const pclLineNote = (o, l) => (flowClothLinesOn() ? pclLineHtml(o, l) : '');
+/** The printer has recorded printed goods as sent on this order line (printer side: its own batches, vpVsOf). Only with the line switch. */
+const pclPrinterSent = (o, l) => flowClothLinesOn() && typeof vpVsOf === 'function' && typeof vpVsSum === 'function' && vpVsSum(vpVsOf(o, l)) > 0;
 /** The printer's own sign-in only — not an admin looking at the portal as that printer (8 Dec: only the printer knows whether the
  *  cloth has actually reached them). "Only the printer marks cloth received" below is said to anyone else, admin included. */
 const pclMayReceive = () => !!(typeof NAV_IS_VENDOR !== 'undefined' && NAV_IS_VENDOR);
@@ -66418,26 +66653,35 @@ function pclCopies(branch) {
   return ptList(branch || {}).filter(c => c && (c.kind === 'cloth' || c.kind === 'held')).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.no).localeCompare(String(a.no)));
 }
 
-/** "Cloth received": marks the copy received. Returns '' when saved, else what went wrong in words. */
-async function pclReceive(no) {
+/** "Cloth received": marks the copy received, or with the line switch on and keys given, only those order lines (plCopyMarkLines).
+ *  Returns '' when saved, else what went wrong in words. */
+async function pclReceive(no, keys) {
   const code = VP.code, c = (PCL.rows || []).find(x => x.no === no);
   if (!c) return `Challan ${no} is not in your list — press Refresh.`;
   if (c.cancelled) return `Challan ${no} was cancelled — it cannot be marked received.`;
   if (c.received) return '';
   if (!pclMayReceive()) return 'Only the printer marks cloth received.';
-  const rec = { at: new Date().toISOString(), by: ME.email || '' };
+  const rec = { at: new Date().toISOString(), by: ME.email || '' }, byLine = flowClothLinesOn() && !!(keys && keys.length);
   /* check and write in one step on a fresh read: if the store cancelled the challan a moment ago, the cancel wins (plCopyMark) */
-  try { const refused = await plCopyMark(code, no, 'received', rec); if (refused) return refused; }
+  try { const refused = await (byLine ? plCopyMarkLines(code, no, keys, rec) : plCopyMark(code, no, 'received', rec)); if (refused) return refused; }
   catch (e) { return `Challan ${no} was not marked received: ${e.message || e}. Try again.`; }
-  PCL.rows = PCL.rows.map(x => (x.no === no ? Object.assign({}, x, { received: rec }) : x));
-  if (typeof FLOW !== 'undefined' && FLOW && FLOW.cloth && FLOW.cloth[code] && FLOW.cloth[code][no]) FLOW.cloth[code][no] = Object.assign({}, FLOW.cloth[code][no], { received: rec });
+  const marked = x => (byLine ? pclWithLinesReceived(x, keys, rec) : Object.assign({}, x, { received: rec }));
+  PCL.rows = PCL.rows.map(x => (x.no === no ? marked(x) : x));
+  if (typeof FLOW !== 'undefined' && FLOW && FLOW.cloth && FLOW.cloth[code] && FLOW.cloth[code][no]) FLOW.cloth[code][no] = marked(FLOW.cloth[code][no]);
   return '';
+}
+/** The copy as it stands after these lines were marked: the same rule plCopyMarkLines wrote (every line marked = the copy received). */
+function pclWithLinesReceived(c, keys, rec) {
+  const marks = Object.assign({}, c.receivedLines);
+  keys.forEach(k => { marks[k] = marks[k] || rec; });
+  const next = Object.assign({}, c, { receivedLines: marks });
+  return (c.lines || []).every(l => marks[flowKey(l.orderNo, l.sku)]) ? Object.assign(next, { received: rec }) : next;
 }
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('click', async e => {
   const t = e.target && e.target.closest && e.target.closest('[data-pclrecv]'); if (!t || PCL.busy) return;
   const no = t.dataset.pclrecv;
   PCL.busy = no; renderVp();
-  const er = await pclReceive(no);
+  const er = await pclReceive(no, String(t.dataset.pclkeys || '').split('|').filter(Boolean));
   PCL.busy = '';
   if (er) toast(er);
   renderVp();
@@ -90783,6 +91027,24 @@ async function plCopyMark(code, no, what, stamp) {
     if (copy[what]) return '';
     if (copy[other]) return what === 'received' ? `Challan ${no} was cancelled — it cannot be marked received.` : `${no} cannot be cancelled: the printer has already used the fabric it tells it to use.`;
     if (!(await ptCas(path, copy, Object.assign({}, copy, { [what]: stamp })))) return '';
+  }
+  return `Challan ${no} was changed at the same moment — press Refresh and try again.`;
+}
+/** Marks the printer's cloth received for these order lines only (copy.receivedLines[<order>__<sku>] = stamp), in ONE ptCas on a fresh read.
+ *  When that leaves every line of the copy marked, the copy itself is marked received too, so a reader that only knows the whole-copy
+ *  mark sees the same. A cancelled copy refuses; a line already marked is left as it was. Answers '' when done, else the sentence to show. */
+async function plCopyMarkLines(code, no, keys, stamp) {
+  const path = `pt_vendorChallans/${plKey(code)}/${plKey(no)}`;
+  for (let attempt = 0; attempt < PL_RETRIES; attempt++) {
+    const copy = await ptGet(path);
+    if (!copy) return `Challan ${no} is not in your list — press Refresh.`;
+    if (copy.cancelled) return `Challan ${no} was cancelled — it cannot be marked received.`;
+    const marks = Object.assign({}, copy.receivedLines), fresh = keys.filter(k => !marks[k]);
+    if (copy.received || !fresh.length) return '';
+    fresh.forEach(k => { marks[k] = stamp; });
+    const next = Object.assign({}, copy, { receivedLines: marks });
+    if ((copy.lines || []).every(l => marks[flowKey(l.orderNo, l.sku)])) next.received = stamp;
+    if (!(await ptCas(path, copy, next))) return '';
   }
   return `Challan ${no} was changed at the same moment — press Refresh and try again.`;
 }

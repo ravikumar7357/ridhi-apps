@@ -536,6 +536,9 @@ async function flowChallanWrite(ch, v, how) {
   if (how.fromCutNos) ch.fromCutNos = how.fromCutNos;
   const tooMuch = flowClothOver(ch.lines || []);
   if (tooMuch) return wpRefuse(tooMuch);
+  /* only for orders on a sales order and on this printer's list (flow-challan-guard.js) */
+  const unordered = typeof flowChGuard === 'function' ? await flowChGuard(ch, v.code, how) : '';
+  if (unordered) return wpRefuse(unordered);
   if (how.fromPrinterStock) ch.fromPrinterStock = true;
   /* a number reserved by the caller (the held challan, whose fabric at the printer was set aside under that number) is used as it is */
   let no = how.reservedNo || await flowServerNo(flowChallanNo(ch.date, how.isTest)); ch.no = no;   // the number comes from the server counter (27 Nov), the same format; the local number if the server does not answer
@@ -617,13 +620,70 @@ async function flowClothLoad() {
   try { FLOW.cloth = (await ptGet('pt_vendorChallans')) || {}; }
   catch (e) { FLOW.cloth = {}; console.warn(`Cloth on its way to printers: the printers' copies could not be read (${e.message || e}) — nothing shows as in transit.`); }
 }
+/* CLOTH RECEIVED, LINE BY LINE (Ravi, 17 Dec: "orders which the vendor has sent and we have received in should not show in the
+ * transit" and "when the vendor clicks cloth received against the order then the transit should also remove those lines").
+ * Switch clothLines: on for everybody (flowSwitchOn, below). Off, a copy is received as a whole, as before.
+ * A copy line is no longer in transit when ANY of these holds -- the one rule the Greige Desk and the printer's portal both ask:
+ *   1. the whole copy is marked received (the printer pressed it, or every line was marked);
+ *   2. the printer pressed "Cloth received" on that order's line: copy.receivedLines[<order>__<sku>] = { at, by };
+ *   3. the printed goods of that line are already back with us (receipts on the challan, or the printer's order progress);
+ *   4. the printer has recorded printed goods as sent for that line (Vendor sent on its portal) -- it could not print without the
+ *      cloth (Ravi, 18 Dec: "the orders that are already sent by vendor is still showing in the in transit").
+ * Nothing is written for 3 or 4: the figure follows the receipts and the printer's own sends. */
+/* THE CLOTH SWITCHES, ON FOR EVERYBODY (Ravi, 18 Dec: "put it live now with switch on"): clothLines (above), closedRecv
+ * (flow-receive.js) and chGuard (flow-challan-guard.js). Each is on unless switched off. Two ways back, no new release needed:
+ *   - one computer: localStorage <name> = '0' ('1' forces it on there);
+ *   - everybody: config/flags.<name> = false, read once at sign-in (core/auth.js -> flowClothSaveFlags) and kept as <name>Flag
+ *     for the NEXT page load.
+ * Errors: a browser that blocks saved settings uses the default (on) and says so on the console. */
+const FLOW_CLOTH_SWITCHES = ['clothLines', 'closedRecv', 'chGuard'];
+const flowFlagOff = v => v === false || v === 0 || v === '0' || v === 'off';
+function flowSwitchOn(name) {
+  try {
+    const own = localStorage.getItem(name);
+    if (own === '1') return true;
+    if (own === '0') return false;
+    return localStorage.getItem(name + 'Flag') !== '0';
+  } catch (e) { console.warn(`Switch ${name}: this browser blocks saved settings, so it uses its default (on).`); return true; }
+}
+/** Keep config/flags' word on the cloth switches for the next page load: '0' where switched off for everybody, nothing otherwise. */
+function flowClothSaveFlags(flags) {
+  FLOW_CLOTH_SWITCHES.forEach(name => {
+    try { if (flags && flowFlagOff(flags[name])) localStorage.setItem(name + 'Flag', '0'); else localStorage.removeItem(name + 'Flag'); }
+    catch (e) { console.warn(`Switch ${name}: config/flags could not be kept for the next page load; the default (on) stays.`); }
+  });
+}
+const flowClothLinesOn = () => flowSwitchOn('clothLines');
+function flowClothArrived(c, key, vendorOrder) {
+  if (c.received) return true;
+  if (!flowClothLinesOn()) return false;
+  return !!(c.receivedLines && c.receivedLines[key]) || flowClothPrintedBack(c.no, key) || flowProgBack(vendorOrder, key) || flowClothPrinterSent(c, key);
+}
+/** The printer has put printed goods for this line as sent on its portal (office side: the vendor orders are read; flowVsOfKey). */
+function flowClothPrinterSent(c, key) {
+  if (typeof flowVsOfKey !== 'function') return false;
+  const line = (c.lines || []).find(l => flowKey(l.orderNo, l.sku) === key);
+  return (flowVsOfKey(key, false, line && line.unit === 'pcs' ? 'pcs' : 'm') || 0) > 0;
+}
+/** The challan's own receipts cover what it sent for this line (office side: the challans are read). */
+function flowClothPrintedBack(no, key) {
+  const ch = (FLOW.ch || {})[no], line = ch && (ch.lines || []).find(x => x.key === key);
+  if (!line) return false;
+  const sent = flowChSent(line);
+  return sent > 0 && (flowChRecv(ch)[key] || 0) >= sent - 0.005;
+}
+/** The printer's order progress (written by the office) says everything given for this line has come back (printer side). */
+function flowProgBack(vendorOrder, key) {
+  const e = vendorOrder && vendorOrder.flowProg && vendorOrder.flowProg.items && vendorOrder.flowProg.items[key];
+  return !!e && +e.given > 0 && +e.back >= +e.given - 0.005;
+}
 /** The challan lines of one fabric not yet received by the printer, from fromDay on: [{ no, date, vendor, orderNo, sku, metres }]. */
 function flowClothInTransit(fabric, fromDay) {
   const k = flowFabKey(fabric), out = [];
   Object.values(FLOW.cloth || {}).forEach(byNo => Object.values(byNo || {}).forEach(c => {
-    if (!c || c.kind !== FLOW_CLOTH || c.received) return;
+    if (!c || c.kind !== FLOW_CLOTH) return;
     if ((FLOW.ch && FLOW.ch[c.no] && FLOW.ch[c.no].cancelled) || (fromDay && String(c.date || '') < fromDay)) return;
-    (c.lines || []).forEach(l => { if (l && +l.metres > 0 && flowFabKey(l.fabric) === k) out.push({ no: c.no, date: c.date, vendor: (c.vendor || {}).name || '', orderNo: l.orderNo, sku: l.sku, metres: +l.metres }); });
+    (c.lines || []).forEach(l => { if (l && +l.metres > 0 && flowFabKey(l.fabric) === k && !flowClothArrived(c, flowKey(l.orderNo, l.sku))) out.push({ no: c.no, date: c.date, vendor: (c.vendor || {}).name || '', orderNo: l.orderNo, sku: l.sku, metres: +l.metres }); });
   }));
   return out.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.no).localeCompare(String(b.no)));
 }

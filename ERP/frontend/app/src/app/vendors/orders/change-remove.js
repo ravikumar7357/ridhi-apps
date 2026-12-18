@@ -411,18 +411,54 @@ function renderVoCards(rows) {
 /** Every delivery recorded against an order — what a delete would destroy. */
 const voDeliveredCount = o => voLines(o).reduce((n, l) => n + voDels(l).length, 0);
 
+/* NOTHING THAT HAS MOVED IS DELETED (Ravi, 18 Dec): on 12 Dec four Choudhary orders were deleted after their cloth had gone on
+ * challans and the printer had put the goods under Vendor sent; the cloth then sat at the printer with nothing on his list. A
+ * vendor order is deleted only while nothing has happened on it: no delivery, no cloth sent for it on a challan, nothing the
+ * printer recorded as sent, nothing rejected. Otherwise Cancel is the answer — it stops the order counting and keeps what moved.
+ * Errors: a refusal says why in words. The delete reads the order fresh and deletes only if it has not changed since that read
+ * (ptCas), so a printer recording Vendor sent at the same moment stops it. The order is first copied to the recycle bin
+ * (auditTrash, as ptDelete does) and the delete itself writes the history line (ptCas), so every delete can be traced and undone. */
+/** Why this order may not be deleted, in words ('' when it may). */
+function voDeleteBlocker(o) {
+  const dels = voDeliveredCount(o);
+  if (dels) return `${nf(dels)} delivery(ies) are recorded against it`;
+  const challan = voClothChallanOf(o);
+  if (challan) return `cloth has gone to the printer for it on challan ${challan}`;
+  if (Object.values(o.vSent || {}).some(x => x && !x.removed)) return 'the printer has recorded goods as sent on it';
+  if (Object.values(o.vRej || {}).some(Boolean)) return 'goods from it have been rejected';
+  return '';
+}
+/** The challan that took cloth for one of this order's lines: its number, '' when none (or the challans are not read here). */
+function voClothChallanOf(o) {
+  if (o.flowProg && +o.flowProg.given > 0) return ((o.flowProg.challans || [])[0] || {}).no || 'an RFD challan';
+  if (typeof flowChIndex !== 'function' || typeof flowVoLineKeys !== 'function' || typeof FLOW === 'undefined' || !FLOW || !FLOW.ch) return '';
+  const index = flowChIndex(), hit = voLines(o).flatMap(flowVoLineKeys).find(k => index[k]);
+  return hit ? index[hit].no : '';
+}
+/** The refusal for one order, ready to show. */
+const voDeleteRefusal = (o, why) => `${o.orderNo || o.id} cannot be deleted: ${why}. Cancel it instead — that stops it counting and keeps what moved.`;
+
+/** Deletes one order if nothing has moved on it since a fresh read. '' when deleted, else why not. */
+async function voDeleteOne(code, id) {
+  const path = 'pt_vendorOrders/' + code + '/' + id;
+  const now = await ptGetFresh(path);
+  if (!now) return 'That order is gone — press Refresh.';
+  const why = voDeleteBlocker(now);
+  if (why) return voDeleteRefusal(Object.assign({ id }, now), why);
+  if (typeof auditTrash === 'function') await auditTrash([path], 'vendor order deleted');
+  if (await ptCas(path, now, null) === 'changed') return `${now.orderNo || id} changed just now — press Refresh and look again.`;
+  return '';
+}
+
 async function voDelete(key) {
   if (!ME.admin) return 'Only an admin can delete a vendor order.';
   const cut = String(key).indexOf('/');
   const code = String(key).slice(0, cut), id = String(key).slice(cut + 1);
   const o = (VO.rows || []).find(x => x.vendorCode === code && x.id === id); if (!o) return 'That order is gone.';
-  const dels = voDeliveredCount(o);
-  if (dels) {
-    return `${o.orderNo || id} has ${nf(dels)} delivery(ies) recorded against it. Deleting it would take `
-      + 'those out of the receiving logbook as well. Cancel it instead — that stops it counting and keeps '
-      + 'what the printer actually sent.';
-  }
-  await ptDelete('pt_vendorOrders/' + code + '/' + id);
+  const why = voDeleteBlocker(o);
+  if (why) return voDeleteRefusal(o, why);
+  const err = await voDeleteOne(code, id);
+  if (err) return err;
   VO.rows = (VO.rows || []).filter(x => !(x.id === id && x.vendorCode === code));
   VO_PICKED.delete(key);
   renderVo();
@@ -438,32 +474,33 @@ async function voDeletePicked() {
     const c = k.indexOf('/');
     return (VO.rows || []).find(x => x.vendorCode === k.slice(0, c) && x.id === k.slice(c + 1));
   }).filter(Boolean);
-  const held = rows.filter(o => voDeliveredCount(o) > 0);
-  const free = rows.filter(o => voDeliveredCount(o) === 0);
+  const held = rows.filter(o => voDeleteBlocker(o));
+  const free = rows.filter(o => !voDeleteBlocker(o));
 
   if (!free.length) {
     $('voMsg').className = 'err';
-    $('voMsg').textContent = `None of the ${nf(rows.length)} ticked order(s) can be deleted — every one has `
-      + 'deliveries recorded against it. Cancel them instead; that keeps what the printer sent.';
+    $('voMsg').textContent = `None of the ${nf(rows.length)} ticked order(s) can be deleted — on every one something has `
+      + 'moved (deliveries, cloth sent, goods sent or rejected). Cancel them instead; that keeps what moved.';
     return;
   }
   /* Said before it happens, and it names what is being kept as well as what is going. */
   if (!confirm(`Delete ${nf(free.length)} vendor order(s)?\n\n`
     + 'They disappear from this list and from the printer\'s portal. This cannot be undone.\n\n'
-    + (held.length ? `${held.length} of the ticked order(s) will be LEFT ALONE because deliveries have been `
-      + 'recorded against them: ' + held.map(o => o.orderNo || o.id).slice(0, 5).join(', ') + '.' : ''))) return;
+    + (held.length ? `${held.length} of the ticked order(s) will be LEFT ALONE because something has moved on them: `
+      + held.map(o => o.orderNo || o.id).slice(0, 5).join(', ') + '.' : ''))) return;
 
-  const patch = {};
-  free.forEach(o => { patch['pt_vendorOrders/' + o.vendorCode + '/' + o.id] = null; });
-  try { await ptPatch(patch); }
-  catch (e) { $('voMsg').className = 'err'; $('voMsg').textContent = 'Not deleted: ' + (e.message || e); return; }
-  const gone = new Set(free.map(o => o.vendorCode + '/' + o.id));
+  const refused = [], gone = new Set();
+  for (const o of free) {
+    let err = '';
+    try { err = await voDeleteOne(o.vendorCode, o.id); } catch (e) { err = `${o.orderNo || o.id}: not deleted (${e.message || e})`; }
+    if (err) refused.push(err); else gone.add(o.vendorCode + '/' + o.id);
+  }
   VO.rows = (VO.rows || []).filter(x => !gone.has(x.vendorCode + '/' + x.id));
   VO_PICKED = new Set();
   renderVo();
-  $('voMsg').className = held.length ? 'err' : 'muted';
-  $('voMsg').textContent = `${nf(free.length)} order(s) deleted.`
-    + (held.length ? ` ${nf(held.length)} were kept because deliveries are recorded against them: `
-      + held.map(o => o.orderNo || o.id).join(', ') + '.' : '');
+  $('voMsg').className = held.length || refused.length ? 'err' : 'muted';
+  $('voMsg').textContent = `${nf(gone.size)} order(s) deleted.`
+    + (held.length ? ` ${nf(held.length)} were kept because something has moved on them: ` + held.map(o => o.orderNo || o.id).join(', ') + '.' : '')
+    + (refused.length ? ' ' + refused.join(' ') : '');
 }
 
