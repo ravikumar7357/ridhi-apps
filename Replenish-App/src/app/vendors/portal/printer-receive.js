@@ -222,7 +222,7 @@ function vprGridLine(o, l, i, due, may) {
   const recvNote = rc.qty > 0 ? `<div style="font-size:11px;color:#166534;margin-top:2px">✓ ${nf(rc.qty)} ${unit} received${rc.how ? ' · ' + esc(rc.how) : ''}</div>` : '';
   return `<td style="text-align:center;font-size:12px;white-space:nowrap">${esc(o.orderDate || '') || '<span class="muted">—</span>'}</td>`
     + `<td style="text-align:center;font-size:12px;white-space:normal">${voDueHtml(due, voWant(l))}</td>`
-    + `<td style="text-align:center;font-size:12.5px;font-weight:700">${vpOrderLabel(o, l)}${editNote}${recvNote}</td>`
+    + `<td style="text-align:center;font-size:12.5px;font-weight:700">${vpOrderLabel(o, l)}${editNote}${recvNote}${typeof pclLineNote === 'function' ? pclLineNote(o, l) : ''}</td>`
     + `<td style="text-align:center;font-size:12px;white-space:nowrap">${esc(run ? '' : (l.size || '')) || '<span class="muted">—</span>'}</td>`
     + (extra => `<td class="num" style="font-weight:700">${nf(ord)} <span class="muted" style="font-weight:400;font-size:10px">${unit}</span>${extra > 0 ? `<div class="muted" style="font-size:10.5px;font-weight:400">incl. +${nf(extra)} approved</div>` : ''}${vpTotalNote(l, ord, unit)}</td>`)(vpVsApproved(vpVsOf(o, l)))
     + (sent => `<td class="num">${nf(sent)}${sent > rc.qty + 0.01 && rc.qty > 0 ? `<div class="muted" style="font-size:10.5px;font-weight:400">${nf(vpOnTheWay(sent, rc.qty))} on the way</div>` : ''}</td>`)(vpSentKept(o, l))
