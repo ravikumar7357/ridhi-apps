@@ -551,14 +551,14 @@ async function flowChallanWrite(ch, v, how) {
   const patch = typeof ptCas === 'function' ? {} : { ['pt_flowChallans/' + no]: ch };
   const setP = how.unplanned || [];
   setP.forEach(k => { patch[`pt_ppc/${k}/printer`] = { code: v.code, name: vname, why: 'set by challan ' + no }; });
-  ch.lines.filter(l => !l.ruffleOnly).forEach(l => { patch[`pt_flowDemand/${l.key}/fabricReady`] = { at: now, by: ME.email || '', what: l.fabric, metres: l.metres, note: `Challan ${no} to ${vname}`, challan: no, vendor: vname }; });
+  ch.lines.filter(l => !l.ruffleOnly && !l.vo).forEach(l => { patch[`pt_flowDemand/${l.key}/fabricReady`] = { at: now, by: ME.email || '', what: l.fabric, metres: l.metres, note: `Challan ${no} to ${vname}`, challan: no, vendor: vname }; });
   /* THE PRINTER SEES IT NOW (Vishesh, 23 Nov): a line held from the printer's own login until its RFD challan is shown to them
    * from this challan on — in the same write. If the printer's orders cannot be read, the challan still saves and the console says
    * so; those lines stay held until the next challan or a release by hand. */
   if (typeof flowVoRelease === 'function') {
     try {
       if (typeof ensureVo === 'function' && typeof VO !== 'undefined' && !Array.isArray(VO.rows)) await ensureVo();
-      flowVoRelease(ch.lines.map(l => (l.ruffleOnly ? l.key + FLOW_RUF : l.key)), patch);
+      flowVoRelease(ch.lines.filter(l => !l.vo).map(l => (l.ruffleOnly ? l.key + FLOW_RUF : l.key)), patch);
     } catch (e) { console.warn(`Challan ${no}: could not lift the printer's hold (${e.message || e}); the lines stay held from the printer.`); }
   }
   /* the printer's own copy of the challan, in the same save (CLOTH ON ITS WAY TO THE PRINTER, below) */
@@ -573,7 +573,7 @@ async function flowChallanWrite(ch, v, how) {
   if (cloth) FLOW.cloth = Object.assign({}, FLOW.cloth, { [v.code]: Object.assign({}, (FLOW.cloth || {})[v.code], { [no]: cloth }) });
   if (setP.length) { FLOW.ppc = Object.assign({}, FLOW.ppc); setP.forEach(k => { FLOW.ppc[k] = Object.assign({}, FLOW.ppc[k], { printer: patch[`pt_ppc/${k}/printer`] }); }); }
   const dem = Object.assign({}, FLOW.dem);
-  ch.lines.filter(l => !l.ruffleOnly).forEach(l => { dem[l.key] = Object.assign({}, dem[l.key] || {}, { fabricReady: patch[`pt_flowDemand/${l.key}/fabricReady`] }); });
+  ch.lines.filter(l => !l.ruffleOnly && !l.vo).forEach(l => { dem[l.key] = Object.assign({}, dem[l.key] || {}, { fabricReady: patch[`pt_flowDemand/${l.key}/fabricReady`] }); });
   FLOW.dem = dem;
   return '';
 }
@@ -606,7 +606,7 @@ function flowClothFor(ch, how) {
   const orderOf = l => orders.find(o => flowKey(o, l.sku) === l.key) || orders[0] || ch.orderNo || '';
   const fromShelf = flowChFromShelf(ch);
   const lines = (ch.lines || []).filter(l => +l.metres > 0 || +l.pcs > 0)
-    .map(l => Object.assign({ orderNo: orderOf(l), sku: l.sku || '', fabric: l.fabric || '', pcs: +l.pcs || 0, metres: flowR2(+l.metres || 0) },
+    .map(l => Object.assign({ orderNo: l.vo ? l.orderNo : orderOf(l), sku: l.sku || '', fabric: l.fabric || '', pcs: +l.pcs || 0, metres: flowR2(+l.metres || 0) },
       /* cut pieces (printed on the SKU itself) or running cloth: the printer is told in the unit it gets (24 Nov) */
       fromShelf ? { unit: typeof flowChUnit === 'function' ? flowChUnit(l) : 'm' } : { sizeKey: l.sizeKey || '' }));
   if (!lines.length) return null;
@@ -790,6 +790,7 @@ function flowShByPrinter(go) {
 }
 /** Select all / Deselect all: every line shown that can go is ticked, or every line shown is unticked. */
 function flowShTickAll(S, on) {
+  if (S.kind === 'vo') { flowVoShown(S).forEach(r => { if (on) S.tick.add(r.id); else S.tick.delete(r.id); }); return; }
   flowShShown(S).forEach(l => { if (on && !flowShWhyNot(S, l)) S.tick.add(l.key); else if (!on) S.tick.delete(l.key); });
 }
 
@@ -881,13 +882,14 @@ const FLOW_SH_CSS = `<style>
 
 /** Opens the card. `keep` is the draft as it was (Go back on the Review): the same ticks, pieces, printers, search and note. */
 function flowShelfChallanShow(fabric, after, keep) {
-  const lines = flowShLines(fabric);
-  if (!lines.length) return `No line is waiting for ${fabric} on Demand → RFD.`;
+  const lines = flowShLines(fabric), vo = flowVoShRows(fabric);
+  if (!lines.length && !vo.length) return `No line is waiting for ${fabric} on Demand → RFD.`;
   FLOW_CH_COVER = flowRfdCover();
-  FLOW_SH = keep ? Object.assign({}, keep, { lines, review: null })
-    : { fabric, lines, tick: new Set(), qty: {}, prn: {}, q: '', show: '', after, note: '', kind: lines.some(l => flowShKind(l) === 'cut') ? 'cut' : 'run',
+  FLOW_SH = keep ? Object.assign({}, keep, { lines, vo, review: null })
+    : { fabric, lines, vo, voQty: {}, tick: new Set(), qty: {}, prn: {}, q: '', show: '', after, note: '', kind: !lines.length ? 'vo' : lines.some(l => flowShKind(l) === 'cut') ? 'cut' : 'run',
       plc: plcOn(), use: new Set() };   // plc: the Printer ledger switch as this window opened; use: lines ticked "Use fabric at printer"
   const pr = flowPrinters(), S = FLOW_SH;
+  if (!Array.isArray(VO.rows) && typeof ensureVo === 'function') ensureVo().then(() => { if (FLOW_SH === S) { S.vo = flowVoShRows(S.fabric); flowShDraw(); } }).catch(() => {});
   if (!keep) plcPreUseOnEmptyShelf(S);   // only when the window is freshly opened, so a person's own untick survives every redraw
   ptOpenDialog({
     title: `Send ${fabric} to printers`,
@@ -924,7 +926,8 @@ function flowShDraw() {
   const S = FLOW_SH; if (!S) return;
   const inKind = S.lines.filter(l => !S.kind || flowShKind(l) === S.kind);
   if ($('flshKinds')) $('flshKinds').innerHTML = FLOW_SH_KINDS.map(([k, t]) => { const n = S.lines.filter(l => flowShKind(l) === k).length, u = k === 'cut' ? 'pcs' : 'm';
-    return `<button type="button" data-shkind="${k}" class="${S.kind === k ? '' : 'ghost'}" style="width:auto;height:40px;padding:0 14px;border-radius:10px;font-weight:700" title="${k === 'cut' ? 'The printer gets cut pieces (printed on the SKU itself)' : 'The printer gets running cloth, in metres'}">${t} · ${nf(n)}</button>`; }).join('');
+    return `<button type="button" data-shkind="${k}" class="${S.kind === k ? '' : 'ghost'}" style="width:auto;height:40px;padding:0 14px;border-radius:10px;font-weight:700" title="${k === 'cut' ? 'The printer gets cut pieces (printed on the SKU itself)' : 'The printer gets running cloth, in metres'}">${t} · ${nf(n)}</button>`; }).join('')
+    + (flowVoShCount(S) ? `<button type="button" data-shkind="vo" class="${S.kind === 'vo' ? '' : 'ghost'}" style="width:auto;height:40px;padding:0 14px;border-radius:10px;font-weight:700" title="Orders placed by hand from the vendor portal — not planned by PPC">Vendor orders · ${nf(flowVoShCount(S))}</button>` : '');
   const count = code => inKind.filter(l => (code === '-' ? !flowShPrn(S, l) : flowShPrn(S, l) === String(code))).length;
   const none = count('-');
   if ($('flshPri')) $('flshPri').innerHTML = flowShPriOptions(S, inKind);
@@ -932,6 +935,15 @@ function flowShDraw() {
     + flowPrinters().map(v => ({ v, n: count(v.code) })).filter(o => o.n || String(o.v.code) === String(S.show))
       .map(o => `<option value="${esc(o.v.code)}"${String(o.v.code) === String(S.show) ? ' selected' : ''}>${esc(o.v.desc || o.v.name || o.v.code)} (${nf(o.n)})</option>`).join('')
     + (none || S.show === '-' ? `<option value="-"${S.show === '-' ? ' selected' : ''}>No printer yet (${nf(none)})</option>` : '');
+  if (S.kind === 'vo') {   // the vendor-portal orders have their own list, printer filter and totals
+    if ($('flshShow')) $('flshShow').innerHTML = flowVoPrinterOptions(S);
+    if ($('flshPri')) $('flshPri').innerHTML = '<option value="">All priorities</option>';
+    $('flshBody').innerHTML = flowVoTableHtml(S);
+    $('flshSum').innerHTML = flowVoSumHtml(S); $('flshWait').innerHTML = '';
+    if ($('flshTickN')) $('flshTickN').textContent = S.tick.size ? `${nf(S.tick.size)} ticked` : '';
+    if (typeof ptImgFill === 'function') ptImgFill(flowVoShown(S).map(r => obUC((r.lines[0] || {}).sku)).filter(Boolean), false, typeof ptImgPatch === 'function' ? ptImgPatch : null);
+    return;
+  }
   S.covers = plcCovers(S);   // before the rows: each row shows its own split
   $('flshBody').innerHTML = flowShTableHtml(S);
   const save = $('ptDlgSave');
@@ -1129,6 +1141,7 @@ async function flowShMake(v, go, note, fabric, extra) {
 /** Make the challans: checks what is ticked, then always asks first (the Review). Nothing is written until "Yes". */
 async function flowShSave() {
   const S = FLOW_SH; if (!S) return 'The card was closed — open it again.';
+  if (S.kind === 'vo') return flowVoSave(S);
   const go = flowShGoing(S);
   if (!go.length) return S.lines.some(l => S.tick.has(l.key)) ? 'The ticked lines cannot go yet — see the note on each.' : 'Tick at least one line.';
   if (go.some(l => !!l.x.r.__t) && go.some(l => !l.x.r.__t)) return 'A test order and a real one cannot share a challan.';
@@ -1603,4 +1616,150 @@ function flowChallanPrint(no) {
     + '<style>@media print{.noprint{display:none}}</style></body>'));
   w.document.close();
   return '';
+}
+
+/* ---- VENDOR-PORTAL ORDERS IN THE SEND TO PRINTERS WINDOW (Ravi, 18 Dec: "option 2") ----
+ * An order placed by hand from the vendor portal (not planned by PPC) is not a flow line, so Send to printers never listed it; its cloth was
+ * sent only from RFD → By order. Now the window has a third chip, Vendor orders: one row per order and fabric (what the order still needs,
+ * order-driven-rfd.js rfdOrderRows), the printer fixed to the order's own. "Make the challans" makes a real RFD challan (printable, the
+ * printer's copy to press "Cloth received" on, cloth off the shelf as in transit) and then records the send on the order exactly as the
+ * RFD tab's Send button does (rfdOfficeSend), so both screens agree. The challan lines carry vo:true: they have no flow demand to mark. */
+const flowVoShCount = S => (S.vo || []).length;
+/** The rows for one fabric: an order's still-to-send metres of it, with the order's own lines (colour, print SKU, direction). */
+function flowVoShRows(fabric) {
+  if (typeof rfdOrderRows !== 'function' || typeof VO === 'undefined' || !Array.isArray(VO.rows)) return [];
+  const F = flowFabKey(fabric);
+  let rows = []; try { rows = rfdOrderRows(); } catch (e) { return []; }
+  return rows.filter(x => x.unit === 'm' && x.toSend > 0 && flowFabKey(x.what) === F)
+    .map(x => { const o = x._order;
+      const lines = voLines(o).filter(l => l && !l.cancelled && (voKind(l) === 'running' || o.orderType === 'running') && rfdFabKey(rfdLineNeed(o, l).fabric) === x.key)
+        .map(l => Object.assign({}, l, { need: rfdLineNeed(o, l).metres }));
+      return { id: 'vo|' + x.orderId + '|' + x.key, orderId: x.orderId, orderNo: x.orderNo, key: x.key, what: x.what, vendorCode: x.vendorCode, vendorName: x.vendorName,
+        placed: x.placed, need: x.need, withYou: x.withYou, sent: x.sent, toSend: x.toSend, lines }; })
+    .sort((a, b) => a.placed - b.placed || String(a.orderNo).localeCompare(String(b.orderNo)));
+}
+const flowVoQty = (S, r) => { const q = S.voQty && S.voQty[r.id]; return q === undefined ? r.toSend : Math.min(r.toSend, Math.max(0, Math.round((+q || 0) * 10) / 10)); };
+function flowVoShown(S) {
+  const words = String(S.q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = r => [r.orderNo, r.vendorName, r.vendorCode, r.what].concat(r.lines.map(l => [l.sku, l.color, l.printDirection].join(' '))).filter(Boolean).join(' ').toLowerCase();
+  return (S.vo || []).filter(r => (!words.length || words.every(w => hay(r).includes(w))) && (!S.show || String(r.vendorCode) === String(S.show)));
+}
+function flowVoPrinterOptions(S) {
+  const by = new Map(); (S.vo || []).forEach(r => by.set(r.vendorCode, { name: r.vendorName || r.vendorCode, n: (by.get(r.vendorCode) || { n: 0 }).n + 1 }));
+  return `<option value="">— pick a printer — all (${nf((S.vo || []).length)} orders)</option>` + [...by].map(([c, v]) => `<option value="${esc(c)}"${String(c) === String(S.show) ? ' selected' : ''}>${esc(v.name)} (${nf(v.n)})</option>`).join('');
+}
+function flowVoTableHtml(S) {
+  const rows = flowVoShown(S);
+  if (!rows.length) return `<div class="muted" style="padding:28px;text-align:center">${S.q || S.show ? 'No order matches — clear the search, or show all printers.' : 'No vendor-portal order is waiting for this fabric.'}</div>`;
+  return rows.map(r => { const on = S.tick.has(r.id), q = flowVoQty(S, r), less = q < r.toSend, sku = obUC((r.lines[0] || {}).sku);
+    const photo = typeof ptImgSpan === 'function' && sku ? ptImgSpan(sku, 72) : '<span class="muted" style="font-size:11px">—</span>';
+    return `<div class="shc-row${on ? ' on' : ''}"><input type="checkbox" data-vok="${esc(r.id)}"${on ? ' checked' : ''} aria-label="Send ${esc(r.orderNo)}">
+      <div class="shc-ph">${photo}</div>
+      <div style="min-width:0"><div><span class="shc-sku">${esc(r.orderNo)}</span><span class="shc-tags"><span class="shc-tag i">Vendor-portal order, not set by PPC</span></span></div>
+        <div class="shc-what">${r.lines.length} line${r.lines.length === 1 ? '' : 's'} · ${esc(r.lines.map(l => l.color).filter(Boolean).slice(0, 4).join(', '))}${r.lines.length > 4 ? '…' : ''}</div>
+        <div class="shc-print">Order needs ${nf(r.need)} m${r.sent ? ` · ${nf(r.sent)} m already sent` : ''}${r.withYou ? ` · ${nf(r.withYou)} m with the printer` : ''}</div></div>
+      <div class="shc-prn"><div style="font-size:12.5px;font-weight:700">${esc(r.vendorName || r.vendorCode)}</div><div class="sub" style="color:var(--muted)">the order's own printer</div></div>
+      <div><div class="shc-qty${less ? ' less' : ''}"><button type="button" data-vostep="${esc(r.id)}|-10" aria-label="Ten less"${q <= 10 ? ' disabled' : ''}>−</button>
+        <input type="number" data-voq="${esc(r.id)}" value="${q}" min="0.1" max="${r.toSend}" step="0.1" aria-label="Metres">
+        <button type="button" data-vostep="${esc(r.id)}|10" aria-label="Ten more"${q >= r.toSend ? ' disabled' : ''}>+</button></div>
+        <div class="shc-of"${less ? '' : ' style="color:var(--muted)"'}>${less ? `of ${nf(r.toSend)} · ${nf(Math.round((r.toSend - q) * 10) / 10)} stay` : 'm'}</div></div>
+      <div class="shc-m"><b>${nf(q)} m</b><div>${nf(r.toSend)} m to send</div></div></div>`; }).join('');
+}
+const flowVoGoing = S => flowVoShown(S).filter(r => S.tick.has(r.id) && flowVoQty(S, r) > 0);
+function flowVoSumHtml(S) {
+  const go = flowVoGoing(S), m = Math.round(go.reduce((a, r) => a + flowVoQty(S, r), 0) * 10) / 10, st = flowChStock(S.fabric, m);
+  const stock = st.free == null ? '<span class="muted" style="font-size:11.5px">RFD on the shelf not known</span>'
+    : st.short > 0.05 ? flowChPill(false, `${nf(st.free)} m on the shelf · ${nf(st.short)} m short`) : flowChPill(true, `${nf(st.free)} m on the shelf · enough`);
+  const groups = new Map(); go.forEach(r => { const g = groups.get(r.vendorCode) || { name: r.vendorName || r.vendorCode, n: 0, m: 0 }; g.n++; g.m += flowVoQty(S, r); groups.set(r.vendorCode, g); });
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center"><span class="shc-tot">${go.length ? `${nf(go.length)} order${go.length === 1 ? '' : 's'} · ${nf(m)} m` : 'Nothing ticked yet'}</span>${stock}</div>`
+    + (groups.size ? `<div class="shc-chips" style="margin-top:8px">${[...groups.values()].map(g => `<span class="shc-chip">→ <b>${esc(g.name)}</b> · ${nf(g.n)} order${g.n === 1 ? '' : 's'} · ${nf(Math.round(g.m * 10) / 10)} m</span>`).join('')}</div>
+      <div class="muted" style="font-size:11.5px;margin-top:6px">One challan per printer · ${esc(dToday())} · also recorded on each order, as RFD → By order → Send does</div>` : '');
+}
+function flowVoSave(S) {
+  const go = flowVoGoing(S);
+  if (!go.length) return 'Tick at least one order.';
+  S.note = ($('flshNote') || {}).value ? $('flshNote').value.trim() : ''; S.review = { note: S.note };
+  setTimeout(flowVoReviewOpen, 0);
+  return '';
+}
+function flowVoByPrinter(S) {
+  const by = new Map(); flowVoGoing(S).forEach(r => { const g = by.get(r.vendorCode) || { code: r.vendorCode, name: r.vendorName || r.vendorCode, rows: [] }; g.rows.push(r); by.set(r.vendorCode, g); });
+  return [...by.values()];
+}
+function flowVoReviewOpen() {
+  const S = FLOW_SH; if (!S || !S.review) return;
+  const groups = flowVoByPrinter(S), cell = 'padding:5px 8px;text-align:left';
+  ptOpenDialog({
+    title: groups.length === 1 ? 'Make this challan?' : `Make ${groups.length} challans?`,
+    subtitle: `${S.fabric} · dated ${dToday()}. Nothing is saved until you press Yes.`, wide: true,
+    html: groups.map(g => `<div style="margin:6px 0 14px"><div style="font-weight:700;margin-bottom:4px">→ ${esc(g.name)}</div><table class="xl" style="width:100%"><thead><tr><th style="${cell}">Order</th><th style="${cell}">Lines</th><th class="num">Metres</th></tr></thead><tbody>`
+      + g.rows.map(r => `<tr><td style="${cell}"><b>${esc(r.orderNo)}</b></td><td style="${cell}">${esc(r.lines.map(l => obUC(l.sku)).join(', '))}</td><td class="num">${nf(flowVoQty(S, r))}</td></tr>`).join('')
+      + `<tr><td colspan="2" style="${cell}"><b>Total</b></td><td class="num"><b>${nf(Math.round(g.rows.reduce((a, r) => a + flowVoQty(S, r), 0) * 10) / 10)}</b></td></tr></tbody></table></div>`).join('')
+      + '<div class="muted" style="font-size:12px">The cloth leaves RFD on the shelf and shows as in transit until the printer presses "Cloth received" in their portal. Each order records what was sent.</div>',
+    saveLabel: groups.length === 1 ? 'Yes, make the challan' : `Yes, make ${groups.length} challans`, onSave: flowVoCommit,
+    alt: { label: 'Go back', run: async () => { setTimeout(() => flowShelfChallanShow(S.fabric, S.after, S), 0); return ''; } },
+  });
+}
+/** The metres of one order's row shared over its lines, first line first, never more than a line asked for (the last takes any rest). */
+function flowVoSplit(r, qty) {
+  let left = Math.round(qty * 10) / 10; const out = [];
+  r.lines.forEach((l, i) => { const cap = +l.need || 0, last = i === r.lines.length - 1, take = Math.round((last ? left : Math.min(left, cap)) * 10) / 10;
+    if (take > 0) out.push({ l, take }); left = Math.round((left - take) * 10) / 10; });
+  return out;
+}
+function flowVoChallanLines(S, g) {
+  const out = [];
+  g.rows.forEach(r => flowVoSplit(r, flowVoQty(S, r)).forEach(({ l, take }) => {
+    const label = [l.color, l.fabricType, l.printDirection].filter(Boolean).join(' · ');
+    out.push({ key: 'vo|' + r.orderId + '|' + (l.lineId || l.sku), vo: true, sku: obUC(l.sku), orderNo: r.orderNo, item: label,
+      print: { kind: 'fabric', code: obUC(l.sku), label, mode: 'Running fabric' }, fabric: r.what, pcs: 0, metres: take });
+  }));
+  return out;
+}
+async function flowVoCommit() {
+  const S = FLOW_SH; if (!S || !S.review) return 'The card was closed — open it again.';
+  if (S.saving) return 'Saving — wait a moment.';
+  S.saving = true;
+  try {
+    const made = [], errs = [];
+    for (const g of flowVoByPrinter(S)) {
+      const v = flowShVen(g.code); if (!v) { errs.push(`${g.name}: not a printer in the vendor master any more.`); continue; }
+      const lines = flowVoChallanLines(S, g), orders = [...new Set(lines.map(l => l.orderNo))];
+      const ch = { no: '', date: dToday(), orderNo: orders.join(', '), orders, vendor: { code: v.code, name: v.desc || v.name || v.code }, note: S.review.note, at: new Date().toISOString(),
+        by: ME.email || '', from: 'Greige Desk inventory', lines };
+      const how = { isTest: false, unplanned: [], voOrders: true };
+      const er = await flowChallanWrite(ch, v, how);
+      if (er) { errs.push(`${g.name}: ${er}`); continue; }
+      made.push({ no: ch.no, to: g.name });
+      /* then what each order has been sent, as RFD → By order → Send records it */
+      for (const r of g.rows) {
+        const o = (VO.rows || []).find(x => x && x.id === r.orderId), se = await rfdOfficeSend(o, r.key, flowVoQty(S, r), ptIsoDate(new Date().toISOString()), `Challan ${ch.no}` + (S.review.note ? ' · ' + S.review.note : ''));
+        if (se) errs.push(`Challan ${ch.no} is made, but ${r.orderNo} was not recorded as sent (${se}) — record it from RFD → By order.`);
+      }
+      const pe = flowChallanPrint(ch.no); if (pe) errs.push(pe);
+    }
+    if (!made.length) return errs.join(' ') || 'Nothing was saved.';
+    FLOW_SH = null;
+    const rest = errs.join(' ');
+    flowShCommit.said = made.map(m => `Challan ${m.no} to ${m.to}.`).concat(rest ? [rest] : []).join(' ');
+    if (typeof S.after === 'function') setTimeout(() => S.after(made.map(m => m.no).join(', '), rest), 0);
+    return '';
+  } finally { S.saving = false; }
+}
+/* the vendor-order rows' own boxes: a tick, the metres, ten more / less */
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('change', e => {
+    const t = e.target, S = FLOW_SH; if (!S || S.kind !== 'vo' || !t || !t.dataset) return;
+    let said = '';
+    if (t.dataset.vok) { if (t.checked) S.tick.add(t.dataset.vok); else S.tick.delete(t.dataset.vok); }
+    if (t.dataset.voq) { const r = (S.vo || []).find(x => x.id === t.dataset.voq); if (r) { const n = Math.round((parseFloat(t.value) || 0) * 10) / 10;
+      if (n > r.toSend) said = `Only ${nf(r.toSend)} m of ${r.what} is still to go out on ${r.orderNo}.`;
+      S.voQty[r.id] = Math.min(r.toSend, Math.max(0.1, n)); } }
+    flowShDraw(); if (typeof ptDlgMsg === 'function') ptDlgMsg(said, !!said);
+  });
+  document.addEventListener('click', e => {
+    const t = e.target && e.target.closest && e.target.closest('[data-vostep]'), S = FLOW_SH; if (!S || S.kind !== 'vo' || !t) return;
+    const [id, d] = String(t.dataset.vostep).split('|'), r = (S.vo || []).find(x => x.id === id); if (!r) return;
+    S.voQty[id] = Math.min(r.toSend, Math.max(0.1, flowVoQty(S, r) + (+d))); flowShDraw();
+  });
 }
