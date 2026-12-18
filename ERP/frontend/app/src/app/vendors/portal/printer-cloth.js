@@ -25,7 +25,9 @@ let PCL_LIST_SHOWN = false;   // the tests switch the old list back on to check 
 function pclSection(q) {
   if (!VP.code) return '';
   if (PCL.code !== VP.code) { pclLoad(VP.code); return ''; }
-  return pclOldList(q) + pclOrphanBlock();
+  /* Cloth for an order not on this printer's list is not shown to him (Ravi, 18 Dec): he sees only cloth for his own orders,
+   * under each order. Such cloth is stopped at the challan instead (flow-challan-guard.js). */
+  return pclOldList(q);
 }
 function pclOldList(q) {
   if (!PCL_LIST_SHOWN) return '';
@@ -116,33 +118,6 @@ function pclLineHtml(o, l) {
 const pclLineNote = (o, l) => (flowClothLinesOn() ? pclLineHtml(o, l) : '');
 /** The printer has recorded printed goods as sent on this order line (printer side: its own batches, vpVsOf). Only with the line switch. */
 const pclPrinterSent = (o, l) => flowClothLinesOn() && typeof vpVsOf === 'function' && typeof vpVsSum === 'function' && vpVsSum(vpVsOf(o, l)) > 0;
-/* CLOTH SENT FOR ORDERS NOT ON YOUR LIST (Ravi, 17 Dec): a copy can carry cloth for an order that has no Vendor Order line for this
- * printer, so no order row exists to hold "Cloth received". Those lines are listed here, each with its own button. Only with the
- * line switch (flowClothLinesOn); nothing shows when every line has its order. */
-function pclOrphans() {
-  if (!flowClothLinesOn() || !PCL.rows || !VP.rows) return [];
-  const known = new Set();
-  VP.rows.forEach(o => voLines(o).forEach(l => pclLineKeys(l).forEach(k => known.add(k))));
-  const out = [];
-  PCL.rows.forEach(c => {
-    if (c.cancelled || c.kind !== 'cloth') return;
-    (c.lines || []).forEach(l => { const key = flowKey(l.orderNo, l.sku); if (!known.has(key) && !flowClothArrived(c, key)) out.push({ c, l, key }); });
-  });
-  return out;
-}
-function pclOrphanBlock() {
-  const rows = pclOrphans();
-  if (!rows.length) return '';
-  const may = pclMayReceive();
-  return `<div class="card" style="padding:12px 14px;margin-bottom:12px"><div style="font-weight:700;margin-bottom:6px">Cloth sent to you, no order on your list`
-    + ` <span class="muted" style="font-weight:400;font-size:12px">· press Cloth received when it reaches you</span></div>`
-    + `<div class="ff-grid"><table class="xl" style="width:100%"><thead><tr><th style="text-align:left">Our order</th><th style="text-align:left">SKU</th><th>Sent</th>`
-    + `<th style="text-align:left">Challan</th><th></th></tr></thead><tbody>`
-    + rows.map(({ c, l, key }) => `<tr><td style="text-align:left" class="mono">${esc(l.orderNo || '')}</td><td style="text-align:left" class="mono">${esc(l.sku || '')}</td>`
-      + `<td class="num">${pclSentTxt({ lines: [l], metres: l.metres })}</td><td style="text-align:left"><b class="mono">${esc(c.no)}</b><div class="muted" style="font-size:11.5px">${esc(c.date || '')}</div></td>`
-      + `<td>${may ? pclRecvButton(c, [key]) : ''}</td></tr>`).join('')
-    + '</tbody></table></div></div>';
-}
 /** The printer's own sign-in only — not an admin looking at the portal as that printer (8 Dec: only the printer knows whether the
  *  cloth has actually reached them). "Only the printer marks cloth received" below is said to anyone else, admin included. */
 const pclMayReceive = () => !!(typeof NAV_IS_VENDOR !== 'undefined' && NAV_IS_VENDOR);

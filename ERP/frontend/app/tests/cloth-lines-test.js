@@ -3,7 +3,7 @@
  *   - Greige Desk In transit: a line drops when its copy is received, the printer pressed its line, or the printed goods are back
  *     (receipts on the challan); a part-received line and an untouched line stay; a cancelled challan never counts
  *   - the printer's portal: the button marks ONLY that order's lines (plCopyMarkLines); the last line marks the whole copy
- *   - cloth sent for an order the printer has no row for is listed in its own block, each with a button
+ *   - cloth sent for an order the printer has no row for is not shown to him (Ravi, 18 Dec)
  *   - with the switch off (localStorage clothLines), everything is as before: a copy is received as a whole
  * Loads the real flow-challan.js (the rule), printer-ledger-core.js (the save) and printer-cloth.js (the screen) with an
  * in-memory database. Made-up printers, orders and fabrics only.
@@ -43,7 +43,7 @@ function makeWorld(switchOn, stored) {
   vm.createContext(ctx);
   const ch = read('CH_FILE', 'flow/flow-challan.js');
   vm.runInContext(read('PL_FILE', 'inventory/printer-ledger-core.js') + '\n' + read('CH_FILE', 'flow/flow-challan.js') + '\n' + read('PCL_FILE', 'vendors/portal/printer-cloth.js')
-    + '\n;globalThis.__X = { plCopyMarkLines, flowClothInTransit, flowClothArrived, pclReceive, pclLineHtml, pclLineNote, pclOrphans, pclOrphanBlock, PCL };', Object.assign(ctx, { ptGet: ctx.ptGet }));
+    + '\n;globalThis.__X = { plCopyMarkLines, flowClothInTransit, flowClothArrived, pclReceive, pclLineHtml, pclLineNote, pclSection, PCL };', Object.assign(ctx, { ptGet: ctx.ptGet }));
   w.X = ctx.__X; w.ctx = ctx;
   return w;
 }
@@ -177,28 +177,13 @@ const transitNos = (w, fab) => w.X.flowClothInTransit(fab || 'Sheeting 62', '202
     ok('the office\'s Printer\'s view puts it there too', /pclLineNote\(o, l\)/.test(body('PR_FILE', 'vendors/portal/printer-receive.js', 'vprGridLine')));
   }
 
-  console.log('\n== Cloth sent for an order not on the printer\'s list ==');
+  console.log('\n== Cloth for an order not on the printer\'s list is not shown to him (Ravi, 18 Dec) ==');
   {
     const w = makeWorld(true), X = w.X;
-    w.ctx.VP.rows = [rowFor('SHP-1', 'AAA')]; X.PCL.rows = [copy()]; X.PCL.code = 'P1';   // no row for SHP-2/BBB
-    const o = X.pclOrphans();
-    ok('only the line with no order row is listed', o.length === 1 && o[0].key === key('SHP-2', 'BBB'));
-    const html = X.pclOrphanBlock();
-    ok('the block names the order and SKU and has a button for that line', /no order on your list/.test(html) && /SHP-2/.test(html) && /data-pclkeys="SHP-2__BBB"/.test(html) && !/SHP-1/.test(html), html);
-    await X.pclReceive(NO, [key('SHP-2', 'BBB')]);
-    ok('after the press it is gone from the block and from In transit', X.pclOrphans().length === 0 && X.pclOrphanBlock() === '' && !/SHP-2/.test(transitNos(w)));
-    w.ctx.VP.rows = null;
-    ok('orders not read yet: no block (nothing is called an orphan while the list loads)', X.pclOrphans().length === 0);
-  }
-  {
-    const w = makeWorld(false), X = w.X;
-    w.ctx.VP.rows = [rowFor('SHP-1', 'AAA')]; X.PCL.rows = [copy()]; X.PCL.code = 'P1';
-    ok('SWITCH OFF: no block', X.pclOrphanBlock() === '');
-  }
-  {
-    const w = makeWorld(true, copy({ cancelled: STAMP })), X = w.X;
-    w.ctx.VP.rows = []; X.PCL.rows = [copy({ cancelled: STAMP })]; X.PCL.code = 'P1';
-    ok('a cancelled copy is never listed', X.pclOrphans().length === 0);
+    w.ctx.VP.code = 'P1'; w.ctx.VP.rows = [rowFor('SHP-1', 'AAA')]; X.PCL.rows = [copy()]; X.PCL.code = 'P1';   // no row for SHP-2/BBB
+    const html = X.pclSection('');
+    ok('the portal lists no cloth for an order he does not have', !/SHP-2/.test(html) && !/no order on your list/.test(html), html);
+    ok('…and his own order still shows its cloth under it', /in transit/.test(X.pclLineHtml(w.ctx.VP.rows[0], w.ctx.VP.rows[0].lines[0])));
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);
