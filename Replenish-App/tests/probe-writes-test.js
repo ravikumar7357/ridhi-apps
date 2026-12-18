@@ -30,9 +30,10 @@ ok('the same script using the helper passes',
 ok('a write to a register that is not synced passes', unrouted([{ name: 'a.js', text: "call('PATCH', 'pt_accLedger', patch)" }]).length === 0);
 ok('a script that only reads a synced register passes', unrouted([{ name: 'b.js', text: "get('pt_orderBook'); if (c.method === 'PUT' && /pt_qcChecks/.test(c.url)) n++;" }]).length === 0);
 
-console.log('== every script in tests/probes and tests/patches ==');
+console.log('== every script in tests/probes ==');
 const files = [];
-['probes', 'patches'].forEach(d => fs.readdirSync(path.join(__dirname, d)).filter(f => f.endsWith('.js')).forEach(f => files.push({ name: d + '/' + f, text: fs.readFileSync(path.join(__dirname, d, f), 'utf8') })));
+/* tests/patches (one-time September fixes to the old single-file page) was removed on 18 Dec 2026. */
+['probes'].forEach(d => fs.readdirSync(path.join(__dirname, d)).filter(f => f.endsWith('.js')).forEach(f => files.push({ name: d + '/' + f, text: fs.readFileSync(path.join(__dirname, d, f), 'utf8') })));
 const bad = unrouted(files);
 ok('none writes a synced register without _noted-write.js (' + files.length + ' scripts looked at)', bad.length === 0, bad.join(', '));
 const routed = files.filter(f => /_noted-write/.test(f.text) && f.name !== 'probes/_noted-write.js');
