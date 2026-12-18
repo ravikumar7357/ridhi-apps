@@ -158,9 +158,11 @@ function flowBackCard() {
   return `<div class="card" style="border-left:4px solid #b91c1c;margin-top:10px;padding:10px 14px">
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="color:#b91c1c">Sent back by PPC · ${nf(rows.length)}</b>
       <span class="muted" style="font-size:12.5px">PPC cannot plan these. Put the order or the master right, then send the line to PPC again.</span></div>
-    <div class="xlwrap" style="margin-top:8px"><table class="xl xl-dense"><thead><tr><th class="frz">Order</th><th>SKU</th><th class="num">Qty</th><th>What is wrong</th><th>Sent back</th><th></th></tr></thead><tbody>
+    ${(can || canDel) ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><label style="display:flex;gap:6px;align-items:center;margin:0;font-size:12.5px;cursor:pointer"><input type="checkbox" id="flbAll" style="width:auto"> Select all ${nf(rows.length)}</label>
+      <span id="flbBar" style="display:none;gap:8px;align-items:center"><b id="flbCnt" style="font-size:12.5px"></b>${canDel ? ' <button class="ghost" data-flbdelsel="1" style="padding:3px 10px;font-size:12px;color:var(--bad,#b91c1c);border-color:var(--bad,#b91c1c)">Delete selected</button>' : ''}${can ? ' <button data-flbagainsel="1" style="padding:3px 10px;font-size:12px">Send selected to PPC</button>' : ''}</span></div>` : ''}
+    <div class="xlwrap" style="margin-top:8px"><table class="xl xl-dense"><thead><tr>${(can || canDel) ? '<th style="width:26px"></th>' : ''}<th class="frz">Order</th><th>SKU</th><th class="num">Qty</th><th>What is wrong</th><th>Sent back</th><th></th></tr></thead><tbody>
     ${rows.map(l => { const b = l.ppcBack, so = (SOX.rows || []).some(o => o && obUC(o._id) === obUC(l.orderNo));
-      return `<tr><td class="frz" style="text-align:left;font-weight:600">${esc(l.orderNo)}</td>
+      return `<tr>${(can || canDel) ? `<td><input type="checkbox" data-flbsel="${esc(l.orderNo + '|' + l.sku)}" style="width:auto"></td>` : ''}<td class="frz" style="text-align:left;font-weight:600">${esc(l.orderNo)}</td>
         <td style="text-align:left"><b style="font-family:ui-monospace,monospace">${esc(l.sku)}</b><div class="muted" style="font-size:11.5px">${esc([l.articleSubtype || l.articleType, l.color, l.size].filter(Boolean).join(' · '))}</div></td>
         <td class="num">${nf(l.qty)}</td>
         <td style="text-align:left;white-space:normal;max-width:360px"><b>${esc(flowBackTxt(b.why))}</b>${b.note ? `<div style="font-size:12.5px">${esc(b.note)}</div>` : ''}</td>
@@ -201,6 +203,54 @@ function flowBackDelOpen(orderNo, sku) {
       const er = await odrDeleteRun([id]); if (er) return er;
       return '';
     },
+  });
+}
+/* BULK (Ravi, 18 Dec: "ye sari delete request bulk me show hona chahiye jisase one time me delete kar saku"): tick the lines — or Select all —
+ * and delete them in one go with one reason, or send the fixed ones to PPC together. The delete is exactly the single one above, run for every
+ * ticked line: off the order book and the sales order, each filed as an answered deletion request. */
+const flowBackTicked = () => Array.prototype.slice.call(document.querySelectorAll('[data-flbsel]:checked')).map(x => { const [orderNo, sku] = String(x.dataset.flbsel).split('|'); return { orderNo: obUC(orderNo), sku: obUC(sku) }; });
+function flowBackBar() {
+  const all = document.querySelectorAll('[data-flbsel]'), on = flowBackTicked().length, bar = document.getElementById('flbBar'), a = document.getElementById('flbAll');
+  if (bar) { bar.style.display = on ? 'flex' : 'none'; const c = document.getElementById('flbCnt'); if (c) c.textContent = nf(on) + ' selected'; }
+  if (a) { a.checked = !!on && on === all.length; a.indeterminate = on > 0 && on < all.length; }
+}
+function flowBackDelSelOpen() {
+  if (typeof odrCanAnswer !== 'function' || !odrCanAnswer()) return;
+  const lines = flowBackTicked().map(t => flowBackLines().find(x => x.orderNo === t.orderNo && x.sku === t.sku)).filter(Boolean);
+  if (!lines.length) return;
+  const worked = lines.filter(l => odrWork(l).any);
+  ptOpenDialog({
+    title: `Delete ${nf(lines.length)} line${lines.length > 1 ? 's' : ''}`,
+    subtitle: `${nf(lines.reduce((t, l) => t + (+l.qty || 0), 0))} pcs in all`,
+    note: 'Every ticked line comes off the order book and off its sales order, so approving the order again will not bring it back. Work already booked against a line stays where it is. This cannot be undone.',
+    html: (worked.length ? `<div class="err" style="margin-bottom:8px">Work is booked against ${nf(worked.length)} of them — that work stays, it just stops counting against an order:<br>${worked.slice(0, 12).map(l => esc(l.orderNo + ' · ' + l.sku + ' (' + odrWork(l).text + ')')).join('<br>')}${worked.length > 12 ? '<br>…' : ''}</div>` : '')
+      + '<label style="display:block">Why delete them?<input id="flbdWhyAll" type="text" placeholder="e.g. already fulfilled by MCF / wrong SKU, not to be made"></label>',
+    saveLabel: `Delete ${nf(lines.length)} line${lines.length > 1 ? 's' : ''}`,
+    onSave: async () => {
+      const why = String(($('flbdWhyAll') || {}).value || '').trim(); if (!why) return 'Say why they go.';
+      const now = new Date().toISOString(), upd = {}, ids = [];
+      lines.forEach(l => {
+        const id = odrId(l.orderNo, l.sku), b = l.ppcBack || {}; ids.push(id);
+        upd['pt_obDeleteReqs/' + id] = { id, status: 'pending', orderNo: l.orderNo, sku: l.sku, qty: l.qty, orderDate: l.orderDate || '',
+          articleType: l.articleType || '', articleSubtype: l.articleSubtype || '', color: l.color || '', size: l.size || '', src: l.src || '',
+          work: { cut: l.cut || 0, issued: l.issued || 0, received: l.received || 0, pressed: l.pressed || 0 },
+          why: 'Sent back by PPC (' + flowBackSays(b) + ') — ' + why, by: ME.email, at: now, from: 'ppcBack' };
+      });
+      try { await ptPatch(upd); } catch (e) { return 'Could not save: ' + (e.message || e); }
+      const er = await odrDeleteRun(ids); if (er) return er;
+      return '';
+    },
+  });
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('change', e => {
+    const t = e.target; if (!t || !t.matches) return;
+    if (t.matches('#flbAll')) { document.querySelectorAll('[data-flbsel]').forEach(x => { x.checked = t.checked; }); flowBackBar(); }
+    else if (t.matches('[data-flbsel]')) flowBackBar();
+  });
+  document.addEventListener('click', e => {
+    const d = e.target.closest && e.target.closest('[data-flbdelsel]'); if (d) { e.preventDefault(); flowBackDelSelOpen(); return; }
+    const a = e.target.closest && e.target.closest('[data-flbagainsel]'); if (a) { e.preventDefault(); flowAgainOpen(flowBackTicked()); }
   });
 }
 if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('click', e => {
