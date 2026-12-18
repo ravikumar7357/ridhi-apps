@@ -80,7 +80,7 @@ async function portal() {
     /* the real check-and-write (plCopyMark) is tested in printer-copy-race-test.js; here it only writes the mark where it belongs */
     ctx.plCopyMark = async (code, no, what, stamp) => { await ctx.ptPut(`pt_vendorChallans/${code}/${no}/${what}`, stamp); return ''; };
     vm.createContext(ctx);
-    vm.runInContext(src + '\n;globalThis.__P = { pclSection, pclShown, pclReceive, pclLoad, pclMayReceive, pclLineHtml, pclForLine, PCL, listOn: v => { PCL_LIST_SHOWN = v; } };', ctx);
+    vm.runInContext(src + '\n' + (s => s.slice(s.indexOf('const flowClothLinesOn'), s.indexOf('/** The challan lines of one fabric')))(fs.readFileSync(file('CH_FILE', 'flow/flow-challan.js'), 'utf8')) + '\n;globalThis.__P = { pclSection, pclShown, pclReceive, pclLoad, pclMayReceive, pclLineHtml, pclForLine, PCL, listOn: v => { PCL_LIST_SHOWN = v; } };', ctx);
     ctx.__P.listOn(true);   // the checks of the old list (off on the page since 24 Nov) see it
     return { P: ctx.__P, ctx };
   };
