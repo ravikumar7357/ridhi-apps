@@ -36,6 +36,8 @@ firebase-debug.log
 /Replenish-App/tests/pa/
 /Replenish-App/tests/mix/
 /Replenish-App/tests/*.json
+# …including the backups and undo files the probes write (18 Dec 2026: 12 of them had been committed by mistake)
+/Replenish-App/tests/probes/*.json
 # …and what a run writes out.
 /Replenish-App/tests/*.xlsx
 /Replenish-App/tests/*.csv
