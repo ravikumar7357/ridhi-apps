@@ -7050,8 +7050,6 @@ function setGroupOpen(g, open) {
   g.head.setAttribute('aria-expanded', String(open));
   g.sec.classList.toggle('open', open);
 }
-// Empty on purpose: the open groups were once remembered across visits and are not any more. Nothing calls it.
-function saveGroups() { /* a menu is not a shape to remember */ }
 /* ONE MENU OPEN AT A TIME, and it closes as soon as something is picked, the page is clicked, or
  * Escape is pressed. A panel hangs over the work, so it does not linger. */
 // Click a heading: open its group (closing the others), or close it when it was the open one.
