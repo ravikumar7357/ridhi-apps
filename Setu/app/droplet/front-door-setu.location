@@ -1,4 +1,4 @@
-    # SETU (begin) — added by /opt/setu/install-front-door.sh; master copy: Creator-Setu/droplet/front-door-setu.location
+    # SETU (begin) — added by /opt/setu/install-front-door.sh; master copy: Setu/app/droplet/front-door-setu.location
     # The path is NOT removed: Creator Setu is built to live under /setu, so it must see /setu/... as sent.
     # Addresses are looked up per request (the variable), so a stopped Setu gives a 502 for /setu only and can never
     # stop the front door for the other projects.

@@ -1,7 +1,7 @@
 # CREATOR SETU ON THE DIGITALOCEAN DROPLET, at https://erp.ridhiblockprint.info/setu (same IP as R-one, Flowmerce and RidhiHR360).
-# Source: Creator-Setu/. Server files: Creator-Setu/droplet/ (README.md has the order of work).
+# Source: Setu/app/. Server files: Setu/app/droplet/ (README.md has the order of work).
 #
-# STARTS BY ITSELF when a merge into main changes the app in Creator-Setu/. Changes only to its docs/, README.md, the droplet/
+# STARTS BY ITSELF when a merge into main changes the app in Setu/app/. Changes only to its docs/, README.md, the droplet/
 # server files, the Netlify files or these workflows start nothing, because they don't change the image. It can still be
 # started by hand (Run workflow on main). Netlify is not touched by it.
 #   1. checks  lint, types, the Setu tests and the /setu build (setu-checks.yml). Nothing is built if they fail.
@@ -17,19 +17,19 @@
 #   DEPLOY_SSH_KEY      the private setu_deploy key. It can only run /opt/setu/deploy-setu.sh <tag> as user deploy-setu
 #   DEPLOY_KNOWN_HOSTS  the Droplet's ssh host key line, so the deploy can't be sent to a stranger
 # Without them the image is still built and nothing is deployed. The app's own keys (Supabase, Auth.js, Amazon, Meta, Dropbox, ...)
-# never pass through GitHub: they live in /opt/setu/.env on the Droplet. The image holds no secrets (Creator-Setu/.dockerignore).
+# never pass through GitHub: they live in /opt/setu/.env on the Droplet. The image holds no secrets (Setu/app/.dockerignore).
 name: Creator Setu on the Droplet — build, deploy
 
 on:
   push:
     branches: [main]
     paths:
-      - 'Creator-Setu/**'
-      - '!Creator-Setu/docs/**'
-      - '!Creator-Setu/README.md'
-      - '!Creator-Setu/droplet/**'
-      - '!Creator-Setu/netlify/**'
-      - '!Creator-Setu/netlify.toml'
+      - 'Setu/app/**'
+      - '!Setu/app/docs/**'
+      - '!Setu/app/README.md'
+      - '!Setu/app/droplet/**'
+      - '!Setu/app/netlify/**'
+      - '!Setu/app/netlify.toml'
   workflow_dispatch:
 
 concurrency:
@@ -64,7 +64,7 @@ jobs:
       - name: Build and store the image (tagged with this commit, built to live under /setu)
         uses: docker/build-push-action@v6
         with:
-          context: Creator-Setu
+          context: Setu/app
           push: true
           build-args: |
             NEXT_PUBLIC_BASE_PATH=/setu
