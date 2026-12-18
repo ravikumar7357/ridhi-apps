@@ -33,7 +33,7 @@ const challan = lines => ({ no: '', vendor: P1, lines });
 function guardWorld(switchOn, db) {
   const reads = [];
   const ctx = {
-    console, localStorage: { getItem: k => (k === 'chGuard' ? (switchOn ? '1' : '0') : null) }, nf: n => String(n), ptList,
+    console, localStorage: { getItem: k => (k === 'chGuard' ? (switchOn ? '1' : '0') : null) }, nf: n => String(n), ptList, obUC: s => String(s == null ? '' : s).trim().toUpperCase(),
     ptGet: async p => { reads.push(p); return db[p] === undefined ? null : JSON.parse(JSON.stringify(db[p])); },
     ptGetFresh: async p => { reads.push('fresh:' + p); if (db.failFresh) throw new Error('offline'); return db[p] === undefined ? null : JSON.parse(JSON.stringify(db[p])); },
     FLOW_RUF: '~ruffle',
@@ -128,6 +128,26 @@ const goodDb = () => ({
   }
 
   /* ---- the safe delete ---- */
+  console.log('\n== An order placed by hand on the Vendor Portal: checked only against the printer\'s list (Ravi, 18 Dec) ==');
+  {
+    /* the Vendor orders chip of Send to printers: lines marked vo, key vo|<order id>|<line id>, the order number is the VPO number */
+    const voLine = (orderId, lineRef, extra) => Object.assign({ key: `vo|${orderId}|${lineRef}`, vo: true, orderNo: 'VPO-261218-7OD', sku: 'RBPSF327-V-112', pcs: 0, metres: 40 }, extra);
+    const handDb = extra => Object.assign(goodDb(), { 'pt_vendorOrders/P1': Object.assign({}, goodDb()['pt_vendorOrders/P1'],
+      { vpo_hand: vendorOrder('VPO-261218-7OD', [{ lineId: 'L1', sku: 'RBPSF327-V-112' }, { lineId: 'L2', sku: 'RBPSF12-V-112', cancelled: true }, { sku: 'RBPSF5-V-112' }], extra) }) });
+    const w = guardWorld(true, handDb());
+    const said = await w.X.flowChGuard(challan([voLine('vpo_hand', 'L1'), voLine('vpo_hand', 'rbpsf5-v-112', { sku: 'RBPSF5-V-112' }), chLine('SHP-1', 'RTC-165-90')]), 'P1', {});
+    ok('a hand-placed order open on the printer\'s list goes, with no sales order (line by id, or by SKU when it has none)', said === '', said);
+    ok('…and no sales order is looked up for it', !w.reads.some(p => /VPO-261218-7OD/.test(p)), w.reads.join());
+    const cut = await guardWorld(true, handDb()).X.flowChGuard(challan([voLine('vpo_hand', 'L2', { sku: 'RBPSF12-V-112' })]), 'P1', {});
+    ok('a cancelled line of it: refused, saying to check the order on the Vendor Portal', /VPO-261218-7OD RBPSF12-V-112: this order is not open on Bagru Prints's list/.test(cut), cut);
+    const gone = await guardWorld(true, handDb({ status: 'Cancelled' })).X.flowChGuard(challan([voLine('vpo_hand', 'L1')]), 'P1', {});
+    ok('the whole order cancelled: refused', /not open on/.test(gone), gone);
+    const other = await guardWorld(true, handDb()).X.flowChGuard(challan([voLine('vpo_other', 'L1')]), 'P1', {});
+    ok('an order that is not this printer\'s: refused', /not open on/.test(other), other);
+    const fake = await guardWorld(true, handDb()).X.flowChGuard(challan([chLine('VPO-261218-7OD', 'RBPSF327-V-112')]), 'P1', {});
+    ok('a line not marked as a vendor-portal order still needs its sales order', /no sales order/.test(fake), fake);
+  }
+
   console.log('\n== A vendor order is deleted only while nothing has moved on it ==');
   const CR = read('CR_FILE', 'vendors/orders/change-remove.js');
   const crPart = CR.slice(CR.indexOf('/** Every delivery recorded against an order'), CR.indexOf('/** The ticked orders, deleted together'));
