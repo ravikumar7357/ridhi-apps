@@ -9,7 +9,7 @@ import { accBalances, accOutWith, accKnown, accMove, accLow, accCode } from '../
 process.env.TZ = 'Asia/Kolkata';       // the page runs in India; its dates are the browser's local time
 
 /* ---------------- the page's own code, run as written (skipped when the page source is not beside the backend) ---------------- */
-const PAGE = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const PAGE = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const FILES = ['inventory/accessories.js', 'core/database-read.js'];
 const havePage = FILES.every(f => existsSync(join(PAGE, f)));
 const india = new Date(2026, 5, 1).getTimezoneOffset() === -330;

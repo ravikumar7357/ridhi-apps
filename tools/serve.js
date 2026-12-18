@@ -1,6 +1,6 @@
 /* A tiny local web server for the test build in _site/ — no packages needed.
  *   node tools/serve.js [port]      → http://localhost:8080/
- * It serves only the _site/ folder (built by Replenish-App/tests/build-test-erp.js), where saving is switched off. */
+ * It serves only the _site/ folder (built by ERP/frontend/app/tests/build-test-erp.js), where saving is switched off. */
 const http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..', '_site');
 const PORT = Number(process.argv[2]) || 8080;

@@ -17,16 +17,16 @@ git pull --rebase --autostash origin dev
 if ($LASTEXITCODE -ne 0) { Stop-With "your changes clash with a teammate's. Open the files VS Code marks, keep the right lines, save, then press this button again." }
 
 Write-Host "`n== 2/5  Rebuilding the pages from src/ ==" -ForegroundColor Cyan
-node Replenish-App/tests/assemble.js
+node ERP/frontend/app/tests/assemble.js
 if ($LASTEXITCODE -ne 0) { Stop-With "the factory ERP page could not be rebuilt." }
-node Replenish-App/tests/assemble.js --root Sellora/frontend
+node ERP/frontend/app/tests/assemble.js --root Sellora/frontend
 if ($LASTEXITCODE -ne 0) { Stop-With "the Sellora page could not be rebuilt." }
 
 Write-Host "`n== 3/5  Checks ==" -ForegroundColor Cyan
-node Replenish-App/tests/gs-syntax-test.js;    if ($LASTEXITCODE -ne 0) { Stop-With "an Apps Script file does not parse." }
-node Replenish-App/tests/build-test-erp.js;    if ($LASTEXITCODE -ne 0) { Stop-With "the test copy could not be built, so the test ERP would not update." }
+node ERP/frontend/app/tests/gs-syntax-test.js;    if ($LASTEXITCODE -ne 0) { Stop-With "an Apps Script file does not parse." }
+node ERP/frontend/app/tests/build-test-erp.js;    if ($LASTEXITCODE -ne 0) { Stop-With "the test copy could not be built, so the test ERP would not update." }
 foreach ($t in 'flow-test','delta-test','sync-test','pack-core-test','pack-scan-test','pack-verify-test') {
-  $r = node "Replenish-App/tests/$t.js" 2>&1
+  $r = node "ERP/frontend/app/tests/$t.js" 2>&1
   if ($LASTEXITCODE -ne 0) { $r | Select-Object -Last 20 | Write-Host; Stop-With "test '$t' failed (above)." }
   Write-Host "  passed: $t"
 }

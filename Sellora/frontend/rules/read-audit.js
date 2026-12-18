@@ -13,7 +13,7 @@
  *   node read-audit.js            prints the map and writes read-map.json beside this file
  */
 const fs = require('fs'), pathm = require('path');
-const APP = 'C:/AMAZON/Amazon Inventory/Replenish-App/public/index.html';
+const APP = 'C:/AMAZON/Amazon Inventory/ERP/frontend/app/public/index.html';
 const src = fs.readFileSync(APP, 'utf8').replace(/\r\n/g, '\n');
 const mod = src.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
 /* A NAME IN A COMMENT IS NOT A CALL.

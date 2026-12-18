@@ -104,7 +104,7 @@ test('paging and broken registers', () => {
 });
 
 /* ---- the page's own functions, run as they are written ---- */
-const APP = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const APP = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const FILES = ['core/database-read.js', 'core/gates.js', 'core/lookups.js', 'core/look-alike-skus.js', 'vendors/printing/fabric-catalogue.js', 'production/job-work.js'];
 const havePage = FILES.every(f => existsSync(join(APP, f)));
 const src = (f: string) => readFileSync(join(APP, f), 'utf8');

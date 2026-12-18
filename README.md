@@ -16,7 +16,7 @@ comments stripped, and it is what is deployed.
 
 | Folder | What it is | Runs on | Source to read |
 |---|---|---|---|
-| `Replenish-App/` | **Replenishment / factory ERP**: FBA replenishment, Shopify orders, sales orders, production, vendors, inventory, masters, pay, reports | fabricrush-replenish.web.app (Firebase project `price-research-48ff3`) | `src/` — 131 files in 12 groups, see `src/README.md` |
+| `ERP/frontend/app/` | **Replenishment / factory ERP**: FBA replenishment, Shopify orders, sales orders, production, vendors, inventory, masters, pay, reports | fabricrush-replenish.web.app (Firebase project `price-research-48ff3`) | `src/` — 131 files in 12 groups, see `src/README.md` |
 | `Sellora/frontend/` | **Sellora**: research, sales, listing health, Image Manager, advertising | price-research-48ff3.web.app (same Firebase project) | `src/` — 41 files in 6 groups, see `src/README.md` |
 | `shared/` | Code joined into both apps (adjustments, courier templates, imported orders) | — | the files themselves |
 | `Sellora/backend/` | Apps Script backend for Sellora and for Shopify/MCF. Amazon SP-API, Ads API, Shopify | Google Apps Script web app | 23 `.gs` files by topic. Start at `Code.gs`: a file map at the top, and the routes (`doGet` / `doPost`). Files load in the order set by `.clasp.json` `filePushOrder` |
@@ -32,12 +32,12 @@ Realtime Database (`pt_*` nodes: production, orders, inventory). Both are in the
 
 1. Edit the files in `src/` (never `public/` or `dist/`; the tools refuse to build from a hand-edited copy).
 2. Join them into the page:
-   - Replenishment: `node Replenish-App/tests/assemble.js`
-   - Sellora: `node Replenish-App/tests/assemble.js --root Sellora/frontend`
-3. Test (Replenishment): `node Replenish-App/tests/prod-test.js`, plus `shop-test`, `tabs-test`, `load-test`,
+   - Replenishment: `node ERP/frontend/app/tests/assemble.js`
+   - Sellora: `node ERP/frontend/app/tests/assemble.js --root Sellora/frontend`
+3. Test (Replenishment): `node ERP/frontend/app/tests/prod-test.js`, plus `shop-test`, `tabs-test`, `load-test`,
    `appv-test` and `fba-test` in the same folder.
 4. Deploy:
-   - Replenishment: `node Replenish-App/tests/build-dist.js`, then `firebase deploy --only hosting` in `Replenish-App/`.
+   - Replenishment: `node ERP/frontend/app/tests/build-dist.js`, then `firebase deploy --only hosting` in `ERP/frontend/app/`.
    - Sellora: `firebase deploy --only hosting` in `Sellora/frontend/`.
    - Apps Script: `clasp push -f`, then `clasp create-deployment -i <the existing deployment id>`. Reuse the same
      id, or the apps keep calling the old code.
@@ -47,5 +47,5 @@ Realtime Database (`pt_*` nodes: production, orders, inventory). Both are in the
 Both apps began as a single HTML file with one `<script type="module">`, so every function shares one scope. In
 October 2026 that script was cut into files without changing a line, and `tests/assemble.js` joins them back in the
 order listed in `src/app/ORDER`. That keeps the shared scope exactly as it was. The cost is that a function in one
-file can call a function in any other. To see who calls whom, run `node Replenish-App/tests/deps-report.js`. It
+file can call a function in any other. To see who calls whom, run `node ERP/frontend/app/tests/deps-report.js`. It
 writes `src/deps.json`, which is generated and kept out of git.

@@ -21,18 +21,18 @@ Production is never changed directly. Every change is made on `dev`, checked, re
 
 2. **Change only `src/`, never `public/` or `dist/`.** Rebuild the page after each change:
    ```
-   node Replenish-App/tests/assemble.js
-   node Replenish-App/tests/assemble.js --root Sellora/frontend
+   node ERP/frontend/app/tests/assemble.js
+   node ERP/frontend/app/tests/assemble.js --root Sellora/frontend
    ```
 
 3. **Commit small and often**, one idea per commit, with a message that says what changed and why.
 
 4. **Run the tests.** The automatic checks run on GitHub, but four suites need the database backup that only the original developer's machine has. Run them there before every release:
    ```
-   node Replenish-App/tests/prod-test.js
-   node Replenish-App/tests/shop-test.js
-   node Replenish-App/tests/tabs-test.js
-   node Replenish-App/tests/appv-test.js
+   node ERP/frontend/app/tests/prod-test.js
+   node ERP/frontend/app/tests/shop-test.js
+   node ERP/frontend/app/tests/tabs-test.js
+   node ERP/frontend/app/tests/appv-test.js
    ```
 
 5. **Push and open a pull request into `dev`.**
@@ -45,11 +45,11 @@ Production is never changed directly. Every change is made on `dev`, checked, re
    **https://ravikumar7357.github.io/ridhi-apps/** (GitHub → Actions → "test ERP" shows each run).
    It is the same two apps with the **live data** and **saving switched off**, so it is safe to click anything and
    to share the link. Compare it side by side with the real ERP. How the test copy is made:
-   `Replenish-App/tests/build-test-erp.js`.
+   `ERP/frontend/app/tests/build-test-erp.js`.
 
 7. **Release.** Open a pull request from `dev` into `main` titled with the date and what is in it. After it is merged,
    after 7 pm, deploy **from a computer, from `main` only**, exactly as before:
-   - Replenish: `node Replenish-App/tests/build-dist.js`, then `firebase deploy --only hosting` in `Replenish-App/`
+   - Replenish: `node ERP/frontend/app/tests/build-dist.js`, then `firebase deploy --only hosting` in `ERP/frontend/app/`
    - Sellora: `firebase deploy --only hosting` in `Sellora/frontend/`
    - Apps Script: `clasp push -f`, then `clasp create-deployment -i <the existing deployment id>`
    - Database rules: `node Sellora/frontend/rules/rules-tool.js deploy` (rolls itself back if any account gets a wrong answer)

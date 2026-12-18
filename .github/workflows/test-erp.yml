@@ -1,7 +1,7 @@
 # THE TEST ERP: every push to dev publishes the same two apps on GitHub Pages, with saving switched off.
 #   https://ravikumar7357.github.io/ridhi-apps/
 # The real ERP is not touched: it is still deployed from a computer, from main, exactly as before.
-# What the build changes in its own copy (and only there) is explained in Replenish-App/tests/build-test-erp.js.
+# What the build changes in its own copy (and only there) is explained in ERP/frontend/app/tests/build-test-erp.js.
 name: test ERP
 
 on:
@@ -27,17 +27,17 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: Replenish-App/package-lock.json
+          cache-dependency-path: ERP/frontend/app/package-lock.json
       # the ERP page is joined with esbuild since Meera's files became TypeScript (main, 2 Nov) — as replenish-hosting.yml does
       - name: Install
-        working-directory: Replenish-App
+        working-directory: ERP/frontend/app
         run: npm ci
       - name: Pages match their source
         run: |
-          node Replenish-App/tests/assemble.js --check
-          node Replenish-App/tests/assemble.js --root Sellora/frontend --check
+          node ERP/frontend/app/tests/assemble.js --check
+          node ERP/frontend/app/tests/assemble.js --root Sellora/frontend --check
       - name: Build the test ERP (saving off)
-        run: node Replenish-App/tests/build-test-erp.js
+        run: node ERP/frontend/app/tests/build-test-erp.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

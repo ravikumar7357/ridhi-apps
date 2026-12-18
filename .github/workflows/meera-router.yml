@@ -18,9 +18,9 @@ on:
 # push:
 #   branches: [main]
 #   # Phase 5: her search runs on the router too — a change to her answers or her search code redeploys it
-#   paths: ['meera/router/**', 'meera/client/src/legacy/guide-ai.*', '.github/workflows/meera-router.yml',
-#           'meera/client/src/understand.ts', 'meera/client/src/legacy/guide-ask.*', 'meera/client/src/legacy/guide-tours.*',
-#           'Replenish-App/public/guide/meera-bank.json', 'Replenish-App/public/guide/meera-walks.json', 'Replenish-App/public/guide/meera-words.bin']
+#   paths: ['ERP/frontend/meera/router/**', 'ERP/frontend/meera/client/src/legacy/guide-ai.*', '.github/workflows/meera-router.yml',
+#           'ERP/frontend/meera/client/src/understand.ts', 'ERP/frontend/meera/client/src/legacy/guide-ask.*', 'ERP/frontend/meera/client/src/legacy/guide-tours.*',
+#           'ERP/frontend/app/public/guide/meera-bank.json', 'ERP/frontend/app/public/guide/meera-walks.json', 'ERP/frontend/app/public/guide/meera-words.bin']
   workflow_dispatch:
 
 concurrency:
@@ -41,7 +41,7 @@ jobs:
       HAS_METER: ${{ secrets.MEERA_METER_KEY != '' && secrets.MEERA_STOP_KEY != '' }}
     defaults:
       run:
-        working-directory: meera/router
+        working-directory: ERP/frontend/meera/router
     steps:
       - uses: actions/checkout@v4
 
@@ -67,7 +67,7 @@ jobs:
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          workingDirectory: meera/router
+          workingDirectory: ERP/frontend/meera/router
           command: d1 execute meera --remote --file=schema.sql
 
       # Phase 5: her answers and walk-throughs into the database (the server's search reads them; kb_version goes up).
@@ -83,7 +83,7 @@ jobs:
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          workingDirectory: meera/router
+          workingDirectory: ERP/frontend/meera/router
           command: d1 execute meera --remote --file=kb.sql
 
       # Wrangler run straight, so that on a failure its own error lines become notes on the run that anyone can read
@@ -109,7 +109,7 @@ jobs:
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          workingDirectory: meera/router
+          workingDirectory: ERP/frontend/meera/router
           command: deploy
           secrets: |
             GROQ_API_KEY
@@ -123,7 +123,7 @@ jobs:
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          workingDirectory: meera/router
+          workingDirectory: ERP/frontend/meera/router
           command: deploy
           secrets: |
             METER_KEY
@@ -137,7 +137,7 @@ jobs:
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          workingDirectory: meera/router
+          workingDirectory: ERP/frontend/meera/router
           command: deploy
           secrets: |
             GEMINI_API_KEY

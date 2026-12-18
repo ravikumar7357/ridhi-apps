@@ -60,7 +60,7 @@ const slip = (who: string, raw = RAW(), month = '2026-11') =>
 const svc = (raw: Record<string, unknown>) => new PayoutListsService({ cache: { data: raw as any, complete: true, refresh: async () => [] } });
 
 /* ---- the page's own functions, run as they are written (skipped when the page source is not beside the backend) ---- */
-const PAGE = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const PAGE = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const havePage = ['core/database-read.js', 'people-pay/finance-hr.js', 'people-pay/payouts.js', 'people-pay/vendor-payout.js'].every(f => existsSync(join(PAGE, f)));
 const nf = (v: unknown) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-US'));          // core/setup.js
 const esc = (s: unknown) => String(s == null ? '' : s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]!));

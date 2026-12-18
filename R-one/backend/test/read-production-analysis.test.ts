@@ -81,7 +81,7 @@ test('a study that runs past its time budget is refused', () => {
 });
 
 /* ---- against the page's own functions, run as written ---- */
-const APP = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const APP = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const F = { dbr: join(APP, 'core/database-read.js'), last: join(APP, 'reports/last-week.js'), hr: join(APP, 'people-pay/finance-hr.js'), pa: join(APP, 'reports/production-karigar-analysis.js') };
 const havePage = Object.values(F).every(f => existsSync(f));
 const slice = (src0: string, from: string, to: string) => { const src = src0.replace(/\r\n/g, '\n'); const i = src.indexOf(from); assert.ok(i >= 0, from); return src.slice(i, src.indexOf(to, i) + to.length); };

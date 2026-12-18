@@ -10,7 +10,7 @@
  *   3. What does R1 have that the real ERP has not?  Every file and commit on dev that is not on main.
  *
  * It also brings your local "main" up to GitHub's (fast-forward only; never your own branch, never a checkout).
- * Needs esbuild for step 1 (the deploy build) — it is looked for in Replenish-App/node_modules here, then in the
+ * Needs esbuild for step 1 (the deploy build) — it is looked for in ERP/frontend/app/node_modules here, then in the
  * "Amazon Inventory" folder beside this one. Without it, step 1 is skipped and says so. */
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 const ROOT = path.join(__dirname, '..');
@@ -24,7 +24,7 @@ const report = [], verdict = [];
 const say = (s, color) => { report.push(s); console.log(color ? color(s) : s); };
 const head = s => say('\n== ' + s + ' ==', C.b);
 fs.mkdirSync(TEMPDIR, { recursive: true });
-const NM = [path.join(ROOT, 'Replenish-App', 'node_modules'), path.join(ROOT, '..', 'Amazon Inventory', 'Replenish-App', 'node_modules')]
+const NM = [path.join(ROOT, 'ERP', 'frontend', 'app', 'node_modules'), path.join(ROOT, '..', 'Amazon Inventory', 'ERP', 'frontend', 'app', 'node_modules')]
   .find(p => fs.existsSync(path.join(p, 'esbuild')));
 const ENV = Object.assign({}, process.env, { TEMP: TEMPDIR, TMP: TEMPDIR, TMPDIR: TEMPDIR }, NM ? { NODE_PATH: NM } : {});
 const sh = (cmd, cwd, env) => cp.execSync(cmd, { cwd: cwd || ROOT, encoding: 'utf8', env: Object.assign({}, ENV, env || {}),
@@ -69,15 +69,15 @@ function compare(label, built, served, builtName, servedName) {
     sh(`git worktree add --detach "${MAINCOPY}" origin/main`);
     const realF = await get(REAL.factory), realS = await get(REAL.sellora);
     say(`factory ERP last deployed: ${realF.deployed} · Sellora last deployed: ${realS.deployed}`);
-    if (!NM) say('factory: SKIPPED — esbuild is not installed here (npm install in Replenish-App), so main cannot be built the deploy way', C.y);
+    if (!NM) say('factory: SKIPPED — esbuild is not installed here (npm install in ERP/frontend/app), so main cannot be built the deploy way', C.y);
     else {
-      sh('node tests/build-dist.js', path.join(MAINCOPY, 'Replenish-App'));
-      const dist = fs.readFileSync(path.join(MAINCOPY, 'Replenish-App', 'dist', 'index.html'), 'utf8');
+      sh('node tests/build-dist.js', path.join(MAINCOPY, 'ERP', 'frontend', 'app'));
+      const dist = fs.readFileSync(path.join(MAINCOPY, 'ERP', 'frontend', 'app', 'dist', 'index.html'), 'utf8');
       realOk = compare('factory ERP (real) vs main', dist, realF.t, 'MAIN', 'REAL');
     }
     /* Sellora is deployed as public/ itself. main's public can lag its own src, so it is also built from src. */
     const sPub = fs.readFileSync(path.join(MAINCOPY, 'Sellora', 'frontend', 'public', 'index.html'), 'utf8');
-    tryd(() => sh('node Replenish-App/tests/assemble.js --root Sellora/frontend --force', MAINCOPY), null);
+    tryd(() => sh('node ERP/frontend/app/tests/assemble.js --root Sellora/frontend --force', MAINCOPY), null);
     const sSrc = fs.readFileSync(path.join(MAINCOPY, 'Sellora', 'frontend', 'public', 'index.html'), 'utf8');
     const sOk = compare('Sellora (real) vs main', sSrc, realS.t, 'MAIN', 'REAL');
     if (clean(sPub) !== clean(sSrc)) say('   (main\'s Sellora public/index.html is behind its own src — it was not re-assembled before committing)', C.y);
@@ -97,7 +97,7 @@ function compare(label, built, served, builtName, servedName) {
   try {
     tryd(() => sh(`git worktree remove --force "${DEVCOPY}"`), null);
     sh(`git worktree add --detach "${DEVCOPY}" origin/dev`);
-    sh('node Replenish-App/tests/build-test-erp.js', DEVCOPY, { GITHUB_SHA: devSha, GITHUB_REF_NAME: 'dev' });
+    sh('node ERP/frontend/app/tests/build-test-erp.js', DEVCOPY, { GITHUB_SHA: devSha, GITHUB_REF_NAME: 'dev' });
     const norm = s => clean(s).replace(/built: "[^"]*"/, 'built: ""').replace(/\d{4}-\d\d-\d\d \d\d:\d\d UTC/g, 'WHEN');
     const f = compare('R1 factory vs dev', norm(fs.readFileSync(path.join(DEVCOPY, '_site', 'replenish', 'index.html'), 'utf8')), norm(liveF.t), 'DEV', 'R1');
     const s = compare('R1 Sellora vs dev', norm(fs.readFileSync(path.join(DEVCOPY, '_site', 'sellora', 'index.html'), 'utf8')), norm(liveS.t), 'DEV', 'R1');
@@ -107,7 +107,7 @@ function compare(label, built, served, builtName, servedName) {
   verdict.push(r1Ok ? C.g('TEST ERP (R1) = GitHub dev') : C.r('TEST ERP (R1) is NOT GitHub dev (lines above)'));
 
   head('4. What R1 has that the REAL ERP has not (dev vs main)');
-  const files = sh('git diff --stat origin/main origin/dev -- . ":(exclude)Replenish-App/public/index.html" ":(exclude)Sellora/frontend/public/index.html"');
+  const files = sh('git diff --stat origin/main origin/dev -- . ":(exclude)ERP/frontend/app/public/index.html" ":(exclude)Sellora/frontend/public/index.html"');
   say(files || 'nothing — dev and main are the same code');
   const commits = sh('git log --format="%h %s" --no-merges origin/main..origin/dev');
   if (commits) { say('\ncommits on dev, not yet on main:'); commits.split('\n').forEach(l => say('  ' + l)); }

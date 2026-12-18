@@ -17,7 +17,7 @@ import { PpcBoardService, ppcSources } from '../src/erp/reads/ppc.ts';
 
 const pg = pgFromEnv(processEnv);
 if (!pg) { console.log('DATABASE_URL is not set in R-one/backend/.env'); process.exit(1); }
-const page = new URL('../../../Replenish-App/public/index.html', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const page = new URL('../../../ERP/frontend/app/public/index.html', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const paths = [...new Set([...SOURCES.map(s => s.path), 'pt_baseDone', 'pt_orderAlerts', ...CONSOLE_SOURCES.map(s => s.path),
   ...flowSources, ...finishedGoodsSources.map(s => s.path), ...qualityControlPaths, ...salesOrdersSources, ...reserveSources, ...ppcSources])];
 const cache = new RegistersCache(pg, paths);

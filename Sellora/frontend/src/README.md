@@ -1,7 +1,7 @@
 # Sellora — source
 
 Since 1 Oct 2026 this folder is the source of `public/index.html`, which is **generated** from it. Same layout and tools
-as the Replenish app (see `Replenish-App/src/README.md`); the tools live in `Replenish-App/tests/` and take this app's
+as the Replenish app (see `ERP/frontend/app/src/README.md`); the tools live in `ERP/frontend/app/tests/` and take this app's
 folder as an argument.
 
 ```
@@ -27,7 +27,7 @@ Removed 1 Oct 2026 at Ravi's word: the hidden Shopify Orders + Adjustments code 
 
 ## Workflow
 
-1. Edit files in `src/` (`Replenish-App/tests/src_patch.py`: `Src('../../Sellora/frontend')` from that tests folder).
-2. `node ../../Replenish-App/tests/assemble.js --root .` from this folder — writes `public/index.html`.
+1. Edit files in `src/` (`ERP/frontend/app/tests/src_patch.py`: `Src('../../../../Sellora/frontend')` from that tests folder).
+2. `node ../../ERP/frontend/app/tests/assemble.js --root .` from this folder — writes `public/index.html`.
 3. Load the page and read the console (Sellora has no test suite).
 4. `firebase deploy --only hosting` — its predeploy step refuses when `public/index.html` is not what `src/` makes.

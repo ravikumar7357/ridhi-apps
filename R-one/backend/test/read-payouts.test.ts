@@ -46,7 +46,7 @@ const RAW = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
 const answer = (o: Partial<PayoutQuery> = {}, raw = RAW()) => buildPayouts(payoutRegisters(raw), q(o));
 
 /* ---- the page's own functions, run as they are written (skipped when the page source is not beside the backend) ---- */
-const PAGE = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const PAGE = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const havePage = ['core/database-read.js', 'people-pay/finance-hr.js', 'people-pay/payouts.js'].every(f => existsSync(join(PAGE, f)));
 function pageEngine(raw: Record<string, any>, merged: any) {
   const ctx: any = vm.createContext({ console });

@@ -1,6 +1,6 @@
 # THE ERP PAGES ON THE DIGITALOCEAN DROPLET (beside Firebase Hosting, not instead of it).
-# Frontend = Replenish-App/ (kept under that name), backend = R-one/backend/. Both are served from one address,
-# https://erp.ridhiblockprint.info/ (the pages) and /backend/ (the backend). See ERP-Hosting/README.md.
+# Frontend = ERP/frontend/app/ (was ERP/frontend/app/), backend = R-one/backend/. Both are served from one address,
+# https://erp.ridhiblockprint.info/ (the pages) and /backend/ (the backend). See ERP/deploy/README.md.
 #
 # STARTED BY HAND ONLY (Run workflow on main), so it never runs by itself and never touches the live Firebase release.
 # It runs the same tests as replenish-hosting.yml, builds dist/ the same way, and then, after a person approves in the
@@ -30,14 +30,14 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        working-directory: Replenish-App
+        working-directory: ERP/frontend/app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: Replenish-App/package-lock.json
+          cache-dependency-path: ERP/frontend/app/package-lock.json
       - name: Install
         run: npm ci
       # shop-test opens the Excel the app writes with a real spreadsheet library (openpyxl)
@@ -65,7 +65,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: erp-site
-          path: Replenish-App/dist
+          path: ERP/frontend/app/dist
           if-no-files-found: error
           retention-days: 7
 

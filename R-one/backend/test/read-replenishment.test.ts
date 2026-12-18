@@ -11,7 +11,7 @@ import { DEFAULT_LEAD, DAY_MS, istToday } from '../src/erp/rules-biz/india-proje
 import { XM_COL } from '../src/erp/rules-biz/projection-method-tables.ts';
 
 /* ---------------- the page's own code, run as written (skipped when the page source is not beside the backend) ---------------- */
-const PAGE = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const PAGE = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const FILES = ['core/multi-select-filter.js', 'core/setup.js', 'core/gates.js', 'replenishment/replenishment.js', 'replenishment/projection-method.js',
   'replenishment/india-projection.js', 'replenishment/in-production.js', 'replenishment/purchase-orders.js', 'replenishment/top-asin.js',
   'replenishment/shared-lookups.js', 'replenishment/priority.js', 'replenishment/revenue-target.js', 'orders/production-to-shipping.js', 'orders/sales-orders.js'];

@@ -80,7 +80,7 @@ test('groupsFromLines: bad shapes are refused in plain words; nothing saved is e
 });
 
 /* ---- against the page's own palDesigns / palGroups, run as written ---- */
-const APP = join(import.meta.dirname, '..', '..', '..', 'Replenish-App', 'src', 'app');
+const APP = join(import.meta.dirname, '..', '..', '..', 'ERP', 'frontend', 'app', 'src', 'app');
 const PA = join(APP, 'vendors/printing/printer-allocation.js'), PC = join(APP, 'vendors/printing/printer-capacity.js'), GATES = join(APP, 'core/gates.js');
 const havePage = [PA, PC, GATES].every(f => existsSync(f));
 function pageGroups(fx: { lines: any[]; mdb: any[]; mdbOf: (s: unknown) => any; colorGroups: any; blockNeed: any }) {
