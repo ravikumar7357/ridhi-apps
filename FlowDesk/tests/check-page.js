@@ -15,7 +15,7 @@ const vm = require('vm');
 
 const root = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
-const html = read('index.html'), cfg = read('supabase-config.js'), sql = read('03_table_auth.sql');
+const html = read('frontend/index.html'), cfg = read('frontend/supabase-config.js'), sql = read('database/03_table_auth.sql');
 
 const problems = [];
 const need = (ok, msg) => { if (!ok) problems.push(msg); };
