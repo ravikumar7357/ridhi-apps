@@ -18,6 +18,8 @@ const ok = (name, cond, info) => { if (cond) { pass++; console.log('  PASS ' + n
 /* the real ruffle-part rule from the print-order file, so the check reads vendor order lines the way the app does */
 const PO = read('PO_FILE', 'flow/flow-printorder.js');
 const partKeySrc = PO.match(/function flowVoPartKey\(part\) \{[\s\S]*?\n\}/)[0];
+/* the real switch rule (on unless switched off) from the challan file */
+const switchSrc = read('CH_FILE', 'flow/flow-challan.js').match(/function flowSwitchOn\(name\) \{[\s\S]*?\n\}/)[0];
 const ptList = raw => (!raw ? [] : Array.isArray(raw) ? raw.filter(v => v != null) : Object.keys(raw).map(k => Object.assign({ _key: k }, raw[k])));
 
 const key = (o, s) => `${o}__${s}`;
@@ -31,13 +33,13 @@ const challan = lines => ({ no: '', vendor: P1, lines });
 function guardWorld(switchOn, db) {
   const reads = [];
   const ctx = {
-    console, localStorage: { getItem: k => (k === 'chGuard' && switchOn ? '1' : null) }, nf: n => String(n), ptList,
+    console, localStorage: { getItem: k => (k === 'chGuard' ? (switchOn ? '1' : '0') : null) }, nf: n => String(n), ptList,
     ptGet: async p => { reads.push(p); return db[p] === undefined ? null : JSON.parse(JSON.stringify(db[p])); },
     ptGetFresh: async p => { reads.push('fresh:' + p); if (db.failFresh) throw new Error('offline'); return db[p] === undefined ? null : JSON.parse(JSON.stringify(db[p])); },
     FLOW_RUF: '~ruffle',
   };
   vm.createContext(ctx);
-  vm.runInContext(partKeySrc + '\n' + read('GUARD_FILE', 'flow/flow-challan-guard.js')
+  vm.runInContext(partKeySrc + '\n' + switchSrc + '\n' + read('GUARD_FILE', 'flow/flow-challan-guard.js')
     + '\n;globalThis.__X = { flowChGuard, flowChGuardMisses, flowVoLineKeys };', ctx);
   return { X: ctx.__X, reads };
 }
@@ -146,7 +148,7 @@ const goodDb = () => ({
       },
     };
     vm.createContext(ctx);
-    vm.runInContext(partKeySrc + '\n' + read('GUARD_FILE', 'flow/flow-challan-guard.js') + '\n' + crPart
+    vm.runInContext(partKeySrc + '\n' + switchSrc + '\n' + read('GUARD_FILE', 'flow/flow-challan-guard.js') + '\n' + crPart
       + '\n;globalThis.__X = { voDelete, voDeleteBlocker };', ctx);
     w.X = ctx.__X; w.ctx = ctx;
     return w;
