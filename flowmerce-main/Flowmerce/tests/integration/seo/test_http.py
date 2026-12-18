@@ -59,7 +59,30 @@ def test_the_sidebar_is_told_which_pages_are_switched_off(app, monkeypatch, sett
     monkeypatch.setenv("CREATIVE_VERSION_BRIEFS", "on")
     monkeypatch.setenv("CREATIVE_CREATORS", "on")
     monkeypatch.setenv("CRO_CHECKOUT_WHY", "on")
+    monkeypatch.setenv("SHIPPING_MCF_PAGE", "on")
     assert local_client(app).get("/api/auth/me").json()["pagesOff"] == pages_off
+
+
+@pytest.mark.parametrize(("setting", "mcf_off"), [("", True), ("off", True), ("on", False)])
+def test_send_to_amazon_leaves_the_sidebar_while_off(app, monkeypatch, setting, mcf_off):
+    # Dec 2026: Shipping > Send to Amazon (MCF) waits for SHIPPING_MCF_PAGE.
+    monkeypatch.setenv("SHIPPING_MCF_PAGE", setting)
+    assert ("shippingMcf" in local_client(app).get("/api/auth/me").json()["pagesOff"]) is mcf_off
+
+
+def test_send_to_amazon_is_locked_until_switched_on_and_confirmed(app, monkeypatch):
+    # A real MCF order costs money: the page off says so, the send refuses while SHIPPING_MCF_SEND is off, and refuses
+    # without confirm even when on. None of these reach Amazon, Shopify or the database.
+    monkeypatch.delenv("SHIPPING_MCF_PAGE", raising=False)
+    monkeypatch.delenv("SHIPPING_MCF_SEND", raising=False)
+    c = local_client(app)
+    assert c.get("/api/shipping/mcf").json() == {"enabled": False}
+    body = {"store": "RBP", "order": "#1", "speed": "Standard", "confirm": True}
+    off = c.post("/api/shipping/mcf/send", json=body, headers=H)
+    assert (off.status_code, off.json()["code"]) == (403, "switched_off")
+    monkeypatch.setenv("SHIPPING_MCF_SEND", "on")
+    unconfirmed = c.post("/api/shipping/mcf/send", json={**body, "confirm": False}, headers=H)
+    assert (unconfirmed.status_code, unconfirmed.json()["code"]) == (400, "confirm_needed")
 
 
 @pytest.mark.parametrize(("setting", "card_off"), [("", True), ("off", True), ("on", False)])
