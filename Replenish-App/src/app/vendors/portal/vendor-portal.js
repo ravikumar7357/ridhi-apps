@@ -608,7 +608,7 @@ function renderVp() {
   /* COMPLETED AS CARDS (Ravi, 21 Nov): finished bulk orders follow the View box like the Bulk tab (colour board, orders,
    * product or table), for the office and the printer alike; finished custom lines keep their own table below. */
   /* the cloth we sent, above the Bulk orders (printer-cloth.js) */
-  const cloth = VP.tab === 'bulk' && typeof pclSection === 'function' ? pclSection(f.q) : '';
+  const cloth = (VP.tab === 'bulk' || (VP.tab === 'shop' && typeof flowClothLinesOn === 'function' && flowClothLinesOn())) && typeof pclSection === 'function' ? pclSection(f.q) : '';
   body.innerHTML = nag + cloth + (rows.length
     ? office ? vprSheet(rows, f)
     : doneTab ? (rows.some(o => !vpIsShop(o)) ? vpViewOf(rows.filter(o => !vpIsShop(o)), f) + (vpViewDropsCancelled() ? vpCancelledTable(rows.filter(o => !vpIsShop(o)), f) : '') : '') + (rows.some(vpIsShop) ? vpShopTable(rows.filter(vpIsShop), f) : '')
