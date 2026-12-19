@@ -133,9 +133,28 @@ const ST_MANUAL_ONLY = (() => { try { return localStorage.getItem('storeAuto') !
  *        already took from the store, so the same cloth never comes off twice. A line PPC sent to Cutting / Job Work
  *        (no printing) is cut from RFD, not from here.
  * Built, never stored. Pieces received on a challan go to Raw cutting in store (the flow), not here. */
-/* FROM 1 DEC 2026 (Ravi, 1 Dec, after the full clean-up: "printed fabric me bhi entry pending h … aaj se shuru"): the store's flow count starts
-   * again from the clean-up; what moved before it is left out (it stays in the data: challans, plans, cutting). It was 2026-10-16T08:15:00Z. */
-const ST_AUTO_FROM = '2026-12-01T14:45:00Z';
+/* FROM 19 DEC 2026, midnight India time (Ravi, 19 Dec: "clear the complete fabric, I want a fresh start, but the other products must not be hampered"):
+   * the hand-typed stock was deleted (backup in backups/store-ledger-2026-12-19) and the physical count goes in as opening stock. What moved before
+   * this moment is left out of the sheet, but stays in the data: challans, acceptances, PPC plans and cutting are not touched. It was 2026-12-01T14:45:00Z. */
+const ST_AUTO_FROM = '2026-12-18T18:30:00Z';
+/* EMPTY UNTIL THE COUNT (Ravi, 19 Dec: "Completely empty"): the sheet holds nothing until the physical count goes in. The flow starts at the
+ * first opening stock typed or uploaded from ST_AUTO_FROM on; until there is one it moves nothing, so challans accepted and pieces issued
+ * before the count stay out (the count already holds what is on the shelf). Enter the whole count in one go: what is accepted between two
+ * parts of it would be counted twice. */
+const ST_NOT_YET = '9999-12-31T23:59:59Z';
+let ST_FROM = { rows: undefined, at: ST_NOT_YET };
+/** The moment the flow starts moving the sheet: the first opening count since ST_AUTO_FROM, else ST_NOT_YET. Kept until the store book is replaced. */
+function stFlowFrom() {
+  if (ST_FROM.rows === STORE.rows) return ST_FROM.at;
+  const first = (STORE.rows || []).filter(r => r && r.kind === 'OPENING' && String(r.at || '') >= ST_AUTO_FROM).map(r => String(r.at)).sort()[0];
+  ST_FROM = { rows: STORE.rows, at: first || ST_NOT_YET };
+  return ST_FROM.at;
+}
+/** "19 Dec" for the day the count went in, or "the opening count" while there is none. */
+function stFlowFromLabel() {
+  const at = stFlowFrom();
+  return at === ST_NOT_YET ? 'the opening count' : new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+}
 /* THE ACCEPTANCE RULE — the only method (Ravi, 30 Nov: "old method ko off hi kardo, only yahi method rakho"; "fabric accept karte hi printed fabric me move hoga").
  *   A printer's receipt dated ON OR AFTER the cutover day makes no IN by itself: it waits on the Acceptance tab, and only the ACCEPTED metres / pieces count
  *   (pt_storeAccept, accepted so far). A receipt BEFORE the cutover day keeps the IN it was counted with automatically, and is never offered for acceptance,
@@ -147,11 +166,24 @@ const ST_AUTO_FROM = '2026-12-01T14:45:00Z';
  *     is set later, receipts between go-live and that day would never be counted at all.
  *     SET 30 Nov 2026 for the live go-live: 1 Dec 2026 (Ravi: the release is made on 30 Nov, so receipts of that day, counted automatically under the old rule, are never asked for again; from 1 Dec the store accepts). 29 Nov was the UAT day. */
 const ST_CUTOVER_DAY = '2026-12-01';
+/* THE ACCEPTANCE LIST STARTS AGAIN (Ravi, 19 Dec: "clear the entries of this page"; the raw cutting it held is free for Job Work): a printer's receipt or a
+ * cutting entry made before this moment (3:00 pm India time) no longer waits for acceptance. Its cloth is in the physical count and never adds to the sheet;
+ * its pieces can be issued. Nothing in the data changes: set this back to '' and the old list returns. ST_CUTOVER_DAY still decides the cutting rule. */
+const ST_ACCEPT_FROM = '2026-12-19T09:30:00Z';
 let ST_ACC = null;        // pt_storeAccept as { <key>: record }; null until it has been read
 let ST_ACC_BUSY = false;
 const stAccKey = k => String(k == null ? '' : k).replace(/[\/.#$\[\]\s]/g, '_');
 /** What the store has accepted of one acceptance record (an old record has counted instead of accepted). */
 const stAccQty = r => (!r ? 0 : (r.accepted != null ? (+r.accepted || 0) : (+r.counted || 0)));
+/* CLOTH THAT ARRIVED BEFORE THE FRESH START (Ravi, 19 Dec: "let acceptance add it"): what the store accepts of it after the opening count
+ * (stFlowFrom) adds to the sheet; what it accepted before is in the physical count. Each Accept press is a dated step in the record's log; a record
+ * with no log is all one step, dated by its own time. */
+function stAccSince(r, from) {
+  if (!r) return { qty: 0, at: '' };
+  const steps = Array.isArray(r.log) && r.log.length ? r.log : [{ at: r.at, accepted: stAccQty(r) }];
+  return steps.filter(x => x && String(x.at || '') >= from)
+    .reduce((s, x) => ({ qty: s.qty + (+x.accepted || 0), at: String(x.at) > s.at ? String(x.at) : s.at }), { qty: 0, at: '' });
+}
 /* What this browser has just written (key -> record). A re-read of pt_storeAccept (Refresh, or a read that was already on its way when the store pressed Accept) can come back
  * from before that save reached the database; without this the pieces just accepted were held again and Job Work refused them (30 Nov, pillow covers). */
 let ST_ACC_MINE = {};
@@ -196,7 +228,7 @@ function stCutHeldMap() {
     const p = parseFloat(c.pieces) || 0;
     if (!(p > 0)) return;
     const held = Math.max(0, p - stAccQty(ST_ACC[stAccKey('cut/' + (c.id || c._key))]));
-    if (!(held > 0)) return;
+    if (!(held > 0) || String(c.addedAt || '') < ST_ACCEPT_FROM) return;
     const d = ptIsoDate(c.addedAt || c.cutDate) || String(c.addedAt || '').slice(0, 10);
     if (!d || d < from) return;
     const k = obUC(c.orderNo) + '|' + obUC(c.sku); out[k] = (out[k] || 0) + held;
@@ -205,10 +237,10 @@ function stCutHeldMap() {
   return out;
 }
 /** Did this PPC plan's printed stock already come off the store (the store took it at the plan)? */
-const stPlanTookOut = p => !!(ST_MANUAL_ONLY && p && String(p.at || '') >= ST_AUTO_FROM);
-/** The flow's movements of the store since ST_AUTO_FROM. */
+const stPlanTookOut = p => !!(ST_MANUAL_ONLY && p && String(p.at || '') >= stFlowFrom());
+/** The flow's movements of the store since the opening count (stFlowFrom). */
 function stFlowMoves() {
-  const out = [];
+  const out = [], from = stFlowFrom();
   if (typeof FLOW_ON === 'undefined' || !FLOW_ON || typeof FLOW === 'undefined' || !FLOW) return out;
   const day = at => ptIsoDate(at) || String(at || '').slice(0, 10);
   const colOf = sku => { let m = {}; try { m = cutSkuOf(sku) || {}; } catch (e) { m = {}; } return String(m.color || '').trim(); };
@@ -217,27 +249,31 @@ function stFlowMoves() {
   const pcsIn = new Set();
   try {
     flowVlogRows().forEach(r => {
-      if (r.test || !(r.qty > 0) || String(r.at || '') < ST_AUTO_FROM) return;
+      if (r.test || !(r.qty > 0)) return;
       const pcs = r.unit === 'pcs';
       if (pcs ? !r.sku : (r.unit !== 'm' || !r.fabric)) return;
+      const accepting = (r.day || day(r.at)) >= ST_CUTOVER_DAY && String(r.at || '') >= ST_ACCEPT_FROM, early = String(r.at || '') < from;
+      if (early && !accepting) return;
       /* THE RULE: from the cutover day a receipt counts only as far as the store has accepted it */
-      let inQty = r.qty;
-      if ((r.day || day(r.at)) >= ST_CUTOVER_DAY) {
+      let inQty = r.qty, at = r.at, date = r.day || day(r.at);
+      if (accepting) {
         if (ST_ACC === null) { stAccLoad(); return; }
-        inQty = stAccQty(ST_ACC[stAccKey(r.key2)]);
+        const rec = ST_ACC[stAccKey(r.key2)];
+        if (early) { const s = stAccSince(rec, from); inQty = s.qty; at = s.at; date = day(s.at); }
+        else inQty = stAccQty(rec);
         if (!(inQty > 0)) return;
       }
       if (pcs) pcsIn.add(obUC(r.sku));
       out.push({ src: 'printer', id: r.key2, unit: pcs ? 'pcs' : 'm', sku: pcs ? obUC(r.sku) : '', fabric: pcs ? '' : r.fabric, colour: r.colour || '', printer: r.vendor || '',
         printerCode: r.vendorCode || '', challan: r.id || '', orderNo: r.ordNo || '',
-        qty: inQty, what: 'Store receive · from ' + (r.vendor || 'the printer') + ' · ' + r.id, date: r.day || day(r.at), at: r.at, who: r.by || '', remark: r.orderNo || '' });
+        qty: inQty, what: 'Store receive · from ' + (r.vendor || 'the printer') + ' · ' + r.id, date, at, who: r.by || '', remark: r.orderNo || '' });
     });
   } catch (e) { /* the challans wait */ }
   /* OUT — pieces given to a karigar, for the SKUs the printers delivered here. An issue takes only what these goods hold (stBalances),
    * so a SKU never delivered through a challan is not pulled onto this shelf. */
   (PT.base || []).forEach(r => {
     const at = String(r.addedAt || '');
-    if (!at || at < ST_AUTO_FROM || !pcsIn.has(obUC(r.sku)) || /^TEST-/.test(String(r.orderNo || ''))) return;
+    if (!at || at < from || !pcsIn.has(obUC(r.sku)) || /^TEST-/.test(String(r.orderNo || ''))) return;
     const q = stNum(r.issuePieces);
     if (!(q > 0)) return;
     out.push({ src: 'jobwork', id: 'jw-' + r.id, unit: 'pcs', sku: r.sku, fabric: '', colour: '',
@@ -266,7 +302,7 @@ function stFlowMoves() {
   const used = {};
   (PT.cut || []).slice().sort((a, b) => String(a.addedAt || '').localeCompare(String(b.addedAt || ''))).forEach(c => {
     const at = String(c.addedAt || '');
-    if (!at || at < ST_AUTO_FROM || /^TEST-/.test(String(c.orderNo || ''))) return;
+    if (!at || at < from || /^TEST-/.test(String(c.orderNo || ''))) return;
     const k = stCutting(c);
     const cday = ptIsoDate(c.cutDate) || day(at), afterCut = cday >= ST_CUTOVER_DAY;
     if (afterCut) return;   // the store's own Fabric issue is the OUT
@@ -534,7 +570,7 @@ function stEntryOpen(pre) {
     subtitle: editId ? 'Correct what was typed — fabric, colour, quantity or anything else wrong' : 'What is on the shelf, and anything the registers cannot know',
     note: ST_MANUAL_ONLY
       ? 'Printed cloth goes in by fabric and colour (metres), printed pieces by SKU. Typed here: opening stock, printed fabric '
-        + 'in, printed fabric out, or a correction. Since 16 Oct the flow also moves it by itself — printed cloth received on a '
+        + 'in, printed fabric out, or a correction. Since ' + stFlowFromLabel() + ' the flow also moves it by itself — printed cloth received on a '
         + 'challan comes in; a PPC plan or a cutting entry that takes it goes out — so do not type those again.'
       : 'Pieces go in by SKU, cloth by fabric and colour. What the printers send, what cutting takes and what '
         + 'is issued to karigars is counted on its own — those are not typed here.',
@@ -625,8 +661,19 @@ async function stSheetRun(list) {
  * THE PAGE (25 Nov): the totals, then quick filters (cloth, pieces, below zero, returned), then the whole list in one go — it was
  * 50 items a page for an hour, and the store asked for the complete list back (25 Nov). What went back to a printer has its own column and total.
  * Receiving what a printer sent is done on the Vendor Orders screen only; the list that stood here is gone (25 Nov). */
-const ST_PICKS = [['all', 'All'], ['m', 'Cloth (m)'], ['pcs', 'Pieces'], ['neg', 'Below zero'], ['ret', 'Returned'], ['noord', 'No open order']];
-const stPickHas = (b, pick) => (pick === 'm' || pick === 'pcs' ? b.unit === pick : pick === 'neg' ? b.qty < 0 : pick === 'ret' ? b.returned > 0 : pick === 'noord' ? !!b.noOrder : true);
+/* ONLY WHAT IS ON THE SHELF (Ravi, 19 Dec: "if it is in stock is 0 then why are there fabrics, remove the lines"): an item that came in and all went
+ * out (IN Stock 0) leaves the list; "Used up" shows those, so their entries can still be opened. Returned keeps showing what went back to a printer. */
+const ST_PICKS = [['all', 'All'], ['m', 'Cloth (m)'], ['pcs', 'Pieces'], ['neg', 'Below zero'], ['ret', 'Returned'], ['noord', 'No open order'], ['used', 'Used up']];
+const stOnShelf = b => Math.abs(b.qty) > 0.001;
+function stPickHas(b, pick) {
+  if (pick === 'used') return !stOnShelf(b);
+  if (pick === 'ret') return b.returned > 0;
+  if (!stOnShelf(b)) return false;
+  if (pick === 'm' || pick === 'pcs') return b.unit === pick;
+  if (pick === 'neg') return b.qty < 0;
+  if (pick === 'noord') return !!b.noOrder;
+  return true;
+}
 /** PRINTED CLOTH NO OPEN ORDER NEEDS (Ravi, 29 Nov: "kitna fabric pada jinka order open nahi h"). A cloth (fabric + colour) on the shelf is flagged when no open order line is for any
  *  SKU whose master row uses that cloth (the same match the Fabric issue uses to offer its orders). Marked on each balance as b.noOrder; null when the order book is not read yet. */
 function stMarkNoOrder(all) {
@@ -657,7 +704,7 @@ function renderStoreHand() {
   const backM = sum(met, 'returned'), backP = sum(pcs, 'returned');
   const back = [backM ? nf(backM) + ' m' : '', backP ? nf(backP) + ' pcs' : ''].filter(Boolean).join(' · ');
   $('fbKpis').innerHTML = `<div class="kpi" style="flex-basis:100%">
-    <div class="kpihead"><span class="kpiname">Printed fabric in store — by hand, and from the production flow since 1 Dec</span>
+    <div class="kpihead"><span class="kpiname">Printed fabric in store — by hand, and from the production flow since ${stFlowFromLabel()}</span>
       <span class="kpiwhen">read live${STORE.at ? ' · ' + esc(STORE.at) : ''}</span></div>
     <div class="metrics">
       <div class="metric"><div class="v"${sum(met, 'qty') < 0 ? ' style="color:var(--bad)"' : ''}>${nf(sum(met, 'qty'))}</div><div class="l">Printed cloth in store (m)</div><div class="l muted">${nf(met.length)} fabric &amp; colour</div></div>
@@ -670,9 +717,9 @@ function renderStoreHand() {
       `<button type="button" class="segbtn${p[0] === pick ? ' on' : ''}" data-st-pick="${p[0]}">${p[1]} <span class="muted">${nf(all.filter(b => stPickHas(b, p[0])).length)}</span></button>`).join('')}</div></div>`;
   FAB.shown = bal;
   $('fbMsg').className = STORE.err ? 'err' : 'muted';
-  $('fbMsg').title = 'The balance is the sum of what was typed by hand and, since 1 Dec, what the production flow moved: printed cloth received on a challan (in), PPC plans and cutting entries that take it (out). Never a stored figure.';
+  $('fbMsg').title = 'The balance is the sum of what was typed by hand and, since ' + stFlowFromLabel() + ', what the production flow moved: printed cloth received on a challan (in), PPC plans and cutting entries that take it (out). Never a stored figure.';
   $('fbMsg').textContent = (bal.length ? `${nf(bal.length)} item(s)` : all.length ? 'No item under this filter' : 'Nothing entered yet')
-    + ' · typed by hand, plus since 1 Dec by itself: in when printed cloth is received on a challan, out when a PPC plan or a cutting entry takes it'
+    + ' · typed by hand, plus since ' + stFlowFromLabel() + ' by itself: in when printed cloth is received on a challan, out when a PPC plan or a cutting entry takes it'
     + (STORE.err ? ' · ' + STORE.err : '');
   if (!all.length) { ptEmpty('fbTable', 'Nothing in the store yet — press "+ Store entry" to add the printed fabric you have.'); return; }
   if (!bal.length) { ptEmpty('fbTable', 'No item under this filter — press "All" to see every item.'); return; }
