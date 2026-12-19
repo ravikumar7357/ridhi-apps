@@ -7,7 +7,10 @@ assert(a > 0 && b > a, 'markers');
 const ctx = {}; vm.createContext(ctx);
 vm.runInContext(src.slice(a, b) + ';this.api = { soBuild, soView, soFrom, soKey, soTabRows, soAgo, soMoveInfo, soPending, soAccStatus, soAccWords, SO_TABS };', ctx);
 const A = ctx.api;
-const st = fs.readFileSync(__dirname + '/../src/app/inventory/store.js', 'utf8').replace(/\r\n/g, '\n'), sa = st.indexOf('function stAllRow('), sb = st.indexOf('\n}\n', sa) + 3;
+/* 19 Dec 2026: live starts the acceptance list again at ST_ACCEPT_FROM. The cases below test the rule on their own Nov/Dec dates, so they read the
+ * source with no restart ('' = every delivery from the cutover day waits); the restart is checked on its own, with stLive. */
+const stLive = fs.readFileSync(__dirname + '/../src/app/inventory/store.js', 'utf8').replace(/\r\n/g, '\n');
+const st = stLive.replace(/const ST_ACCEPT_FROM = '[^']*';/, "const ST_ACCEPT_FROM = '';"), sa = st.indexOf('function stAllRow('), sb = st.indexOf('\n}\n', sa) + 3;
 assert(sa > 0 && sb > sa, 'stAllRow');
 vm.runInContext(st.slice(sa, sb) + ';this.stAllRow = stAllRow;', ctx);
 A.stAllRow = ctx.stAllRow;
@@ -168,6 +171,22 @@ t(G1.G.stCutHeld('amz-1', 'rpc1') === 60, 'accepted 40 of 100: 60 still held');
 vm.runInContext("ST_ACC = { cut_c1: { accepted: 100 } }", G1);
 t(G1.G.stCutHeld('AMZ-1', 'RPC1') === 0, 'fully accepted: nothing held');
 t(G1.G.stCutHeld('AMZ-1', 'RPC2') === 0 && G1.G.stCutHeld('TEST-1', 'RPC1') === 0, 'a cutting entry before the cutover day (c2), and a test order, are never held');
+/* "Clear the entries of this page" (Ravi, 19 Dec): the list starts again at 3:00 pm India time; raw cutting from before it is free for Job Work. */
+{
+  const gLive = stLive.slice(stLive.indexOf('const ST_CUTOVER_DAY'), stLive.indexOf("/** Did this PPC plan's printed stock"));
+  t(/const ST_ACCEPT_FROM = '2026-12-19T09:30:00Z';/.test(gLive), 'live: the acceptance list starts again on 19 Dec, 3:00 pm India time');
+  const restart = [{ id: 'd1', orderNo: 'AMZ-9', sku: 'RPC9', pieces: 19, addedAt: '2026-12-19T09:29:00Z' }, { id: 'd2', orderNo: 'AMZ-9', sku: 'RPC9', pieces: 7, addedAt: '2026-12-19T09:30:00Z' }];
+  const g = { PT: { cut: restart }, obUC: s => String(s == null ? '' : s).trim().toUpperCase(), ptIsoDate: at => (String(at || '').match(/^\d{4}-\d{2}-\d{2}/) || [''])[0], ptGet: async () => ({}) };
+  vm.createContext(g); vm.runInContext(gLive + ';ST_ACC = {};this.G = { stCutHeld };', g);
+  t(g.G.stCutHeld('AMZ-9', 'RPC9') === 7, 'raw cutting entered at 2:59 pm is free for Job Work; the 7 pieces entered at 3:00 pm still wait for acceptance');
+  const fresh = { vlog: [{ key2: 'flow/old', qty: 26, unit: 'pcs', sku: 'S1', at: '2026-12-19T05:00:00Z', ordNo: 'AMZ-1', id: 'RFD-1', vendor: 'P' },
+    { key2: 'flow/new', qty: 5, unit: 'pcs', sku: 'S1', at: '2026-12-19T10:00:00Z', ordNo: 'AMZ-1', id: 'RFD-2', vendor: 'P' }],
+    cut: restart, ready: [], stock: [], moves: [], avail: [], held: {} };
+  const rr = A.soBuild(fresh, { today: '2026-12-19', win: 'all', acc: {}, gate: { from: '2026-12-01', at: '2026-12-19T09:30:00Z' }, iso: at => String(at || '').slice(0, 10) });
+  t(rr.rows.print.length === 1 && rr.rows.print[0].key === 'flow/new' && rr.rows.cut.length === 1 && rr.rows.cut[0].key === 'cut/d2',
+    'Acceptance lists only what arrived from 3:00 pm on: the older challan and cutting entry are gone from it', JSON.stringify(rr.rows.print.map(x => x.key).concat(rr.rows.cut.map(x => x.key))));
+  t(/gate: \{ from: ST_CUTOVER_DAY, at: ST_ACCEPT_FROM \}/.test(src), 'the Acceptance tab uses that moment');
+}
 
 /* ---- wiring (source checks) ---- */
 t(!/data-so-go="(custom|issue)"|soListIssue|soListKrecv|soIssue|Issue to karigar<|Custom order issue</.test(src) && !/soKpi[(]'(Ready to issue|Out with karigars|Issued today)'/.test(src) && src.includes("if (tab === 'jobwork') { stJwEmbed(); return true; }"), 'the Job Work tab shows only the old Job Work pane: no cards, list, buttons or toolbar of ours');
@@ -237,7 +256,7 @@ t(['Accept', 'Part', 'Return'].every(w => src.includes("'" + w + "'")) && !src.i
   const c2 = { PT, PTG: { mdb: [], masters: { fabricSku: {} } }, ACC_INIT: ACC, console, obUC: s => String(s || '').trim().toUpperCase(),
     ptDtMs: v => Date.parse(v) || 0, fsRows: () => { fsCalls++; return fsk; } };
   vm.createContext(c2);
-  vm.runInContext("var ptIsoDate = v => { const ms = ptDtMs(v); return ms ? new Date(ms).toISOString().slice(0, 10) : ''; }; var ST_CUTOVER_DAY = '2026-11-29';", c2);
+  vm.runInContext("var ptIsoDate = v => { const ms = ptDtMs(v); return ms ? new Date(ms).toISOString().slice(0, 10) : ''; }; var ST_CUTOVER_DAY = '2026-11-29'; var ST_ACCEPT_FROM = '';", c2);
   const stCode = cutS(st, 'let ST_ACC = null;', 'async function stAccLoad').replace('let ST_ACC = null;', 'var ST_ACC = ACC_INIT;').replace('let ST_ACC_BUSY = false;', '');
   vm.runInContext(stCode + '\n' + cutS(st, 'function stCutHeld(', '/** Did this PPC plan'), c2);
   vm.runInContext(cutS(so, 'const SO_FAB_ALIAS', 'const soFabSkuTip').replace(/\blet SO_FSK\b/, 'var SO_FSK') + ';this.api = { stCutHeld, stCutHeldMap, soFabSkus };', c2);

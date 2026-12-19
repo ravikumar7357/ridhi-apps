@@ -99,13 +99,13 @@ function soMoveInfo(mv) {
  * The lists' data. src: { vlog (flowVlogRows), cut (Cutting Data), ready ([{ key, orderNo, sku, item, pcs, x }]), base (Job Work register),
  * stock ([{ key, unit, sku, fabric, colour, name, qty, last }]: every printed cloth / pieces balance of the store), moves (stMoves()),
  * avail ([{ orderNo, sku, item, pcs, cutReq }]: order lines Job Work lets you issue), held ({ 'ORDER|SKU': pieces cut but not accepted yet }) };
- * o: { today, win, from, to, acc ({ <soKey>: record }), gate ({ from } — the cutover day), q, iso (a date reader), now }. A typed From / To wins over the window.
+ * o: { today, win, from, to, acc ({ <soKey>: record }), gate ({ from, at } — the cutover day, the moment the list started again), q, iso (a date reader), now }. A typed From / To wins over the window.
  * Returns { rows: { print, cut, issue, krecv, hist, stock }, kpi, counts }.
  */
 function soBuild(src, o) {
   const iso = o.iso || (() => ''), dayOf = at => iso(at) || soDayOf(at);
   const typed = !!(o.from || o.to), from = typed ? (o.from || '') : soFrom(o.today, o.win), to = typed ? (o.to || '') : '', acc = o.acc || {};
-  const gate = { from: (o.gate && o.gate.from) || '' };
+  const gate = { from: (o.gate && o.gate.from) || '', at: (o.gate && o.gate.at) || '' };
   const inWin = d => (!from || (!!d && d >= from)) && (!to || (!!d && d <= to));
   const accOf = k => acc[soKey(k)] || null;
   const q = String(o.q || '').toLowerCase().trim();
@@ -113,14 +113,15 @@ function soBuild(src, o) {
   const rows = { print: [], stock: [], cut: [], issue: [], krecv: [], hist: [] };
   const up = s => String(s || '').trim().toUpperCase(), held = src.held || {};
   /* a delivery still to settle: from the cutover day on, every unsettled one */
-  const pend = (day, rec, recorded) => {
+  const pend = (day, at, rec, recorded) => {
     if (day && day < gate.from) return 0;                    // before the cutover: counted at once, nothing to accept
+    if (gate.at && String(at || '') < gate.at) return 0;     // before the list started again (19 Dec): in the physical count, nothing to accept
     return soPending(recorded, rec);
   };
   (src.vlog || []).forEach(v => {
     if (!v || v.test || !(+v.qty > 0)) return;
     const day = dayOf(v.at || v.raw), unit = v.unit === 'pcs' ? 'pcs' : 'm', rec = accOf(v.key2);
-    const left = pend(day, rec, +v.qty); if (!(left > 0.001)) return;
+    const left = pend(day, v.at, rec, +v.qty); if (!(left > 0.001)) return;
     rows.print.push({ kind: 'print', key: v.key2, at: v.at || '', day, activity: 'Printed fabric', order: v.ordNo || '', ref: v.id || '',
       material: unit === 'pcs' ? String(v.what || v.sku || '') : ([v.fabric, v.colour].filter(Boolean).join(' · ') || String(v.what || '')),
       qty: left, recorded: +v.qty, unit, from: 'Printer · ' + (v.vendor || ''), by: v.by || '', acc: rec });
@@ -129,7 +130,7 @@ function soBuild(src, o) {
     const pcs = parseFloat(c && c.pieces);
     if (!c || !(pcs > 0) || /^TEST-/.test(String(c.orderNo || ''))) return;
     const day = dayOf(c.addedAt || c.cutDate), key = 'cut/' + (c.id || c._key), rec = accOf(key);
-    const left = pend(day, rec, pcs); if (!(left > 0.001)) return;
+    const left = pend(day, c.addedAt, rec, pcs); if (!(left > 0.001)) return;
     rows.cut.push({ kind: 'cut', key, at: c.addedAt || '', day, activity: 'Raw cutting', order: c.orderNo || '', ref: up(c.sku),
       material: [c.articleSubtype, c.color, c.size].filter(Boolean).join(' · ') || up(c.sku), qty: left, recorded: pcs, unit: 'pcs',
       from: 'Master · ' + (soWho(c.addedBy) || 'cutting'), by: c.addedBy || '', acc: rec });
@@ -317,7 +318,7 @@ function soSource() {
   try { avail = soAvailLines(); } catch (e) { avail = []; }
   return { vlog, cut: PT.cut || [], base: PT.base || [], ready, stock, moves, avail, held: stCutHeldMap() };
 }
-const soBuildNow = q => soBuild(soSource(), { today: dToday(), win: '7', from: SOP.tab === 'accept' ? '' : ($('fbD1') || {}).value || '', to: SOP.tab === 'accept' ? '' : ($('fbD2') || {}).value || '', acc: ST_ACC || {}, gate: { from: ST_CUTOVER_DAY }, q: SOP.tab === 'accept' ? '' : q,
+const soBuildNow = q => soBuild(soSource(), { today: dToday(), win: '7', from: SOP.tab === 'accept' ? '' : ($('fbD1') || {}).value || '', to: SOP.tab === 'accept' ? '' : ($('fbD2') || {}).value || '', acc: ST_ACC || {}, gate: { from: ST_CUTOVER_DAY, at: ST_ACCEPT_FROM }, q: SOP.tab === 'accept' ? '' : q,
   iso: at => (typeof ptIsoDate === 'function' ? ptIsoDate(at) : '') || '' });
 
 /** The Job Work pane, moved into the Store window while its tab is open — the same element, so its ids, handlers and renders keep working. */
