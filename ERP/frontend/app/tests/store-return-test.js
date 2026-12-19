@@ -11,7 +11,9 @@ const fs = require('fs'), path = require('path');
 const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n');
 /* 1 Dec 2026: live counts the flow from the clean-up (ST_AUTO_FROM 2026-12-01). These cases test the rule itself on the dates they were
  * written for, so the source is read with the old start; the live date is checked on its own (below the cases). */
-const SRC_LIVE = rd('src/app/inventory/store.js'), SRC = SRC_LIVE.replace(/const ST_AUTO_FROM = '[^']+';/, "const ST_AUTO_FROM = '2026-10-16T08:15:00Z';"), VH = rd('src/app/orders/vendor-holdings.js');
+/* 19 Dec 2026: live also waits for the opening count before the flow moves anything; the old cases have their counts on 14 Oct, so for them the flow starts at their start. */
+const SRC_LIVE = rd('src/app/inventory/store.js'), SRC = SRC_LIVE.replace(/const ST_AUTO_FROM = '[^']+';/, "const ST_AUTO_FROM = '2026-10-16T08:15:00Z';")
+  .replace('at: first || ST_NOT_YET', 'at: first || ST_AUTO_FROM'), VH = rd('src/app/orders/vendor-holdings.js');
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' - ' + extra : '')); } };
 
@@ -150,38 +152,62 @@ console.log('== Return to the printer ==');
     const M = load({ vlog: VL });
     ok('running cloth goes back in metres (31.6 m: 40 refused, 10.5 taken)', /Only 31.6 m/.test(await M.stReturnSave(M.stMoves().find(m => m.unit === 'm' && m.src === 'printer'), { qty: 40, reason: 'x' }))
       && (await M.stReturnSave(M.stMoves().find(m => m.unit === 'm' && m.src === 'printer'), { qty: 10.5, reason: 'x' })) === '');
-    /* THE FRESH START (Ravi, 19 Dec): the sheet counts from 19 Dec midnight India time; what the flow moved before it is left out, not deleted. */
-    ok('live: the store counts the flow from the 19 Dec fresh start (midnight India time), and says so',
-      /const ST_AUTO_FROM = '2026-12-18T18:30:00Z';/.test(SRC_LIVE) && /const ST_AUTO_FROM_LABEL = '19 Dec';/.test(SRC_LIVE) && !/since 1 Dec/i.test(SRC_LIVE) && !/Since 16 Oct/.test(SRC_LIVE));
+    /* THE FRESH START (Ravi, 19 Dec): "Completely empty" until the physical count goes in; the flow moves the sheet only from the first count typed
+     * or uploaded on or after 19 Dec midnight India time. What moved before is left out, not deleted. */
+    ok('live: the fresh start is 19 Dec midnight India time, and the sheet names the count, not a fixed day',
+      /const ST_AUTO_FROM = '2026-12-18T18:30:00Z';/.test(SRC_LIVE) && !/ST_AUTO_FROM_LABEL/.test(SRC_LIVE) && /since \$\{stFlowFromLabel\(\)\}/.test(SRC_LIVE) && !/since 1 Dec/i.test(SRC_LIVE) && !/Since 16 Oct/.test(SRC_LIVE));
     const takeCloth = (at, m) => ({ at, sku: 'TC-1', orderNo: 'AMZ-1', route: 'inhouse', fabric: { fromPrinted: m, name: 'Cambric' } });
-    const fresh = load({ src: SRC_LIVE, rows: [], ppc: {
-      lateOn18th: takeCloth('2026-12-18T18:29:00Z', 25),      // 18 Dec, 11:59 pm India time: before the fresh start
-      firstOn19th: takeCloth('2026-12-18T18:30:00Z', 4),      // 19 Dec, midnight India time: the first moment that counts
-      later: takeCloth('2026-12-19T06:00:00Z', 6) } });
-    const plans = fresh.stMoves().filter(m => m.src === 'plan');
-    ok('fresh start: a PPC plan from 18 Dec takes nothing off the sheet; plans from 19 Dec midnight on do (-4, -6)',
-      plans.length === 2 && plans.map(m => m.qty).sort().join(',') === '-4,-6', JSON.stringify(plans.map(m => m.qty)));
-    const empty = load({ src: SRC_LIVE, rows: [], ppc: { old: takeCloth('2026-12-10T10:00:00Z', 139.2) } });
-    ok('fresh start: with no typed stock and only older movements, the sheet is empty', empty.stBalances(empty.stMoves()).length === 0);
+    const count = (at, qty = 100) => ({ id: 'cnt-' + at, kind: 'OPENING', unit: 'm', fabric: 'Cambric', colour: 'Light Steel Blue', qty, at, date: '2026-12-19' });
+    const todaysPlans = { early: takeCloth('2026-12-19T03:00:00Z', 25), later: takeCloth('2026-12-19T06:00:00Z', 6) };
+    const none = load({ src: SRC_LIVE, rows: [], ppc: todaysPlans });
+    ok('no count yet: today\'s PPC plans move nothing, the sheet is completely empty, and it says it waits for the opening count',
+      none.stMoves().length === 0 && none.stBalances(none.stMoves()).length === 0 && (none.renderStoreHand(), /since the opening count/.test(none.els.fbKpis.innerHTML)));
+    const oldCount = load({ src: SRC_LIVE, rows: [Object.assign(count('2026-12-18T18:29:00Z'), { qty: 5 })], ppc: todaysPlans });
+    ok('…an opening typed before 19 Dec midnight does not start the flow (only its own 5 m shows)',
+      oldCount.stMoves().filter(m => m.src === 'plan').length === 0);
+    const counted = load({ src: SRC_LIVE, rows: [count('2026-12-19T05:00:00Z'), count('2026-12-19T08:00:00Z', 10)], ppc: todaysPlans });
+    const plans = counted.stMoves().filter(m => m.src === 'plan');
+    ok('count at 10:30 am: a plan before it takes nothing (it is in the count), a plan after it does (-6); the first count is the start, not the second',
+      plans.length === 1 && plans[0].qty === -6, JSON.stringify(plans.map(m => m.qty)));
+    ok('…and the sheet now says "since 19 Dec"', (counted.renderStoreHand(), /since 19 Dec/.test(counted.els.fbKpis.innerHTML)));
     const opening = load({ src: SRC_LIVE, rows: [{ id: 'n1', kind: 'OPENING', unit: 'm', fabric: 'Cambric', colour: 'Light Steel Blue', qty: 120, at: '2026-12-19T09:00:00Z', date: '2026-12-19' }],
       ppc: { old: takeCloth('2026-12-10T10:00:00Z', 50), now: takeCloth('2026-12-19T10:00:00Z', 20) } });
     const shelf = opening.stBalances(opening.stMoves());
     ok('fresh start: the physical count typed on 19 Dec is the shelf, less only what moved after it (120 - 20 = 100)',
       shelf.length === 1 && Math.abs(shelf[0].qty - 100) < 0.001, JSON.stringify(shelf.map(b => b.qty)));
-    /* "Let acceptance add it" (Ravi, 19 Dec): cloth that arrived before the fresh start adds when the store accepts it from 19 Dec on. */
+    /* "Clear the entries of this page" (Ravi, 19 Dec, replacing "let acceptance add it"): a challan received before the list started again (3:00 pm)
+     * no longer waits and never adds, even if someone accepts it later; one received after it adds what is accepted after the count. */
     const cloth = (key2, at) => row(key2, 'm', { qty: 50, sku: 'RB-12', fabric: 'Cambric', colour: 'Agate Green', at, day: at.slice(0, 10) });
     const accept = (M, key2, steps) => M.stAccPut(key2.replace(/[\/.#$\[\]\s]/g, '_'),
       { accepted: steps.reduce((a, s) => a + s[1], 0), at: steps[steps.length - 1][0], log: steps.map(([at, accepted]) => ({ at, accepted })) });
-    const acc = load({ src: SRC_LIVE, rows: [], vlog: [cloth('flow/A', '2026-12-10T08:00:00Z'), cloth('flow/B', '2026-12-12T08:00:00Z'), cloth('flow/C', '2026-12-19T05:00:00Z'), cloth('flow/D', '2026-12-15T08:00:00Z')] });
-    accept(acc, 'flow/A', [['2026-12-11T08:00:00Z', 50]]);                                   // accepted before the fresh start: in the physical count
-    accept(acc, 'flow/B', [['2026-12-13T08:00:00Z', 20], ['2026-12-19T06:00:00Z', 30]]);      // 20 before, 30 after
-    accept(acc, 'flow/C', [['2026-12-19T07:00:00Z', 50]]);                                   // arrived and accepted after
+    ok('live: the acceptance list starts again on 19 Dec, 3:00 pm India time', /const ST_ACCEPT_FROM = '2026-12-19T09:30:00Z';/.test(SRC_LIVE));
+    const acc = load({ src: SRC_LIVE, rows: [count('2026-12-19T11:00:00Z')], vlog: [cloth('flow/A', '2026-12-10T08:00:00Z'), cloth('flow/B', '2026-12-19T09:29:00Z'),
+      cloth('flow/C', '2026-12-19T10:00:00Z'), cloth('flow/D', '2026-12-19T10:30:00Z'), cloth('flow/E', '2026-12-19T09:30:00Z')] });
+    accept(acc, 'flow/A', [['2026-12-11T08:00:00Z', 50]]);                                   // old challan, accepted long ago
+    accept(acc, 'flow/B', [['2026-12-19T12:00:00Z', 50]]);                                   // received at 2:59 pm, someone accepts it after the count
+    accept(acc, 'flow/C', [['2026-12-19T10:45:00Z', 20], ['2026-12-19T12:00:00Z', 30]]);      // received after 3 pm: 20 accepted before the count, 30 after
+    accept(acc, 'flow/E', [['2026-12-19T12:00:00Z', 50]]);                                   // received at exactly 3:00 pm, accepted after the count
     const ins = Object.fromEntries(acc.stMoves().filter(m => m.src === 'printer').map(m => [m.id, m]));
-    ok('acceptance from 19 Dec: cloth accepted before the fresh start adds nothing (in the physical count)', !ins['flow/A']);
-    ok('acceptance from 19 Dec: an older challan accepted part before, part after adds only the part after (30 m), dated when accepted',
-      ins['flow/B'] && ins['flow/B'].qty === 30 && ins['flow/B'].at === '2026-12-19T06:00:00Z' && ins['flow/B'].date === '2026-12-19', JSON.stringify(ins['flow/B']));
-    ok('acceptance from 19 Dec: a challan received and accepted after the fresh start adds all it accepted (50 m)', ins['flow/C'] && ins['flow/C'].qty === 50);
-    ok('acceptance from 19 Dec: an older challan still waiting on Acceptance adds nothing yet', !ins['flow/D']);
+    ok('cleared list: an old challan adds nothing', !ins['flow/A']);
+    ok('cleared list: a challan received at 2:59 pm adds nothing even when accepted after the count (it is in the count)', !ins['flow/B'], JSON.stringify(ins['flow/B']));
+    ok('after 3 pm: accepted part before, part after the count adds only the part after (30 m), dated when accepted',
+      ins['flow/C'] && ins['flow/C'].qty === 30 && ins['flow/C'].at === '2026-12-19T12:00:00Z', JSON.stringify(ins['flow/C']));
+    ok('after 3 pm: received at 3:00 pm and accepted after the count adds all 50 m', ins['flow/E'] && ins['flow/E'].qty === 50, JSON.stringify(ins['flow/E']));
+    ok('after 3 pm: still waiting on Acceptance adds nothing yet', !ins['flow/D']);
+    /* "If IN Stock is 0, remove the lines" (Ravi, 19 Dec): an item that all went out leaves the list; Used up shows it. */
+    const shelfRows = [{ id: 'a', kind: 'OPENING', unit: 'pcs', sku: 'CPC-02', qty: 73, at: '2026-12-19T05:00:00Z', date: '2026-12-19' },
+      { id: 'b', kind: 'OUT', unit: 'pcs', sku: 'CPC-02', qty: 58, at: '2026-12-19T06:00:00Z', date: '2026-12-19' },
+      { id: 'c', kind: 'OPENING', unit: 'pcs', sku: 'CPC004-5454', qty: 60, at: '2026-12-19T05:00:00Z', date: '2026-12-19' },
+      { id: 'd', kind: 'OUT', unit: 'pcs', sku: 'CPC004-5454', qty: 60, at: '2026-12-19T06:00:00Z', date: '2026-12-19' }];
+    const U = load({ src: SRC_LIVE, rows: shelfRows });
+    const drawn = () => { U.renderStoreHand(); return { k: U.els.fbKpis.innerHTML, t: U.els.fbTable.innerHTML }; };
+    let v = drawn();
+    ok('on the shelf only: CPC-02 (15 left) is listed, CPC004-5454 (all 60 went out) is not; All counts 1, Used up 1',
+      /CPC-02/.test(v.t) && !/CPC004-5454/.test(v.t) && /data-st-pick="all">All <span class="muted">1</.test(v.k) && /data-st-pick="used">Used up <span class="muted">1</.test(v.k), v.k.slice(-500));
+    U.STORE.pick = 'pcs'; v = drawn();
+    ok('…Pieces leaves it out too', /CPC-02/.test(v.t) && !/CPC004-5454/.test(v.t));
+    U.STORE.pick = 'used'; v = drawn();
+    ok('…and Used up shows only it, so its entries can still be opened', /CPC004-5454/.test(v.t) && !/CPC-02/.test(v.t));
     console.log(`\n${pass} passed, ${fail} failed`);
     process.exit(fail ? 1 : 0);
   })();
