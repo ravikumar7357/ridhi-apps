@@ -6929,6 +6929,8 @@ onAuthStateChanged(auth, async user => {
         if (typeof b2bpsSaveFlag === 'function') b2bpsSaveFlag(!(d && d.printerLedgerOrders === false));   // on unless explicitly false (Ravi, 5 Dec)
         if (typeof pslSaveFlag === 'function') pslSaveFlag(!(d && d.printerLedgerLines === false));   // on unless explicitly false (Ravi, 5 Dec)
         if (typeof psaSaveFlag === 'function') psaSaveFlag(!(d && d.printerStockAlloc === false));   // Inventory counts cloth at printers: on unless explicitly false (Ravi, 7 Dec)
+        /* ...and the cloth switches, on unless config/flags says false (flow/flow-challan.js, Ravi 18 Dec), also from the next page load. */
+        if (typeof flowClothSaveFlags === 'function') flowClothSaveFlags(d);
       })
         .catch(() => { dmSaveFlag(false, dmKind); if (typeof flowHoldSaveFlag === 'function') flowHoldSaveFlag(true); if (typeof fgLiteSaveFlag === 'function') fgLiteSaveFlag(false); if (typeof pbSaveFlag === 'function') pbSaveFlag(false); if (typeof otkSaveFlag === 'function') otkSaveFlag(false); if (typeof prSaveFlag === 'function') prSaveFlag(false); if (typeof oalSaveFlag === 'function') oalSaveFlag(false); if (typeof otkListSaveFlag === 'function') otkListSaveFlag(false); if (typeof saSaveFlag === 'function') saSaveFlag(false); if (typeof deltaSaveFlag === 'function') deltaSaveFlag(false); if (typeof smmSaveFlag === 'function') smmSaveFlag(false); if (typeof smlSaveFlag === 'function') smlSaveFlag(false); if (typeof b2bpsSaveFlag === 'function') b2bpsSaveFlag(false); if (typeof pslSaveFlag === 'function') pslSaveFlag(false); });
     }
@@ -39262,7 +39264,7 @@ async function flowClothLoad() {
 }
 /* CLOTH RECEIVED, LINE BY LINE (Ravi, 17 Dec: "orders which the vendor has sent and we have received in should not show in the
  * transit" and "when the vendor clicks cloth received against the order then the transit should also remove those lines").
- * Switch: localStorage clothLines '1' (this device only, off when missing). Off, a copy is received as a whole, as before.
+ * Switch clothLines: on for everybody (flowSwitchOn, below). Off, a copy is received as a whole, as before.
  * A copy line is no longer in transit when ANY of these holds -- the one rule the Greige Desk and the printer's portal both ask:
  *   1. the whole copy is marked received (the printer pressed it, or every line was marked);
  *   2. the printer pressed "Cloth received" on that order's line: copy.receivedLines[<order>__<sku>] = { at, by };
@@ -39270,7 +39272,30 @@ async function flowClothLoad() {
  *   4. the printer has recorded printed goods as sent for that line (Vendor sent on its portal) -- it could not print without the
  *      cloth (Ravi, 18 Dec: "the orders that are already sent by vendor is still showing in the in transit").
  * Nothing is written for 3 or 4: the figure follows the receipts and the printer's own sends. */
-const flowClothLinesOn = () => { try { return localStorage.getItem('clothLines') === '1'; } catch (e) { return false; } };
+/* THE CLOTH SWITCHES, ON FOR EVERYBODY (Ravi, 18 Dec: "put it live now with switch on"): clothLines (above), closedRecv
+ * (flow-receive.js) and chGuard (flow-challan-guard.js). Each is on unless switched off. Two ways back, no new release needed:
+ *   - one computer: localStorage <name> = '0' ('1' forces it on there);
+ *   - everybody: config/flags.<name> = false, read once at sign-in (core/auth.js -> flowClothSaveFlags) and kept as <name>Flag
+ *     for the NEXT page load.
+ * Errors: a browser that blocks saved settings uses the default (on) and says so on the console. */
+const FLOW_CLOTH_SWITCHES = ['clothLines', 'closedRecv', 'chGuard'];
+const flowFlagOff = v => v === false || v === 0 || v === '0' || v === 'off';
+function flowSwitchOn(name) {
+  try {
+    const own = localStorage.getItem(name);
+    if (own === '1') return true;
+    if (own === '0') return false;
+    return localStorage.getItem(name + 'Flag') !== '0';
+  } catch (e) { console.warn(`Switch ${name}: this browser blocks saved settings, so it uses its default (on).`); return true; }
+}
+/** Keep config/flags' word on the cloth switches for the next page load: '0' where switched off for everybody, nothing otherwise. */
+function flowClothSaveFlags(flags) {
+  FLOW_CLOTH_SWITCHES.forEach(name => {
+    try { if (flags && flowFlagOff(flags[name])) localStorage.setItem(name + 'Flag', '0'); else localStorage.removeItem(name + 'Flag'); }
+    catch (e) { console.warn(`Switch ${name}: config/flags could not be kept for the next page load; the default (on) stays.`); }
+  });
+}
+const flowClothLinesOn = () => flowSwitchOn('clothLines');
 function flowClothArrived(c, key, vendorOrder) {
   if (c.received) return true;
   if (!flowClothLinesOn()) return false;
@@ -41570,8 +41595,9 @@ function flowDueRowOf(r, s, testOnly) {
 /* SENT BY THE PRINTER AFTER THE LINE WAS CLOSED (Ravi, 18 Dec, SHP-RBP9688 RTC301-6060: "even when the printer has sent it already
  * why we are not able to receive this"). A line closed on the order board (fulfilled, handed over) more than a week ago leaves the
  * flow, so its printed goods could not be taken in. The receive lists still show it while the printer has entered more as sent than
- * came back; reminders and the "what printers owe" Excel do not. Switch closedRecv (this PC, default off): off, nothing changes. */
-const flowClosedRecvOn = () => { try { return localStorage.getItem('closedRecv') === '1'; } catch (e) { return false; } };
+ * came back; reminders and the "what printers owe" Excel do not. Switch closedRecv: on for everybody (flowSwitchOn, flow-challan.js);
+ * off, nothing changes. */
+const flowClosedRecvOn = () => flowSwitchOn('closedRecv');
 /** Every line a printer owes, plus the closed lines it has sent goods for that are not in yet — what a receive screen offers. */
 function flowDueToTakeIn() {
   const open = flowDueRows('', false);
@@ -41596,7 +41622,9 @@ function flowClosedSentRows() {
 /** What the printer entered as sent for one line of a print order, in the unit it was ordered in; 0 when nothing. */
 function flowPrinterSent(k, poNo) {
   const it = ((FLOW.po || {})[poNo] || {}).items || {}, unit = it[k] && it[k].unit === 'pcs' ? 'pcs' : 'm';
-  return flowVsOfKey(k, false, unit, poNo) || 0;
+  /* every order counts here, old or new: the 15 Dec "only what the printer sent" rule (FLOW_VS_FROM) is about how much may be taken in,
+   * not about whether a closed line shows at all (Ravi, 18 Dec) */
+  return flowVsOfKey(k, false, unit, poNo, vpVsSum) || 0;
 }
 /* RECEIVING MOVED TO THE PRINTER'S VIEW (Ravi, 19 Nov: "merge these two pages … receive from this page"). Printed fabric in keeps the
  * reminders, the challans and what came by date; its button opens Vendors → Printer's portal (view), where printed goods are taken in
@@ -42700,13 +42728,16 @@ function flowDocsHtml(x) {
  *   1. be on its sales order: the same order number and SKU (case, spaces and dashes ignored, so RTC-165 = RTC165), the order
  *      not cancelled;
  *   2. have an open line on a vendor order at that same printer: the printer's own list says what to print on that cloth.
+ * An order placed by hand on the Vendor Portal (the Vendor orders chip of Send to printers, lines marked vo) has no sales order
+ * by its nature: its lines are checked only against the printer's list — the order is that printer's, not cancelled, and the
+ * line not cancelled (Ravi, 18 Dec: "allow them, check only the printer's list").
  *
  * Errors: this fails loudly. One line that does not pass stops the whole challan, and the words name the order, the SKU and
  * who puts it right. If the sales orders or the printer's orders cannot be read, nothing is sent: cloth is stock, so the
  * check never guesses. A test order's challan is not checked (its orders are made up).
- * Behind the switch chGuard (this PC, default off): switched off, challans are made exactly as before.
+ * Switch chGuard: on for everybody (flowSwitchOn, flow-challan.js); switched off, challans are made exactly as before.
  */
-const flowChGuardOn = () => { try { return localStorage.getItem('chGuard') === '1'; } catch (e) { return false; } };
+const flowChGuardOn = () => flowSwitchOn('chGuard');
 const FLOW_CH_GUARD_SHOWN = 6;   // lines named in the refusal; the rest are counted
 
 /** '' when every line of the challan may go to printer `code`, else the refusal in words. Reads each sales order once and the
@@ -42725,6 +42756,7 @@ function flowChGuardMisses(lines, salesByOrder, printerOrders) {
   const open = flowChOpenKeys(printerOrders);
   return lines.map(l => {
     const orderNo = flowChOrderOf(l), sku = String(l.sku || '');
+    if (l.vo) return flowChOnPrinterOrder(l, printerOrders) ? null : { orderNo, sku, why: 'vendor' };
     const so = salesByOrder[orderNo];
     if (!so || /cancel/i.test(String(so.status || ''))) return { orderNo, sku, why: 'sales' };
     if (!flowChOnSalesOrder(so, sku)) return { orderNo, sku, why: 'sku' };
@@ -42735,7 +42767,7 @@ function flowChGuardMisses(lines, salesByOrder, printerOrders) {
 
 /** One read per sales order on the challan: { orderNo: sales order or null }. */
 async function flowChSalesOf(lines) {
-  const nos = [...new Set(lines.map(flowChOrderOf).filter(Boolean))];
+  const nos = [...new Set(lines.filter(l => !l.vo).map(flowChOrderOf).filter(Boolean))];
   const got = await Promise.all(nos.map(no => ptGet('pt_salesOrders/' + no)));
   return Object.fromEntries(nos.map((no, i) => [no, got[i] || null]));
 }
@@ -42757,6 +42789,15 @@ function flowChOpenKeys(printerOrders) {
   return keys;
 }
 
+/** A hand-placed vendor order's line (key "vo|<order id>|<line id or SKU>") is open on this printer's list: the order is
+ *  his and not cancelled, and the line is there and not cancelled. */
+function flowChOnPrinterOrder(l, printerOrders) {
+  const [, orderId, lineRef] = String(l.key || '').split('|');
+  const o = (printerOrders || []).find(x => x && (x.id === orderId || x._key === orderId));
+  if (!o || o.status === 'Cancelled') return false;
+  return ptList(o.lines || []).some(x => x && !x.cancelled && (x.lineId === lineRef || (!x.lineId && obUC(x.sku) === obUC(lineRef))));
+}
+
 /** The flow keys one vendor order line stands for: each part of its flowPart ("<key>|<what>+…"), and its flowKey. */
 function flowVoLineKeys(l) {
   const parts = String((l && l.flowPart) || '').split('+').filter(Boolean).map(flowVoPartKey);
@@ -42768,7 +42809,8 @@ function flowChGuardWords(misses, who) {
   if (!misses.length) return '';
   const say = m => `${m.orderNo} ${m.sku}: ${m.why === 'sales' ? 'no sales order — raise it first'
     : m.why === 'sku' ? 'this SKU is not on its sales order — put the right SKU on the sales order or the Order Book first'
-      : `${who} has no open order for it — PPC makes the print order first`}`;
+      : m.why === 'vendor' ? `this order is not open on ${who}'s list (cancelled, or another printer's) — check the order on the Vendor Portal`
+        : `${who} has no open order for it — PPC makes the print order first`}`;
   const more = misses.length - FLOW_CH_GUARD_SHOWN;
   return `Not sent — cloth goes only for orders on a sales order and on ${who}'s list. `
     + misses.slice(0, FLOW_CH_GUARD_SHOWN).map(say).join(' · ') + (more > 0 ? ` · and ${nf(more)} more line(s)` : '');

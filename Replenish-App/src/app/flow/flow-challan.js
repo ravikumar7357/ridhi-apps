@@ -622,7 +622,7 @@ async function flowClothLoad() {
 }
 /* CLOTH RECEIVED, LINE BY LINE (Ravi, 17 Dec: "orders which the vendor has sent and we have received in should not show in the
  * transit" and "when the vendor clicks cloth received against the order then the transit should also remove those lines").
- * Switch: localStorage clothLines '1' (this device only, off when missing). Off, a copy is received as a whole, as before.
+ * Switch clothLines: on for everybody (flowSwitchOn, below). Off, a copy is received as a whole, as before.
  * A copy line is no longer in transit when ANY of these holds -- the one rule the Greige Desk and the printer's portal both ask:
  *   1. the whole copy is marked received (the printer pressed it, or every line was marked);
  *   2. the printer pressed "Cloth received" on that order's line: copy.receivedLines[<order>__<sku>] = { at, by };
@@ -630,7 +630,30 @@ async function flowClothLoad() {
  *   4. the printer has recorded printed goods as sent for that line (Vendor sent on its portal) -- it could not print without the
  *      cloth (Ravi, 18 Dec: "the orders that are already sent by vendor is still showing in the in transit").
  * Nothing is written for 3 or 4: the figure follows the receipts and the printer's own sends. */
-const flowClothLinesOn = () => { try { return localStorage.getItem('clothLines') === '1'; } catch (e) { return false; } };
+/* THE CLOTH SWITCHES, ON FOR EVERYBODY (Ravi, 18 Dec: "put it live now with switch on"): clothLines (above), closedRecv
+ * (flow-receive.js) and chGuard (flow-challan-guard.js). Each is on unless switched off. Two ways back, no new release needed:
+ *   - one computer: localStorage <name> = '0' ('1' forces it on there);
+ *   - everybody: config/flags.<name> = false, read once at sign-in (core/auth.js -> flowClothSaveFlags) and kept as <name>Flag
+ *     for the NEXT page load.
+ * Errors: a browser that blocks saved settings uses the default (on) and says so on the console. */
+const FLOW_CLOTH_SWITCHES = ['clothLines', 'closedRecv', 'chGuard'];
+const flowFlagOff = v => v === false || v === 0 || v === '0' || v === 'off';
+function flowSwitchOn(name) {
+  try {
+    const own = localStorage.getItem(name);
+    if (own === '1') return true;
+    if (own === '0') return false;
+    return localStorage.getItem(name + 'Flag') !== '0';
+  } catch (e) { console.warn(`Switch ${name}: this browser blocks saved settings, so it uses its default (on).`); return true; }
+}
+/** Keep config/flags' word on the cloth switches for the next page load: '0' where switched off for everybody, nothing otherwise. */
+function flowClothSaveFlags(flags) {
+  FLOW_CLOTH_SWITCHES.forEach(name => {
+    try { if (flags && flowFlagOff(flags[name])) localStorage.setItem(name + 'Flag', '0'); else localStorage.removeItem(name + 'Flag'); }
+    catch (e) { console.warn(`Switch ${name}: config/flags could not be kept for the next page load; the default (on) stays.`); }
+  });
+}
+const flowClothLinesOn = () => flowSwitchOn('clothLines');
 function flowClothArrived(c, key, vendorOrder) {
   if (c.received) return true;
   if (!flowClothLinesOn()) return false;

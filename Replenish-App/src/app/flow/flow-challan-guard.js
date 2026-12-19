@@ -10,13 +10,16 @@
  *   1. be on its sales order: the same order number and SKU (case, spaces and dashes ignored, so RTC-165 = RTC165), the order
  *      not cancelled;
  *   2. have an open line on a vendor order at that same printer: the printer's own list says what to print on that cloth.
+ * An order placed by hand on the Vendor Portal (the Vendor orders chip of Send to printers, lines marked vo) has no sales order
+ * by its nature: its lines are checked only against the printer's list — the order is that printer's, not cancelled, and the
+ * line not cancelled (Ravi, 18 Dec: "allow them, check only the printer's list").
  *
  * Errors: this fails loudly. One line that does not pass stops the whole challan, and the words name the order, the SKU and
  * who puts it right. If the sales orders or the printer's orders cannot be read, nothing is sent: cloth is stock, so the
  * check never guesses. A test order's challan is not checked (its orders are made up).
- * Behind the switch chGuard (this PC, default off): switched off, challans are made exactly as before.
+ * Switch chGuard: on for everybody (flowSwitchOn, flow-challan.js); switched off, challans are made exactly as before.
  */
-const flowChGuardOn = () => { try { return localStorage.getItem('chGuard') === '1'; } catch (e) { return false; } };
+const flowChGuardOn = () => flowSwitchOn('chGuard');
 const FLOW_CH_GUARD_SHOWN = 6;   // lines named in the refusal; the rest are counted
 
 /** '' when every line of the challan may go to printer `code`, else the refusal in words. Reads each sales order once and the
@@ -35,6 +38,7 @@ function flowChGuardMisses(lines, salesByOrder, printerOrders) {
   const open = flowChOpenKeys(printerOrders);
   return lines.map(l => {
     const orderNo = flowChOrderOf(l), sku = String(l.sku || '');
+    if (l.vo) return flowChOnPrinterOrder(l, printerOrders) ? null : { orderNo, sku, why: 'vendor' };
     const so = salesByOrder[orderNo];
     if (!so || /cancel/i.test(String(so.status || ''))) return { orderNo, sku, why: 'sales' };
     if (!flowChOnSalesOrder(so, sku)) return { orderNo, sku, why: 'sku' };
@@ -45,7 +49,7 @@ function flowChGuardMisses(lines, salesByOrder, printerOrders) {
 
 /** One read per sales order on the challan: { orderNo: sales order or null }. */
 async function flowChSalesOf(lines) {
-  const nos = [...new Set(lines.map(flowChOrderOf).filter(Boolean))];
+  const nos = [...new Set(lines.filter(l => !l.vo).map(flowChOrderOf).filter(Boolean))];
   const got = await Promise.all(nos.map(no => ptGet('pt_salesOrders/' + no)));
   return Object.fromEntries(nos.map((no, i) => [no, got[i] || null]));
 }
@@ -67,6 +71,15 @@ function flowChOpenKeys(printerOrders) {
   return keys;
 }
 
+/** A hand-placed vendor order's line (key "vo|<order id>|<line id or SKU>") is open on this printer's list: the order is
+ *  his and not cancelled, and the line is there and not cancelled. */
+function flowChOnPrinterOrder(l, printerOrders) {
+  const [, orderId, lineRef] = String(l.key || '').split('|');
+  const o = (printerOrders || []).find(x => x && (x.id === orderId || x._key === orderId));
+  if (!o || o.status === 'Cancelled') return false;
+  return ptList(o.lines || []).some(x => x && !x.cancelled && (x.lineId === lineRef || (!x.lineId && obUC(x.sku) === obUC(lineRef))));
+}
+
 /** The flow keys one vendor order line stands for: each part of its flowPart ("<key>|<what>+…"), and its flowKey. */
 function flowVoLineKeys(l) {
   const parts = String((l && l.flowPart) || '').split('+').filter(Boolean).map(flowVoPartKey);
@@ -78,7 +91,8 @@ function flowChGuardWords(misses, who) {
   if (!misses.length) return '';
   const say = m => `${m.orderNo} ${m.sku}: ${m.why === 'sales' ? 'no sales order — raise it first'
     : m.why === 'sku' ? 'this SKU is not on its sales order — put the right SKU on the sales order or the Order Book first'
-      : `${who} has no open order for it — PPC makes the print order first`}`;
+      : m.why === 'vendor' ? `this order is not open on ${who}'s list (cancelled, or another printer's) — check the order on the Vendor Portal`
+        : `${who} has no open order for it — PPC makes the print order first`}`;
   const more = misses.length - FLOW_CH_GUARD_SHOWN;
   return `Not sent — cloth goes only for orders on a sales order and on ${who}'s list. `
     + misses.slice(0, FLOW_CH_GUARD_SHOWN).map(say).join(' · ') + (more > 0 ? ` · and ${nf(more)} more line(s)` : '');

@@ -427,7 +427,7 @@ const K = 'AMZ-1__S1';
         C.setFLOW(Object.assign(C.FLOW(), { po: { 'PRN-1': { no: 'PRN-1', printer: { code: 'P1', name: 'Sanganer Prints' }, items: { [no + '__T4']: { unit: 'm', metres: 15 } }, vo: { running: { code: 'P1', id: 'vo1' } } } } }));
         return C; };
       const ON = { closedRecv: '1' }, has = C => C.flowDueToTakeIn().filter(x => /^(SHP|AMZ)-8$/.test(x.orderNo));
-      const off = closedLoad({ sent: 15 });
+      const off = closedLoad({ sent: 15, ls: { closedRecv: '0' } });
       ok('closed line, printer sent 15 m, switch off: not offered for receive (as today)', has(off).length === 0 && !off.flowDueRows('', false).some(x => x.orderNo === 'SHP-8'));
       const on = closedLoad({ sent: 15, ls: ON }), x8 = has(on)[0] || {};
       ok('…switch on: offered for receive from its printer, no challan, all 15 m still to come', has(on).length === 1 && x8.code === 'P1' && !x8.challan && x8.left === 15 && x8.notSent === 15, JSON.stringify(has(on).map(x => [x.code, x.challan, x.left, x.notSent])));
