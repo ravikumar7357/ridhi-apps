@@ -37,7 +37,7 @@ function load(o) {
     ptPut: async (p, v) => { if (o.putFails) throw new Error('offline'); puts.push([p, v]); }, ptDelete: async () => {}, ptList: v => Object.keys(v || {}).map(k => v[k]),
   };
   const keys = Object.keys(ctx);
-  const fn = new Function(...keys, (o.src || SRC) + '\n;Object.assign(STORE, __STORE);return { stMoves, stBalances, stReturnSave, stReturnLeft, stReturnOpen, stEntriesOpen, stKey, stPickHas, renderStoreHand, STORE };');
+  const fn = new Function(...keys, (o.src || SRC) + '\n;Object.assign(STORE, __STORE);return { stAccPut, stMoves, stBalances, stReturnSave, stReturnLeft, stReturnOpen, stEntriesOpen, stKey, stPickHas, renderStoreHand, STORE };');
   return Object.assign(fn(...keys.map(k => ctx[k])), { els, ctx, puts, pageClicks });
 }
 
@@ -152,7 +152,7 @@ console.log('== Return to the printer ==');
       && (await M.stReturnSave(M.stMoves().find(m => m.unit === 'm' && m.src === 'printer'), { qty: 10.5, reason: 'x' })) === '');
     /* THE FRESH START (Ravi, 19 Dec): the sheet counts from 19 Dec midnight India time; what the flow moved before it is left out, not deleted. */
     ok('live: the store counts the flow from the 19 Dec fresh start (midnight India time), and says so',
-      /const ST_AUTO_FROM = '2026-12-18T18:30:00Z';/.test(SRC_LIVE) && /const ST_AUTO_FROM_LABEL = '19 Dec';/.test(SRC_LIVE) && !/since 1 Dec/.test(SRC_LIVE));
+      /const ST_AUTO_FROM = '2026-12-18T18:30:00Z';/.test(SRC_LIVE) && /const ST_AUTO_FROM_LABEL = '19 Dec';/.test(SRC_LIVE) && !/since 1 Dec/i.test(SRC_LIVE) && !/Since 16 Oct/.test(SRC_LIVE));
     const takeCloth = (at, m) => ({ at, sku: 'TC-1', orderNo: 'AMZ-1', route: 'inhouse', fabric: { fromPrinted: m, name: 'Cambric' } });
     const fresh = load({ src: SRC_LIVE, rows: [], ppc: {
       lateOn18th: takeCloth('2026-12-18T18:29:00Z', 25),      // 18 Dec, 11:59 pm India time: before the fresh start
@@ -168,6 +168,20 @@ console.log('== Return to the printer ==');
     const shelf = opening.stBalances(opening.stMoves());
     ok('fresh start: the physical count typed on 19 Dec is the shelf, less only what moved after it (120 - 20 = 100)',
       shelf.length === 1 && Math.abs(shelf[0].qty - 100) < 0.001, JSON.stringify(shelf.map(b => b.qty)));
+    /* "Let acceptance add it" (Ravi, 19 Dec): cloth that arrived before the fresh start adds when the store accepts it from 19 Dec on. */
+    const cloth = (key2, at) => row(key2, 'm', { qty: 50, sku: 'RB-12', fabric: 'Cambric', colour: 'Agate Green', at, day: at.slice(0, 10) });
+    const accept = (M, key2, steps) => M.stAccPut(key2.replace(/[\/.#$\[\]\s]/g, '_'),
+      { accepted: steps.reduce((a, s) => a + s[1], 0), at: steps[steps.length - 1][0], log: steps.map(([at, accepted]) => ({ at, accepted })) });
+    const acc = load({ src: SRC_LIVE, rows: [], vlog: [cloth('flow/A', '2026-12-10T08:00:00Z'), cloth('flow/B', '2026-12-12T08:00:00Z'), cloth('flow/C', '2026-12-19T05:00:00Z'), cloth('flow/D', '2026-12-15T08:00:00Z')] });
+    accept(acc, 'flow/A', [['2026-12-11T08:00:00Z', 50]]);                                   // accepted before the fresh start: in the physical count
+    accept(acc, 'flow/B', [['2026-12-13T08:00:00Z', 20], ['2026-12-19T06:00:00Z', 30]]);      // 20 before, 30 after
+    accept(acc, 'flow/C', [['2026-12-19T07:00:00Z', 50]]);                                   // arrived and accepted after
+    const ins = Object.fromEntries(acc.stMoves().filter(m => m.src === 'printer').map(m => [m.id, m]));
+    ok('acceptance from 19 Dec: cloth accepted before the fresh start adds nothing (in the physical count)', !ins['flow/A']);
+    ok('acceptance from 19 Dec: an older challan accepted part before, part after adds only the part after (30 m), dated when accepted',
+      ins['flow/B'] && ins['flow/B'].qty === 30 && ins['flow/B'].at === '2026-12-19T06:00:00Z' && ins['flow/B'].date === '2026-12-19', JSON.stringify(ins['flow/B']));
+    ok('acceptance from 19 Dec: a challan received and accepted after the fresh start adds all it accepted (50 m)', ins['flow/C'] && ins['flow/C'].qty === 50);
+    ok('acceptance from 19 Dec: an older challan still waiting on Acceptance adds nothing yet', !ins['flow/D']);
     console.log(`\n${pass} passed, ${fail} failed`);
     process.exit(fail ? 1 : 0);
   })();

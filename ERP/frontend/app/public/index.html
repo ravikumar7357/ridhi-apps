@@ -88664,6 +88664,15 @@ let ST_ACC_BUSY = false;
 const stAccKey = k => String(k == null ? '' : k).replace(/[\/.#$\[\]\s]/g, '_');
 /** What the store has accepted of one acceptance record (an old record has counted instead of accepted). */
 const stAccQty = r => (!r ? 0 : (r.accepted != null ? (+r.accepted || 0) : (+r.counted || 0)));
+/* CLOTH THAT ARRIVED BEFORE THE FRESH START (Ravi, 19 Dec: "let acceptance add it"): what the store accepts of it from ST_AUTO_FROM on
+ * adds to the sheet; what it accepted before is in the physical count. Each Accept press is a dated step in the record's log; a record
+ * with no log is all one step, dated by its own time. */
+function stAccSince(r, from) {
+  if (!r) return { qty: 0, at: '' };
+  const steps = Array.isArray(r.log) && r.log.length ? r.log : [{ at: r.at, accepted: stAccQty(r) }];
+  return steps.filter(x => x && String(x.at || '') >= from)
+    .reduce((s, x) => ({ qty: s.qty + (+x.accepted || 0), at: String(x.at) > s.at ? String(x.at) : s.at }), { qty: 0, at: '' });
+}
 /* What this browser has just written (key -> record). A re-read of pt_storeAccept (Refresh, or a read that was already on its way when the store pressed Accept) can come back
  * from before that save reached the database; without this the pieces just accepted were held again and Job Work refused them (30 Nov, pillow covers). */
 let ST_ACC_MINE = {};
@@ -88729,20 +88738,24 @@ function stFlowMoves() {
   const pcsIn = new Set();
   try {
     flowVlogRows().forEach(r => {
-      if (r.test || !(r.qty > 0) || String(r.at || '') < ST_AUTO_FROM) return;
+      if (r.test || !(r.qty > 0)) return;
       const pcs = r.unit === 'pcs';
       if (pcs ? !r.sku : (r.unit !== 'm' || !r.fabric)) return;
+      const accepting = (r.day || day(r.at)) >= ST_CUTOVER_DAY, early = String(r.at || '') < ST_AUTO_FROM;
+      if (early && !accepting) return;
       /* THE RULE: from the cutover day a receipt counts only as far as the store has accepted it */
-      let inQty = r.qty;
-      if ((r.day || day(r.at)) >= ST_CUTOVER_DAY) {
+      let inQty = r.qty, at = r.at, date = r.day || day(r.at);
+      if (accepting) {
         if (ST_ACC === null) { stAccLoad(); return; }
-        inQty = stAccQty(ST_ACC[stAccKey(r.key2)]);
+        const rec = ST_ACC[stAccKey(r.key2)];
+        if (early) { const s = stAccSince(rec, ST_AUTO_FROM); inQty = s.qty; at = s.at; date = day(s.at); }
+        else inQty = stAccQty(rec);
         if (!(inQty > 0)) return;
       }
       if (pcs) pcsIn.add(obUC(r.sku));
       out.push({ src: 'printer', id: r.key2, unit: pcs ? 'pcs' : 'm', sku: pcs ? obUC(r.sku) : '', fabric: pcs ? '' : r.fabric, colour: r.colour || '', printer: r.vendor || '',
         printerCode: r.vendorCode || '', challan: r.id || '', orderNo: r.ordNo || '',
-        qty: inQty, what: 'Store receive · from ' + (r.vendor || 'the printer') + ' · ' + r.id, date: r.day || day(r.at), at: r.at, who: r.by || '', remark: r.orderNo || '' });
+        qty: inQty, what: 'Store receive · from ' + (r.vendor || 'the printer') + ' · ' + r.id, date, at, who: r.by || '', remark: r.orderNo || '' });
     });
   } catch (e) { /* the challans wait */ }
   /* OUT — pieces given to a karigar, for the SKUs the printers delivered here. An issue takes only what these goods hold (stBalances),
@@ -89046,7 +89059,7 @@ function stEntryOpen(pre) {
     subtitle: editId ? 'Correct what was typed — fabric, colour, quantity or anything else wrong' : 'What is on the shelf, and anything the registers cannot know',
     note: ST_MANUAL_ONLY
       ? 'Printed cloth goes in by fabric and colour (metres), printed pieces by SKU. Typed here: opening stock, printed fabric '
-        + 'in, printed fabric out, or a correction. Since 16 Oct the flow also moves it by itself — printed cloth received on a '
+        + 'in, printed fabric out, or a correction. Since ' + ST_AUTO_FROM_LABEL + ' the flow also moves it by itself — printed cloth received on a '
         + 'challan comes in; a PPC plan or a cutting entry that takes it goes out — so do not type those again.'
       : 'Pieces go in by SKU, cloth by fabric and colour. What the printers send, what cutting takes and what '
         + 'is issued to karigars is counted on its own — those are not typed here.',
