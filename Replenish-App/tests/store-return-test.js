@@ -182,6 +182,20 @@ console.log('== Return to the printer ==');
       ins['flow/B'] && ins['flow/B'].qty === 30 && ins['flow/B'].at === '2026-12-19T06:00:00Z' && ins['flow/B'].date === '2026-12-19', JSON.stringify(ins['flow/B']));
     ok('acceptance from 19 Dec: a challan received and accepted after the fresh start adds all it accepted (50 m)', ins['flow/C'] && ins['flow/C'].qty === 50);
     ok('acceptance from 19 Dec: an older challan still waiting on Acceptance adds nothing yet', !ins['flow/D']);
+    /* "If IN Stock is 0, remove the lines" (Ravi, 19 Dec): an item that all went out leaves the list; Used up shows it. */
+    const shelfRows = [{ id: 'a', kind: 'OPENING', unit: 'pcs', sku: 'CPC-02', qty: 73, at: '2026-12-19T05:00:00Z', date: '2026-12-19' },
+      { id: 'b', kind: 'OUT', unit: 'pcs', sku: 'CPC-02', qty: 58, at: '2026-12-19T06:00:00Z', date: '2026-12-19' },
+      { id: 'c', kind: 'OPENING', unit: 'pcs', sku: 'CPC004-5454', qty: 60, at: '2026-12-19T05:00:00Z', date: '2026-12-19' },
+      { id: 'd', kind: 'OUT', unit: 'pcs', sku: 'CPC004-5454', qty: 60, at: '2026-12-19T06:00:00Z', date: '2026-12-19' }];
+    const U = load({ src: SRC_LIVE, rows: shelfRows });
+    const drawn = () => { U.renderStoreHand(); return { k: U.els.fbKpis.innerHTML, t: U.els.fbTable.innerHTML }; };
+    let v = drawn();
+    ok('on the shelf only: CPC-02 (15 left) is listed, CPC004-5454 (all 60 went out) is not; All counts 1, Used up 1',
+      /CPC-02/.test(v.t) && !/CPC004-5454/.test(v.t) && /data-st-pick="all">All <span class="muted">1</.test(v.k) && /data-st-pick="used">Used up <span class="muted">1</.test(v.k), v.k.slice(-500));
+    U.STORE.pick = 'pcs'; v = drawn();
+    ok('…Pieces leaves it out too', /CPC-02/.test(v.t) && !/CPC004-5454/.test(v.t));
+    U.STORE.pick = 'used'; v = drawn();
+    ok('…and Used up shows only it, so its entries can still be opened', /CPC004-5454/.test(v.t) && !/CPC-02/.test(v.t));
     console.log(`\n${pass} passed, ${fail} failed`);
     process.exit(fail ? 1 : 0);
   })();
