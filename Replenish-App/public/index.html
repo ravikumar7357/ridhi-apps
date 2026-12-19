@@ -90693,8 +90693,19 @@ async function stSheetRun(list) {
  * THE PAGE (25 Nov): the totals, then quick filters (cloth, pieces, below zero, returned), then the whole list in one go — it was
  * 50 items a page for an hour, and the store asked for the complete list back (25 Nov). What went back to a printer has its own column and total.
  * Receiving what a printer sent is done on the Vendor Orders screen only; the list that stood here is gone (25 Nov). */
-const ST_PICKS = [['all', 'All'], ['m', 'Cloth (m)'], ['pcs', 'Pieces'], ['neg', 'Below zero'], ['ret', 'Returned'], ['noord', 'No open order']];
-const stPickHas = (b, pick) => (pick === 'm' || pick === 'pcs' ? b.unit === pick : pick === 'neg' ? b.qty < 0 : pick === 'ret' ? b.returned > 0 : pick === 'noord' ? !!b.noOrder : true);
+/* ONLY WHAT IS ON THE SHELF (Ravi, 19 Dec: "if it is in stock is 0 then why are there fabrics, remove the lines"): an item that came in and all went
+ * out (IN Stock 0) leaves the list; "Used up" shows those, so their entries can still be opened. Returned keeps showing what went back to a printer. */
+const ST_PICKS = [['all', 'All'], ['m', 'Cloth (m)'], ['pcs', 'Pieces'], ['neg', 'Below zero'], ['ret', 'Returned'], ['noord', 'No open order'], ['used', 'Used up']];
+const stOnShelf = b => Math.abs(b.qty) > 0.001;
+function stPickHas(b, pick) {
+  if (pick === 'used') return !stOnShelf(b);
+  if (pick === 'ret') return b.returned > 0;
+  if (!stOnShelf(b)) return false;
+  if (pick === 'm' || pick === 'pcs') return b.unit === pick;
+  if (pick === 'neg') return b.qty < 0;
+  if (pick === 'noord') return !!b.noOrder;
+  return true;
+}
 /** PRINTED CLOTH NO OPEN ORDER NEEDS (Ravi, 29 Nov: "kitna fabric pada jinka order open nahi h"). A cloth (fabric + colour) on the shelf is flagged when no open order line is for any
  *  SKU whose master row uses that cloth (the same match the Fabric issue uses to offer its orders). Marked on each balance as b.noOrder; null when the order book is not read yet. */
 function stMarkNoOrder(all) {
