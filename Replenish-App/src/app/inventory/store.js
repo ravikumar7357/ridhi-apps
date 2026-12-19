@@ -133,9 +133,11 @@ const ST_MANUAL_ONLY = (() => { try { return localStorage.getItem('storeAuto') !
  *        already took from the store, so the same cloth never comes off twice. A line PPC sent to Cutting / Job Work
  *        (no printing) is cut from RFD, not from here.
  * Built, never stored. Pieces received on a challan go to Raw cutting in store (the flow), not here. */
-/* FROM 1 DEC 2026 (Ravi, 1 Dec, after the full clean-up: "printed fabric me bhi entry pending h … aaj se shuru"): the store's flow count starts
-   * again from the clean-up; what moved before it is left out (it stays in the data: challans, plans, cutting). It was 2026-10-16T08:15:00Z. */
-const ST_AUTO_FROM = '2026-12-01T14:45:00Z';
+/* FROM 19 DEC 2026, midnight India time (Ravi, 19 Dec: "clear the complete fabric, I want a fresh start, but the other products must not be hampered"):
+   * the hand-typed stock was deleted (backup in backups/store-ledger-2026-12-19) and the physical count goes in as opening stock. What moved before
+   * this moment is left out of the sheet, but stays in the data: challans, acceptances, PPC plans and cutting are not touched. It was 2026-12-01T14:45:00Z. */
+const ST_AUTO_FROM = '2026-12-18T18:30:00Z';
+const ST_AUTO_FROM_LABEL = '19 Dec';
 /* THE ACCEPTANCE RULE — the only method (Ravi, 30 Nov: "old method ko off hi kardo, only yahi method rakho"; "fabric accept karte hi printed fabric me move hoga").
  *   A printer's receipt dated ON OR AFTER the cutover day makes no IN by itself: it waits on the Acceptance tab, and only the ACCEPTED metres / pieces count
  *   (pt_storeAccept, accepted so far). A receipt BEFORE the cutover day keeps the IN it was counted with automatically, and is never offered for acceptance,
@@ -657,7 +659,7 @@ function renderStoreHand() {
   const backM = sum(met, 'returned'), backP = sum(pcs, 'returned');
   const back = [backM ? nf(backM) + ' m' : '', backP ? nf(backP) + ' pcs' : ''].filter(Boolean).join(' · ');
   $('fbKpis').innerHTML = `<div class="kpi" style="flex-basis:100%">
-    <div class="kpihead"><span class="kpiname">Printed fabric in store — by hand, and from the production flow since 1 Dec</span>
+    <div class="kpihead"><span class="kpiname">Printed fabric in store — by hand, and from the production flow since ${ST_AUTO_FROM_LABEL}</span>
       <span class="kpiwhen">read live${STORE.at ? ' · ' + esc(STORE.at) : ''}</span></div>
     <div class="metrics">
       <div class="metric"><div class="v"${sum(met, 'qty') < 0 ? ' style="color:var(--bad)"' : ''}>${nf(sum(met, 'qty'))}</div><div class="l">Printed cloth in store (m)</div><div class="l muted">${nf(met.length)} fabric &amp; colour</div></div>
@@ -670,9 +672,9 @@ function renderStoreHand() {
       `<button type="button" class="segbtn${p[0] === pick ? ' on' : ''}" data-st-pick="${p[0]}">${p[1]} <span class="muted">${nf(all.filter(b => stPickHas(b, p[0])).length)}</span></button>`).join('')}</div></div>`;
   FAB.shown = bal;
   $('fbMsg').className = STORE.err ? 'err' : 'muted';
-  $('fbMsg').title = 'The balance is the sum of what was typed by hand and, since 1 Dec, what the production flow moved: printed cloth received on a challan (in), PPC plans and cutting entries that take it (out). Never a stored figure.';
+  $('fbMsg').title = 'The balance is the sum of what was typed by hand and, since ' + ST_AUTO_FROM_LABEL + ', what the production flow moved: printed cloth received on a challan (in), PPC plans and cutting entries that take it (out). Never a stored figure.';
   $('fbMsg').textContent = (bal.length ? `${nf(bal.length)} item(s)` : all.length ? 'No item under this filter' : 'Nothing entered yet')
-    + ' · typed by hand, plus since 1 Dec by itself: in when printed cloth is received on a challan, out when a PPC plan or a cutting entry takes it'
+    + ' · typed by hand, plus since ' + ST_AUTO_FROM_LABEL + ' by itself: in when printed cloth is received on a challan, out when a PPC plan or a cutting entry takes it'
     + (STORE.err ? ' · ' + STORE.err : '');
   if (!all.length) { ptEmpty('fbTable', 'Nothing in the store yet — press "+ Store entry" to add the printed fabric you have.'); return; }
   if (!bal.length) { ptEmpty('fbTable', 'No item under this filter — press "All" to see every item.'); return; }
