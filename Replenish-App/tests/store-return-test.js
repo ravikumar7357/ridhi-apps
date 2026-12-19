@@ -175,23 +175,25 @@ console.log('== Return to the printer ==');
     const shelf = opening.stBalances(opening.stMoves());
     ok('fresh start: the physical count typed on 19 Dec is the shelf, less only what moved after it (120 - 20 = 100)',
       shelf.length === 1 && Math.abs(shelf[0].qty - 100) < 0.001, JSON.stringify(shelf.map(b => b.qty)));
-    /* "Let acceptance add it" (Ravi, 19 Dec): cloth that arrived before the count adds when the store accepts it after the count. */
+    /* "Clear the entries of this page" (Ravi, 19 Dec, replacing "let acceptance add it"): a challan received before the list started again (3:00 pm)
+     * no longer waits and never adds, even if someone accepts it later; one received after it adds what is accepted after the count. */
     const cloth = (key2, at) => row(key2, 'm', { qty: 50, sku: 'RB-12', fabric: 'Cambric', colour: 'Agate Green', at, day: at.slice(0, 10) });
     const accept = (M, key2, steps) => M.stAccPut(key2.replace(/[\/.#$\[\]\s]/g, '_'),
       { accepted: steps.reduce((a, s) => a + s[1], 0), at: steps[steps.length - 1][0], log: steps.map(([at, accepted]) => ({ at, accepted })) });
-    const acc = load({ src: SRC_LIVE, rows: [count('2026-12-19T05:30:00Z')], vlog: [cloth('flow/A', '2026-12-10T08:00:00Z'), cloth('flow/B', '2026-12-12T08:00:00Z'),
-      cloth('flow/C', '2026-12-19T05:00:00Z'), cloth('flow/D', '2026-12-15T08:00:00Z'), cloth('flow/E', '2026-12-18T20:00:00Z')] });
-    accept(acc, 'flow/A', [['2026-12-11T08:00:00Z', 50]]);                                   // accepted before the fresh start: in the physical count
-    accept(acc, 'flow/B', [['2026-12-13T08:00:00Z', 20], ['2026-12-19T06:00:00Z', 30]]);      // 20 before the count, 30 after
-    accept(acc, 'flow/C', [['2026-12-19T07:00:00Z', 50]]);                                   // arrived before the count, accepted after
-    accept(acc, 'flow/E', [['2026-12-19T04:00:00Z', 50]]);                                   // accepted on 19 Dec, but before the count
+    ok('live: the acceptance list starts again on 19 Dec, 3:00 pm India time', /const ST_ACCEPT_FROM = '2026-12-19T09:30:00Z';/.test(SRC_LIVE));
+    const acc = load({ src: SRC_LIVE, rows: [count('2026-12-19T11:00:00Z')], vlog: [cloth('flow/A', '2026-12-10T08:00:00Z'), cloth('flow/B', '2026-12-19T09:29:00Z'),
+      cloth('flow/C', '2026-12-19T10:00:00Z'), cloth('flow/D', '2026-12-19T10:30:00Z'), cloth('flow/E', '2026-12-19T09:30:00Z')] });
+    accept(acc, 'flow/A', [['2026-12-11T08:00:00Z', 50]]);                                   // old challan, accepted long ago
+    accept(acc, 'flow/B', [['2026-12-19T12:00:00Z', 50]]);                                   // received at 2:59 pm, someone accepts it after the count
+    accept(acc, 'flow/C', [['2026-12-19T10:45:00Z', 20], ['2026-12-19T12:00:00Z', 30]]);      // received after 3 pm: 20 accepted before the count, 30 after
+    accept(acc, 'flow/E', [['2026-12-19T12:00:00Z', 50]]);                                   // received at exactly 3:00 pm, accepted after the count
     const ins = Object.fromEntries(acc.stMoves().filter(m => m.src === 'printer').map(m => [m.id, m]));
-    ok('acceptance: cloth accepted before the fresh start adds nothing (in the physical count)', !ins['flow/A']);
-    ok('acceptance: cloth accepted on 19 Dec but before the count adds nothing (the count holds it)', !ins['flow/E'], JSON.stringify(ins['flow/E']));
-    ok('acceptance: an older challan accepted part before, part after the count adds only the part after (30 m), dated when accepted',
-      ins['flow/B'] && ins['flow/B'].qty === 30 && ins['flow/B'].at === '2026-12-19T06:00:00Z' && ins['flow/B'].date === '2026-12-19', JSON.stringify(ins['flow/B']));
-    ok('acceptance: a challan accepted after the count adds all it accepted (50 m)', ins['flow/C'] && ins['flow/C'].qty === 50);
-    ok('acceptance: an older challan still waiting on Acceptance adds nothing yet', !ins['flow/D']);
+    ok('cleared list: an old challan adds nothing', !ins['flow/A']);
+    ok('cleared list: a challan received at 2:59 pm adds nothing even when accepted after the count (it is in the count)', !ins['flow/B'], JSON.stringify(ins['flow/B']));
+    ok('after 3 pm: accepted part before, part after the count adds only the part after (30 m), dated when accepted',
+      ins['flow/C'] && ins['flow/C'].qty === 30 && ins['flow/C'].at === '2026-12-19T12:00:00Z', JSON.stringify(ins['flow/C']));
+    ok('after 3 pm: received at 3:00 pm and accepted after the count adds all 50 m', ins['flow/E'] && ins['flow/E'].qty === 50, JSON.stringify(ins['flow/E']));
+    ok('after 3 pm: still waiting on Acceptance adds nothing yet', !ins['flow/D']);
     /* "If IN Stock is 0, remove the lines" (Ravi, 19 Dec): an item that all went out leaves the list; Used up shows it. */
     const shelfRows = [{ id: 'a', kind: 'OPENING', unit: 'pcs', sku: 'CPC-02', qty: 73, at: '2026-12-19T05:00:00Z', date: '2026-12-19' },
       { id: 'b', kind: 'OUT', unit: 'pcs', sku: 'CPC-02', qty: 58, at: '2026-12-19T06:00:00Z', date: '2026-12-19' },

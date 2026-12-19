@@ -166,6 +166,10 @@ function stFlowFromLabel() {
  *     is set later, receipts between go-live and that day would never be counted at all.
  *     SET 30 Nov 2026 for the live go-live: 1 Dec 2026 (Ravi: the release is made on 30 Nov, so receipts of that day, counted automatically under the old rule, are never asked for again; from 1 Dec the store accepts). 29 Nov was the UAT day. */
 const ST_CUTOVER_DAY = '2026-12-01';
+/* THE ACCEPTANCE LIST STARTS AGAIN (Ravi, 19 Dec: "clear the entries of this page"; the raw cutting it held is free for Job Work): a printer's receipt or a
+ * cutting entry made before this moment (3:00 pm India time) no longer waits for acceptance. Its cloth is in the physical count and never adds to the sheet;
+ * its pieces can be issued. Nothing in the data changes: set this back to '' and the old list returns. ST_CUTOVER_DAY still decides the cutting rule. */
+const ST_ACCEPT_FROM = '2026-12-19T09:30:00Z';
 let ST_ACC = null;        // pt_storeAccept as { <key>: record }; null until it has been read
 let ST_ACC_BUSY = false;
 const stAccKey = k => String(k == null ? '' : k).replace(/[\/.#$\[\]\s]/g, '_');
@@ -224,7 +228,7 @@ function stCutHeldMap() {
     const p = parseFloat(c.pieces) || 0;
     if (!(p > 0)) return;
     const held = Math.max(0, p - stAccQty(ST_ACC[stAccKey('cut/' + (c.id || c._key))]));
-    if (!(held > 0)) return;
+    if (!(held > 0) || String(c.addedAt || '') < ST_ACCEPT_FROM) return;
     const d = ptIsoDate(c.addedAt || c.cutDate) || String(c.addedAt || '').slice(0, 10);
     if (!d || d < from) return;
     const k = obUC(c.orderNo) + '|' + obUC(c.sku); out[k] = (out[k] || 0) + held;
@@ -248,7 +252,7 @@ function stFlowMoves() {
       if (r.test || !(r.qty > 0)) return;
       const pcs = r.unit === 'pcs';
       if (pcs ? !r.sku : (r.unit !== 'm' || !r.fabric)) return;
-      const accepting = (r.day || day(r.at)) >= ST_CUTOVER_DAY, early = String(r.at || '') < from;
+      const accepting = (r.day || day(r.at)) >= ST_CUTOVER_DAY && String(r.at || '') >= ST_ACCEPT_FROM, early = String(r.at || '') < from;
       if (early && !accepting) return;
       /* THE RULE: from the cutover day a receipt counts only as far as the store has accepted it */
       let inQty = r.qty, at = r.at, date = r.day || day(r.at);
