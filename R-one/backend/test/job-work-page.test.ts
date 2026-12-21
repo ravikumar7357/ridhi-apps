@@ -47,7 +47,7 @@ test('the order cap is the page\'s bdGuard: ordered quantity, what was issued (r
 });
 
 test('a line that must be cut is held down by what has been cut and accepted by the store', { skip }, async () => {
-  const cut = { c1: { id: 'c1', orderNo: 'ORD1', sku: 'BS-K-RED', pieces: 6, addedAt: '2026-12-02T05:00:00.000Z' } };
+  const cut = { c1: { id: 'c1', orderNo: 'ORD1', sku: 'BS-K-RED', pieces: 6, addedAt: '2026-12-20T05:00:00.000Z' } };   // after the store's acceptance list restarted (19 Dec 15:00 IST); older cuts are no longer held
   const rows = [master({ cuttingRequired: true })];
   const held = mk({ pt_cuttingData: cut }, rows), accepted = mk({ pt_cuttingData: cut, pt_storeAccept: { cut_c1: { accepted: 6 } } }, rows);
   const db = fakeTxDb({});

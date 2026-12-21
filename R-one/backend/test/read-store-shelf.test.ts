@@ -38,9 +38,9 @@ function page(rows: any, ppc: any, ui: Ui) {
   vm.runInContext([line(g, 'const obUC ='), line(a, 'const fabKey = v'), fn(a, 'function fabFilters()'), fn(d, 'function ptList(raw)'), fn(d, 'function ptDtMs(s)'),
     line(d, 'const ptCi ='), upto(w, 'const ptIsoDate = v => {', '\n};'),
     line(st, 'const stNum = v'), line(st, 'const stKey = r'), line(st, 'const stName = r'), line(st, 'const ST_ORD_RE'), fn(st, 'function stIssueOrder(r)'),
-    line(st, 'const ST_AUTO_FROM'), line(st, 'const ST_CUTOVER_DAY'), line(st, 'const ST_MANUAL_ONLY'), line(st, 'const stPlanTookOut'), fn(st, 'function stStart()'),
+    line(st, 'const ST_AUTO_FROM'), line(st, 'const ST_NOT_YET'), line(st, 'let ST_FROM'), fn(st, 'function stFlowFrom()'), fn(st, 'function stFlowFromLabel()'),line(st, 'const ST_ACCEPT_FROM'),line(st, 'const ST_CUTOVER_DAY'), line(st, 'const ST_MANUAL_ONLY'), line(st, 'const stPlanTookOut'), fn(st, 'function stStart()'),
     fn(st, 'function stFlowMoves()'), fn(st, 'function stMoves()'), fn(st, 'function stBalances(moves)'), fn(st, 'function stAllRow(b)'),
-    line(st, 'const ST_PICKS'), line(st, 'const stPickHas'), fn(st, 'function stMarkNoOrder(all)'), fn(st, 'function renderStoreHand()'),
+    line(st, 'const ST_PICKS'), line(st, 'const stOnShelf'), fn(st, 'function stPickHas(b, pick)'), fn(st, 'function stMarkNoOrder(all)'), fn(st, 'function renderStoreHand()'),
     'let STORE = { rows: null, checks: null, err: "", busy: false, at: "" }; let FAB = { shown: [] }; var FLOW_ON = true; var FLOW = { ppc: null }; var PT = { base: [], cut: [] };',
   ].join('\n'), ctx);
   ctx.__r = plain(rows ?? null); ctx.__p = plain(ppc ?? null);
@@ -58,7 +58,8 @@ function page(rows: any, ppc: any, ui: Ui) {
 
 /* ---------------- fixtures ---------------- */
 const BOOK = () => ({
-  s1: { id: 's1', kind: 'OPENING', unit: 'm', fabric: 'Cotton 60', colour: 'Red', qty: 500, date: '2026-12-01', at: '2026-12-01T05:00:00.000Z', by: 'a@x.com' },
+  // the opening count entered 19 Dec 10:30 IST: the flow (PPC plans, challans) only moves the sheet from the first opening count since 18 Dec 18:30 UTC (stFlowFrom)
+  s1: { id: 's1', kind: 'OPENING', unit: 'm', fabric: 'Cotton 60', colour: 'Red', qty: 500, date: '2026-12-01', at: '2026-12-19T05:00:00.000Z', by: 'a@x.com' },
   s2: { id: 's2', kind: 'IN', unit: 'm', fabric: 'cotton 60 ', colour: 'RED', qty: 40.25, date: '2026-12-03', at: '2026-12-03T05:00:00.000Z' },
   s3: { id: 's3', kind: 'OUT', unit: 'm', fabric: 'Cotton 60', colour: 'Red', qty: 120, date: '2026-12-04', at: '2026-12-04T05:00:00.000Z', orderNo: 'AMZ-25082026-01', forSku: 'S1', issuedTo: 'Ramesh' },
   s4: { id: 's4', kind: 'RETURN', unit: 'm', fabric: 'Cotton 60', colour: 'Red', qty: 10, printer: 'Alpha', challan: 'C1', reason: 'wrong colour', date: '2026-12-05', at: '2026-12-05T05:00:00.000Z', ref: 'x' },
@@ -84,12 +85,13 @@ function randomBook(seed: number) {
   });
   return R() < 0.5 ? rows : Object.fromEntries(rows.map((r, i) => ['k' + i, r]));
 }
+const AFTER_COUNT = '2026-12-20T10:00:00.000Z';        // after the opening count (s1 above, 19 Dec): plans from here on are taken off the sheet
 const PPC = () => ({
-  'O1|S1': { at: '2026-12-05T10:00:00.000Z', orderNo: 'AMZ-1', sku: 'S1', route: 'inhouse', fabric: { name: 'Cotton 60', fromPrinted: 12 }, by: 'p@x.com' },
-  'O2|S2': { at: NOON, orderNo: 'AMZ-2', sku: 'S2', route: 'emb', fabric: { name: 'Cotton 60', fromPrinted: 7.5 }, extra: [{ what: 'Ruffle — Voil', fromPrinted: 3 }, { what: 'Zip', fromPrinted: 9 }] },
+  'O1|S1': { at: AFTER_COUNT, orderNo: 'AMZ-1', sku: 'S1', route: 'inhouse', fabric: { name: 'Cotton 60', fromPrinted: 12 }, by: 'p@x.com' },
+  'O2|S2': { at: AFTER_COUNT, orderNo: 'AMZ-2', sku: 'S2', route: 'emb', fabric: { name: 'Cotton 60', fromPrinted: 7.5 }, extra: [{ what: 'Ruffle — Voil', fromPrinted: 3 }, { what: 'Zip', fromPrinted: 9 }] },
   'O3|S3': { at: '2026-11-01T10:00:00.000Z', orderNo: 'AMZ-3', route: 'inhouse', fabric: { name: 'Cotton 60', fromPrinted: 99 } },        // before the flow's count restarted: not taken
-  'O4|S4': { at: '2026-12-05T10:00:00.000Z', orderNo: 'TEST-1', route: 'inhouse', fabric: { name: 'Cotton 60', fromPrinted: 99 } },        // a test order
-  'O5|S5': { at: '2026-12-05T10:00:00.000Z', orderNo: 'AMZ-5', route: 'cutting', fabric: { name: 'Cotton 60', fromPrinted: 99 } },        // sent to cutting: from RFD
+  'O4|S4': { at: AFTER_COUNT, orderNo: 'TEST-1', route: 'inhouse', fabric: { name: 'Cotton 60', fromPrinted: 99 } },        // a test order
+  'O5|S5': { at: AFTER_COUNT, orderNo: 'AMZ-5', route: 'cutting', fabric: { name: 'Cotton 60', fromPrinted: 99 } },        // sent to cutting: from RFD
 });
 const NO_UI: Ui = { pick: 'all', q: '', d1: '', d2: '' };
 
@@ -109,7 +111,7 @@ function compare(rows: any, ppc: any, ui: Ui, what: string) {
   assert.equal(S.kpis.piecesInStock + 0, +P.kpis['Printed pieces in store']!, what + ' pieces');
   const back = [S.kpis.returnedM ? S.kpis.returnedM + ' m' : '', S.kpis.returnedPcs ? S.kpis.returnedPcs + ' pcs' : ''].filter(Boolean).join(' · ');
   assert.equal(back || '—', P.kpis['Returned to printers'], what + ' returned');
-  for (const k of ['all', 'm', 'pcs', 'neg', 'ret']) assert.equal((S.picks as any)[k], P.picks[k], what + ' pick ' + k);
+  for (const k of ['all', 'm', 'pcs', 'neg', 'ret', 'used']) assert.equal((S.picks as any)[k], P.picks[k], what + ' pick ' + k);
   assert.equal(S.total, P.shown.length, what + ' count');
   S.rows.forEach((r: any, i) => {
     const b = P.shown[i], e = P.allRow(b);

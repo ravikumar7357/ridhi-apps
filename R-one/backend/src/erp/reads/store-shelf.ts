@@ -34,7 +34,7 @@ export const MAX_LIMIT = 2000;
 export const DEFAULT_LIMIT = 600;
 const MAX_STORE_ROWS = 300_000, MAX_FLOW_MOVES = 300_000, MAX_ANSWER_CHARS = 2_000_000, REFRESH_TIMEOUT_MS = 60_000, MAX_TEXT = 200;
 
-export type ShelfPick = 'all' | 'm' | 'pcs' | 'neg' | 'ret';
+export type ShelfPick = 'all' | 'm' | 'pcs' | 'neg' | 'ret' | 'used';
 export interface ShelfQuery { pick: ShelfPick; q: string; d1: string; d2: string; offset: number; limit: number; typedOnly: boolean }
 
 const RE_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -45,7 +45,7 @@ export function checkShelfQuery(x: unknown): { q: ShelfQuery } | { error: string
   const o = x as Record<string, unknown>;
   const pick = o.pick == null || o.pick === '' ? 'all' : String(o.pick).trim().toLowerCase();
   if (pick === 'noord') return { error: 'The "No open order" filter needs the order book and is not served by the server yet.' };
-  if (!ST_PICKS.some(p => p[0] === pick)) return { error: 'pick must be "all", "m", "pcs", "neg" or "ret".' };
+  if (!ST_PICKS.some(p => p[0] === pick)) return { error: 'pick must be "all", "m", "pcs", "neg", "ret" or "used".' };
   const qv = o.q == null ? '' : o.q;
   if (typeof qv !== 'string' && typeof qv !== 'number') return { error: 'The search must be text.' };
   if (String(qv).length > MAX_TEXT) return { error: 'The search is too long.' };
