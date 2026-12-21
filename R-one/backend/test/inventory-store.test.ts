@@ -45,6 +45,31 @@ test('store: writes call the database functions / tables as sql/inventory_*.sql 
   assert.equal(await s.upsertCatalog('SP', []), 0);
 });
 
+test('store: catalogue and shipment rows of different shapes go in separate bulk writes (PostgREST: "All object keys must match"), and first_seen_at is never filled in', async () => {
+  const cat = (sku: string, extra: object = {}) => ({ sku, asin: null, fnsku: null, parent_asin: null, title: 't', brand_name: null, image_url: null, color: null, size: null, sub_category: null, listing_type: null, parent_title: null, ...extra });
+  const db = fakeDb(), s = new SupabaseInventoryStore(db);
+  // a changed row passes its first_seen_at on, a new one carries none, one has it undefined (JSON drops it)
+  const n = await s.upsertCatalog('SP', [cat('A', { first_seen_at: '2026-11-01T00:00:00Z' }), cat('B'), cat('C', { first_seen_at: '2026-11-02T00:00:00Z' }), cat('D', { first_seen_at: undefined })]);
+  assert.equal(n, 4);
+  const ups = db.calls.filter((c: any) => c.op === 'upsert');
+  assert.equal(ups.length, 2);
+  for (const u of ups) {
+    const shapes = new Set((u.a[1] as object[]).map(r => Object.keys(r).filter(k => (r as any)[k] !== undefined).sort().join(',')));
+    assert.equal(shapes.size, 1, 'one shape per write');
+  }
+  const all = ups.flatMap((u: any) => u.a[1] as any[]);
+  assert.deepEqual(all.filter(r => r.first_seen_at !== undefined).map(r => r.sku).sort(), ['A', 'C']);
+  assert.ok(all.every(r => r.first_seen_at !== null), 'a missing first_seen_at is left out, never sent as null');
+  // shipments too
+  const db2 = fakeDb(), s2 = new SupabaseInventoryStore(db2);
+  const sh = (id: string, extra: object = {}) => ({ fba_id: id, sku: 'x', ship_date: null, eta: null, selling_month: null, qty: 1, mode: null, status: null, transit_days: null, shipment_name: null, date_from: null, ...extra });
+  assert.equal(await s2.upsertShipments('CPC', [sh('F1', { first_seen_at: '2026-11-01T00:00:00Z' }), sh('F2')]), 2);
+  assert.equal(db2.calls.filter((c: any) => c.op === 'upsert').length, 2);
+  // same shape: one write, as before
+  const db3 = fakeDb(); await new SupabaseInventoryStore(db3).upsertCatalog('SP', [cat('A'), cat('B')]);
+  assert.equal(db3.calls.filter((c: any) => c.op === 'upsert').length, 1);
+});
+
 test('store: reads are paged in key order and never cut; a set past the limit is refused', async () => {
   const rows = Array.from({ length: 2500 }, (_, i) => ({ sku: 's' + String(i).padStart(5, '0') }));
   const db = fakeDb({ select: (_t, q) => { const off = Number(/offset=(\d+)/.exec(q)![1]); return rows.slice(off, off + 1000); } });

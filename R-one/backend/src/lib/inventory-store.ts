@@ -59,6 +59,18 @@ function dateOf(d: unknown, what: string): string {
 }
 const listOf = <T>(rows: unknown, what: string): T[] => { if (!Array.isArray(rows)) throw new Error(`${what} must be a list`); return rows as T[]; };
 
+/** PostgREST refuses one bulk insert whose objects do not all have the same keys ("All object keys must match", 21 Dec: a catalogue batch held changed
+ *  rows that pass first_seen_at on and new rows that carry none). The rows are sent in groups of one shape each; a missing key is never filled with null,
+ *  because on an update that would wipe the stored value (first_seen_at must stay what it was). A key whose value is undefined does not count: JSON drops it. */
+export function byShape<T extends object>(rows: readonly T[]): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const r of rows) {
+    const sig = Object.keys(r).filter(k => (r as Record<string, unknown>)[k] !== undefined).sort().join('\u0001');
+    const g = groups.get(sig); if (g) g.push(r); else groups.set(sig, [r]);
+  }
+  return [...groups.values()];
+}
+
 /** Most rows one read may return before it is refused (orders for a very long window); raise it deliberately, never silently. */
 export const READ_LIMIT = 400_000;
 const PAGE = 1000;
@@ -103,7 +115,10 @@ export class SupabaseInventoryStore implements InventoryStore {
     const list = listOf<ShipmentRow>(rows, 'shipments');
     for (const r of list) if (!r.fba_id || !r.sku) throw new Error('a shipment row has no FBA ID or SKU');
     // first_seen_at is only set when the row is new: it is left out of the update by never sending it for known rows
-    return list.length ? this.db.upsert('shipments', list.map(r => ({ ...r, brand, updated_at: new Date().toISOString() })), 'brand,fba_id,sku') : 0;
+    const at = new Date().toISOString();
+    let n = 0;
+    for (const part of byShape(list.map(r => ({ ...r, brand, updated_at: at })))) n += await this.db.upsert('shipments', part, 'brand,fba_id,sku');
+    return n;
   }
   getShipments(brand: Brand): Promise<ShipmentRow[]> {
     brandOf(brand);
@@ -125,7 +140,10 @@ export class SupabaseInventoryStore implements InventoryStore {
     brandOf(brand);
     const list = listOf<CatalogRow>(rows, 'catalog');
     for (const r of list) if (!r.sku) throw new Error('a catalog row has no SKU');
-    return list.length ? this.db.upsert('catalog', list.map(r => ({ ...r, brand, updated_at: new Date().toISOString() })), 'brand,sku') : 0;
+    const at = new Date().toISOString();
+    let n = 0;
+    for (const part of byShape(list.map(r => ({ ...r, brand, updated_at: at })))) n += await this.db.upsert('catalog', part, 'brand,sku');
+    return n;
   }
   getCatalog(brand: Brand): Promise<CatalogRow[]> {
     brandOf(brand);
