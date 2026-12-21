@@ -122,9 +122,18 @@ export function stAllRow(b: Balance): ShelfRow {
     inStock: r2(b.qty), received: r2(b.inQty), issued: r2((+b.outQty || 0) - returned), returned };
 }
 
-export const ST_PICKS: ReadonlyArray<readonly [string, string]> = [['all', 'All'], ['m', 'Cloth (m)'], ['pcs', 'Pieces'], ['neg', 'Below zero'], ['ret', 'Returned']];
-/** stPickHas without the "no open order" pick (needs the order book). */
-export const stPickHas = (b: Balance, pick: string): boolean => (pick === 'm' || pick === 'pcs' ? b.unit === pick : pick === 'neg' ? b.qty < 0 : pick === 'ret' ? b.returned > 0 : true);
+export const ST_PICKS: ReadonlyArray<readonly [string, string]> = [['all', 'All'], ['m', 'Cloth (m)'], ['pcs', 'Pieces'], ['neg', 'Below zero'], ['ret', 'Returned'], ['used', 'Used up']];
+/** The page's stOnShelf (19 Dec: "if it is in stock is 0 then why are there fabrics, remove the lines"): an item that came in and all went out leaves the list. */
+export const stOnShelf = (b: Balance): boolean => Math.abs(b.qty) > 0.001;
+/** stPickHas without the "no open order" pick (needs the order book). Only what is on the shelf is listed; "Used up" shows the rest, "Returned" keeps what went back to a printer. */
+export const stPickHas = (b: Balance, pick: string): boolean => {
+  if (pick === 'used') return !stOnShelf(b);
+  if (pick === 'ret') return b.returned > 0;
+  if (!stOnShelf(b)) return false;
+  if (pick === 'm' || pick === 'pcs') return b.unit === pick;
+  if (pick === 'neg') return b.qty < 0;
+  return true;
+};
 
 /** renderStoreHand's sum(list, key): rounded to one decimal. */
 export const sumTenth = (list: readonly Balance[], k: keyof Balance): number => Math.round(list.reduce((a, b) => a + (b[k] as number), 0) * 10) / 10;
