@@ -194,16 +194,19 @@ function flowBackDelOpen(orderNo, sku) {
     saveLabel: 'Delete the line',
     onSave: async () => {
       const why = String(($('flbdWhy') || {}).value || '').trim(); if (!why) return 'Say why it goes.';
-      const id = odrId(l.orderNo, l.sku), now = new Date().toISOString();
-      const rec = { id, status: 'pending', orderNo: l.orderNo, sku: l.sku, qty: l.qty, orderDate: l.orderDate || '',
-        articleType: l.articleType || '', articleSubtype: l.articleSubtype || '', color: l.color || '', size: l.size || '', src: l.src || '',
-        work: { cut: l.cut || 0, issued: l.issued || 0, received: l.received || 0, pressed: l.pressed || 0 },
-        why: 'Sent back by PPC (' + flowBackSays(b) + ') — ' + why, by: ME.email, at: now, from: 'ppcBack' };
-      try { await ptPatch({ ['pt_obDeleteReqs/' + id]: rec }); } catch (e) { return 'Could not save: ' + (e.message || e); }
-      const er = await odrDeleteRun([id]); if (er) return er;
-      return '';
+      return flowBackDeleteNow([l], why);
     },
   });
+}
+/** Deletes the lines now. Each goes to the delete as a request and is never saved as "pending" first: that save was refused for a line
+ * that had been deleted once before (21 Dec, SHP-RBP11404). The delete files each as a deleted request, so Deletion requests keeps who and why. */
+async function flowBackDeleteNow(lines, why) {
+  const now = new Date().toISOString();
+  const reqs = lines.map(l => ({ id: odrId(l.orderNo, l.sku), status: 'pending', orderNo: l.orderNo, sku: l.sku, qty: l.qty, orderDate: l.orderDate || '',
+    articleType: l.articleType || '', articleSubtype: l.articleSubtype || '', color: l.color || '', size: l.size || '', src: l.src || '',
+    work: { cut: l.cut || 0, issued: l.issued || 0, received: l.received || 0, pressed: l.pressed || 0 },
+    why: 'Sent back by PPC (' + flowBackSays(l.ppcBack || {}) + ') — ' + why, by: ME.email, at: now, from: 'ppcBack' }));
+  try { return await odrDeleteReqs(reqs); } catch (e) { return 'Could not save: ' + (e.message || e); }
 }
 /* BULK (Ravi, 18 Dec: "ye sari delete request bulk me show hona chahiye jisase one time me delete kar saku"): tick the lines — or Select all —
  * and delete them in one go with one reason, or send the fixed ones to PPC together. The delete is exactly the single one above, run for every
@@ -228,17 +231,7 @@ function flowBackDelSelOpen() {
     saveLabel: `Delete ${nf(lines.length)} line${lines.length > 1 ? 's' : ''}`,
     onSave: async () => {
       const why = String(($('flbdWhyAll') || {}).value || '').trim(); if (!why) return 'Say why they go.';
-      const now = new Date().toISOString(), upd = {}, ids = [];
-      lines.forEach(l => {
-        const id = odrId(l.orderNo, l.sku), b = l.ppcBack || {}; ids.push(id);
-        upd['pt_obDeleteReqs/' + id] = { id, status: 'pending', orderNo: l.orderNo, sku: l.sku, qty: l.qty, orderDate: l.orderDate || '',
-          articleType: l.articleType || '', articleSubtype: l.articleSubtype || '', color: l.color || '', size: l.size || '', src: l.src || '',
-          work: { cut: l.cut || 0, issued: l.issued || 0, received: l.received || 0, pressed: l.pressed || 0 },
-          why: 'Sent back by PPC (' + flowBackSays(b) + ') — ' + why, by: ME.email, at: now, from: 'ppcBack' };
-      });
-      try { await ptPatch(upd); } catch (e) { return 'Could not save: ' + (e.message || e); }
-      const er = await odrDeleteRun(ids); if (er) return er;
-      return '';
+      return flowBackDeleteNow(lines, why);
     },
   });
 }
