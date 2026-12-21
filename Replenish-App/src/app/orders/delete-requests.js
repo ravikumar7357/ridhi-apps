@@ -27,6 +27,7 @@
  * do both.
  */
 let ODR = { rows: null, pick: new Set() };
+const ODR_NO_DELETE_RIGHT = 'Only the sales team (the Sales Orders tab) can delete an order line.';
 
 const odrId = (no, sku) => 'odr_' + (obUC(no) + '_' + obUC(sku)).replace(/[.#$\[\]\/\s]/g, '-');
 const odrCanAsk = () => !spIsVendor() && !!(ME.admin || (ME.tabs || []).indexOf('ord') >= 0);
@@ -178,11 +179,19 @@ $('ptDlgBody').addEventListener('change', e => {
 });
 
 async function odrDeleteRun(ids) {
-  if (!odrCanAnswer()) return 'Only the sales team (the Sales Orders tab) can delete an order line.';
+  if (!odrCanAnswer()) return ODR_NO_DELETE_RIGHT;
   if (!ids.length) return 'Tick at least one request.';
   await odrLoad(true);
   const reqs = ids.map(id => odrPending().find(r => r.id === id)).filter(Boolean);
   if (!reqs.length) return 'Those requests are no longer waiting — somebody has answered them.';
+  return odrDeleteReqs(reqs);
+}
+
+/** Takes the lines of these requests off the order book and off their sales orders, and files each request as deleted, in one save.
+ * It is handed the requests themselves, so the Sent back by PPC card deletes a line without first saving a "pending" request:
+ * that first save was refused when the same line had been deleted before (Ravi, 21 Dec, SHP-RBP11404). */
+async function odrDeleteReqs(reqs) {
+  if (!odrCanAnswer()) return ODR_NO_DELETE_RIGHT;
 
   /* Read again: the order book and every sales order involved. A line may have been re-added, a
    * sales order edited, since the request was made. */
@@ -245,7 +254,9 @@ async function odrDeleteRun(ids) {
     return s && s.changed ? Object.assign({}, o, { lines: s.lines, removedLines: s.removed, updatedAt: now }) : o;
   });
   const done = new Set(reqs.map(r => r.id));
-  ODR.rows = (ODR.rows || []).map(r => (done.has(r.id) ? Object.assign({}, r, { status: 'deleted', answeredBy: ME.email, answeredAt: now }) : r));
+  /* A list that is not loaded yet stays unloaded: filling it with only these would hide the requests still waiting. */
+  if (ODR.rows) ODR.rows = ODR.rows.filter(r => !done.has(r.id))
+    .concat(reqs.map(r => Object.assign({}, r, { status: 'deleted', answeredBy: ME.email, answeredAt: now })));
   ODR.pick = new Set();
   odrBadge();
   if ($('sxMsg')) {

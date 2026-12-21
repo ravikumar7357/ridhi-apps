@@ -1,6 +1,8 @@
 /* SENT BACK BY PPC — BULK DELETE / SEND (Ravi, 18 Dec 2026).  node tests/sent-back-bulk-test.js
  * The card has a tick box a row and Select all; ticked lines are deleted together with one reason (the single delete, run for each line),
- * or sent to PPC together. Nothing is deleted without a reason; permissions follow the single buttons. */
+ * or sent to PPC together. Nothing is deleted without a reason; permissions follow the single buttons.
+ * 21 Dec: Delete deletes straight away. The request goes to the delete itself and is never saved as "pending" first — that save was
+ * refused for a line that had been deleted once before (SHP-RBP11404), so the line could not be deleted again. */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'flow', 'flow-back.js'), 'utf8').replace(/\r\n/g, '\n');
 let pass = 0, fail = 0;
@@ -14,11 +16,11 @@ function run(opts) {
     ordLines: () => lines, flowIsBack: l => !!l.ppcBack, flowBackTxt: w => w, flowBackSays: () => 'SKU wrong', flowCanAgain: () => opts.can !== false,
     odrCanAnswer: () => opts.canDel !== false, odrId: (o, s) => 'odr_' + o + '_' + s,
     odrWork: l => { const a = l.cut || 0; return { any: a > 0, text: a ? a + ' cut' : '' }; },
-    SOX: { rows: [] }, ptOpenDialog: c => { log.dlg = c; }, ptPatch: async u => { log.patch.push(u); }, odrDeleteRun: async ids => { log.del.push(ids); return ''; },
+    SOX: { rows: [] }, ptOpenDialog: c => { log.dlg = c; }, ptPatch: async u => { log.patch.push(u); }, odrDeleteReqs: async reqs => { if (opts.delThrows) throw new Error('database said no'); log.del.push(reqs); return opts.delError || ''; },
     flowBackWrite: async () => '', ptImgCell: () => '',
     document: { addEventListener() {}, querySelectorAll: sel => (sel === '[data-flbsel]:checked' ? ticked.map(v => ({ dataset: { flbsel: v } })) : []), getElementById: () => null },
   };
-  vm.createContext(ctx); vm.runInContext(SRC + '\n;this.flowBackCard=flowBackCard;this.flowBackDelSelOpen=flowBackDelSelOpen;', ctx);
+  vm.createContext(ctx); vm.runInContext(SRC + '\n;this.flowBackCard=flowBackCard;this.flowBackDelSelOpen=flowBackDelSelOpen;this.flowBackDelOpen=flowBackDelOpen;', ctx);
   ctx.flowAgainOpen = items => { log.again = items; };
   return { ctx, log, els };
 }
@@ -42,9 +44,21 @@ function run(opts) {
   ok('no reason → nothing is deleted', (await r.log.dlg.onSave()) === 'Say why they go.' && !r.log.del.length && !r.log.patch.length);
   r.els.flbdWhyAll = { value: 'MCF fulfilled' };
   const er = await r.log.dlg.onSave();
-  ok('with a reason: one save, one delete run for both ids', er === '' && r.log.patch.length === 1 && Object.keys(r.log.patch[0]).length === 2 && r.log.del.length === 1 && r.log.del[0].length === 2, JSON.stringify(r.log.del));
-  const rec = Object.values(r.log.patch[0])[0];
+  ok('with a reason: both lines go to one delete, and nothing is saved as pending first', er === '' && r.log.patch.length === 0 && r.log.del.length === 1 && r.log.del[0].length === 2, JSON.stringify(r.log.del));
+  const rec = r.log.del[0][0];
   ok('each request carries order, sku, why and who', rec.orderNo === 'AMZ-1-SEA' && /MCF fulfilled/.test(rec.why) && rec.by === 'r@x' && rec.from === 'ppcBack');
+  r = run({ ticked: ['AMZ-1-SEA|SKU1'], delError: 'Those lines are busy.' }); r.ctx.flowBackDelSelOpen(); r.els.flbdWhyAll = { value: 'dup' };
+  ok('a refusal from the delete is shown as it is', (await r.log.dlg.onSave()) === 'Those lines are busy.');
+  r = run({ ticked: ['AMZ-1-SEA|SKU1'], delThrows: true }); r.ctx.flowBackDelSelOpen(); r.els.flbdWhyAll = { value: 'dup' };
+  ok('a failed save says Could not save and why', /^Could not save: database said no/.test(await r.log.dlg.onSave()));
+  /* the single Delete beside each line */
+  r = run({}); r.ctx.flowBackDelOpen('AMZ-1-SEA', 'SKU1');
+  r.els.flbdWhy = { value: '' };
+  ok('single delete: no reason → nothing is deleted', (await r.log.dlg.onSave()) === 'Say why it goes.' && !r.log.del.length);
+  r.els.flbdWhy = { value: 'duplicate' };
+  const one = await r.log.dlg.onSave();
+  ok('single delete: one line goes straight to the delete, nothing saved as pending first', one === '' && r.log.patch.length === 0 && r.log.del.length === 1 && r.log.del[0].length === 1
+    && r.log.del[0][0].orderNo === 'AMZ-1-SEA' && r.log.del[0][0].sku === 'SKU1' && /duplicate/.test(r.log.del[0][0].why));
   r = run({ ticked: [] }); r.ctx.flowBackDelSelOpen();
   ok('nothing ticked → no dialog', !r.log.dlg);
   r = run({ ticked: ['AMZ-1-SEA|SKU1'], canDel: false }); r.ctx.flowBackDelSelOpen();
