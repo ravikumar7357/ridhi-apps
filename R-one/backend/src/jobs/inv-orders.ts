@@ -74,6 +74,14 @@ export interface HistState { cursor: string; lines: number; windows: number; don
 export const histKey = (b: Brand) => `inv-hist-${b}`;
 
 const BRANDS: readonly Brand[] = ['SP', 'CPC'];
+
+/** THE HISTORY LOAD'S TIMER (21 Dec: inventory.orders held only ~20 days because nothing ever started the 'hist' step, and stock and the Replenish snapshot
+ *  were built from that). Every tick asks each brand to carry the load on a few windows (the run's own time budget cuts it); a brand that is DONE answers
+ *  from its progress record with no Amazon call, so the timer is harmless once the history is in. One task per brand so a slow SP never starves CPC.
+ *  Only in 'write': a 'dry' run records no progress, so it would fetch the same reports again and again. */
+export const HIST_TIMER_SCHEDULE = 'every 30 minutes';
+export const histTasks = (mode: InvOrdersMode): Task[] => (mode === 'write' ? BRANDS.map(brand => ({ job: 'inv-orders', brand, args: { step: 'hist' } })) : []);
+
 const SHRINK_MIN_STORED = 50, SHRINK_KEEP = 0.6;
 const MIN_WINDOW_MS = 45_000;           // no report is started with less time than this left
 const MAX_WINDOWS = 12;

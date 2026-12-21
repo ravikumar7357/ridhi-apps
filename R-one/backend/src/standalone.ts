@@ -84,7 +84,7 @@ import { makeShopifySkuSalesJob, skuMode, SKU_COLL } from './jobs/shopify-sku-sa
 import { SupabaseInventoryStore } from './lib/inventory-store.ts';
 import { makeInventoryAgeRoute, storeParentSource } from './routes/inventory-age.ts';
 import { makeMcfRoutes } from './routes/mcf.ts';
-import { makeInvOrdersJob, invOrdersMode } from './jobs/inv-orders.ts';
+import { makeInvOrdersJob, invOrdersMode, histTasks, HIST_TIMER_SCHEDULE } from './jobs/inv-orders.ts';
 import { makeInvShipmentsJob, invMode } from './jobs/inv-shipments.ts';
 import { makeInvCatalogJob, catMode } from './jobs/inv-catalog.ts';
 import { makeInvStockJob, invStockMode } from './jobs/inv-stock.ts';
@@ -307,7 +307,8 @@ if ((cacheJobMode !== 'off' || skuJobMode !== 'off') && !timersOff) {
 /* THE INVENTORY JOBS (E9, from Pricing-API InvSync.gs, writing the `inventory` tables): each is OFF unless its switch is 'dry' or 'write'.
  * 'dry' reads Amazon, compares with what the tables hold and writes NOTHING; 'write' only with Umesh's yes. Each switched-on job brings
  * its own timer (as the InvSync schedule: orders 6 h, shipments and stock 3 h, catalogue every 24 h); a test server (TIMERS=off) runs none.
- * The history load (inv-orders step 'hist') has no timer: it is started by hand as a task. Needs the `inventory` schema exposed. */
+ * The history load (inv-orders step 'hist') has a timer of its own (every 30 minutes, write mode only) that ends itself: a brand whose
+ * history is loaded answers from its progress record without calling Amazon. Needs the `inventory` schema exposed. */
 const invModes = {
   orders: invOrdersMode(env('INV_ORDERS_JOB')), shipments: invMode(env('INV_SHIPMENTS_JOB')),
   catalog: catMode(env('INV_CATALOG_JOB')), stock: invStockMode(env('INV_STOCK_JOB')),
@@ -324,6 +325,8 @@ if (Object.values(invModes).some(m => m !== 'off') && !timersOff) {
   if (invModes.orders !== 'off') {
     jobs['inv-orders'] = makeInvOrdersJob({ mode: invModes.orders, store, log });
     timerList.push({ name: 'invorders', schedule: 'every 6 hours', tasks: () => [{ job: 'inv-orders', args: { step: 'ord' } }] });
+    // the history from 1 Jan 2025, a few windows a tick until done (then each tick is a free look at the progress record); write mode only
+    timerList.push({ name: 'invhist', schedule: HIST_TIMER_SCHEDULE, tasks: () => histTasks(invModes.orders) });
   }
   if (invModes.shipments !== 'off') {
     jobs['inv-shipments'] = makeInvShipmentsJob({ mode: invModes.shipments, store, log });
