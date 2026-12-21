@@ -59,3 +59,4 @@ jobs:
           node tests/pack-core-test.js
           node tests/pack-scan-test.js
           node tests/pack-verify-test.js
+          node tests/sent-back-bulk-test.js
