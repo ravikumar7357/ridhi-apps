@@ -19,17 +19,21 @@ import type { Env } from './env.ts';
 export const DRY_BY_DEFAULT: readonly string[] = [
   'ORDER_AUDITS_JOB',
   'SHOPIFY_CACHE_JOB', 'SHOPIFY_SKU_JOB',
+  // 21 Dec: stock and repl-snap are back to dry. They are built from the stored orders, and inventory.orders only holds the last
+  // ~20 days (the inv-orders 'hist' step, which loads from 1 Jan 2025, has never run), so what they wrote was incomplete and
+  // replaced the correct Replenish snapshot. They go back to write only AFTER hist is loaded and the stock compare matches.
+  'INV_STOCK_JOB', 'REPL_SNAP_JOB',
 ];
 
 /**
  * The job switches whose empty value means 'write'. Each one is here only because Umesh said yes to it by name, after its
- * dry run came back clean (catalog 14 Dec: SP 2,563 same / 0 changed; 15 Dec, "do all that": orders, shipments, stock,
- * repl-snap). Add a name only on his yes. Pull one back without a code change by setting it (INV_ORDERS_JOB=dry or off), or all of them at
- * once with JOBS_WRITE_DEFAULT=off (they then read as 'dry', not 'write').
- * Order matters inside one cycle: orders and shipments write first, stock reads the stored orders, repl-snap reads the stored stock.
+ * dry run came back clean (catalog 14 Dec: SP 2,563 same / 0 changed; 15 Dec: orders, shipments). Add a name only on his yes. Pull one
+ * back without a code change by setting it (INV_ORDERS_JOB=dry or off), or all of them at once with JOBS_WRITE_DEFAULT=off (they then
+ * read as 'dry', not 'write').
+ * A job that is READ from stored tables (stock, repl-snap) must not be added until the tables it reads are complete.
  */
 export const WRITE_BY_DEFAULT: readonly string[] = [
-  'INV_CATALOG_JOB', 'INV_ORDERS_JOB', 'INV_SHIPMENTS_JOB', 'INV_STOCK_JOB', 'REPL_SNAP_JOB',
+  'INV_CATALOG_JOB', 'INV_ORDERS_JOB', 'INV_SHIPMENTS_JOB',
 ];
 
 const OFF = /^(off|0|false|no)$/i;

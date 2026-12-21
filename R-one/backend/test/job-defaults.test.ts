@@ -7,7 +7,8 @@ import { catMode } from '../src/jobs/inv-catalog.ts';
 import { invStockMode } from '../src/jobs/inv-stock.ts';
 
 const reader = (m: Record<string, string>) => (n: string) => m[n] ?? '';
-const WRITERS = ['INV_CATALOG_JOB', 'INV_ORDERS_JOB', 'INV_SHIPMENTS_JOB', 'INV_STOCK_JOB', 'REPL_SNAP_JOB'];
+const WRITERS = ['INV_CATALOG_JOB', 'INV_ORDERS_JOB', 'INV_SHIPMENTS_JOB'];
+const STORED_READERS = ['INV_STOCK_JOB', 'REPL_SNAP_JOB'];   // built from the stored orders/stock: dry until the orders history is loaded
 
 test('an empty switch reads as dry for every dry-listed job, and never as write', () => {
   const env = withJobDefaults(reader({}));
@@ -15,7 +16,7 @@ test('an empty switch reads as dry for every dry-listed job, and never as write'
   assert.ok(!DRY_BY_DEFAULT.some(n => env(n) === 'write'));
 });
 
-test('write is a default for exactly the five inventory jobs Umesh said yes to, and nothing else', () => {
+test('write is a default for exactly catalog, orders and shipments, and nothing else', () => {
   assert.deepEqual([...WRITE_BY_DEFAULT], WRITERS);
   const env = withJobDefaults(reader({}));
   for (const n of WRITERS) assert.equal(env(n), 'write', n);
@@ -23,6 +24,16 @@ test('write is a default for exactly the five inventory jobs Umesh said yes to, 
   assert.ok(!WRITE_BY_DEFAULT.some(n => DRY_BY_DEFAULT.includes(n)));
   // the order audits and the Shopify jobs are still dry
   for (const n of ['ORDER_AUDITS_JOB', 'SHOPIFY_CACHE_JOB', 'SHOPIFY_SKU_JOB']) assert.equal(env(n), 'dry', n);
+});
+
+test('stock and repl-snap default to dry, never write: they read the stored orders, which are incomplete until hist is loaded', () => {
+  const env = withJobDefaults(reader({}));
+  for (const n of STORED_READERS) {
+    assert.equal(env(n), 'dry', n);
+    assert.ok(DRY_BY_DEFAULT.includes(n) && !WRITE_BY_DEFAULT.includes(n), n);
+  }
+  // an explicit switch still works once Umesh says so
+  assert.equal(withJobDefaults(reader({ INV_STOCK_JOB: 'write' }))('INV_STOCK_JOB'), 'write');
 });
 
 test('a switch that is set wins: off stays off, dry stays dry, write stays write', () => {
@@ -62,10 +73,10 @@ test('JOBS_WRITE_DEFAULT=off turns only the write defaults back to dry', () => {
   assert.equal(withJobDefaults(reader({ JOBS_WRITE_DEFAULT: 'off', INV_ORDERS_JOB: 'write' }))('INV_ORDERS_JOB'), 'write');
 });
 
-test('the real mode readers turn every defaulted inventory switch into write', () => {
+test('the real mode readers: catalog, orders, shipments default to write, stock to dry', () => {
   const env = withJobDefaults(reader({}));
   assert.equal(catMode(env('INV_CATALOG_JOB')), 'write');
   assert.equal(invOrdersMode(env('INV_ORDERS_JOB')), 'write');
   assert.equal(invMode(env('INV_SHIPMENTS_JOB')), 'write');
-  assert.equal(invStockMode(env('INV_STOCK_JOB')), 'write');
+  assert.equal(invStockMode(env('INV_STOCK_JOB')), 'dry');
 });
