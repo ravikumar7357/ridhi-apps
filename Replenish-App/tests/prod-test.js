@@ -13459,12 +13459,11 @@ console.log('\n== asking the sales team to delete an order line ==');
     els.flbdWhy = { value: 'fulfilled by MCF' };
     NET.calls = [];
     const rid = A.odrId('AMZ-02092026-01', 'KEEP-1');
-    /* the mock server does not apply a PATCH: the request written first is put where the re-read finds it, as the database would */
-    NET.store['pt_obDeleteReqs'] = Object.assign({}, NET.store['pt_obDeleteReqs'], { [rid]: { id: rid, status: 'pending', orderNo: 'AMZ-02092026-01', sku: 'KEEP-1', qty: 10, why: 'x' } });
     const er = await A.PTD_().onSave();
     const pp = NET.calls.filter(c => c.method === 'PATCH').map(c => c.body), last = pp[pp.length - 1] || {};
     ok('…deleting removes its order-book row and files it as a deleted request, with the reason', er === '' && last['pt_orderBook/ob_so_AMZ-02092026-01_KEEP-1'] === null
-      && last['pt_obDeleteReqs/' + rid + '/status'] === 'deleted' && /fulfilled by MCF/.test(pp[0]['pt_obDeleteReqs/' + rid].why), (er || '') + JSON.stringify(pp).slice(0, 500));
+      && last['pt_obDeleteReqs/' + rid + '/status'] === 'deleted' && /fulfilled by MCF/.test(JSON.stringify(last)), (er || '') + JSON.stringify(pp).slice(0, 500));
+    ok('…in ONE save: nothing is first filed as a pending request (21 Dec, SHP-RBP11404)', pp.length === 1, 'saves ' + pp.length);
     ok('…and the card no longer lists it', !/KEEP-1/.test(A.flowBackCard()));
   }
 
