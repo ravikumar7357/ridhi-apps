@@ -244,8 +244,13 @@ export function createShopifyClient(o: ShopifyClientOptions): ShopifyClient {
           throw new ShopifyError('http', `Shopify ${store} ${r.status}: ${scrub(text, token).slice(0, 200)}`, { status: r.status, store });
         }
         if (text.length > maxBody) throw new ShopifyError('body', `Shopify ${store}: the answer is larger than ${maxBody} characters.`, { store });
+        if (!text.trim()) {                                                  // as {} it would read like a last page with no orders
+          last = new ShopifyError('body', `Shopify ${store}: the answer was empty.`, { store });
+          if (att < tries - 1) await sleep(1000 * (att + 1));
+          continue;
+        }
         let json: any;
-        try { json = JSON.parse(text || '{}'); }
+        try { json = JSON.parse(text); }
         catch { throw new ShopifyError('body', `Shopify ${store}: the answer is not JSON.`, { store }); }
         if (!json || typeof json !== 'object' || Array.isArray(json)) throw new ShopifyError('body', `Shopify ${store}: the answer is not an object.`, { store });
         /* a nearly full bucket ("39/40"): give it a moment before the next call */

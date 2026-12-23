@@ -12,6 +12,8 @@ services:
     image: ghcr.io/ravikumar7357/rone:${IMAGE_TAG:-none}
     container_name: rone-backend-test
     restart: unless-stopped
+    # time for a clean stop before Docker kills it (src/lib/shutdown.ts); SHUTDOWN_SECONDS in .env must stay below this
+    stop_grace_period: 45s
     env_file: .env
     networks: [default, edge]
     mem_limit: 256m

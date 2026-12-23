@@ -17,13 +17,15 @@ import type { JobDef } from '../lib/tasks.ts';
 import { Db } from '../mis/supabase.ts';
 import { SUPABASE_URL } from '../lib/env.ts';
 import { runSalesTick } from '../mis/live.ts';
-import { summarise, SKIPPED, SKIPPED_OFF } from './mis-run.ts';
+import { summarise, pausedRun, SKIPPED, SKIPPED_OFF } from './mis-run.ts';
 
 export const misSales: JobDef = {
   name: 'mis-sales',
   async run(_task, ctx) {
     if (ctx.env('MIS_SALES') === 'off') return SKIPPED_OFF('MIS_SALES');
     if (ctx.env('MIS_LIVE') !== 'on') return SKIPPED('MIS_LIVE');
+    const paused = await pausedRun(ctx, 'mis-sales');
+    if (paused) return paused;
     const key = ctx.env('SUPABASE_SERVICE_KEY');
     if (!key) throw new Error('SUPABASE_SERVICE_KEY is not set: the MIS sales run cannot write.');
     const db = new Db(ctx.env('SUPABASE_URL') || SUPABASE_URL, key);

@@ -12,12 +12,14 @@ import type { JobDef } from '../lib/tasks.ts';
 import { Db } from '../mis/supabase.ts';
 import { SUPABASE_URL } from '../lib/env.ts';
 import { runTick } from '../mis/live.ts';
-import { summarise, SKIPPED } from './mis-run.ts';
+import { summarise, pausedRun, SKIPPED } from './mis-run.ts';
 
 export const misLive: JobDef = {
   name: 'mis-live',
   async run(_task, ctx) {
     if (ctx.env('MIS_LIVE') !== 'on') return SKIPPED('MIS_LIVE');
+    const paused = await pausedRun(ctx, 'mis-live');
+    if (paused) return paused;
     const key = ctx.env('SUPABASE_SERVICE_KEY');
     if (!key) throw new Error('SUPABASE_SERVICE_KEY is not set: the MIS live run cannot write.');
     const db = new Db(ctx.env('SUPABASE_URL') || SUPABASE_URL, key);

@@ -180,8 +180,9 @@ async function create(p: Params, ctx: Ctx, l: Limits): Promise<object> {
     return { ok: true, mcfId: id, already, shop: shopAnswer };
   } catch (e) {
     const m = messageOf(e);
-    if (/took longer than \d+ s$/.test(m)) {
-      return { ok: false, error: (m + '. Amazon may or may not have placed the order: press Send again, a repeat is safe because the order id is the same.').slice(0, 400) };
+    // no answer in time, the connection broke (status 0), or a server error (5xx): the order may have arrived at Amazon all the same
+    if (/took longer than \d+ s$/.test(m) || (e instanceof AmazonError && (e.status === 0 || e.status >= 500))) {
+      return { ok: false, error: (m.slice(0, 200) + '. Amazon may or may not have placed the order: press Send again, a repeat is safe because the order id is the same.').slice(0, 400) };
     }
     return failed(e, 400);
   }

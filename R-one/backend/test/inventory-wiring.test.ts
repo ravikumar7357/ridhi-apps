@@ -3,7 +3,7 @@ process.env.TZ = 'Asia/Kolkata';
 /* WIRING of repl-snap, order-audits, imgsku and piclinks (src/jobs/inventory-wiring.ts, called by standalone.ts). Fakes only: no
  * network, no database, no Amazon. A fake `core` records every rpc; a spy around the in-memory inventory store records every call. */
 
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { REPL_COLLECTIONS, REPL_TIMER_SCHEDULE, ownedBy, pictureRoutes, wireInventoryPieces, type InventoryWiringDeps } from '../src/jobs/inventory-wiring.ts';
 import type { JobCtx, JobDef } from '../src/lib/tasks.ts';
@@ -26,7 +26,7 @@ async function filledStore() {
   await s.setStock('SP', [
     { SKU: 'S1', Image: 'http://i/S1', ASIN: 'B0AAAAAAA1', 'Total Stock': 50, warehouse: 40, fulfillable: 40, Unsellable: 0, reserved: 0, "Jan '27 Rec.": 30, 'AWD Available': 0, 'Last 30 Days': 30, 'Last 90 Days': 90, 'Last 90 Days $': 9000 },
     { SKU: 'S2', 'Total Stock': 0, 'Last 30 Days': 0, 'Last 90 Days': 0, 'Sub-Category': 'Women' },
-  ], '2026-12-12T03:00:00Z');
+  ], '2026-12-12T06:00:00Z');                                  // half an hour before NOW: fresh enough for a write
   await s.upsertShipments('SP', [shp()]);
   await s.upsertCatalog('SP', [cat('S1'), cat('S2')]);
   await s.upsertOrders('SP', [
@@ -74,7 +74,9 @@ function setup(envMap: Record<string, string> = {}, o: { timersOff?: boolean; st
 }
 
 let amazonCalls = 0;
-const jobCtx = (): JobCtx => ({ env: envOf(), db: {} as any, now: () => NOW, gateway: async () => { amazonCalls++; throw new Error('a job must not call Amazon here'); } });
+const OWNED = [{ key: 'owner:fba-inventory', value: 'backend' }];
+/** controls: the rows of backend.controls; none given = they cannot be read */
+const jobCtx = (controls?: object[]): JobCtx => ({ env: envOf(), db: (controls ? { select: async () => controls } : {}) as any, now: () => NOW, gateway: async () => { amazonCalls++; throw new Error('a job must not call Amazon here'); } });
 
 /* ------------------------------------------------------------------ everything off */
 
@@ -142,7 +144,7 @@ test('repl-snap dry: builds the snapshot from the store, compares, and sends NOT
 
 test('repl-snap write: the documents go through the one writer, only into the snapshot collections, rows before headers, replshop mirrored', async () => {
   const s = setup({ REPL_SNAP_JOB: 'write' }, { store: await filledStore() });
-  const r: any = await s.jobs['repl-snap'].run({ job: 'repl-snap', brand: 'SP' }, jobCtx());
+  const r: any = await s.jobs['repl-snap'].run({ job: 'repl-snap', brand: 'SP' }, jobCtx(OWNED));
   assert.equal(r.rows, 2);
   const puts = s.core.calls.filter(c => c.fn === 'fs_docs_put');
   assert.ok(puts.length >= 2);
@@ -156,8 +158,30 @@ test('repl-snap write: the documents go through the one writer, only into the sn
 
 test('repl-snap write with no inventory stored: refused, nothing written', async () => {
   const s = setup({ REPL_SNAP_JOB: 'write' });
-  await assert.rejects((s.jobs['repl-snap'].run as any)({ job: 'repl-snap', brand: 'SP' }, jobCtx()));
+  await assert.rejects((s.jobs['repl-snap'].run as any)({ job: 'repl-snap', brand: 'SP' }, jobCtx(OWNED)), /no inventory stored/);
   assert.equal(s.core.calls.filter(c => c.fn === 'fs_docs_put' || c.fn === 'mirror').length, 0);
+});
+
+test('repl-snap write while Apps Script owns fba-inventory, or with switches that cannot be read: refused before the store or ERP data is touched', async () => {
+  for (const ctx of [jobCtx([]), jobCtx()]) {
+    const s = setup({ REPL_SNAP_JOB: 'write' }, { store: await filledStore() });
+    await assert.rejects((s.jobs['repl-snap'].run as any)({ job: 'repl-snap', brand: 'SP' }, ctx), /belongs to apps-script|paused/);
+    assert.deepEqual(s.touched, []); assert.deepEqual(s.core.calls, []);
+  }
+});
+
+test('repl-snap has the same 210 s to load a brand in dry and in write', async () => {
+  for (const mode of ['dry', 'write']) {
+    const store = await filledStore(); store.getStock = () => new Promise(() => { /* never */ });
+    const s = setup({ REPL_SNAP_JOB: mode }, { store });
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const ends = assert.rejects((s.jobs['repl-snap'].run as any)({ job: 'repl-snap', brand: 'SP' }, jobCtx(OWNED)), /SP inputs did not answer within 210 seconds/, mode);
+      for (let i = 0; i < 50; i++) await new Promise(r => setImmediate(r));       // up to the point where only the stock is missing
+      mock.timers.tick(210_000);
+      await ends;
+    } finally { mock.timers.reset(); }
+  }
 });
 
 /* ------------------------------------------------------------------ job order-audits */

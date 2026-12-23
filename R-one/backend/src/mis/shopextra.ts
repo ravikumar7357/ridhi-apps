@@ -8,30 +8,66 @@ import { storeHost, SHOP_API_VERSION } from './shopify.ts';
 const r2 = (v: unknown) => Math.round((Number(v) || 0) * 100) / 100;
 const num = (v: unknown) => Number(v) || 0;
 
-async function gql<T = any>(store: string, token: string, query: string, variables: Record<string, unknown> = {}, version = SHOP_API_VERSION): Promise<T> {
-  const j = await callJson<any>('Shopify GraphQL', `https://${storeHost(store)}/admin/api/${version}/graphql.json`, {
-    method: 'POST', headers: { 'X-Shopify-Access-Token': token.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }),
-  }, 5, 2500);
-  if (j && j.errors && !j.data) throw new Error('Shopify GraphQL: ' + JSON.stringify(j.errors).slice(0, 300));
-  return j.data as T;
+const ORDER_PAGES = 200, CHECKOUT_PAGES = 50, THROTTLE_TRIES = 6;
+
+/** How long until the bucket holds enough for this query again (Shopify says so in `cost`); 2.5 s when it does not say. */
+function throttleWaitMs(cost: any): number {
+  const need = num(cost?.requestedQueryCost) - num(cost?.throttleStatus?.currentlyAvailable), rate = num(cost?.throttleStatus?.restoreRate);
+  return rate > 0 && need > 0 ? Math.min(20_000, Math.max(100, Math.ceil(need / rate * 1000))) : 2500;
 }
 
-/** Orders created since `fromIso`, with what the customer / refund / fulfilment cards need (all pages). */
-export async function recentOrders(store: string, token: string, fromIso: string): Promise<any[]> {
+/** One GraphQL answer as Shopify gave it. "Too fast" comes as a 200 with a THROTTLED error, which http.ts cannot see: waited for here. */
+async function gqlAnswer(store: string, token: string, query: string, variables: Record<string, unknown> = {}, version = SHOP_API_VERSION): Promise<{ data: any; errors: any[] }> {
+  for (let attempt = 1; ; attempt++) {
+    const j = await callJson<any>('Shopify GraphQL', `https://${storeHost(store)}/admin/api/${version}/graphql.json`, {
+      method: 'POST', headers: { 'X-Shopify-Access-Token': token.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }),
+    }, 5, 2500);
+    const errors: any[] = Array.isArray(j?.errors) ? j.errors : j?.errors ? [j.errors] : [];
+    if (attempt < THROTTLE_TRIES && errors.some(e => e?.extensions?.code === 'THROTTLED')) {
+      await new Promise(r => setTimeout(r, throttleWaitMs(j.extensions?.cost)));
+      continue;
+    }
+    return { data: j?.data ?? null, errors };
+  }
+}
+const gqlError = (errors: any[]) => new Error('Shopify GraphQL: ' + (errors.length ? JSON.stringify(errors).slice(0, 300) : 'the answer had no data'));
+
+/** An answer with any error in it is refused: Shopify puts null in the refused field, which reads like a real "none". */
+async function gql(store: string, token: string, query: string, variables: Record<string, unknown> = {}, version = SHOP_API_VERSION): Promise<any> {
+  const { data, errors } = await gqlAnswer(store, token, query, variables, version);
+  if (errors.length || !data) throw gqlError(errors);
+  return data;
+}
+
+/** Only the customer of an order was refused (a token without the customer permission): the rest of the order is good. */
+const onlyCustomer = (e: any) => (Array.isArray(e?.path) && e.path.includes('customer')) || /access denied for customer field/i.test(String(e?.message || ''));
+/** With this many orders and not one customer among them, the customer is hidden, not missing. */
+const GUESTS_ONLY = 20;
+
+/** Orders created since `fromIso`, with what the customer / refund / fulfilment cards need (all pages).
+ * `noCustomers`: '' or why the customers cannot be read. Then every order would count as a guest (23 Dec: 1,537 of 1,537 CPC
+ * orders did), so the caller must not write new / returning figures from them. */
+export async function recentOrders(store: string, token: string, fromIso: string): Promise<{ orders: any[]; noCustomers: string }> {
   const q = `query($q:String!,$after:String){orders(first:100,after:$after,query:$q,sortKey:CREATED_AT){pageInfo{hasNextPage endCursor}
     nodes{createdAt cancelledAt closedAt test displayFulfillmentStatus displayFinancialStatus fulfillments(first:10){createdAt}
       totalPriceSet{shopMoney{amount}}
       customer{createdAt numberOfOrders}
       refunds{createdAt note refundLineItems(first:50){nodes{quantity subtotalSet{shopMoney{amount}} lineItem{title sku}}}}}}}`;
   const out: any[] = [];
-  let after: string | null = null;
-  for (let page = 0; page < 100; page++) {
-    const d: any = await gql(store, token, q, { q: `created_at:>='${fromIso}'`, after });
-    out.push(...d.orders.nodes);
-    if (!d.orders.pageInfo.hasNextPage) break;
-    after = d.orders.pageInfo.endCursor;
+  let after: string | null = null, noCustomers = '';
+  for (let page = 0; page < ORDER_PAGES; page++) {
+    const { data, errors }: { data: any; errors: any[] } = await gqlAnswer(store, token, q, { q: `created_at:>='${fromIso}'`, after });
+    if (!Array.isArray(data?.orders?.nodes) || !data.orders.pageInfo || !errors.every(onlyCustomer)) throw gqlError(errors);
+    if (errors.length && !noCustomers) noCustomers = gqlError(errors).message;
+    out.push(...data.orders.nodes);
+    if (!data.orders.pageInfo.hasNextPage) {
+      const orders = out.filter(o => !o.test);
+      if (!noCustomers && orders.length >= GUESTS_ONLY && !orders.some(o => o.customer)) noCustomers = `none of ${orders.length} orders shows its customer: the token probably lacks read_customers`;
+      return { orders, noCustomers };
+    }
+    after = data.orders.pageInfo.endCursor;
   }
-  return out.filter(o => !o.test);
+  throw new Error(`Shopify recent orders: more than ${ORDER_PAGES} pages — refusing a partial list`);
 }
 
 /** New vs returning per day. An order is from a NEW customer when the customer record was made within a day before it
@@ -106,7 +142,7 @@ export function foldFulfilment(orders: any[], nowMs: number, lateDays = 2) {
 export async function abandonedCheckouts(store: string, token: string, fromIso: string, dayOf: (ms: number) => string) {
   const out = new Map<string, { count: number; value: number }>();
   let url = `https://${storeHost(store)}/admin/api/${SHOP_API_VERSION}/checkouts.json?limit=250&created_at_min=${encodeURIComponent(fromIso)}`;
-  for (let page = 0; page < 50 && url; page++) {
+  for (let page = 0; page < CHECKOUT_PAGES && url; page++) {
     const r = await call('Shopify abandoned checkouts', url, { headers: { 'X-Shopify-Access-Token': token.trim() } }, 4, 2500);
     const j = await r.json() as { checkouts?: any[] };
     for (const c of j.checkouts || []) {
@@ -117,6 +153,7 @@ export async function abandonedCheckouts(store: string, token: string, fromIso: 
     const m = String(r.headers.get('link') || '').match(/<([^>]+)>;\s*rel="next"/);
     url = m ? m[1] : '';
   }
+  if (url) throw new Error(`Shopify abandoned checkouts: more than ${CHECKOUT_PAGES} pages — refusing a partial list`);
   return out;
 }
 

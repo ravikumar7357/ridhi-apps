@@ -3,7 +3,7 @@ process.env.TZ = 'Asia/Kolkata';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OPS } from '../src/lib/amazon-limits.ts';
-import { ThrottledError } from '../src/lib/gateway.ts';
+import { SwitchesUnreadError, ThrottledError } from '../src/lib/gateway.ts';
 import type { ShipmentRow } from '../src/lib/inventory-store.ts';
 import { makeInvShipmentsJob, invMode, trimSeen, type InvMode } from '../src/jobs/inv-shipments.ts';
 import {
@@ -349,8 +349,16 @@ test('queue behaviour: one brand failing does not stop the other; speed-limit "c
   assert.deepEqual(rowsOf(store, 'CPC').map(r => r.fba_id), ['C1']); assert.equal(rowsOf(store, 'SP').length, 0);
   const g2 = gwFor(world({ classic: [one()] }));
   g2.fail = () => new ThrottledError('x', 12_000, 'limit');
-  await assert.rejects(run(mkJob(new MemInventoryStore()), g2, 'SP'), (e: any) => e instanceof ThrottledError && e.retryAfterMs === 12_000);
-  await assert.rejects(run(mkJob(new MemInventoryStore()), g2), (e: any) => e instanceof ThrottledError);            // both brands throttled: still "come back later"
+  await assert.rejects(run(mkJob(new MemInventoryStore()), g2, 'SP'), (e: any) => e.retryAfterMs === 12_000);
+  // both brands told to wait, in different words: the longer wait; one told to wait and the other really failing: the retry stays; a real failure alone: none
+  const g3 = gwFor(world({ classic: [one()] }), world({ classic: [one({ id: 'C1' })] })), waits = (cpc: Error) => { g3.fail = (op, _r, brand) => (brand === 'SP' ? new ThrottledError('x', 4000, 'limit') : cpc); };
+  waits(new ThrottledError('y', 8000, 'amazon'));
+  await assert.rejects(run(mkJob(new MemInventoryStore()), g3), (e: any) => e.retryAfterMs === 8000);
+  waits(httpErr('inboundV0.getShipments', 403));
+  await assert.rejects(run(mkJob(new MemInventoryStore()), g3), (e: any) => e.retryAfterMs === 4000 && /CPC: .*403/.test(e.message));
+  await assert.rejects(run(mkJob(new MemInventoryStore()), g3, 'CPC'), (e: any) => e.retryAfterMs === undefined);
+  g2.fail = () => new SwitchesUnreadError();                                                                       // so do switches that cannot be read
+  await assert.rejects(run(mkJob(new MemInventoryStore()), g2), (e: any) => e.retryAfterMs === 120_000 && /could not be read/.test(e.message));
 });
 
 test('task checks: unknown brand, unknown args; one run at a time', async () => {

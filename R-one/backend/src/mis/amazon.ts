@@ -52,7 +52,9 @@ export async function orderMetrics(c: LwaCred, startMs: number, endMs: number, g
   const j = await callJson<{ payload?: any[] }>('Amazon Sales API', `${SP_HOST}/sales/v1/orderMetrics?${q}`, {
     headers: { 'x-amz-access-token': token, Accept: 'application/json' },
   }, 5, 2500);
-  return (j && j.payload || []).map(parseMetric);
+  // Amazon lists every hour or day asked for, those without orders too: an answer without the list is not "no sales"
+  if (!Array.isArray(j?.payload)) throw new Error('Amazon Sales API: the answer had no list of figures');
+  return j.payload.map(parseMetric);
 }
 
 export function parseMetric(x: any): MetricRow {

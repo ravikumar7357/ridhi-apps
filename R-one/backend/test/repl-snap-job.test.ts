@@ -3,9 +3,9 @@ process.env.TZ = 'Asia/Kolkata';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SinkDoc, DocSink } from '../src/lib/doc-sink.ts';
-import { makeReplSnapJob, replSnapMode, currentFromFeed, type CurrentSnapshots } from '../src/jobs/repl-snap-job.ts';
+import { makeReplSnapJob, replSnapMode, currentFromFeed, BUDGET_MS, LOAD_TIMEOUT_MS, type CurrentSnapshots, type ReplSnapDeps } from '../src/jobs/repl-snap-job.ts';
 import { replFeedProvider } from '../src/erp/reads/repl-feed.ts';
-import type { BrandInputs, Brand, SnapshotInputs } from '../src/erp/rules-biz/repl-snap.ts';
+import { diffRows, type BrandInputs, type Brand, type SnapshotInputs } from '../src/erp/rules-biz/repl-snap.ts';
 
 const NOW = Date.UTC(2026, 11, 12, 6, 30);
 const KEY = 'sb_secret_0123456789abcdefghij';
@@ -34,7 +34,10 @@ function setup(o: { mode?: 'off' | 'dry' | 'write'; n?: number; over?: Partial<R
   const job = makeReplSnapJob({ mode: o.mode ?? 'write', inputs: provider(o.n ?? 30, o.over), sink: m.sink, current: o.current ?? currentOf(m.store), now: o.now ?? (() => NOW), log: l => logs.push(l), budgetMs: o.budgetMs, loadTimeoutMs: o.loadTimeoutMs });
   return { job, ...m, logs };
 }
-const run = (job: ReturnType<typeof makeReplSnapJob>, task: object = { job: 'repl-snap' }) => (job.run as any)(task, {});
+/** a job ctx whose switches (backend.controls) are these rows; a function is asked at every read */
+const OWNED = [{ key: 'owner:fba-inventory', value: 'backend' }];
+const ctxOf = (rows: object[] | (() => object[]) = OWNED) => ({ db: { select: async () => (typeof rows === 'function' ? rows() : rows) } });
+const run = (job: ReturnType<typeof makeReplSnapJob>, task: object = { job: 'repl-snap' }, ctx: object = ctxOf()) => (job.run as any)(task, ctx);
 
 test('the switch: only dry and write are modes; anything else is off, never write', () => {
   assert.equal(replSnapMode(undefined), 'off'); assert.equal(replSnapMode(''), 'off'); assert.equal(replSnapMode('on'), 'off'); assert.equal(replSnapMode('true'), 'off');
@@ -161,6 +164,146 @@ test('inputs that do not answer, a brand that is not a brand, write without a si
   const first = run(busy), second = await run(busy);
   assert.deepEqual(second.details, { skipped: 'the last run is still going' });
   release(); await first;
+});
+
+/* ---------------- write mode: who may write, and from which stock ---------------- */
+
+test('write is refused before anything is read unless fba-inventory belongs to the backend and nothing is paused; dry does not need the switches', async () => {
+  const cases: [string, object, RegExp][] = [
+    ['no switch set', ctxOf([]), /"fba-inventory" belongs to apps-script/],
+    ['apps-script', ctxOf([{ key: 'owner:fba-inventory', value: 'apps-script' }]), /belongs to apps-script/],
+    ['pause_all', ctxOf([...OWNED, { key: 'pause_all', value: true }]), /paused/],
+    ['pause:repl-snap', ctxOf([...OWNED, { key: 'pause:repl-snap', value: true }]), /the job "repl-snap" is paused/],
+    ['switches unreadable', ctxOf(() => { throw new Error('controls down'); }), /paused/],
+    ['no database in the ctx', {}, /paused/],
+  ];
+  for (const [name, ctx, why] of cases) {
+    let read = 0;
+    const m = memSink();
+    const job = makeReplSnapJob({ mode: 'write', inputs: { forBrand: async () => { read++; return inputsFor(5); } }, sink: m.sink, current: async () => { read++; return {}; }, now: () => NOW });
+    await assert.rejects(run(job, { job: 'repl-snap', args: { force: true } }, ctx), why, name);           // force does not lift it
+    assert.deepEqual([read, m.calls.length], [0, 0], name);
+    assert.equal((await run(job)).rows, 10, name + ': the refusal does not leave the job "still going"');
+  }
+  assert.equal((await run(setup({ mode: 'dry', n: 5 }).job, { job: 'repl-snap' }, {})).rows, 0);
+});
+
+test('write reads the switches again just before each brand is written: a switch turned while the inputs load stops it', async () => {
+  for (const late of [[{ key: 'owner:fba-inventory', value: 'apps-script' }], [...OWNED, { key: 'pause_all', value: true }]]) {
+    let turned = false;
+    const m = memSink();
+    const job = makeReplSnapJob({ mode: 'write', inputs: { forBrand: async () => { turned = true; return inputsFor(5); } }, sink: m.sink, current: async () => ({}), now: () => NOW });
+    await assert.rejects(run(job, { job: 'repl-snap' }, ctxOf(() => (turned ? late : OWNED))), /SP: refused to write: Not fetched.*CPC: refused to write/);
+    assert.equal(m.calls.length, 0);
+  }
+});
+
+test('write refuses stock older than 60 minutes, or with no usable time, forced or not; the fresh brand is still written', async () => {
+  const aged = (at: number): BrandInputs => { const i = inputsFor(5); i.inv!.at = at; return i; };
+  const MIN = 60_000;
+  for (const [at, why] of [[NOW - 61 * MIN, /SP: refused to write: the stock is 61 minutes old/], [0, /no readable time/], [NaN, /no readable time/], [NOW + 30 * MIN, /in the future/]] as const) {
+    const w = setup({ n: 5, over: { SP: aged(at) } });
+    await assert.rejects(run(w.job, { job: 'repl-snap', args: { force: true } }), why);
+    assert.ok(!w.store.has('repl/SP') && !w.store.has('replrows/SP_0') && w.store.has('repl/CPC'));
+  }
+  const ok = setup({ n: 5, over: { SP: aged(NOW - 59 * MIN) } });
+  assert.equal((await run(ok.job)).rows, 10);
+  assert.equal(ok.logs[0].brands[0].stockAt, new Date(NOW - 59 * MIN).toISOString());
+  assert.equal((await run(setup({ mode: 'dry', n: 5, over: { SP: aged(NOW - 61 * MIN) } }).job)).details.brands[0].rows, 5);     // dry still compares, and says how old
+});
+
+test('write: stock that is only too old asks the queue back in 5 minutes and is then written; no other refusal does', async () => {
+  const aged = (min: number): BrandInputs => { const i = inputsFor(5); i.inv!.at = min ? NOW - min * 60_000 : 0; return i; };
+  const err = (p: Promise<unknown>): Promise<any> => p.then(() => assert.fail('the run should have thrown'), e => e);
+  const over: Partial<Record<Brand, BrandInputs | Error>> = { SP: aged(180) };
+  const w = setup({ n: 5, over });
+  assert.equal((await err(run(w.job))).retryAfterMs, 5 * 60_000);
+  assert.ok(!w.store.has('repl/SP') && w.store.has('repl/CPC'));
+  over.SP = aged(1);
+  assert.equal((await run(w.job)).rows, 10); assert.ok(w.store.has('repl/SP'));
+
+  const store = new Map<string, any>(); await run(setup({ store, n: 100 }).job);
+  const paused = ctxOf([...OWNED, { key: 'pause_all', value: true }]);
+  for (const [name, e] of [
+    ['old, but the other brand really failed', await err(run(setup({ n: 5, over: { SP: aged(180), CPC: new Error('down') } }).job))],
+    ['no readable time', await err(run(setup({ n: 5, over: { SP: aged(0) } }).job))],
+    ['far fewer rows', await err(run(setup({ store, n: 10 }).job))],
+    ['paused', await err(run(setup({ n: 5, over: { SP: aged(180) } }).job, { job: 'repl-snap' }, paused))],
+  ] as [string, any][]) assert.equal(e.retryAfterMs, undefined, name);
+});
+
+test('write: switches that cannot be read write nothing, but ask the queue back, at the start and just before a brand is written', async () => {
+  const err = (p: Promise<unknown>): Promise<any> => p.then(() => assert.fail('the run should have thrown'), e => e);
+  const down = () => { throw new Error('controls down'); };
+  const first = setup({ n: 5 });
+  assert.equal((await err(run(first.job, { job: 'repl-snap' }, ctxOf(down)))).retryAfterMs, 2 * 60_000);
+  let looks = 0;
+  const later = setup({ n: 5 });
+  const e = await err(run(later.job, { job: 'repl-snap' }, ctxOf(() => (++looks > 1 ? down() : OWNED))));
+  assert.equal(e.retryAfterMs, 5 * 60_000); assert.match(e.message, /could not be read/);
+  assert.ok(!first.store.size && !later.store.size);
+});
+
+test('both modes wait for the stock run before the inputs are read', async () => {
+  for (const mode of ['dry', 'write'] as const) {
+    const order: string[] = [];
+    const job = makeReplSnapJob({ mode, sink: memSink().sink, current: async () => ({}), now: () => NOW, inputs: { forBrand: async b => { order.push('read ' + b); return inputsFor(3); } },
+      dryStock: { settle: async b => { order.push('settle ' + b); }, origin: () => undefined } });
+    await run(job);
+    assert.deepEqual(order, ['settle SP', 'read SP', 'settle CPC', 'read CPC'], mode);
+  }
+});
+
+test('the default time budget fits the longest wait for the stock and two brands at the load limit: both are written', async () => {
+  let t = NOW;
+  const m = memSink();
+  const job = makeReplSnapJob({ mode: 'write', sink: m.sink, current: async () => ({}), now: () => t,
+    inputs: { forBrand: async () => { t += LOAD_TIMEOUT_MS; const i = inputsFor(3); i.inv!.at = t; return i; } },
+    dryStock: { settle: async b => { if (b === 'SP') t += 4 * 60_000; }, origin: () => undefined } });
+  assert.equal((await run(job)).rows, 6);
+  assert.ok(m.store.has('repl/SP') && m.store.has('repl/CPC'));
+  assert.ok(BUDGET_MS < 15 * 60_000, 'the durable queue gives a task up after 15 minutes');
+});
+
+/* ---------------- the dry report ---------------- */
+
+test('dry: the gap between the stock used and the live snapshot, and comparable only for a dry stock run less than 20 minutes apart', async () => {
+  const iso = (min: number) => new Date(NOW + min * 60_000).toISOString();
+  const dry = async (origin: { source: 'dry-run' | 'table'; at: string | null } | undefined, live: CurrentSnapshots[Brand], current?: ReplSnapDeps['current']) => {
+    const job = makeReplSnapJob({ mode: 'dry', inputs: provider(3), now: () => NOW, current: current ?? (async () => ({ SP: live })), dryStock: { settle: async () => {}, origin: () => origin } });
+    const b = (await run(job, { job: 'repl-snap', brand: 'SP' })).details.brands[0];
+    return [b.ageGapMin, b.comparable];
+  };
+  assert.deepEqual(await dry({ source: 'dry-run', at: iso(0) }, { rows: [], at: iso(-19) }), [19, true]);
+  assert.deepEqual(await dry({ source: 'dry-run', at: iso(-19) }, { rows: [], at: iso(0) }), [19, true]);     // either may be the newer one
+  assert.deepEqual(await dry({ source: 'dry-run', at: iso(0) }, { rows: [], at: iso(-20) }), [20, false]);
+  assert.deepEqual(await dry({ source: 'table', at: iso(0) }, { rows: [], at: iso(0) }), [0, false]);
+  assert.deepEqual(await dry({ source: 'dry-run', at: iso(0) }, { rows: [] }), [null, false]);                // a live snapshot without a time
+  assert.deepEqual(await dry({ source: 'dry-run', at: iso(0) }, null), [null, false]);
+  assert.deepEqual(await dry(undefined, { rows: [], at: iso(0) }), [null, false]);
+  assert.deepEqual(await dry({ source: 'dry-run', at: iso(0) }, null, async () => { throw new Error('down'); }), [null, false]);
+});
+
+test('dry: the decision fields are always counted, and the header lists are compared (catalogSkus as a set, recCols for equality)', async () => {
+  const store = new Map<string, any>();
+  await run(setup({ store, n: 5 }).job);
+  const clean = (await run(setup({ mode: 'dry', store, n: 5 }).job)).details.brands[0];
+  assert.deepEqual(clean.compare.decisions, { stopped: 0, airExcluded: 0, airReq: 0, seaReq: 0, decision: 0 });
+  assert.deepEqual(clean.header, { catalogSkus: { newCount: 2, storedCount: 2, onlyNewCount: 0, onlyStoredCount: 0, onlyNew: [], onlyStored: [] }, recCols: { equal: true } });
+  store.get('repl/SP').catalogSkus = ['S2', 'OLD', 'S1']; store.get('repl/SP').recCols = ["Jan '27 Rec."];
+  store.get('replrows/SP_0').r[1].stopped = true;
+  const d = (await run(setup({ mode: 'dry', store, n: 5 }).job)).details.brands[0];
+  assert.equal(d.compare.decisions.stopped, 1);
+  assert.deepEqual([d.header.catalogSkus.onlyNewCount, d.header.catalogSkus.onlyStored], [0, ['OLD']]);
+  assert.deepEqual(d.header.recCols, { equal: false, new: [], stored: ["Jan '27 Rec."] });
+});
+
+test('diffRows: a decision field outside the 15 most frequent is still reported', () => {
+  const many = Object.fromEntries(Array.from({ length: 16 }, (_, i) => ['f' + i, 1]));
+  const next = [{ sku: 'A', ...many, decision: 'Air' }, { sku: 'B', ...many, decision: 'OK' }], stored = [{ sku: 'A', decision: 'Sea' }, { sku: 'B', decision: 'OK' }];
+  const d = diffRows(next, stored);
+  assert.ok(!('decision' in d.byField) && Object.keys(d.byField).length === 15);
+  assert.equal(d.decisions.decision, 1);
 });
 
 test('currentFromFeed: "no snapshot" is an answer, any other failure is passed on; nothing secret in the logs', async () => {

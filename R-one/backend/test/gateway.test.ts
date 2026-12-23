@@ -168,6 +168,50 @@ test('Amazon has a hiccup (503) twice: short waits, then the answer', async () =
   } finally { f.restore(); }
 });
 
+/** Amazon takes the call and then says nothing until the caller gives up. AbortSignal.timeout does not keep Node alive, so a timer does. */
+const silent = (init: RequestInit): Promise<Response> => new Promise((_, reject) => {
+  const alive = setInterval(() => {}, 1000);
+  init.signal!.addEventListener('abort', () => { clearInterval(alive); reject(init.signal!.reason); });
+});
+const quick = () => {
+  let t = 1_000_000;
+  const now = () => t;
+  return new AmazonGateway({ env, controls: ours(), now, limiter: new MemoryLimiter(now), sleep: async ms => { t += ms; }, callTimeoutMs: 30 });
+};
+const REPORT = { method: 'POST' as const, path: '/reports/2021-06-30/reports', body: {} };
+
+test('a call Amazon never answers is given up: a GET is tried again, a POST is NOT sent twice', async () => {
+  let gets = 0, posts = 0;
+  const f = fakeFetch([lwa, (url, init) => {
+    if (url.hostname !== SP) return null;
+    if (init.method === 'POST') { posts++; return silent(init); }
+    return ++gets === 1 ? silent(init) : json({ ok: 1 });
+  }]);
+  try {
+    assert.deepEqual(await quick().call('fbaInventory.getInventorySummaries', 'SP', INV, { dataset: 'fba-inventory' }), { ok: 1 });
+    assert.equal(gets, 2);
+    const err: any = await quick().call('reports.createReport', 'SP', REPORT, { dataset: 'orders-report' }).then(() => null, e => e);
+    assert.ok(err instanceof AmazonError); assert.equal(err.status, 0);
+    assert.match(err.message, /took longer than \d+ s$/);                          // the ending routes/mcf.ts looks for
+    assert.equal(posts, 1);
+  } finally { f.restore(); }
+});
+
+test('the connection breaks while the answer is read: a GET is tried again, a POST is not; a POST that never got through is', async () => {
+  const broken = () => new Response(new ReadableStream({ start(c) { c.error(new Error('socket closed')); } }), { status: 200 });
+  let n = 0;
+  const f = fakeFetch([lwa, sp(() => (++n === 1 ? broken() : json({ ok: n })))]);
+  try {
+    assert.deepEqual(await quick().call('fbaInventory.getInventorySummaries', 'SP', INV, { dataset: 'fba-inventory' }), { ok: 2 });
+    n = 0;
+    await assert.rejects(quick().call('reports.createReport', 'SP', REPORT, { dataset: 'orders-report' }), /network: socket closed/);
+    assert.equal(n, 1);
+  } finally { f.restore(); }
+  let tries = 0;
+  const g = fakeFetch([lwa, sp(() => { if (++tries === 1) throw new TypeError('fetch failed'); return json({ reportId: 'R' }); })]);
+  try { assert.deepEqual(await quick().call('reports.createReport', 'SP', REPORT, { dataset: 'orders-report' }), { reportId: 'R' }); } finally { g.restore(); }
+});
+
 test('an error is an error with Amazon\'s words, never an empty answer', async () => {
   const f = fakeFetch([lwa, sp(() => json({ errors: [{ code: 'InvalidInput', message: 'marketplaceIds is required' }] }, 400))]);
   try {

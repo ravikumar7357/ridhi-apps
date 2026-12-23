@@ -55,7 +55,11 @@ export async function awaitReports(f: CatFetchEnv, ps: Pending[], waitUntil: num
           p.id = again.id; p.error = again.error; p.throttled = again.throttled;
           if (!p.id) continue;
         }
-        const t = await withTimeout(() => collectReport(f.gw, f.brand, p.id as string, { dataset: 'listings', job: f.job }), f.callMs, `reading the ${p.name} report`);
+        // reading a report may download a big file: up to two call limits, but never past a call limit after waitUntil. Two download tries
+        // fit inside it, so a download that hangs is really tried again.
+        const limitMs = Math.max(f.callMs, Math.min(2 * f.callMs, waitUntil + f.callMs - f.now()));
+        const dl = { timeoutMs: Math.floor(limitMs * 0.42), tries: 2, waitMs: Math.min(1500, Math.floor(limitMs * 0.05)) };
+        const t = await withTimeout(() => collectReport(f.gw, f.brand, p.id as string, { dataset: 'listings', job: f.job }, dl), limitMs, `reading the ${p.name} report`);
         if (t !== null) {
           if (t.length > MAX_REPORT_CHARS) throw new Error(`the ${p.name} report is larger than ${MAX_REPORT_CHARS} characters`);
           p.text = t; p.throttled = false;

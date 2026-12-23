@@ -8,13 +8,15 @@
  * Task: { job: 'inv-catalog', brand?: 'SP'|'CPC' }  (no brand = both, one after the other). No other args are accepted.
  *
  * Per brand: what the store holds (catalogue + hand edits) -> Amazon: the listings report (SKU, ASIN, name, open date) and the FNSKU report
- * (through lib/reports.ts: reused when asked for in the last hour; not ready = come back next run, which is NOT a failure) -> catalogue
+ * (through lib/reports.ts: reused when asked for in the last hour; not ready = after both brands were tried the task asks the queue to come
+ * back in 5 minutes, so its 5 tries fall inside that hour and find the SAME report; the timer itself is a day away) -> catalogue
  * details (picture, parent, colour, size, category, brand, title) ONLY for ASINs we know nothing useful about -> rules
  * (src/jobs/inv-cat-rules.ts: a held value always wins; FNSKU is the exception) -> compare -> in 'write' only: refuse, or write.
  *
  * THE RULES (each has a test):
  *   - the listings report failing, empty, cut (a tenth of a million lines) or far smaller than what the store holds (under half of >= 20
- *     rows) = nothing is written; the old rows stay. The FNSKU report failing is NOT fatal (held FNSKUs stay), as in the old step;
+ *     rows) = nothing is written; the old rows stay. The FNSKU report failing is NOT fatal (held FNSKUs stay), as in the old step; when it
+ *     is only late, the listings are written the same way and the retry brings the fresh FNSKUs;
  *   - a listing whose catalogue details were needed but not obtained (a failed batch, the time or the speed limit used up) is NOT
  *     written this run - it would pin the listing's own name as the held title. The others are written; the next run goes on;
  *   - a failed catalogue batch makes the run report a failure (after writing what is complete); running out of time or speed is not a failure;
@@ -26,7 +28,7 @@
 import type { JobCtx, JobDef, Task } from '../lib/tasks.ts';
 import type { Brand } from '../lib/env.ts';
 import type { CatalogRow, InventoryStore } from '../lib/inventory-store.ts';
-import { ThrottledError, type AmazonGateway } from '../lib/gateway.ts';
+import { isWait, type AmazonGateway } from '../lib/gateway.ts';
 import { marketplaceId } from '../lib/amazon.ts';
 import { withTimeout } from '../lib/with-timeout.ts';
 import { awaitReports, lookupAsins, startReport, FNSKU_REPORT, LISTINGS_REPORT, type CatFetchEnv } from './inv-cat-fetch.ts';
@@ -42,7 +44,8 @@ export const CALL_TIMEOUT_MS = 60_000;
 export const STORE_TIMEOUT_MS = 120_000;
 export const REPORT_WAIT_MS = 3 * 60_000;
 export const REPORT_POLL_MS = 15_000;
-export const SHRINK_MIN_HELD = 20;                 // the "under half" check applies from this many held rows
+export const COME_BACK_MS = 5 * 60_000;            // a report not ready: the queue tries the task again after this
+export const SHRINK_MIN_HELD = 20;                // the "under half" check applies from this many held rows
 
 export interface InvCatalogDeps {
   store: InventoryStore | ((ctx: JobCtx) => InventoryStore);
@@ -98,8 +101,8 @@ export function makeInvCatalogJob(d: InvCatalogDeps): JobDef {
       const fnskuP = await startReport(f, 'FNSKU', FNSKU_REPORT);
       await awaitReports(f, [listingsP, fnskuP], Math.min(deadline - 60_000, ctx.now() + waitMs), pollMs);
       if (listingsP.error) throw new Error(`the listings report failed: ${listingsP.error}`);
-      if (listingsP.text === null) { rep.waiting = 'the listings report is not ready; it will be reused on the next run'; return rep; }
-      if (!fnskuP.error && fnskuP.text === null) { rep.waiting = 'the FNSKU report is not ready; it will be reused on the next run'; return rep; }
+      if (listingsP.text === null) { rep.waiting = 'the listings report is not ready; it is looked at again in a few minutes'; return rep; }
+      if (!fnskuP.error && fnskuP.text === null) rep.waiting = 'the FNSKU report is not ready; it is looked at again in a few minutes';   // the listings go on with the held FNSKUs
 
       const { list, dupes } = parseListings(listingsP.text);
       rep.listings = list.length; if (dupes) rep.duplicateSkus = dupes;
@@ -134,7 +137,7 @@ export function makeInvCatalogJob(d: InvCatalogDeps): JobDef {
       }
       if (look.failedBatches) rep.error = `${look.failedBatches} catalogue batch(es) failed (${look.errors[0] || 'no reason given'}); ${mode === 'write' ? 'the complete rows were written, ' : ''}${built.skipped.length} listing(s) wait for the next run`.slice(0, 300);
     } catch (e) {
-      if (e instanceof ThrottledError) throw e;       // "come back later": the queue retries the task
+      if (isWait(e)) throw e;                         // "come back later": the queue retries the task
       rep.error = msg(e);
     } finally {
       if (warnings.length) rep.warnings = warnings.slice(0, 20);
@@ -157,21 +160,23 @@ export function makeInvCatalogJob(d: InvCatalogDeps): JobDef {
         const gw = await ctx.gateway();
         const t0 = ctx.now(), deadline = t0 + budget;
         const reports: CatBrandReport[] = [];
-        let throttled: ThrottledError | null = null;
+        let retryAfterMs = 0;
         for (const b of task?.brand ? [task.brand] : [...BRANDS]) {
           try { reports.push(await brandRun(b, mode, store, gw, ctx, deadline)); }
           catch (e) {
-            if (e instanceof ThrottledError) { throttled = throttled ?? e; reports.push({ brand: b, ms: 0, error: msg(e) }); }
+            if (isWait(e)) { retryAfterMs = Math.max(retryAfterMs, e.retryAfterMs); reports.push({ brand: b, ms: 0, error: msg(e) }); }
             else throw e;
           }
         }
         const written = reports.reduce((n, r) => n + (r.wrote || 0), 0);
         const facts = { mode, brands: reports, ms: ctx.now() - t0 };
         d.log?.({ job: 'inv-catalog', ...facts });
-        const failed = reports.filter(r => r.error || r.refused);
+        if (reports.some(r => r.waiting)) retryAfterMs = Math.max(retryAfterMs, COME_BACK_MS);
+        const failed = reports.filter(r => r.error || r.refused || r.waiting);
         if (failed.length) {
-          if (throttled && failed.every(r => r.error === msg(throttled))) throw throttled;
-          throw Object.assign(new Error(failed.map(r => `${r.brand}: ${r.error || 'refused to write: ' + r.refused}`).join(' · ').slice(0, 480)), { details: facts });
+          // one brand's real failure does not take the retry away from the other brand's "come back later"
+          throw Object.assign(new Error(failed.map(r => `${r.brand}: ${r.error || (r.refused ? 'refused to write: ' + r.refused : r.waiting)}`).join(' · ').slice(0, 480)),
+            { details: facts }, retryAfterMs > 0 ? { retryAfterMs } : {});
         }
         return { rows: written, details: facts };
       } finally { busy = false; }

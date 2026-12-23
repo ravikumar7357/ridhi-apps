@@ -366,8 +366,14 @@ export function implausible(newN: number, currentN: number | null, force = false
 
 /* ---------- dry mode: compare with what ERP data holds ---------- */
 export interface RowDiff { sku: string; fields: string[] }
-export interface SnapshotDiff { newRows: number; storedRows: number; same: number; changed: number; onlyNewCount: number; onlyStoredCount: number; onlyNew: string[]; onlyStored: string[]; byField: Record<string, number>; samples: RowDiff[] }
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+export interface SnapshotDiff { newRows: number; storedRows: number; same: number; changed: number; onlyNewCount: number; onlyStoredCount: number; onlyNew: string[]; onlyStored: string[]; byField: Record<string, number>; decisions: Record<string, number>; samples: RowDiff[] }
+/** The fields people act on: the report always says on how many rows each differs, 0 included, even when they are not among the 15 most frequent. */
+export const DECISION_FIELDS = ['stopped', 'airExcluded', 'airReq', 'seaReq', 'decision'] as const;
+/** The database (jsonb) gives an object's keys back in its own order, so `rec` and `inflow` read as different on EVERY row until 23 Dec. The
+ *  order of keys means nothing here; the order inside a list does. */
+const sorted = (v: any): any => (Array.isArray(v) ? v.map(sorted)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v);
+const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
 /** Row by row, matched on SKU (the n-th row of a repeated SKU with the n-th stored one). Time-dependent figures (days, projections)
  *  differ a little from a copy built hours ago: that is why the report names the FIELDS that differ, most frequent first. */
@@ -390,5 +396,23 @@ export function diffRows(next: readonly Row[], stored: readonly Row[], sampleMax
   }
   const onlyStored = [...sMap.keys()].filter(k => !used.has(k)).map(k => k.replace(/#\d+$/, ''));
   return { newRows: next.length, storedRows: stored.length, same: sameN, changed, onlyNewCount: onlyNew.length, onlyStoredCount: onlyStored.length, onlyNew: onlyNew.slice(0, listMax), onlyStored: onlyStored.slice(0, listMax),
-    byField: Object.fromEntries(Object.entries(byField).sort((a, b) => b[1] - a[1]).slice(0, 15)), samples };
+    byField: Object.fromEntries(Object.entries(byField).sort((a, b) => b[1] - a[1]).slice(0, 15)),
+    decisions: Object.fromEntries(DECISION_FIELDS.map(f => [f, byField[f] || 0])), samples };
+}
+
+/** The two lists of the header (repl/<B>). catalogSkus as a set: its order comes from the catalogue's and means nothing. recCols in order. */
+export interface HeaderLists { recCols?: readonly string[]; catalogSkus?: readonly string[] }
+export interface HeaderDiff {
+  catalogSkus: { newCount: number; storedCount: number; onlyNewCount: number; onlyStoredCount: number; onlyNew: string[]; onlyStored: string[] };
+  /** both lists are given only when they differ */
+  recCols: { equal: boolean; new?: string[]; stored?: string[] };
+}
+export function diffHeaders(next: HeaderLists, stored: HeaderLists | null, sampleMax = 10): HeaderDiff {
+  const a = new Set(next.catalogSkus ?? []), b = new Set(stored?.catalogSkus ?? []);
+  const onlyNew = [...a].filter(s => !b.has(s)), onlyStored = [...b].filter(s => !a.has(s));
+  const ra = [...(next.recCols ?? [])], rb = [...(stored?.recCols ?? [])], equal = same(ra, rb);
+  return {
+    catalogSkus: { newCount: a.size, storedCount: b.size, onlyNewCount: onlyNew.length, onlyStoredCount: onlyStored.length, onlyNew: onlyNew.slice(0, sampleMax), onlyStored: onlyStored.slice(0, sampleMax) },
+    recCols: equal ? { equal } : { equal, new: ra, stored: rb },
+  };
 }

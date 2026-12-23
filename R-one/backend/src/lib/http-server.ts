@@ -59,17 +59,29 @@ function send(res: ServerResponse, a: Answer): void {
 
 class TooLarge extends Error {}
 
+const DRAIN_MAX = 5_000_000;   // a too-large body is read to its end (kept nowhere) only up to here; nginx lets no more through
+const DRAIN_MS = 10_000;       // …and only this long
+
+/** The body as text; TooLarge when it is over `max`. A sender still sending does not read our answer, so the rest of a
+ *  too-large body is taken in and dropped first, within the two limits above. Past them we answer at once and the
+ *  connection is closed after the answer (see the handler's catch). */
 function readBody(req: IncomingMessage, max = MAX_BODY): Promise<string> {
   return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let size = 0;
+    const declared = Number(req.headers['content-length']);
+    if (declared > DRAIN_MAX) { reject(new TooLarge()); return; }
+    let chunks: Buffer[] = [], size = 0, over = false;
+    let timer: NodeJS.Timeout | undefined;
+    const refuse = () => { clearTimeout(timer); reject(new TooLarge()); };
+    const tooLarge = () => { over = true; chunks = []; timer = setTimeout(() => { req.pause(); refuse(); }, DRAIN_MS); };
+    if (declared > max) tooLarge();
     req.on('data', (c: Buffer) => {
       size += c.length;
-      if (size > max) { reject(new TooLarge()); req.destroy(); return; }
-      chunks.push(c);
+      if (!over && size > max) tooLarge();
+      if (!over) { chunks.push(c); return; }
+      if (size > DRAIN_MAX) { req.pause(); refuse(); }
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
+    req.on('end', () => { if (over) refuse(); else resolve(Buffer.concat(chunks).toString('utf8')); });
+    req.on('error', e => { clearTimeout(timer); reject(e); });
   });
 }
 
@@ -93,7 +105,7 @@ export async function orderLinesRead(d: ServerDeps, method: string, raw: string)
     d.log?.({ read: 'order-lines', who: email, ok: out.ok, total: (out as any).total, ms: Date.now() - t0 });
     return out;
   } catch (e) {
-    const full = String((e as Error)?.message || e).slice(0, 500), shown = publicError(full);
+    const full = String((e as Error)?.message || e).slice(0, 500), shown = publicError(full, 'read');
     d.log?.({ read: 'order-lines', who: email, ok: false, error: full, ref: shown.ref });
     return { ok: false, error: shown.error };
   }
@@ -120,7 +132,7 @@ export async function screenRead(d: ServerDeps, name: string, method: string, ra
     d.log?.({ read: name, who: email, ok: out.ok, total: (out as any).total, ms: Date.now() - t0 });
     return out;
   } catch (e) {
-    const full = String((e as Error)?.message || e).slice(0, 500), shown = publicError(full);
+    const full = String((e as Error)?.message || e).slice(0, 500), shown = publicError(full, 'read');
     d.log?.({ read: name, who: email, ok: false, error: full, ref: shown.ref });
     return { ok: false, error: shown.error };
   }
@@ -212,7 +224,9 @@ export function requestHandler(d: ServerDeps) {
       send(res, await handle(deps, req.method || 'GET', query, raw));
     } catch (e) {
       const big = e instanceof TooLarge;
-      if (!res.headersSent) send(res, { status: 200, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, error: big ? 'Body too large.' : 'Server error.' }) });
+      // part of a too-large body was left unread: Node closes the connection once this answer is out
+      const headers = big && !req.complete ? { ...JSON_HEADERS, Connection: 'close' } : JSON_HEADERS;
+      if (!res.headersSent) send(res, { status: 200, headers, body: JSON.stringify({ ok: false, error: big ? 'Body too large.' : 'Server error.' }) });
     }
   };
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LocalQueue, everyMs, startTimers } from '../src/lib/local-queue.ts';
+import { LocalQueue, dailyAt, everyMs, nextDaily, startTimers } from '../src/lib/local-queue.ts';
 import type { Task, TaskResult } from '../src/lib/tasks.ts';
 
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r)); };
@@ -64,16 +64,124 @@ test('everyMs reads "every N minutes/hours" and nothing else', () => {
   assert.equal(everyMs('every day'), null);
 });
 
-test('timers: each starts on its own interval, runs once at start when asked, and a cron one is named and skipped', () => {
+test('timers: each starts on its own interval, runs once at start when asked, and a cron that is not plain daily is named and skipped', () => {
   const intervals: number[] = []; const queued: Task[] = []; const lines: object[] = [];
   const started = startTimers([
     { name: 'heartbeat', schedule: 'every 30 minutes', tasks: () => [{ job: 'heartbeat' }] },
     { name: 'orders', schedule: 'every 10 minutes', tasks: () => [{ job: 'orders', brand: 'SP' }, { job: 'orders', brand: 'CPC' }] },
-    { name: 'nightly', schedule: '0 5 * * *', tasks: () => [{ job: 'nightly' }] },
+    { name: 'mondays', schedule: '0 5 * * 1', tasks: () => [{ job: 'mondays' }] },
   ], t => queued.push(t), { runAtStart: true, setEvery: (_fn, ms) => { intervals.push(ms); }, log: l => lines.push(l) });
   assert.deepEqual(started, ['heartbeat', 'orders']);
   assert.deepEqual(intervals, [1_800_000, 600_000]);
   assert.deepEqual(queued.map(t => t.job + (t.brand ? ':' + t.brand : '')), ['heartbeat', 'orders:SP', 'orders:CPC']);
   assert.equal(lines.length, 1);
-  assert.match(JSON.stringify(lines[0]), /nightly/);
+  assert.match(JSON.stringify(lines[0]), /mondays/);
+});
+
+test('dailyAt reads a plain daily cron and nothing else', () => {
+  assert.equal(dailyAt('30 2 * * *'), 150 * 60_000);
+  assert.equal(dailyAt(' 0 0 * * * '), 0);
+  assert.equal(dailyAt('59 23 * * *'), 1439 * 60_000);
+  for (const s of ['60 2 * * *', '0 24 * * *', '*/10 * * * *', '0 */3 * * *', '30 2 * * 1', '30 2 1 * *', 'every 30 minutes', '']) assert.equal(dailyAt(s), null, s);
+});
+
+test('nextDaily counts in India time, and is always in the future', () => {
+  const at = dailyAt('30 2 * * *')!;                 // 02:30 India = 21:00 UTC the day before
+  assert.equal(nextDaily(at, Date.parse('2026-12-23T10:00:00Z')), Date.parse('2026-12-23T21:00:00Z'));
+  assert.equal(nextDaily(at, Date.parse('2026-12-23T20:59:59Z')), Date.parse('2026-12-23T21:00:00Z'));
+  assert.equal(nextDaily(at, Date.parse('2026-12-23T21:00:00Z')), Date.parse('2026-12-24T21:00:00Z'));
+});
+
+/** a daily timer on a clock the test moves; fire() runs the waiting timeout */
+function daily(runAtStart: boolean, start: string) {
+  const w = { now: Date.parse(start), waits: [] as number[], queued: [] as string[], cancels: [] as (() => void)[], fn: () => {} };
+  const started = startTimers([{ name: 'sku', schedule: '30 2 * * *', tasks: () => [{ job: 'shopify-sku-sales' }] }], t => w.queued.push(t.job), {
+    runAtStart, now: () => w.now, setOnce: (fn, ms) => { w.waits.push(ms); w.fn = fn; }, onStarted: c => w.cancels.push(c),
+  });
+  return { w, started };
+}
+
+test('a daily timer is started, runs once at start when asked, then once a day at its India time', () => {
+  const { w, started } = daily(true, '2026-12-23T20:00:00Z');
+  assert.deepEqual(started, ['sku']);
+  assert.equal(w.queued.length, 1);                   // at start
+  assert.deepEqual(w.waits, [3_600_000]);
+  w.now = Date.parse('2026-12-23T21:00:00Z') - 3;     // Node may wake a few ms early: still one run, and the next is tomorrow's
+  w.fn();
+  assert.equal(w.queued.length, 2);
+  assert.equal(w.waits[1], 86_400_000 + 3);
+  w.now = Date.parse('2026-12-27T00:00:00Z');         // slept through some days: one run, not one per missed day
+  w.fn();
+  assert.equal(w.queued.length, 3);
+  assert.equal(w.waits[2], 21 * 3_600_000);
+});
+
+test('a daily timer woken long before its time waits again, and does not run after it is stopped', () => {
+  const { w } = daily(false, '2026-12-23T20:00:00Z');
+  w.now = Date.parse('2026-12-23T20:30:00Z');
+  w.fn();
+  assert.deepEqual(w.queued, []);
+  assert.deepEqual(w.waits, [3_600_000, 1_800_000]);
+  assert.equal(w.cancels.length, 1);
+  w.cancels[0]();
+  w.now = Date.parse('2026-12-23T21:00:00Z');
+  w.fn();
+  assert.deepEqual(w.queued, []);
+});
+
+test('onFailed is told about a failed task with its error, also when the tries run out; a retry or a good run is not reported', async () => {
+  const told: string[] = [];
+  const q = new LocalQueue(async (t) => {
+    if (t.job === 'boom') throw new Error('bug');
+    if (t.job === 'slow') return res(t.job, 'retry', { error: 'Amazon said wait' });
+    return res(t.job, 'done');
+  }, { maxAttempts: 3, setTimer: fn => { fn(); }, onFailed: r => { told.push(`${r.job}: ${r.error}`); throw new Error('the alert broke'); } });
+  q.enqueue({ job: 'good' }); q.enqueue({ job: 'boom' }); q.enqueue({ job: 'slow' });
+  await settle();
+  assert.deepEqual(told.sort(), ['boom: bug', 'slow: Amazon said wait']);
+  assert.deepEqual(q.stats(), { pending: 0, running: 0, done: 1, failed: 2, retried: 2 });
+});
+
+test('stop: running tasks may end, waiting and retrying ones are dropped, and nothing new is taken', async () => {
+  let release = () => {}; const ran: string[] = []; let retryFn = () => {};
+  const q = new LocalQueue(async (t) => {
+    ran.push(t.job);
+    if (t.job === 'again') return res(t.job, 'retry');
+    await new Promise<void>(r => { release = r; });
+    return res(t.job, 'done');
+  }, { concurrency: 1, setTimer: fn => { retryFn = fn; } });
+  q.enqueue({ job: 'again' });
+  await settle();                                     // now held for another try
+  q.enqueue({ job: 'long' }); q.enqueue({ job: 'waiting' });
+  await settle();
+  const stopping = q.stop(5_000);
+  q.enqueue({ job: 'late' });
+  retryFn();                                          // the retry wait ends after the stop: it must not come back
+  release();
+  const out = await stopping;
+  assert.equal(out.finished, true);
+  assert.deepEqual(out.running, []);
+  assert.deepEqual(out.dropped.map(t => t.job).sort(), ['again', 'late', 'waiting']);
+  assert.deepEqual(ran, ['again', 'long']);
+  assert.equal(q.stats().done, 1);
+});
+
+test('stop: a task that does not end in time is answered as still running; an idle queue stops at once', async () => {
+  const q = new LocalQueue(() => new Promise(() => {}));
+  const task: Task = { job: 'repl-snap', brand: 'SP' };
+  q.enqueue(task);
+  const out = await q.stop(10);
+  assert.equal(out.finished, false);
+  assert.equal(out.running[0], task);                 // the same object, so its start time can be looked up
+  assert.deepEqual(await new LocalQueue(async t => res(t.job, 'done')).stop(60_000), { finished: true, running: [], dropped: [] });
+});
+
+test('stop: a task that asks for another try while the queue is stopping is dropped, not held', async () => {
+  let release = () => {}, timers = 0;
+  const q = new LocalQueue(async (t) => { await new Promise<void>(r => { release = r; }); return res(t.job, 'retry'); }, { setTimer: () => { timers++; } });
+  q.enqueue({ job: 'orders' });
+  const stopping = q.stop(5_000);
+  release();
+  assert.deepEqual((await stopping).dropped, [{ job: 'orders' }]);
+  assert.equal(timers, 0);
 });

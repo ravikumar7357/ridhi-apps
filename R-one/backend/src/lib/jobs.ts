@@ -18,6 +18,12 @@ export function keepOldIfEmpty<T>(rows: T[] | null | undefined, what: string): T
  *  queue can try the task again instead of dropping it. Any other failure waits for the job's next timer. */
 export interface JobResult { job: string; ok: boolean; rows: number; ms: number; error?: string; retryAfterMs?: number }
 
+function isPlainObject(x: unknown): boolean {
+  if (!x || typeof x !== 'object') return false;
+  const p: unknown = Object.getPrototypeOf(x);
+  return p === Object.prototype || p === null;
+}
+
 export async function runJob(db: DbLike, job: string, work: () => Promise<number | { rows: number; details?: unknown }>,
   now: () => number = Date.now): Promise<JobResult> {
   const t0 = now();
@@ -31,6 +37,9 @@ export async function runJob(db: DbLike, job: string, work: () => Promise<number
     error = String((e as Error)?.message || e).slice(0, 500);
     const wait = Number((e as { retryAfterMs?: unknown })?.retryAfterMs);
     if (wait > 0) retryAfterMs = wait;
+    // a job may hang its report on the error (what each brand did); only a plain object is kept, never text or a class of some library
+    const facts = (e as { details?: unknown })?.details;
+    if (isPlainObject(facts)) details = facts;
   }
   const ms = now() - t0;
   try {

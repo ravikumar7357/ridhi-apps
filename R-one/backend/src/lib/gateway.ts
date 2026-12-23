@@ -5,7 +5,8 @@
  *   2. speed      wait for a token under Amazon's limit for this kind of call, times our share (amazon-limits.ts,
  *                 limiter.ts). A long wait is not slept through: the call is put off (ThrottledError) and the job
  *                 comes back on its next run.
- *   3. send       with the brand's login.
+ *   3. send       with the brand's login; a try is given up after 30 s, the reading of the answer included. A GET is then
+ *                 tried again; a POST is not, because Amazon may have accepted it.
  *   4. listen     429 → wait as long as Amazon's Retry-After says (or its rate header, or a doubling wait), then try
  *                 again; a long wait is put off the same way. 5xx → a short wait and try again. Other errors are
  *                 thrown with Amazon's words. An error is NEVER turned into an empty answer.
@@ -24,6 +25,13 @@ export class NotOwnerError extends Error {
 export class PausedError extends Error {
   constructor(what: string) { super(`Not fetched: ${what} is paused.`); }
 }
+/** Paused only because the switches could not be read: nothing was asked and nobody chose it, so the queue tries again (retryAfterMs). */
+export class SwitchesUnreadError extends PausedError {
+  retryAfterMs = 2 * 60_000;
+  constructor() { super('everything'); this.message = 'Not fetched: everything counts as paused, because the switches (backend.controls) could not be read.'; }
+}
+/** "Come back later": a job hands the wait (retryAfterMs) on, so that the queue tries the task again. */
+export const isWait = (e: unknown): e is ThrottledError | SwitchesUnreadError => e instanceof ThrottledError || e instanceof SwitchesUnreadError;
 /** Amazon (or our own limit) says wait. Nothing was lost: come back after retryAfterMs. */
 export class ThrottledError extends Error {
   retryAfterMs: number;
@@ -57,7 +65,18 @@ export interface CallCtx {
   dataset: Dataset;
   /** The job making the call, for its pause switch. */
   job?: string;
+  /** This read is only COMPARED with what the owner has; nothing is stored from it. Lets the calls in COMPARE_READS through while the
+   *  dataset belongs to Apps Script. For any other call it changes nothing. The pause switches and the speed limit hold as always. */
+  compareOnly?: true;
 }
+
+/** The only calls a dry run may make on a dataset this backend does not own (23 Dec: without them the stock could never be proven before
+ *  the switch-over). Plain reads that change nothing at Amazon. Adding one doubles that read for as long as both systems run: ask first. */
+const COMPARE_READS: Partial<Record<Dataset, readonly Op[]>> = {
+  'fba-inventory': ['fbaInventory.getInventorySummaries', 'awd.listInventory'],
+};
+const mayCompare = (op: Op, req: Req, ctx: CallCtx): boolean =>
+  ctx.compareOnly === true && (req.method ?? 'GET') === 'GET' && req.body === undefined && !!COMPARE_READS[ctx.dataset]?.includes(op);
 
 /** How one Amazon API is reached: its address and login headers for a brand. */
 export type Transport = (brand: Brand) => Promise<{ host: string; headers: Record<string, string> }>;
@@ -72,7 +91,11 @@ export interface GatewayDeps {
   /** Waits longer than this are put off instead of slept through (a function must not sit idle for minutes). */
   maxInlineWaitMs?: number;
   maxTries?: number;
+  /** One try, from sending to the last byte of the answer (default 30 s). */
+  callTimeoutMs?: number;
 }
+
+export const CALL_TIMEOUT_MS = 30_000;
 
 type Outcome = 'ok' | 'throttled' | 'error' | 'deferred' | 'refused';
 
@@ -82,6 +105,7 @@ export class AmazonGateway {
   private sleep: (ms: number) => Promise<void>;
   private maxInline: number;
   private maxTries: number;
+  private callTimeoutMs: number;
   private counts = new Map<string, number>();
 
   constructor(deps: GatewayDeps) {
@@ -90,6 +114,7 @@ export class AmazonGateway {
     this.sleep = deps.sleep || (ms => new Promise(r => setTimeout(r, ms)));
     this.maxInline = deps.maxInlineWaitMs ?? 20_000;
     this.maxTries = deps.maxTries ?? 4;
+    this.callTimeoutMs = deps.callTimeoutMs ?? CALL_TIMEOUT_MS;
   }
 
   private count(brand: Brand, op: Op, outcome: Outcome) {
@@ -119,10 +144,11 @@ export class AmazonGateway {
     const c = this.d.controls;
 
     // 1. switches
+    if (c.unreadable) { this.count(brand, op, 'refused'); throw new SwitchesUnreadError(); }
     if (c.pausedAll) { this.count(brand, op, 'refused'); throw new PausedError('all Amazon calls'); }
     if (ctx.job && c.paused(ctx.job)) { this.count(brand, op, 'refused'); throw new PausedError(`the job "${ctx.job}"`); }
     const owner = c.owner(ctx.dataset);
-    if (owner !== 'backend') { this.count(brand, op, 'refused'); throw new NotOwnerError(ctx.dataset, owner); }
+    if (owner !== 'backend' && !mayCompare(op, req, ctx)) { this.count(brand, op, 'refused'); throw new NotOwnerError(ctx.dataset, owner); }
 
     const lim = effective(op, c.share);
     const key = `${brand}:${op}`;
@@ -141,16 +167,25 @@ export class AmazonGateway {
       const t = await this.transport(spec.api, brand);
       const url = new URL(t.host + req.path);
       for (const [k, v] of Object.entries(req.query || {})) if (v !== undefined && v !== '') url.searchParams.set(k, String(v));
-      let r: Response;
+      const method = req.method || 'GET';
+      const signal = AbortSignal.timeout(this.callTimeoutMs);                // one limit for the whole try, the reading of the answer included
+      let r: Response, text = '', answered = false;
       try {
-        r = await fetch(url, {
-          method: req.method || 'GET',
+        const res = await fetch(url, {
+          method,
           headers: { ...t.headers, ...(req.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(req.headers || {}) },
           body: req.body !== undefined ? JSON.stringify(req.body) : undefined,
+          signal,
         });
+        r = res; answered = true;
+        text = await res.text().catch(e => { if (res.ok) throw e; return ''; });      // an error answer is known by its status, with or without its words
       } catch (e) {
         this.count(brand, op, 'error');
-        if (attempt + 1 >= this.maxTries) throw new AmazonError(op, 0, 'network: ' + String((e as Error)?.message || e));
+        const late = signal.aborted;
+        // After a timeout, or once Amazon had begun to answer, a POST may already have been accepted: only a GET is sent again then.
+        const again = method === 'GET' || (!late && !answered);
+        // routes/mcf.ts knows a time-out by the ending "took longer than N s": keep it
+        if (!again || attempt + 1 >= this.maxTries) throw new AmazonError(op, 0, late ? `Amazon's answer took longer than ${Math.round(this.callTimeoutMs / 1000)} s` : 'network: ' + String((e as Error)?.message || e));
         await this.sleep(1500 * (attempt + 1));
         continue;
       }
@@ -162,19 +197,16 @@ export class AmazonGateway {
         const hinted = Number(r.headers.get('x-amzn-ratelimit-limit'));
         const backoff = ra > 0 ? ra * 1000
           : (hinted > 0 ? 1000 / hinted : Math.min(60_000, 1000 / lim.rate)) * 2 ** attempt;
-        await r.text().catch(() => '');
         if (backoff > this.maxInline || attempt + 1 >= this.maxTries) throw new ThrottledError(op, backoff, 'amazon');
         await this.sleep(backoff);
         continue;
       }
       if (r.status >= 500) {
         this.count(brand, op, 'error');
-        const body = await r.text().catch(() => '');
-        if (attempt + 1 >= this.maxTries) throw new AmazonError(op, r.status, body);
+        if (attempt + 1 >= this.maxTries) throw new AmazonError(op, r.status, text);
         await this.sleep(1500 * (attempt + 1));
         continue;
       }
-      const text = await r.text();
       if (!r.ok) { this.count(brand, op, 'error'); throw new AmazonError(op, r.status, text); }
 
       // 5. count

@@ -21,9 +21,9 @@ export interface Breakdown { orders: number; gross: number; discounts: number; r
 const empty = (): Breakdown => ({ orders: 0, gross: 0, discounts: 0, returns: 0, shipping: 0, taxes: 0 });
 const n = (v: unknown) => Number(v) || 0;
 
-/** Every order updated from `fromMs` on, with what the breakdown needs (all pages). With `strict`, refuses to return a
- * partial list: if more pages remain after `maxPages` it throws, so a backfill is never written from half the orders. */
-export async function ordersUpdatedSince(store: string, token: string, fromMs: number, maxPages = 200, strict = false): Promise<any[]> {
+/** Every order updated from `fromMs` on, with what the breakdown needs (all pages). Never a partial list:
+ * if more pages remain after `maxPages` it throws, so a day is never written from half the orders. */
+export async function ordersUpdatedSince(store: string, token: string, fromMs: number, maxPages = 200): Promise<any[]> {
   const fields = 'id,created_at,cancelled_at,financial_status,test,line_items,total_discounts,total_tax,shipping_lines,refunds';
   let url = `https://${storeHost(store)}/admin/api/${SHOP_API_VERSION}/orders.json?status=any&limit=250&fields=${fields}&updated_at_min=${encodeURIComponent(new Date(fromMs).toISOString())}`;
   const out: any[] = [];
@@ -34,7 +34,7 @@ export async function ordersUpdatedSince(store: string, token: string, fromMs: n
     const m = String(r.headers.get('link') || '').match(/<([^>]+)>;\s*rel="next"/);
     url = m ? m[1] : '';
   }
-  if (strict && url) throw new Error(`Shopify orders: more than ${maxPages} pages (${out.length} orders read) — refusing a partial list`);
+  if (url) throw new Error(`Shopify orders: more than ${maxPages} pages (${out.length} orders read) — refusing a partial list`);
   return out;
 }
 

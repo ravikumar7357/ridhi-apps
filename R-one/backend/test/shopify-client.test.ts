@@ -79,7 +79,7 @@ test('a good call: right URL, token only in the header, JSON, link and date back
 
 test('a version can be set, a bad one is ignored', async () => {
   const urls: string[] = [];
-  const f = (async (u: any) => { urls.push(String(u)); return R(200, {}, ''); }) as any;
+  const f = (async (u: any) => { urls.push(String(u)); return R(200, {}, '{}'); }) as any;
   await createShopifyClient({ env: n => (n === 'SHOPIFY_API_VERSION' ? '2025-01' : env(n)), fetch: f }).get('SP', '/x.json');
   await createShopifyClient({ env: n => (n === 'SHOPIFY_API_VERSION' ? 'latest' : env(n)), fetch: f }).get('SP', '/x.json');
   assert.match(urls[0], /\/api\/2025-01\//); assert.match(urls[1], /\/api\/2024-10\//);
@@ -122,7 +122,14 @@ test('401/403 stop at once; other errors carry a scrubbed excerpt; never the tok
 test('bad answers: not JSON, not an object, too long', async () => {
   const mk = (text: string, max?: number) => createShopifyClient({ env, maxBodyChars: max, fetch: (async () => R(200, {}, text)) as any }).get('SP', '/a.json');
   await fails(mk('<html>'), 'body'); await fails(mk('[1]'), 'body'); await fails(mk('null'), 'body'); await fails(mk('{"a":"' + 'x'.repeat(50) + '"}', 20), 'body');
-  assert.deepEqual((await mk('')).json, {});                                         // an empty answer is {} as before
+});
+
+test('an empty answer is asked for again and then an error: as {} it would read like a last page with nothing on it', async () => {
+  const s = noSleep();
+  let n = 0;
+  const once = createShopifyClient({ env, sleep: s.sleep, fetch: (async () => R(200, {}, ++n === 1 ? '' : '{"orders":[1]}')) as any });
+  assert.deepEqual((await once.get('SP', '/a.json')).json, { orders: [1] });
+  await fails(createShopifyClient({ env, sleep: s.sleep, tries: 2, fetch: (async () => R(200, {}, ' ')) as any }).get('SP', '/a.json'), 'body');
 });
 
 test('settings missing or wrong: config error naming the store, no call made', async () => {

@@ -89,6 +89,26 @@ test('collect: ready gives the document\'s text, unzipped when Amazon zipped it'
   try { assert.equal(await collectReport(gateway(), 'SP', 'R1', CTX), 'sku\tqty\nA\t5\n'); } finally { f.restore(); }
 });
 
+test('collect: a download that hangs, breaks or meets a 503 is tried again a few times; a 403 is not; the file is whole or an error', async () => {
+  const done = amazon([], { processingStatus: 'DONE', reportDocumentId: 'D1' });
+  const run = async (file: (n: number, init: RequestInit) => Response | Promise<Response>) => {
+    let n = 0;
+    const f = fakeFetch([lwa, (url, init) => (url.hostname === 'files.amazon.test' ? file(++n, init) : done.route(url, init))]);
+    try {
+      const out = await collectReport(gateway(), 'SP', 'R1', CTX, { timeoutMs: 30, waitMs: 1 }).then(text => ({ text, error: '' }), e => ({ text: null, error: String(e.message) }));
+      return { ...out, n };
+    } finally { f.restore(); }
+  };
+  // AbortSignal.timeout does not keep Node alive, so a timer does
+  const hang = (init: RequestInit) => new Promise<Response>((_, reject) => { const alive = setInterval(() => {}, 1000); init.signal!.addEventListener('abort', () => { clearInterval(alive); reject(init.signal!.reason); }); });
+  const cut = () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('sku\tq')); c.error(new Error('socket closed')); } }));
+  assert.deepEqual(await run((n, init) => (n === 1 ? hang(init) : new Response('whole'))), { text: 'whole', error: '', n: 2 });
+  assert.deepEqual(await run(n => (n === 1 ? cut() : n === 2 ? new Response('busy', { status: 503 }) : new Response('whole'))), { text: 'whole', error: '', n: 3 });
+  const never = await run((_n, init) => hang(init));
+  assert.equal(never.n, 3); assert.match(never.error, /Downloading report R1: took longer than/);
+  assert.deepEqual(await run(() => new Response('expired', { status: 403 })), { text: null, error: 'Downloading report R1: 403', n: 1 });
+});
+
 test('collect: a report Amazon failed or cancelled is an error, never "no rows"', async () => {
   const f1 = fakeFetch([lwa, amazon([], { processingStatus: 'FATAL' }).route]);
   try { await assert.rejects(collectReport(gateway(), 'SP', 'R1', CTX), /failed report R1/); } finally { f1.restore(); }

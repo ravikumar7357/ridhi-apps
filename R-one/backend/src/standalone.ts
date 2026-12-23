@@ -25,7 +25,7 @@ import { DbLimiter } from './lib/limiter.ts';
 import { loadControls } from './lib/controls.ts';
 import { runTask, type Task } from './lib/tasks.ts';
 import { PgQueue } from './lib/pg-queue.ts';
-import { LocalQueue, startTimers } from './lib/local-queue.ts';
+import { LocalQueue, startTimers, type StopResult } from './lib/local-queue.ts';
 import { startServer } from './lib/http-server.ts';
 import { verifyFirebaseIdToken, parseAllowDomains } from './lib/firebase-token.ts';
 import { ROUTES } from './routes/index.ts';
@@ -77,7 +77,8 @@ import { FinishedGoodsService, finishedGoodsSources } from './erp/reads/finished
 import { QualityControlService, qualityControlPaths } from './erp/reads/quality-control.ts';
 import { SalesOrdersService, salesOrdersSources } from './erp/reads/sales-orders.ts';
 import { ReserveService, reserveSources } from './erp/reads/reserve.ts';
-import { makeAlerter, isHealthy } from './lib/alerts.ts';
+import { makeAlerter, makeDbWatch, alertsOn, alertJobFailed, isHealthy } from './lib/alerts.ts';
+import { shutdown, shutdownMs, onStopSignals, makeStartGate, RunningTasks, type StoppableServer } from './lib/shutdown.ts';
 import { SupabaseDocSink, SupabaseDocSource } from './lib/doc-sink.ts';
 import { makeShopifyCacheJob, cacheMode } from './jobs/shopify-cache-job.ts';
 import { makeShopifySkuSalesJob, skuMode, SKU_COLL } from './jobs/shopify-sku-sales.ts';
@@ -88,6 +89,8 @@ import { makeInvOrdersJob, invOrdersMode, histTasks, HIST_TIMER_SCHEDULE } from 
 import { makeInvShipmentsJob, invMode } from './jobs/inv-shipments.ts';
 import { makeInvCatalogJob, catMode } from './jobs/inv-catalog.ts';
 import { makeInvStockJob, invStockMode } from './jobs/inv-stock.ts';
+import { DryStock } from './jobs/dry-stock.ts';
+import { replSnapMode } from './jobs/repl-snap-job.ts';
 import { META_COLL, DAYS_COLL } from './jobs/shopify-cache-rules.ts';
 import { wireInventoryPieces } from './jobs/inventory-wiring.ts';
 import { withJobDefaults } from './lib/job-defaults.ts';
@@ -107,23 +110,36 @@ const unverifiedSeen = new Map<string, number>();   // sign-ins with an unverifi
 const pgdb = pgFromEnv(env);   // direct database link for all-or-nothing saves (DATABASE_URL in .env)
 // optional TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID: alerts go to Telegram; without them they are only logged
 const sendAlert = makeAlerter({ env, log });
+const alerts = alertsOn(env);
+if (!alerts) log({ warn: 'ALERTS REACH NOBODY: TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are not both set, so a failed job or a dead database link is only a line in this log' });
+
+/* A CLEAN STOP (lib/shutdown.ts), in place before the queue starts: SIGTERM / SIGINT let open requests and running tasks end for a few
+ * seconds, record the jobs that are cut, then exit. The server and the queue are filled in below, when they exist. */
+const runningTasks = new RunningTasks();
+const cancelTimers: (() => void)[] = [];
+let stopServer: StoppableServer | undefined;
+let stopQueue: { stop(waitMs: number): Promise<StopResult> } | undefined;
+const exit = (code: number) => { process.exit(code); };
+const startGate = makeStartGate();   // a stop during startup: nothing new is started after it
+onStopSignals(() => { startGate.close(); return shutdown({
+  totalMs: shutdownMs(env('SHUTDOWN_SECONDS')),
+  stopTimers: () => { for (const cancel of cancelTimers) cancel(); },
+  server: () => stopServer,
+  queue: () => stopQueue,
+  startedAt: t => runningTasks.startedAt(t),
+  logRun: r => db.logRun(r),
+  closeDb: async () => { await pgdb?.close(); },
+  exit, log,
+}); }, { on: (signal, fn) => process.on(signal, fn), exit, log });
+
 // public health shows only ok + ms; the error text goes to the log
-let dbCheck: { ok: boolean; ms?: number } = { ok: false };
-let dbLastOkAt: number | null = null;
-let dbWasOk: boolean | null = null;
-const checkDb = async () => {
-  if (!pgdb) return;
-  let r: { ok: boolean; ms: number; error?: string };
-  try { r = await pgdb.ping(); } catch (e) { r = { ok: false, ms: 0, error: String((e as Error)?.message || e) }; }
-  dbCheck = { ok: r.ok, ms: r.ms };
-  if (r.ok) dbLastOkAt = Date.now();
-  else log({ warn: 'database ping failed', error: String(r.error || '').slice(0, 200) });
-  if (dbWasOk === true && !r.ok) void sendAlert('R-one backend: database link is failing');
-  if (dbWasOk === false && r.ok) void sendAlert('R-one backend: database link recovered');
-  dbWasOk = r.ok;
-};
-await checkDb();
-setInterval(checkDb, 60_000).unref();
+const dbWatch = pgdb ? makeDbWatch({ ping: () => pgdb.ping(), alert: text => sendAlert(text), log }) : null;
+if (dbWatch) {
+  await dbWatch.check();
+  const dbTimer = setInterval(() => { void dbWatch.check(); }, 60_000);
+  dbTimer.unref();
+  cancelTimers.push(() => clearInterval(dbTimer));
+}
 const gateway = async () => new AmazonGateway({ env, limiter: new DbLimiter(db), controls: await loadControls(db) });
 const projectId = env('FIREBASE_PROJECT_ID') || 'price-research-48ff3';
 const startedAt = new Date().toISOString();
@@ -300,7 +316,7 @@ if ((cacheJobMode !== 'off' || skuJobMode !== 'off') && !timersOff) {
   }
   if (skuJobMode !== 'off') {
     jobs['shopify-sku-sales'] = makeShopifySkuSalesJob({ mode: skuJobMode, source, log, sink: new SupabaseDocSink(coreDb, { allowed: [SKU_COLL] }) });
-    timerList.push({ name: 'shopifyskusales', schedule: '30 2 * * *', tasks: () => [{ job: 'shopify-sku-sales' }] });   // 02:30 India time, both stores. A cron runs on QUEUE=durable only; the local queue logs it as skipped
+    timerList.push({ name: 'shopifyskusales', schedule: '30 2 * * *', tasks: () => [{ job: 'shopify-sku-sales' }] });   // 02:30 India time, both stores; both queues run a plain daily cron
   }
   log({ msg: 'Shopify jobs on', cache: cacheJobMode, skuSales: skuJobMode });
 }
@@ -313,6 +329,9 @@ const invModes = {
   orders: invOrdersMode(env('INV_ORDERS_JOB')), shipments: invMode(env('INV_SHIPMENTS_JOB')),
   catalog: catMode(env('INV_CATALOG_JOB')), stock: invStockMode(env('INV_STOCK_JOB')),
 };
+/* Stock and snapshot in the SAME mode: the snapshot run waits for a stock run of the same tick (jobs/dry-stock.ts, in memory only). Both dry: the
+ * stock run also hands over its fresh rows. Both write: a signal only; the rows are read from the table. Different modes: no link. */
+const dryStock = invModes.stock !== 'off' && replSnapMode(env('REPL_SNAP_JOB')) === invModes.stock ? new DryStock() : undefined;
 /* Only a client object: nothing is read or written until a job or the age route uses it. */
 const invStore = new SupabaseInventoryStore(new Db(SUPABASE_URL, env('SUPABASE_SERVICE_KEY'), 'inventory'));
 /* FBA inventory age (InventoryAge.gs): the routes ?age=create / ?age=poll. They answer "belongs to apps-script" and call nothing
@@ -334,10 +353,10 @@ if (Object.values(invModes).some(m => m !== 'off') && !timersOff) {
   }
   if (invModes.catalog !== 'off') {
     jobs['inv-catalog'] = makeInvCatalogJob({ mode: invModes.catalog, store, log });
-    timerList.push({ name: 'invcatalog', schedule: 'every 24 hours', tasks: () => [{ job: 'inv-catalog' }] });   // once a day (InvSync ran it at 06:00); not a cron, so the local queue runs it too
+    timerList.push({ name: 'invcatalog', schedule: 'every 24 hours', tasks: () => [{ job: 'inv-catalog' }] });   // once a day (InvSync ran it at 06:00), counted from the start of the server
   }
   if (invModes.stock !== 'off') {
-    jobs['inv-stock'] = makeInvStockJob({ mode: invModes.stock, store, log });
+    jobs['inv-stock'] = makeInvStockJob({ mode: invModes.stock, store, dryStock, log });
     timerList.push({ name: 'invstock', schedule: 'every 3 hours', tasks: () => [{ job: 'inv-stock' }] });
   }
   log({ msg: 'Inventory jobs on', ...invModes });
@@ -346,7 +365,7 @@ if (Object.values(invModes).some(m => m !== 'off') && !timersOff) {
  * (ORDER_AUDITS_JOB, no timer: Apps Script only ran it by hand) and the routes imgsku / piclinks (refused until owner:catalog is backend).
  * Each job is OFF unless its switch is 'dry' or 'write'; with all off no database client is built for them. */
 const invPieces = wireInventoryPieces({
-  env, timersOff, store: invStore, jobs, timerList, log,
+  env, timersOff, store: invStore, dryStock, jobs, timerList, log,
   coreDb: () => new Db(SUPABASE_URL, env('SUPABASE_SERVICE_KEY'), 'core'),
   alert: async text => { await sendAlert(text); },
 });
@@ -356,7 +375,7 @@ const invPieces = wireInventoryPieces({
  * hand while the switch is off does nothing either.
  *
  * Both schedules must stay in the "every N minutes" form: the durable queue turns that into cron, and the in-memory
- * queue only understands that form (local-queue.ts, everyMs) and would skip a plain cron string. They coincide on the
+ * queue only understands that form and a plain daily "M H * * *" (local-queue.ts) and would skip any other cron. They coincide on the
  * hour, which is safe: every step catches its own errors, and the feeds run paces itself inside (feeds.ts, due()). */
 if (!timersOff && env('MIS_LIVE') === 'on') {
   timerList.push({ name: 'mislive', schedule: 'every 30 minutes', tasks: () => [{ job: 'mis-live' }] });
@@ -371,7 +390,7 @@ if (!timersOff && env('MIS_FEEDS') === 'on') {
 if (!timersOff && env('MIS_LIVE') === 'on' && env('MIS_SALES') !== 'off') {
   timerList.push({ name: 'missales', schedule: 'every 5 minutes', tasks: () => [{ job: 'mis-sales' }] });
 }
-const runOne = (t: Task) => runTask(t, { jobs, env, db, gateway });
+const runOne = runningTasks.wrap((t: Task) => runTask(t, { jobs, env, db, gateway }));   // remembered while it runs, for the clean stop
 const qOpts = { concurrency: Number(env('QUEUE_CONCURRENCY')) || 2, log };
 const runAtStart = env('RUN_AT_START') !== 'no';
 
@@ -381,37 +400,48 @@ let timers: string[];
 let queueStats: () => object;
 const dbUrl = env('DATABASE_URL') || env('SUPABASE_DB_URL');
 if (timersOff) log({ msg: 'TIMERS=off: no timed jobs on this server (a test server)' });
+await startGate.pass();
 if (env('QUEUE') === 'durable' && dbUrl && !timersOff) {
   const pq = new PgQueue(dbUrl, runOne, qOpts);
-  await pq.start();
-  timers = await pq.startTimers(timerList, { runAtStart, log });
+  stopQueue = { stop: async waitMs => {
+    const ended = await Promise.race([pq.stop(waitMs).then(() => true, () => false), new Promise<boolean>(r => setTimeout(() => r(false), waitMs))]);
+    const running = runningTasks.list();
+    return { finished: ended && running.length === 0, running, dropped: [] };   // waiting tasks stay in the database
+  } };
   let last: object = { durable: true };
   const refresh = async () => { last = await pq.stats(); };
-  await refresh();
-  setInterval(refresh, 15_000).unref();
+  try {
+    await pq.start();
+    timers = await pq.startTimers(timerList, { runAtStart, log });
+    await refresh();
+  } catch (e) {
+    await startGate.pass();          // a stop during these steps closes the queue under them: wait there for the clean stop, do not crash it
+    throw e;
+  }
+  setInterval(() => { refresh().catch(() => { /* the last known figures stay */ }); }, 15_000).unref();
   queueStats = () => last;
-  const bye = async () => { await pq.stop().catch(() => {}); process.exit(0); };
-  process.once('SIGINT', bye);
-  process.once('SIGTERM', bye);
+  // the durable queue does not say which task failed: alert when its failed count goes up (checked every 30 s; counts start at this process's start)
+  let lastFailed = 0;
+  setInterval(() => {
+    try {
+      const failed = Number((queueStats() as { failed?: unknown }).failed) || 0;
+      if (failed > lastFailed) void sendAlert(`R-one backend: job queue failed count rose to ${failed}`);
+      lastFailed = Math.max(lastFailed, failed);
+    } catch { /* never let the watcher stop the server */ }
+  }, 30_000).unref();
 } else {
-  const lq = new LocalQueue(runOne, qOpts);
-  timers = startTimers(timerList, t => lq.enqueue(t), { runAtStart, log });
+  // a failed job is alerted by name with its error, at most once in 30 minutes per job
+  const lq = new LocalQueue(runOne, { ...qOpts, onFailed: r => alertJobFailed(sendAlert, r) });
+  stopQueue = lq;
+  timers = startTimers(timerList, t => lq.enqueue(t), { runAtStart, log, onStarted: cancel => { cancelTimers.push(cancel); } });
   queueStats = () => ({ durable: false, ...lq.stats() });
 }
-
-// alert when the queue's failed count goes up (checked every 30 s; counts start at this process's start)
-let lastFailed = 0;
-setInterval(() => {
-  try {
-    const failed = Number((queueStats() as { failed?: unknown }).failed) || 0;
-    if (failed > lastFailed) void sendAlert(`R-one backend: job queue failed count rose to ${failed}`);
-    lastFailed = Math.max(lastFailed, failed);
-  } catch { /* never let the watcher stop the server */ }
-}, 30_000).unref();
+const timersSkipped = timerList.map(t => t.name).filter(n => !timers.includes(n));   // switched on but never run: shown in /health
 
 const port = Number(env('PORT')) || 8080;
 const host = env('HOST') || '127.0.0.1';
-await startServer({
+await startGate.pass();
+stopServer = await startServer({
   env, db, gateway, log,
   // EMAIL_VERIFIED=refuse turns away emails Firebase has not verified; until then they are logged (once an hour each)
   verifyIdToken: t => verifyFirebaseIdToken(t, projectId, {
@@ -439,8 +469,9 @@ await startServer({
   erpPages,
   health: () => {
     const queue = queueStats();
-    const ok = isHealthy({ dbConfigured: !!pgdb, lastOk: dbCheck.ok, lastOkAt: dbLastOkAt, now: Date.now() });
-    return { ok, startedAt, timers, queue, database: pgdb ? dbCheck : { ok: false, configured: false } };
+    const link = dbWatch?.state();
+    const ok = isHealthy({ dbConfigured: !!pgdb, lastOk: !!link?.last.ok, lastOkAt: link?.lastOkAt ?? null, now: Date.now() });
+    return { ok, startedAt, timers, timersSkipped, alerts, queue, database: link ? link.last : { ok: false, configured: false } };
   },
 }, port, host);
 

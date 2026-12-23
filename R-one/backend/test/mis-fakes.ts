@@ -4,6 +4,10 @@ import { gzipSync } from 'node:zlib';
 
 /** An in-memory "Supabase": upserts keyed like the real tables, job state, run log. */
 export class FakeDb {
+  // for the one direct read (feeds.ts, saved traffic days): it goes through fakeFetch, 404 unless a test answers it
+  url = 'https://db.test';
+  key = 'sb_secret_test';
+  schema = 'sellora';
   tables: Record<string, Map<string, any>> = {};
   state: Record<string, any> = {};
   runs: any[] = [];

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allowedOrigin, RateLimiter, callerAddress, publicError } from '../src/lib/guard.ts';
+import { allowedOrigin, RateLimiter, callerAddress, provesUndone, publicError } from '../src/lib/guard.ts';
 
 test('CORS: only the ERP sites may read answers in a browser', () => {
   for (const ok of ['https://fabricrush-replenish.web.app', 'https://fabricrush-replenish--erp-speed-bgmsdie1.web.app',
@@ -38,4 +38,22 @@ test('errors: an action\'s own sentence is shown; a database message is hidden b
     assert.equal(p.internal, true, m);
     assert.ok(p.error.includes(p.ref));
   }
+});
+
+test('errors: "nothing was saved" only for a save that surely did not happen; reads have their own words', () => {
+  const lost = 'The operation was aborted due to timeout';
+  assert.match(publicError(lost).error, /nothing was saved/);
+  const u = publicError(lost, 'unknown');
+  assert.equal(u.error, `We could not confirm whether this was saved. Refresh and check before trying again. Ref ${u.ref}`);
+  for (const m of [lost, '', 'relation "core.x" does not exist']) assert.doesNotMatch(publicError(m, 'read').error, /saved/, m);
+  assert.match(publicError(lost, 'read').error, /did not answer in time\. Try again/);
+  assert.equal(publicError('This screen is not open.', 'read').error, 'This screen is not open.');
+  // a dropped connection's own words are never shown as they are
+  for (const m of ['Connection terminated unexpectedly', 'Client has encountered a connection error and is not queryable', 'Unexpected end of JSON input'])
+    assert.equal(publicError(m).internal, true, m);
+});
+
+test('which database codes prove a save was undone', () => {
+  for (const c of ['57014', '23505', 'P0001', '42501']) assert.equal(provesUndone(c), true, c);
+  for (const c of ['08006', '57P01', '40003', '', undefined, 'ECONNRESET']) assert.equal(provesUndone(c), false, String(c));
 });

@@ -33,6 +33,7 @@ export async function ordersBetween(store: string, token: string, fromMs: number
     const m = String(r.headers.get('link') || '').match(/<([^>]+)>;\s*rel="next"/);
     url = m ? m[1] : '';
   }
+  if (url) throw new Error(`Shopify orders: more than 200 pages (${out.length} orders read) — refusing a partial list`);
   return out;
 }
 
