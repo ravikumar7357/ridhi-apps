@@ -1,10 +1,11 @@
-/* MASTER DATABASE PAGE + BULK EDIT (23 Dec 2026).
- *   node tests/master-page-test.js      (teeth/teeth-master-page.js runs it against broken copies; MDP_SRC / MDPB_SRC point at one)
+/* MASTER DATABASE PAGE + ITS SKU FORM + BULK EDIT (23 Dec 2026).
+ *   node tests/master-page-test.js      (teeth/teeth-master-page.js runs it against broken copies; MDP_SRC / MDPF_SRC / MDPB_SRC / EDIT_SRC / DIALOG_SRC point at one)
  * The SKU form's own rules (mdbRecord, mdbValidate, recipeFill) are the real ones, taken from their files. All SKUs are made up. */
 const fs = require('fs'), path = require('path');
 const APP = path.join(__dirname, '../src/app');
 const read = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-const PAGE = read(process.env.MDP_SRC || path.join(APP, 'masters/master-page.js')), BULK = read(process.env.MDPB_SRC || path.join(APP, 'masters/master-page-bulk.js'));
+const PAGE = read(process.env.MDP_SRC || path.join(APP, 'masters/master-page.js')), FORM = read(process.env.MDPF_SRC || path.join(APP, 'masters/master-page-form.js')), BULK = read(process.env.MDPB_SRC || path.join(APP, 'masters/master-page-bulk.js'));
+const OLD_FORM = read(process.env.EDIT_SRC || path.join(APP, 'masters/master-database-edit.js')), DIALOG = read(process.env.DIALOG_SRC || path.join(APP, 'core/edit-dialog.js'));
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; console.log('FAIL: ' + name + (extra !== undefined ? '  → ' + JSON.stringify(extra) : '')); } };
@@ -24,7 +25,7 @@ function isWholeCode(text) { try { new Function(text); return true; } catch (e) 
 const parts = (file, names) => { const src = read(path.join(APP, file)); return names.map(n => part(src, n)).join('\n'); };
 const FORM_RULES = [
   parts('core/helpers.js', ['csvCell']), parts('core/gates.js', ['obUC']), parts('core/setup.js', ['nf']),
-  parts('masters/master-database-edit.js', ['mdbNum', 'mdbIsReady', 'mdbPackType', 'MDB_M2', 'mdbM2', 'mdbM2Txt', 'mdbRecord', 'mdbValidate', 'mdbPrintMode', 'MDB_LISTING', 'mdbListing']),
+  parts('masters/master-database-edit.js', ['mdbNum', 'mdbIsReady', 'mdbPackType', 'MDB_M2', 'mdbM2', 'mdbM2Txt', 'mdbRecord', 'mdbValidate', 'mdbPrintMode', 'YESNO', 'MDB_PRINTMODE', 'fabListOr', 'MDB_LISTING', 'mdbListing', 'mdbFields']),
   parts('masters/asin-from-amazon.js', ['mdbFormOf', 'MDB_ASIN_RE']),
   parts('inventory/store.js', ['RECIPE_FIELDS', 'recipeFill']),
 ].join('\n');
@@ -43,13 +44,27 @@ function page(o = {}) {
     localStorage: o.blocked ? { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } }
       : { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
     window: { BulkEditSheet: { changesByColumn: () => [] }, ...(o.site ? { __TEST_ERP: { mode: o.site } } : {}) },
-    document: {}, crypto: { randomUUID: () => (++page.ids).toString(16).padStart(8, '0') + '-x' }, console: { warn() {}, error() {}, log() {} },
+    ptList: list => Object.values(list || {}), ...o.screen,
+    document: (o.screen || {}).document || {}, crypto: { randomUUID: () => (++page.ids).toString(16).padStart(8, '0') + '-x' }, console: { warn() {}, error() {}, log() {} },
   };
-  const api = 'MDP, MDPB, MDP_COLUMNS, MDPB_COLUMNS, mdpOn, mdpSaveFlag, mdpAccessories, mdpTicked, mdpSorted, mdpPageOf, mdpChipsOf, mdpHidden, mdpHideColumns, mdpRowHtml, mdpPagerHtml, mdpbPlan, mdpbTables, mdpbSaveAll, mdpbClashes, mdpbSavingText, mdpbPlanHtml, mdpbBatches, mdpbCells';
-  const made = new Function(...Object.keys(ctx), `${FORM_RULES}\n${PAGE}\n${BULK}\nreturn { ${api} };`)(...Object.values(ctx));
+  const api = 'mdpForm, mdpfPartsOf, mdpfIsNeeded, mdpfWords, mdpfUsageHtml, mdbFields, MDP, MDPB, MDP_COLUMNS, MDPB_COLUMNS, mdpOn, mdpSaveFlag, mdpAccessories, mdpTicked, mdpSorted, mdpPageOf, mdpChipsOf, mdpHidden, mdpHideColumns, mdpRowHtml, mdpPagerHtml, mdpbPlan, mdpbTables, mdpbSaveAll, mdpbClashes, mdpbSavingText, mdpbPlanHtml, mdpbBatches, mdpbCells';
+  const made = new Function(...Object.keys(ctx), `${FORM_RULES}\n${PAGE}\n${FORM}\n${BULK}\nreturn { ${api} };`)(...Object.values(ctx));
   return Object.assign(made, { ctx, store, saves, downloads });
 }
 page.ids = 0;
+/** The shared pop-up with a SKU form open in it: the boxes it has drawn, and which part of the form each one is moved to. */
+function formScreen(values) {
+  const moved = {}, screen = { moved, asked: 0, answer: false, focused: '', hidden: {} };
+  const label = key => ({ key, classList: { toggle: (cls, isOn) => { screen.hidden[key] = isOn; } } });
+  const partOf = name => ({ offsetTop: 500, querySelector: () => ({ focus() {}, append: (...labels) => { moved[name] = labels.map(l => l.key); } }) });
+  const scroller = { scrollTop: 0 }, on = {};
+  const frame = { innerHTML: '', addEventListener: (what, run) => { on[what] = run; }, querySelector: mark => (mark === '.mdpf-parts' ? scroller : partOf(mark.match(/="(.*)"/)[1])) };
+  screen.type = (key, value) => { values[key] = value; if (on.input) on.input({}); };
+  screen.jumpTo = name => { if (on.click) on.click({ target: { closest: () => ({ dataset: { mdpfjump: name } }) } }); return scroller.scrollTop; };
+  const box = key => ({ get value() { return values[key]; }, closest: () => label(key), focus: () => { screen.focused = key; }, ...label(key) });
+  return Object.assign(screen, { frame, body: { replaceChildren() {} },
+    ctx: { document: { createElement: () => frame }, $: id => box(id.replace('ptf_', '')), ptDlgValues: () => values, confirm: () => { screen.asked++; return screen.answer; } } });
+}
 const sku = (code, more) => Object.assign({ _key: 'k_' + code, sku: code, articleType: 'Duvet Cover', subtype: 'Plain', color: 'Sage', size: 'King', brand: 'Ridhi', fabric: 'Voile',
   consumption: 5.2, packOf: '1', cuttingRequired: true, isZip: false, isRuffle: false, isPiping: false, fillerFabricRequired: false }, more);
 const change = (code, key, before, after) => ({ code, key, label: key, before, after });
@@ -142,11 +157,65 @@ async function main() {
     o.fresh = freshOf(p.ctx.PT.mdb); await p.mdpbSaveAll(plan, nothing);
     ok('a new SKU is never added twice', p.ctx.PT.mdb.filter(r => r.sku === 'N1').length === 1); }
 
+  /* ---- the SKU form in sections ---- */
+  const FORM_ON = { site: 'test' }, allKeys = page().mdbFields(null).map(f => f.key), quiet = async () => '';
+  const openForm = (row, more = {}) => {
+    const values = Object.assign({ isZip: 'no', isRuffle: 'no', isPiping: 'no', fillerFabricRequired: 'no', manufacturer: '' }, row), screen = formScreen(values), p = page({ ...FORM_ON, screen: screen.ctx });
+    const old = { title: 'Edit SKU', note: 'the old note', fields: p.mdbFields(row), onSave: more.onSave || quiet, onDelete: quiet, deleteWhat: 'the SKU' };
+    const form = p.mdpForm(old, { row, usage: more.usage });
+    form.arrange(screen.body);
+    return { form, old, values, screen };
+  };
+  const inUse = { total: 3, breakdown: { Cutting: 3, Press: 0 } };
+  { const old = { title: 'Edit SKU', fields: [] }; ok('with the page off, the old form is left exactly as it was', page().mdpForm(old, {}) === old); }
+  same('every box of the old form has a place of its own', page().mdpfPartsOf(allKeys).flatMap(([, keys]) => keys).sort(), allKeys.slice().sort());
+  ok('and none is left under Other', !page().mdpfPartsOf(allKeys).some(([name]) => name === 'Other'));
+  same('a box added to the form later still shows', page().mdpfPartsOf(['sku', 'newBox']), [['Basics', ['sku']], ['Other', ['newBox']]]);
+  same('the drawn boxes are moved, all of them, once', Object.values(openForm(sku('A')).screen.moved).flat().sort(), allKeys.slice().sort());
+  { const { form, old } = openForm(sku('A'), { usage: inUse });
+    ok('the guarded delete is the old one', form.onDelete === old.onDelete && form.deleteWhat === old.deleteWhat);
+    same('the five needed boxes carry a star', form.fields.filter(f => / \*$/.test(f.label)).map(f => f.key), ['sku', 'articleType', 'subtype', 'color', 'size']);
+    ok('the page names are used', form.fields.find(f => f.key === 'articleType').label === 'Category *');
+    ok('the old form keeps its own names', old.fields.find(f => f.key === 'articleType').label === 'Article type'); }
+  ok('a custom SKU keeps the note about where it is saved', openForm(sku('A')).form.note === 'the old note');
+  { const { screen } = openForm(sku('A', { isZip: 'yes' }));
+    same('zip boxes show for a zip, ruffle boxes only for a ruffle', [screen.hidden.chainLength, screen.hidden.zipQty, screen.hidden.ruffleMeters, screen.hidden.standardFillingQty], [false, false, true, true]);
+    ok('piping fabric is kept without piping dori, so it always shows', screen.hidden.pipingFabric === undefined); }
+  { const { screen } = openForm(sku('A')); screen.type('isZip', 'yes'); ok('picking Zip Yes brings up its size box at once', screen.hidden.chainLength === false);
+    ok('a part picked on the left is scrolled to', screen.jumpTo('Selling') === 500); }
+  { const { screen } = openForm(sku('A')); ok('the picture is not said to be from Amazon: it may be our own or from Shopify', !/Amazon/.test(screen.frame.innerHTML)); }
+  { const { form, screen } = openForm(sku('A'), { onSave: () => new Promise(() => {}) }); form.onSave({}); ok('closing during a save asks', form.mayClose() === false && screen.asked === 1); }
+  { const { form, screen } = openForm(sku('A'), { onSave: async () => { throw new Error('no signal'); } }); await form.onSave({}).catch(() => {}); ok('a failed save leaves the form as before', form.mayClose() === true && screen.asked === 0); }
+  { const shown = made => openForm(sku('A', { manufacturer: made })).screen.hidden.mdpfReady === false; same('a bought product says cloth is not needed; one of ours does not', [shown('Outside Mills'), shown('Ridhi'), shown('')], [true, false, false]); }
+  { const { form, values, screen } = openForm(sku('A'));
+    ok('closing an untouched form asks nothing', form.mayClose() === true && screen.asked === 0);
+    values.color = 'Navy';
+    ok('closing after typing asks, and No keeps it open', form.mayClose() === false && screen.asked === 1);
+    screen.answer = true; ok('Yes closes it', form.mayClose() === true); }
+  { let sent = null; const { form } = openForm(sku('A'), { onSave: async v => { sent = v; return ''; } }), values = { sku: 'A' };
+    ok("the save is the old form's, with what was typed", (await form.onSave(values)) === '' && sent === values); }
+  { const refuses = say => openForm(sku('A'), { onSave: async () => say }), blankType = { sku: 'A', articleType: ' ', subtype: '', color: 'x', size: 'x' };
+    const type = refuses('Article type is required.'), sub = refuses('Article subtype is required.');
+    ok('a refusal uses the page names', (await type.form.onSave(blankType)) === 'Category is required.' && (await sub.form.onSave(blankType)) === 'Sub category is required.');
+    ok('and goes to the first empty box', type.screen.focused === 'articleType'); }
+  { const html = page().mdpfUsageHtml(inUse); ok('where it is used shows real counts only, no noughts', /Cutting<\/dt><dd>3 rows/.test(html) && !html.includes('Press'), html); }
+  ok('a SKU used nowhere says so', /Not used in any live row/.test(page().mdpfUsageHtml({ total: 0, breakdown: {} })));
+  { const { screen } = openForm(sku('<img src=x>')); ok('the SKU is never drawn as page code', !screen.frame.innerHTML.includes('<img src=x>')); }
+  { const edit = OLD_FORM, dialog = DIALOG;
+    ok('New, Edit and Edit custom all open in sections', edit.split('ptOpenDialog(mdpForm({').length === 4 && ['mdbAddNew', 'mdbEdit', 'mdbEditCustom'].every(name => part(edit, name).includes('ptOpenDialog(mdpForm({')));
+    const cancel = (PTD, log) => new Function('PTD', 'ptDlgClose', `${part(dialog, 'ptDlgCancel')}\nptDlgCancel();`)(PTD, () => log.push('closed'));
+    const closed = PTD => { const log = []; cancel(PTD, log); return log.length === 1; };
+    same('Cancel asks the form first; any other pop-up closes as before', [closed({ mayClose: () => false }), closed({ mayClose: () => true }), closed({}), closed(null)], [false, true, true, true]); }
+
+  { const open = part(DIALOG, 'ptOpenDialog'), drawn = open.indexOf("$('ptDlgBody').innerHTML ="), arranged = open.indexOf("if (cfg.arrange) cfg.arrange($('ptDlgBody'));");
+    ok('the pop-up hands over its boxes once they are drawn', drawn > 0 && arranged > drawn);
+    ok('Edit gives the SKU and where it is used; Edit custom gives the SKU', part(OLD_FORM, 'mdbEdit').includes('}, { row: r, usage: use }));') && part(OLD_FORM, 'mdbEditCustom').includes('}, { row: r }));')); }
+
   /* ---- the page around it ---- */
   const html = read(path.join(__dirname, '../src/index.html')), table = read(path.join(APP, 'masters/master-database.js')), order = read(path.join(APP, 'ORDER'));
   ok('the page has its three places in the ERP', ['mdpTop', 'mdpList', 'ptmCard', 'ptmTableCard'].every(id => html.split(`id="${id}"`).length === 2));
   ok('the old table steps aside only when the new page has drawn', /fmRender\(\);[\s\S]{0,260}mdpRender\(\)\) return;/.test(table));
-  ok('both files are in the build', order.includes('masters/master-page.js\nmasters/master-page-bulk.js'));
+  ok('the three files are in the build', order.includes('masters/master-page.js\nmasters/master-page-form.js\nmasters/master-page-bulk.js'));
   ok('the sheet and its licences are shipped', ['bulk-edit-sheet.js', 'bulk-edit-sheet.css', 'LICENCES.txt'].every(f => fs.existsSync(path.join(__dirname, '../public/vendor/bulk-edit-sheet', f))));
   console.log(`${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

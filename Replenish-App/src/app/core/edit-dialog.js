@@ -13,6 +13,7 @@
  *     onSave(values) -> string|falsy          // a returned string is shown as the refusal
  *     onDelete(), deleteWhat                  // both optional; delete is admin-only
  *     memory: 'formName'                      // optional: my previous entry in grey, Tab fills (core/form-memory.js)
+ *     arrange(body), mayClose()               // both optional: lay the drawn boxes out another way; false keeps an unsaved form open
  *   })
  */
 let PTD = null;      // the open dialog's config
@@ -108,6 +109,7 @@ function ptOpenDialog(cfg) {
   ptDlgMsg(cfg.msg || '');
   /* MY PREVIOUS ENTRY IN GREY (core/form-memory.js): only a form that names itself in cfg.memory; every other dialog as before */
   frmWire(cfg.memory || '', $('ptDlgBody'));
+  if (cfg.arrange) cfg.arrange($('ptDlgBody'));
   $('ptDlg').classList.remove('hide');
 }
 
@@ -124,7 +126,7 @@ const ptDlgValues = () => (PTD.fields || []).reduce((v, f) => {
 
 /* Closed WITHOUT saving — ✕, Cancel or a click outside. A dialog opened from another one (a returns case from the
  * Returns list, 2026-10-14) passes onCancel to go back to where it was opened from; every other dialog has none. */
-function ptDlgCancel() { const back = PTD && PTD.onCancel; ptDlgClose(); if (back) setTimeout(back, 0); }
+function ptDlgCancel() { if (PTD && PTD.mayClose && !PTD.mayClose()) return; const back = PTD && PTD.onCancel; ptDlgClose(); if (back) setTimeout(back, 0); }
 $('ptDlgClose').onclick = ptDlgCancel;
 $('ptDlgCancel').onclick = ptDlgCancel;
 $('ptDlg').addEventListener('click', e => { if (e.target === $('ptDlg')) ptDlgCancel(); });

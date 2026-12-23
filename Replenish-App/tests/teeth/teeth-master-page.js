@@ -1,7 +1,7 @@
-/* Teeth for master-page.js and master-page-bulk.js: each break is a plausible slip; the suite must fail on every one.   node tests/teeth/teeth-master-page.js */
+/* Teeth for master-page.js, master-page-form.js and master-page-bulk.js: each break is a plausible slip; the suite must fail on every one.   node tests/teeth/teeth-master-page.js */
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
 const AT_ONCE = 6;
-const FILES = { MDP_SRC: 'master-page.js', MDPB_SRC: 'master-page-bulk.js' };
+const FILES = { MDP_SRC: 'master-page.js', MDPF_SRC: 'master-page-form.js', MDPB_SRC: 'master-page-bulk.js', EDIT_SRC: 'master-database-edit.js', DIALOG_SRC: '../core/edit-dialog.js' };
 const sourceOf = Object.fromEntries(Object.entries(FILES).map(([key, name]) => [key, fs.readFileSync(path.join(__dirname, '../../src/app/masters', name), 'utf8')]));
 const BREAKS = [
   ['MDP_SRC', 'live defaults to on', "!!window.__TEST_ERP && window.__TEST_ERP.mode !== 'live'", 'true'],
@@ -18,6 +18,26 @@ const BREAKS = [
   ['MDP_SRC', 'cells drawn as page code', 'esc(c.text(r))', 'c.text(r)'],
   ['MDP_SRC', 'SKU drawn as page code', '">${esc(r.sku)}</button></td>', '">${r.sku}</button></td>'],
   ['MDP_SRC', 'gone columns stay hidden', 'kept.filter(key => MDP_COLUMNS.some(c => c.key === key))', 'kept'],
+  ['MDPF_SRC', "the old form is not left alone when off", "if (!mdpOn()) return cfg;", ""],
+  ['MDPF_SRC', "boxes nobody placed are lost", ".concat([['Other', keys.filter(key => !placed.includes(key))]])", ""],
+  ['MDPF_SRC', "a box is left out of its part", "'listingStatus', ", ""],
+  ['MDPF_SRC', "hidden boxes show without their Yes", "=== 'yes'", "!== ''"],
+  ['MDPF_SRC', "nobody is asked before typing is lost", "typed() === opened || confirm(", "true || confirm("],
+  ['MDPF_SRC', "an untouched form asks too", "typed() === opened || confirm(", "confirm("],
+  ['MDPF_SRC', "a refusal keeps the old names", "return mdpfWords(refusal);", "return refusal || '';"],
+  ['MDPF_SRC', "a refusal is lost", "return mdpfWords(refusal);", "return '';"],
+  ['MDPF_SRC', "the reader is not taken to the empty box", "if (refusal) mdpfGoToBlank(values);", ""],
+  ['MDPF_SRC', "noughts shown as use", ".filter(([, count]) => count > 0)", ""],
+  ['MDPF_SRC', "the custom note is dropped", "note: isNew || usage ? '' : cfg.note", "note: ''"],
+  ['MDPF_SRC', "star left off the needed boxes", "(MDPF_REQUIRED.includes(field.key) ? ' *' : '')", "''"],
+  ['MDPF_SRC', "one of ours called a bought product", "!mdbIsReady({ manufacturer: mdpfValueOf('manufacturer') })", "false"],
+  ['MDPF_SRC', "a box does not appear when its Yes is picked", "frame.addEventListener('input', mdpfShowNeeded);", ""],
+  ['MDPF_SRC', "the list on the left does nothing", "if (jump) mdpfJump(frame, jump.dataset.mdpfjump);", ""],
+  ['MDPF_SRC', "the form stays busy after a failed save", "finally { isSaving = false; }", "finally { }"],
+  ['MDPF_SRC', "closing during a save says nothing", "isSaving = true;", ""],
+  ['DIALOG_SRC', "the pop-up never lays the form out", "if (cfg.arrange) cfg.arrange($('ptDlgBody'));", ""],
+  ['DIALOG_SRC', "Cancel does not ask the form", "if (PTD && PTD.mayClose && !PTD.mayClose()) return;", ""],
+  ['EDIT_SRC', "where it is used is not handed over", "{ row: r, usage: use }", "{ row: r }"],
   ['MDPB_SRC', 'every box saved, not just the changed ones', "key !== 'sku' && !mdpbIsSame(was[key], now[key])", "key !== 'sku'"],
   ['MDPB_SRC', 'a lost value is not said', "refusal ? [refusal] : lost.map(", "refusal ? [refusal] : [].map("],
   ['MDPB_SRC', 'form refusals ignored', "isOldFault ? '' : refusal", "''"],

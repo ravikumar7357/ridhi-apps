@@ -2820,3 +2820,16 @@ button[class*="univer-"]{box-shadow:none}
 .mdp-changes th,.mdp-changes td{padding:7px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
 .mdp-problems{list-style:none;margin:0;padding:0}.mdp-problems li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
 @media (max-width:720px){.mdp-pop{position:fixed;left:12px;right:12px;top:auto;bottom:84px;width:auto;max-height:60vh;z-index:60}.mdp-table td.mdp-pin1,.mdp-table td.mdp-pinE{position:static;box-shadow:none}.mdp-table th.mdp-pin1,.mdp-table th.mdp-pinE{left:auto;right:auto}.mdp-table .mdp-pin2{left:0;min-width:120px}}
+.mdp-form{width:980px;border:0;border-radius:var(--r-card)}
+.mdp-form .ptmodal-body{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:0}
+.mdp-form #ptDlgWho,.mdp-form #ptDlgNote{margin:12px 18px 0}.mdp-form #ptDlgMsg{margin:0!important;padding:8px 18px;border-top:1px solid var(--line)}.mdp-form #ptDlgMsg:empty{display:none}
+.mdp-form #ptDlgBody{display:flex;min-height:0;flex:1}
+.mdpf{display:grid;grid-template-columns:180px minmax(0,1fr);min-height:0;flex:1}
+.mdpf-jumps{display:flex;flex-direction:column;gap:2px;padding:14px 10px;overflow:auto;border-right:1px solid var(--line)}
+.mdpf-jumps button{width:auto;padding:8px 12px;text-align:left;box-shadow:none;color:var(--muted)}
+.mdpf-parts{position:relative;overflow:auto;padding:0 18px}
+.mdpf-part{padding:16px 0 18px}.mdpf-part+.mdpf-part{border-top:1px solid var(--line)}.mdpf-part h3{margin:0 0 10px;font-size:15px;outline:none}
+.mdpf .ptgrid label{font-size:12.5px;letter-spacing:0;text-transform:none}
+.mdpf-say{margin:0 0 10px;font-size:13px;color:var(--muted)}.mdpf-picture{display:flex;align-items:center;gap:12px;margin-bottom:12px}.mdpf-picture .mdpf-say{margin:0}
+.mdpf-uses{display:grid;gap:6px;margin:0 0 10px}.mdpf-uses div{display:flex;justify-content:space-between;gap:16px}.mdpf-uses dt{color:var(--muted)}.mdpf-uses dd{margin:0;font-variant-numeric:tabular-nums}
+@media (max-width:720px){.mdpf{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.mdpf-jumps{flex-direction:row;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line)}.mdpf-jumps button{flex:none}}
