@@ -88,6 +88,8 @@ import { makeInvOrdersJob, invOrdersMode, histTasks, HIST_TIMER_SCHEDULE } from 
 import { makeInvShipmentsJob, invMode } from './jobs/inv-shipments.ts';
 import { makeInvCatalogJob, catMode } from './jobs/inv-catalog.ts';
 import { makeInvStockJob, invStockMode } from './jobs/inv-stock.ts';
+import { DryStock } from './jobs/dry-stock.ts';
+import { replSnapMode } from './jobs/repl-snap-job.ts';
 import { META_COLL, DAYS_COLL } from './jobs/shopify-cache-rules.ts';
 import { wireInventoryPieces } from './jobs/inventory-wiring.ts';
 import { withJobDefaults } from './lib/job-defaults.ts';
@@ -313,6 +315,8 @@ const invModes = {
   orders: invOrdersMode(env('INV_ORDERS_JOB')), shipments: invMode(env('INV_SHIPMENTS_JOB')),
   catalog: catMode(env('INV_CATALOG_JOB')), stock: invStockMode(env('INV_STOCK_JOB')),
 };
+/* Both dry: the stock run hands its fresh rows to the snapshot run, in memory only (jobs/dry-stock.ts). Any other mode: no handover. */
+const dryStock = invModes.stock === 'dry' && replSnapMode(env('REPL_SNAP_JOB')) === 'dry' ? new DryStock() : undefined;
 /* Only a client object: nothing is read or written until a job or the age route uses it. */
 const invStore = new SupabaseInventoryStore(new Db(SUPABASE_URL, env('SUPABASE_SERVICE_KEY'), 'inventory'));
 /* FBA inventory age (InventoryAge.gs): the routes ?age=create / ?age=poll. They answer "belongs to apps-script" and call nothing
@@ -337,7 +341,7 @@ if (Object.values(invModes).some(m => m !== 'off') && !timersOff) {
     timerList.push({ name: 'invcatalog', schedule: 'every 24 hours', tasks: () => [{ job: 'inv-catalog' }] });   // once a day (InvSync ran it at 06:00); not a cron, so the local queue runs it too
   }
   if (invModes.stock !== 'off') {
-    jobs['inv-stock'] = makeInvStockJob({ mode: invModes.stock, store, log });
+    jobs['inv-stock'] = makeInvStockJob({ mode: invModes.stock, store, dryStock, log });
     timerList.push({ name: 'invstock', schedule: 'every 3 hours', tasks: () => [{ job: 'inv-stock' }] });
   }
   log({ msg: 'Inventory jobs on', ...invModes });
@@ -346,7 +350,7 @@ if (Object.values(invModes).some(m => m !== 'off') && !timersOff) {
  * (ORDER_AUDITS_JOB, no timer: Apps Script only ran it by hand) and the routes imgsku / piclinks (refused until owner:catalog is backend).
  * Each job is OFF unless its switch is 'dry' or 'write'; with all off no database client is built for them. */
 const invPieces = wireInventoryPieces({
-  env, timersOff, store: invStore, jobs, timerList, log,
+  env, timersOff, store: invStore, dryStock, jobs, timerList, log,
   coreDb: () => new Db(SUPABASE_URL, env('SUPABASE_SERVICE_KEY'), 'core'),
   alert: async text => { await sendAlert(text); },
 });

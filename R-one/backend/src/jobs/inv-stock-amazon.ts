@@ -39,6 +39,8 @@ export interface AmzOpts {
   deadline: number;
   maxPages: number;
   maxSkus: number;
+  /** a dry run: the answers are only compared, so the gateway lets them through while Apps Script owns the dataset (gateway.ts) */
+  compareOnly?: boolean;
 }
 
 const num = (v: unknown): number => { if (typeof v === 'number' && Number.isFinite(v)) return v; const x = Number(v); return Number.isFinite(x) ? x : 0; };
@@ -59,7 +61,7 @@ async function tryCall(o: AmzOpts, op: 'fbaInventory.getInventorySummaries' | 'a
     if (o.now() > o.deadline) throw new Error(`${what}: the run is over its time budget - old inventory kept`);
     tries++;
     try {
-      const res = await withTimeout(() => o.gw.call(op, o.brand, { path, query }, { dataset: FBA_DATASET, job: JOB }), o.callTimeoutMs, what);
+      const res = await withTimeout(() => o.gw.call(op, o.brand, { path, query }, { dataset: FBA_DATASET, job: JOB, ...(o.compareOnly ? { compareOnly: true as const } : {}) }), o.callTimeoutMs, what);
       if (!shaped(res)) throw new Error(`${what}: Amazon's answer was not shaped like a page`);
       return { ok: true, res };
     } catch (e) {

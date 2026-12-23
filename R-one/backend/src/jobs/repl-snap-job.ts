@@ -32,13 +32,14 @@
 
 import type { JobDef, Task } from '../lib/tasks.ts';
 import type { DocSink, SinkDoc } from '../lib/doc-sink.ts';
+import type { StockOrigin } from './dry-stock.ts';
 import { REPL, buildBrandSnapshot, diffRows, implausible, snapshotDocs, staleChunkPaths, type Brand, type Row, type SnapshotDiff, type SnapshotInputs } from '../erp/rules-biz/repl-snap.ts';
 
 export type ReplSnapMode = 'off' | 'dry' | 'write';
 export const replSnapMode = (v: string | undefined): ReplSnapMode => { const s = String(v ?? '').trim().toLowerCase(); return s === 'dry' || s === 'write' ? s : 'off'; };
 
 /** What ERP data holds now, per brand (null = that brand has no snapshot). The default reads it through replFeedProvider. */
-export type CurrentSnapshots = Partial<Record<Brand, { rows: readonly Row[] } | null>>;
+export type CurrentSnapshots = Partial<Record<Brand, { rows: readonly Row[]; at?: unknown } | null>>;
 export const NO_SNAPSHOT = /^There is no replenishment snapshot/;
 
 /** Adapter: the server's reader (replFeedProvider(...)) → the current rows per brand. "No snapshot at all" is an answer (both null). */
@@ -60,6 +61,8 @@ export interface ReplSnapDeps {
   /** needed in 'write' only */
   sink?: DocSink;
   current: () => Promise<CurrentSnapshots>;
+  /** dry mode only: wait for the dry stock run of the same tick (dry-stock.ts), and say afterwards which stock the inputs used */
+  dryStock?: { settle(brand: Brand): Promise<void>; origin(brand: Brand): StockOrigin | undefined };
   now?: () => number;
   log?: (line: object) => void;
   /** the whole run's time budget; no new brand or write starts after it (default 7 minutes; a task is cut at 9) */
@@ -76,7 +79,7 @@ const within = <T>(p: Promise<T>, ms: number, what: string): Promise<T> => {
 };
 const oldCounts = (n: number) => ({ full: Math.ceil(n / REPL.chunk) || 1, slim: Math.ceil(n / REPL.slimChunk) || 1, shop: Math.ceil(n / REPL.shopChunk) || 1 });
 
-interface BrandReport { brand: Brand; rows?: number; stopped?: number; compare?: SnapshotDiff | { error: string }; refused?: string; wrote?: { docs: number; rows: number }; warnings?: string[]; error?: string; ms: number }
+interface BrandReport { brand: Brand; rows?: number; stopped?: number; stockFrom?: StockOrigin; storedAt?: unknown; compare?: SnapshotDiff | { error: string }; refused?: string; wrote?: { docs: number; rows: number }; warnings?: string[]; error?: string; ms: number }
 
 export function makeReplSnapJob(d: ReplSnapDeps): JobDef {
   const now = d.now || Date.now, budget = d.budgetMs ?? 7 * 60_000, loadMs = d.loadTimeoutMs ?? 150_000;
@@ -103,12 +106,19 @@ export function makeReplSnapJob(d: ReplSnapDeps): JobDef {
           reports.push(rep);
           try {
             if (now() - t0 > budget) throw new Error('the run is over its time budget; this brand was not started');
+            if (d.mode === 'dry' && d.dryStock) await d.dryStock.settle(b);
             const inputs = await within(Promise.resolve(d.inputs.forBrand(b)), loadMs, `${b} inputs`);
             const snap = await buildBrandSnapshot(b, inputs, now());
             rep.rows = snap.rows.length; rep.stopped = snap.stoppedN;
             const cb = cur[b] ?? null;
             if (d.mode === 'dry') {
-              rep.compare = curErr ? { error: 'the current snapshot could not be read: ' + curErr } : diffRows(snap.rows, cb ? cb.rows : []);
+              rep.stockFrom = d.dryStock?.origin(b);
+              /* Apps Script writes its snapshot a minute or two into the same tick, after this run began: read it again now, so that new is
+                 compared with new and not with the one of three hours ago. If that read fails, the one from the start stands. */
+              let live = cb, liveErr = curErr;
+              try { live = (await within(d.current(), loadMs, 'the current snapshot'))[b] ?? null; liveErr = ''; } catch (e) { if (curErr) liveErr = String((e as Error)?.message || e).slice(0, 300); }
+              rep.storedAt = live?.at;
+              rep.compare = liveErr ? { error: 'the current snapshot could not be read: ' + liveErr } : diffRows(snap.rows, live ? live.rows : []);
               continue;
             }
             const why = curErr && !force ? `the current snapshot could not be read (${curErr}), so the 80% check cannot be made` : implausible(snap.rows.length, cb ? cb.rows.length : null, force);

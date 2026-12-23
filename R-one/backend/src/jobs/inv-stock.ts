@@ -4,7 +4,11 @@
  *
  *   INV_STOCK_JOB unset / 'off'   the job does nothing (the default)
  *   INV_STOCK_JOB = 'dry'         fetches from Amazon, computes, compares with store.getStock (row counts, SKUs only new / only stored,
- *                                 columns that differ and how many SKUs differ in each, samples); WRITES NOTHING
+ *                                 columns that differ and how many SKUs differ in each, samples); WRITES NOTHING. It may read Amazon while
+ *                                 Apps Script owns `fba-inventory` (compareOnly, lib/gateway.ts), and hands its rows, in memory only, to
+ *                                 the dry repl-snap (dry-stock.ts), whose comparison with the live snapshot is the one that proves the
+ *                                 switch-over: the table here is only as fresh as this backend's last write (`storedAt`). Write mode is
+ *                                 still refused by the gateway until the owner switch says backend. pause:inv-stock stops both
  *   INV_STOCK_JOB = 'write'       also replaces the brand's stock snapshot (needs Umesh's yes before it is ever set anywhere; Apps Script
  *                                 InvSync keeps running until the numbers match for two weeks)
  *   anything else counts as 'off' - never as 'write'.
@@ -34,6 +38,7 @@ import { withTimeout } from '../lib/with-timeout.ts';
 import { buildStock, checkStock, implausible, parseSettings, ptDay, salesFrom, type StockResult } from './inv-stock-rules.ts';
 import { fetchAwd, fetchFba, JOB, type Caller } from './inv-stock-amazon.ts';
 import { compareStock, type StockDiff } from './inv-stock-compare.ts';
+import type { DryStock } from './dry-stock.ts';
 
 export type InvStockMode = 'off' | 'dry' | 'write';
 export const invStockMode = (v: string | undefined): InvStockMode => { const s = String(v ?? '').trim().toLowerCase(); return s === 'dry' || s === 'write' ? s : 'off'; };
@@ -46,6 +51,8 @@ const MAX_ORDERS = 1_000_000;
 export interface InvStockDeps {
   mode: InvStockMode;
   store: InventoryStore;
+  /** dry mode only: where the computed rows are left for the dry repl-snap */
+  dryStock?: DryStock;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   log?: (line: object) => void;
@@ -65,7 +72,7 @@ export interface InvStockDeps {
 interface BrandReport {
   brand: Brand; fbaSkus?: number; fbaPages?: number; fbaRestarted?: boolean; awdSkus?: number; awdNote?: string;
   rows?: number; months?: string[]; checkedInTrimmed?: number; orders?: number; shipments?: number;
-  compare?: StockDiff | { error: string }; wouldRefuse?: string; refused?: string; wrote?: { rows: number; at: string }; warnings?: string[]; error?: string; throttled?: ThrottledError; ms: number;
+  compare?: StockDiff | { error: string }; storedAt?: string | null; wouldRefuse?: string; refused?: string; wrote?: { rows: number; at: string }; warnings?: string[]; error?: string; throttled?: ThrottledError; ms: number;
 }
 
 const msg = (e: unknown) => String((e as Error)?.message || e).slice(0, 300);
@@ -82,10 +89,12 @@ export function makeInvStockJob(d: InvStockDeps): JobDef {
       if (busy) return { rows: 0, details: { skipped: 'the last run is still going' } };
       if (task?.brand !== undefined && !BRANDS.includes(task.brand)) throw new Error(`inv-stock: the brand "${String(task.brand)}" is not SP or CPC.`);
       busy = true;
+      const dryStock = d.mode === 'dry' ? d.dryStock : undefined;
       try {
         const now = d.now || ctx.now || Date.now;
         const t0 = now(), force = task?.args?.force === true, awdFailOk = task?.args?.awdFailOk === true;
         const brands = task?.brand ? [task.brand] : [...BRANDS];
+        dryStock?.begin(brands);   // before the first wait: the repl-snap of the same tick must see that a run is going
         const gw = (await ctx.gateway()) as unknown as Caller;
         const reports: BrandReport[] = [];
         let written = 0;
@@ -100,7 +109,7 @@ export function makeInvStockJob(d: InvStockDeps): JobDef {
             const load = <T>(p: () => Promise<T>, what: string) => withTimeout(p, loadMs, what);
 
             /* 1. Amazon: the whole FBA list in this run, then AWD */
-            const amz = { gw, brand: b, now, sleep, callTimeoutMs: callMs, attempts: d.attempts ?? 4, retryDelayMs: d.retryDelayMs ?? 3000, deadline, maxPages: d.maxPages ?? 1000, maxSkus: d.maxSkus ?? 100_000 };
+            const amz = { gw, brand: b, now, sleep, callTimeoutMs: callMs, attempts: d.attempts ?? 4, retryDelayMs: d.retryDelayMs ?? 3000, deadline, maxPages: d.maxPages ?? 1000, maxSkus: d.maxSkus ?? 100_000, compareOnly: d.mode === 'dry' };
             const fba = await fetchFba({ ...amz, marketplace: marketplaceId(ctx.env, b) });
             rep.fbaSkus = Object.keys(fba.rows).length; rep.fbaPages = fba.pages; rep.fbaRestarted = fba.restarted || undefined;
             const awd = await fetchAwd({ ...amz, failOk: awdFailOk });
@@ -142,7 +151,9 @@ export function makeInvStockJob(d: InvStockDeps): JobDef {
 
             if (d.mode === 'dry') {
               rep.compare = stored ? compareStock(res.rows, stored.rows) : { error: 'the current stock could not be read: ' + storedErr };
-              if (why) rep.wouldRefuse = why;
+              rep.storedAt = stored ? stored.at : undefined;
+              if (why) rep.wouldRefuse = why;                     // what write would refuse is not handed on either
+              else dryStock?.put(b, res.rows, new Date(now()).toISOString());
               continue;
             }
             if (why) { rep.refused = why; continue; }
@@ -156,7 +167,7 @@ export function makeInvStockJob(d: InvStockDeps): JobDef {
           } catch (e) {
             if (e instanceof ThrottledError) rep.throttled = e;
             rep.error = msg(e);
-          } finally { rep.ms = now() - tb; }
+          } finally { rep.ms = now() - tb; dryStock?.done(b); }
         }
 
         const facts = { mode: d.mode, force, awdFailOk: awdFailOk || undefined, brands: reports.map(({ throttled, ...r }) => r), ms: now() - t0 };
@@ -172,7 +183,7 @@ export function makeInvStockJob(d: InvStockDeps): JobDef {
           throw Object.assign(new Error(text), { details: facts });
         }
         return { rows: written, details: facts };
-      } finally { busy = false; }
+      } finally { busy = false; dryStock?.end(); }
     },
   };
 }

@@ -28,7 +28,8 @@ import { NotOwnerError } from '../lib/gateway.ts';
 import { replFeedProvider } from '../erp/reads/repl-feed.ts';
 import { makeReplSnapJob, replSnapMode, currentFromFeed, type ReplSnapMode } from './repl-snap-job.ts';
 import { makeOrderAuditsJob, auditsMode, COLLECTION as AUDITS_COLLECTION, type AuditsMode } from './order-audits.ts';
-import { storeSnapshotInputs, storeCatalogSource } from './inventory-inputs.ts';
+import type { DryStock, StockOrigin } from './dry-stock.ts';
+import { storeSnapshotInputs,storeCatalogSource } from './inventory-inputs.ts';
 import { storeAuditSources } from './inventory-caches.ts';
 import { makeSkuImagesRoute, makePictureLinksRoute } from '../routes/sku-pictures.ts';
 
@@ -46,6 +47,8 @@ export interface InventoryWiringDeps {
   timersOff: boolean;
   /** only a client object; nothing is read until a job or a route uses it */
   store: InventoryStore;
+  /** the rows of the dry stock run (dry-stock.ts); used by a dry repl-snap only, never by a write */
+  dryStock?: DryStock;
   /** the `core` schema client for the document writer and reader; asked for ONLY when a job is on, then kept */
   coreDb: () => Pick<DbLike, 'rpc'>;
   jobs: Record<string, JobDef>;
@@ -102,9 +105,14 @@ export function wireInventoryPieces(d: InventoryWiringDeps): InventoryWiring {
     const coreDb = () => core ?? (core = d.coreDb());
 
     if (replSnap !== 'off') {
+      const dryStock = replSnap === 'dry' ? d.dryStock : undefined, from = new Map<string, StockOrigin>();
+      const store = dryStock ? dryStock.overlay(d.store, (b, o) => { from.set(b, o); }) : d.store;
       d.jobs['repl-snap'] = makeReplSnapJob({
         mode: replSnap,
-        inputs: storeSnapshotInputs(d.store, d.now ? { now: d.now } : {}),
+        inputs: storeSnapshotInputs(store, d.now ? { now: d.now } : {}),
+        dryStock: dryStock ? { settle: b => dryStock.settle(b), origin: b => from.get(b) } : undefined,
+        // one brand's inputs took 130 s of the 150 s allowed once the orders went back to 2025, and a dry stock run now reads beside it
+        loadTimeoutMs: replSnap === 'dry' ? 210_000 : undefined,
         sink: replSnap === 'write' ? new SupabaseDocSink(coreDb(), { allowed: REPL_COLLECTIONS, mirror: REPL_MIRROR }) : undefined,
         // what ERP data holds now: the same reader the Replenishment screens use (a read only)
         current: currentFromFeed(replFeedProvider({ fsDoc: (coll, id) => coreDb().rpc('fs_get', { p_coll: coll, p_id: id }) })),

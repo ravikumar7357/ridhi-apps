@@ -367,7 +367,11 @@ export function implausible(newN: number, currentN: number | null, force = false
 /* ---------- dry mode: compare with what ERP data holds ---------- */
 export interface RowDiff { sku: string; fields: string[] }
 export interface SnapshotDiff { newRows: number; storedRows: number; same: number; changed: number; onlyNewCount: number; onlyStoredCount: number; onlyNew: string[]; onlyStored: string[]; byField: Record<string, number>; samples: RowDiff[] }
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** The database (jsonb) gives an object's keys back in its own order, so `rec` and `inflow` read as different on EVERY row until 23 Dec. The
+ *  order of keys means nothing here; the order inside a list does. */
+const sorted = (v: any): any => (Array.isArray(v) ? v.map(sorted)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v);
+const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
 /** Row by row, matched on SKU (the n-th row of a repeated SKU with the n-th stored one). Time-dependent figures (days, projections)
  *  differ a little from a copy built hours ago: that is why the report names the FIELDS that differ, most frequent first. */

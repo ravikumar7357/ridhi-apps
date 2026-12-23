@@ -57,7 +57,18 @@ export interface CallCtx {
   dataset: Dataset;
   /** The job making the call, for its pause switch. */
   job?: string;
+  /** This read is only COMPARED with what the owner has; nothing is stored from it. Lets the calls in COMPARE_READS through while the
+   *  dataset belongs to Apps Script. For any other call it changes nothing. The pause switches and the speed limit hold as always. */
+  compareOnly?: true;
 }
+
+/** The only calls a dry run may make on a dataset this backend does not own (23 Dec: without them the stock could never be proven before
+ *  the switch-over). Plain reads that change nothing at Amazon. Adding one doubles that read for as long as both systems run: ask first. */
+const COMPARE_READS: Partial<Record<Dataset, readonly Op[]>> = {
+  'fba-inventory': ['fbaInventory.getInventorySummaries', 'awd.listInventory'],
+};
+const mayCompare = (op: Op, req: Req, ctx: CallCtx): boolean =>
+  ctx.compareOnly === true && (req.method ?? 'GET') === 'GET' && req.body === undefined && !!COMPARE_READS[ctx.dataset]?.includes(op);
 
 /** How one Amazon API is reached: its address and login headers for a brand. */
 export type Transport = (brand: Brand) => Promise<{ host: string; headers: Record<string, string> }>;
@@ -122,7 +133,7 @@ export class AmazonGateway {
     if (c.pausedAll) { this.count(brand, op, 'refused'); throw new PausedError('all Amazon calls'); }
     if (ctx.job && c.paused(ctx.job)) { this.count(brand, op, 'refused'); throw new PausedError(`the job "${ctx.job}"`); }
     const owner = c.owner(ctx.dataset);
-    if (owner !== 'backend') { this.count(brand, op, 'refused'); throw new NotOwnerError(ctx.dataset, owner); }
+    if (owner !== 'backend' && !mayCompare(op, req, ctx)) { this.count(brand, op, 'refused'); throw new NotOwnerError(ctx.dataset, owner); }
 
     const lim = effective(op, c.share);
     const key = `${brand}:${op}`;
