@@ -193,7 +193,7 @@ function mdbFields(r) {
 function mdbRecipeSays() {
   const v = k => { const el = $('ptf_' + k); return el ? String(el.value || '').trim() : ''; };
   const m = { articleType: v('articleType'), subtype: v('subtype'), size: v('size') };
-  if (!m.articleType || !m.subtype || !m.size) return 'Pick the article, subtype and size — the recipe for them fills the rest in.';
+  if (!m.articleType || !m.subtype || !m.size) return `Pick the ${mdpOn() ? 'category, sub category' : 'article, subtype'} and size — the recipe for them fills the rest in.`;
   const r = recipeOf(m);
   const what = [m.articleType, m.subtype, m.size].join(' · ');
   if (!r) return 'No recipe for ' + what + ' yet. Type the fields below, and Master database → Recipes can remember them for next time.';
@@ -206,7 +206,7 @@ function mdbRecipeSays() {
 
 function mdbAddNew() {
   if (!mdbCanEdit()) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = MDB_NO_EDIT; return; }
-  ptOpenDialog({
+  ptOpenDialog(mdpForm({
     title: 'New SKU',
     /* THE RECIPE, SAID BEFORE IT HAPPENS (Ravi, 2026-09-22: "new sku add krna h to ye auto kaise recipe se
      * feed hoga"). The same three boxes that key a recipe are watched, and the line says what will be
@@ -239,7 +239,7 @@ function mdbAddNew() {
           : '');
       return '';
     },
-  });
+  }, {}));
   /* The boxes exist only once the dialog is drawn, so the watching starts here. */
   const show = () => ptDlgMsg(mdbRecipeSays());
   ['articleType', 'subtype', 'size'].forEach(k => {
@@ -264,7 +264,7 @@ function mdbEdit(sku) {
   const r = mdbOf(sku);
   if (!r) return;
   const use = mdbUsage(r.sku);
-  ptOpenDialog({
+  ptOpenDialog(mdpForm({
     title: 'Edit SKU',
     subtitle: `${r.sku}${r.brand ? '  ·  ' + r.brand : ''}`,
     note: use.total
@@ -302,7 +302,7 @@ function mdbEdit(sku) {
       $('ptmMsg').textContent = `Deleted ${r.sku}${keys.length > 1 ? ` (${keys.length} records)` : ''}.`;
       return '';
     },
-  });
+  }, { row: r, usage: use }));
 }
 
 /* EDIT A CUSTOM SKU (Ravi, 13 Nov: "me custom sku bhi edit kar saku"). The same form as the master's, written back onto the
@@ -312,7 +312,7 @@ function mdbEditCustom(sku) {
   if (!(mdbCanEdit() || ME.prodEdit)) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = MDB_NO_EDIT; return; }
   const r = (MDBX.custom || []).find(x => x && obUC(x.sku) === obUC(sku));
   if (!r || !r._key) return;
-  ptOpenDialog({
+  ptOpenDialog(mdpForm({
     title: 'Edit custom SKU',
     subtitle: `${obUC(r.sku)}${r.shopName ? '  ·  ' + r.shopName : ''}`,
     note: 'Saved on the Custom SKUs list, not in the master database. The SKU code stays as it is — orders already point at it.',
@@ -332,7 +332,7 @@ function mdbEditCustom(sku) {
       $('ptmMsg').textContent = `Updated custom SKU ${obUC(rec.sku)}.`;
       return '';
     },
-  });
+  }, { row: r }));
 }
 
 /* SIX COLUMNS, and the recipe does the rest — the file for adding a colour's SKUs in bulk. */

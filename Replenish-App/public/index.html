@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 238 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 239 files of src/ joined into one page.
      The real, grouped source: Replenish-App/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, replenishment, masters, production, vendors, orders, shopify, flow, dashboard, people-pay, inventory, reports, shared, meera
@@ -2875,6 +2875,19 @@ button[class*="univer-"]{box-shadow:none}
 .mdp-changes th,.mdp-changes td{padding:7px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
 .mdp-problems{list-style:none;margin:0;padding:0}.mdp-problems li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
 @media (max-width:720px){.mdp-pop{position:fixed;left:12px;right:12px;top:auto;bottom:84px;width:auto;max-height:60vh;z-index:60}.mdp-table td.mdp-pin1,.mdp-table td.mdp-pinE{position:static;box-shadow:none}.mdp-table th.mdp-pin1,.mdp-table th.mdp-pinE{left:auto;right:auto}.mdp-table .mdp-pin2{left:0;min-width:120px}}
+.mdp-form{width:980px;border:0;border-radius:var(--r-card)}
+.mdp-form .ptmodal-body{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:0}
+.mdp-form #ptDlgWho,.mdp-form #ptDlgNote{margin:12px 18px 0}.mdp-form #ptDlgMsg{margin:0!important;padding:8px 18px;border-top:1px solid var(--line)}.mdp-form #ptDlgMsg:empty{display:none}
+.mdp-form #ptDlgBody{display:flex;min-height:0;flex:1}
+.mdpf{display:grid;grid-template-columns:180px minmax(0,1fr);min-height:0;flex:1}
+.mdpf-jumps{display:flex;flex-direction:column;gap:2px;padding:14px 10px;overflow:auto;border-right:1px solid var(--line)}
+.mdpf-jumps button{width:auto;padding:8px 12px;text-align:left;box-shadow:none;color:var(--muted)}
+.mdpf-parts{position:relative;overflow:auto;padding:0 18px}
+.mdpf-part{padding:16px 0 18px}.mdpf-part+.mdpf-part{border-top:1px solid var(--line)}.mdpf-part h3{margin:0 0 10px;font-size:15px;outline:none}
+.mdpf .ptgrid label{font-size:12.5px;letter-spacing:0;text-transform:none}
+.mdpf-say{margin:0 0 10px;font-size:13px;color:var(--muted)}.mdpf-picture{display:flex;align-items:center;gap:12px;margin-bottom:12px}.mdpf-picture .mdpf-say{margin:0}
+.mdpf-uses{display:grid;gap:6px;margin:0 0 10px}.mdpf-uses div{display:flex;justify-content:space-between;gap:16px}.mdpf-uses dt{color:var(--muted)}.mdpf-uses dd{margin:0;font-variant-numeric:tabular-nums}
+@media (max-width:720px){.mdpf{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.mdpf-jumps{flex-direction:row;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line)}.mdpf-jumps button{flex:none}}
 /* ================= THE GUIDE CHARACTER (guide.js, 2026-10-21) =================
    Above everything, the scanner included (9999): the dim, the lit box, the arrow, Master ji and his bubble. */
 #gdRoot{position:fixed;inset:0;z-index:10050;pointer-events:none}
@@ -25739,6 +25752,7 @@ $('ppExport').onclick = () => {
  *     onSave(values) -> string|falsy          // a returned string is shown as the refusal
  *     onDelete(), deleteWhat                  // both optional; delete is admin-only
  *     memory: 'formName'                      // optional: my previous entry in grey, Tab fills (core/form-memory.js)
+ *     arrange(body), mayClose()               // both optional: lay the drawn boxes out another way; false keeps an unsaved form open
  *   })
  */
 let PTD = null;      // the open dialog's config
@@ -25834,6 +25848,7 @@ function ptOpenDialog(cfg) {
   ptDlgMsg(cfg.msg || '');
   /* MY PREVIOUS ENTRY IN GREY (core/form-memory.js): only a form that names itself in cfg.memory; every other dialog as before */
   frmWire(cfg.memory || '', $('ptDlgBody'));
+  if (cfg.arrange) cfg.arrange($('ptDlgBody'));
   $('ptDlg').classList.remove('hide');
 }
 
@@ -25850,7 +25865,7 @@ const ptDlgValues = () => (PTD.fields || []).reduce((v, f) => {
 
 /* Closed WITHOUT saving — ✕, Cancel or a click outside. A dialog opened from another one (a returns case from the
  * Returns list, 2026-10-14) passes onCancel to go back to where it was opened from; every other dialog has none. */
-function ptDlgCancel() { const back = PTD && PTD.onCancel; ptDlgClose(); if (back) setTimeout(back, 0); }
+function ptDlgCancel() { if (PTD && PTD.mayClose && !PTD.mayClose()) return; const back = PTD && PTD.onCancel; ptDlgClose(); if (back) setTimeout(back, 0); }
 $('ptDlgClose').onclick = ptDlgCancel;
 $('ptDlgCancel').onclick = ptDlgCancel;
 $('ptDlg').addEventListener('click', e => { if (e.target === $('ptDlg')) ptDlgCancel(); });
@@ -27887,7 +27902,7 @@ function mdbFields(r) {
 function mdbRecipeSays() {
   const v = k => { const el = $('ptf_' + k); return el ? String(el.value || '').trim() : ''; };
   const m = { articleType: v('articleType'), subtype: v('subtype'), size: v('size') };
-  if (!m.articleType || !m.subtype || !m.size) return 'Pick the article, subtype and size — the recipe for them fills the rest in.';
+  if (!m.articleType || !m.subtype || !m.size) return `Pick the ${mdpOn() ? 'category, sub category' : 'article, subtype'} and size — the recipe for them fills the rest in.`;
   const r = recipeOf(m);
   const what = [m.articleType, m.subtype, m.size].join(' · ');
   if (!r) return 'No recipe for ' + what + ' yet. Type the fields below, and Master database → Recipes can remember them for next time.';
@@ -27900,7 +27915,7 @@ function mdbRecipeSays() {
 
 function mdbAddNew() {
   if (!mdbCanEdit()) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = MDB_NO_EDIT; return; }
-  ptOpenDialog({
+  ptOpenDialog(mdpForm({
     title: 'New SKU',
     /* THE RECIPE, SAID BEFORE IT HAPPENS (Ravi, 2026-09-22: "new sku add krna h to ye auto kaise recipe se
      * feed hoga"). The same three boxes that key a recipe are watched, and the line says what will be
@@ -27933,7 +27948,7 @@ function mdbAddNew() {
           : '');
       return '';
     },
-  });
+  }, {}));
   /* The boxes exist only once the dialog is drawn, so the watching starts here. */
   const show = () => ptDlgMsg(mdbRecipeSays());
   ['articleType', 'subtype', 'size'].forEach(k => {
@@ -27958,7 +27973,7 @@ function mdbEdit(sku) {
   const r = mdbOf(sku);
   if (!r) return;
   const use = mdbUsage(r.sku);
-  ptOpenDialog({
+  ptOpenDialog(mdpForm({
     title: 'Edit SKU',
     subtitle: `${r.sku}${r.brand ? '  ·  ' + r.brand : ''}`,
     note: use.total
@@ -27996,7 +28011,7 @@ function mdbEdit(sku) {
       $('ptmMsg').textContent = `Deleted ${r.sku}${keys.length > 1 ? ` (${keys.length} records)` : ''}.`;
       return '';
     },
-  });
+  }, { row: r, usage: use }));
 }
 
 /* EDIT A CUSTOM SKU (Ravi, 13 Nov: "me custom sku bhi edit kar saku"). The same form as the master's, written back onto the
@@ -28006,7 +28021,7 @@ function mdbEditCustom(sku) {
   if (!(mdbCanEdit() || ME.prodEdit)) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = MDB_NO_EDIT; return; }
   const r = (MDBX.custom || []).find(x => x && obUC(x.sku) === obUC(sku));
   if (!r || !r._key) return;
-  ptOpenDialog({
+  ptOpenDialog(mdpForm({
     title: 'Edit custom SKU',
     subtitle: `${obUC(r.sku)}${r.shopName ? '  ·  ' + r.shopName : ''}`,
     note: 'Saved on the Custom SKUs list, not in the master database. The SKU code stays as it is — orders already point at it.',
@@ -28026,7 +28041,7 @@ function mdbEditCustom(sku) {
       $('ptmMsg').textContent = `Updated custom SKU ${obUC(rec.sku)}.`;
       return '';
     },
-  });
+  }, { row: r }));
 }
 
 /* SIX COLUMNS, and the recipe does the rest — the file for adding a colour's SKUs in bulk. */
@@ -95230,6 +95245,110 @@ function mdpPicked(e) {
   mdpDrawMenu('Filters');
   const same = document.querySelector(mdpdrop ? `[data-mdpdrop="${mdpdrop}"]` : `[data-mdptick="${mdptick}"]`);
   if (same) same.focus();                   // the panel was drawn again: the keyboard stays where it was
+}
+/* ============================== FILE: src/app/masters/master-page-form.js ============================== */
+/* ================= MASTER DATABASE PAGE: THE SKU FORM IN SECTIONS =================
+ * Ravi, 23 Dec 2026 ("Build the new form"): New SKU, Edit and Edit custom SKU laid out as on the safe local copy, with the parts of
+ * the form down the left. This file only lays out the boxes: which boxes there are, the checks, the save, the recipe and the guarded
+ * delete are still the ones in masters/master-database-edit.js, shown in the shared pop-up (core/edit-dialog.js).
+ * SWITCH: the page's own (mdpOn, masters/master-page.js). Off means the old form, exactly as it was.
+ * WHEN SOMETHING GOES WRONG: a refusal or a failed save is said at the foot of the form, which stays open with what was typed. */
+const MDPF_PARTS = [
+  ['Pictures', ['imageUrl']],
+  ['Basics', ['sku', 'articleType', 'subtype', 'color', 'size', 'brand', 'manufacturer', 'packOf']],
+  ['Fabric and printing', ['fabric', 'consumption', 'printMode', 'embThreadNo']],
+  ['Accessories', ['isZip', 'chainLength', 'zipQty', 'isRuffle', 'ruffleMeters', 'ruffleFabric', 'isPiping', 'pipingMeters', 'pipingFabric', 'fillerFabricRequired', 'standardFillingQty']],
+  ['Packing and making', ['cuttingRequired', 'packType', 'packMaterial']],
+  ['Selling', ['asin', 'parentAsin', 'listingStatus', 'inventoryValuationPrice']],
+];
+const MDPF_REQUIRED = ['sku', 'articleType', 'subtype', 'color', 'size'];
+/* The page's own names for two boxes; the checks still say the old ones, so a refusal is put into the page's words too. */
+const MDPF_NAMES = { articleType: ['Article type', 'Category'], subtype: ['Article subtype', 'Sub category'] };
+/* These boxes are saved only when their Yes is picked, so they are shown only then. */
+const MDPF_NEEDS_YES = { chainLength: 'isZip', zipQty: 'isZip', ruffleMeters: 'isRuffle', ruffleFabric: 'isRuffle', pipingMeters: 'isPiping', standardFillingQty: 'fillerFabricRequired' };
+const MDPF_PICTURE_PX = 96;
+
+/** The old form's settings, laid out in sections when this page is on. about: { row, usage }, usage only where it has been read. */
+function mdpForm(cfg, about) {
+  if (!mdpOn()) return cfg;
+  const { row, usage } = about, isNew = !row;
+  let opened = '', isSaving = false;
+  const typed = () => JSON.stringify(ptDlgValues());
+  return Object.assign({}, cfg, {
+    title: usage ? 'Edit SKU master' : cfg.title,
+    note: isNew || usage ? '' : cfg.note,
+    saveLabel: isNew ? 'Add SKU' : 'Save changes',
+    boxClass: 'mdp-form',
+    fields: cfg.fields.map(mdpfField),
+    arrange: body => { mdpfArrange(body, cfg, about); opened = typed(); },
+    mayClose: () => (isSaving ? confirm('This SKU is still being saved. Close the form anyway?') : typed() === opened || confirm('Close without saving? What you typed in this form will be lost.')),
+    onSave: async values => {
+      isSaving = true;
+      try {
+        const refusal = await cfg.onSave(values);
+        if (refusal) mdpfGoToBlank(values);
+        return mdpfWords(refusal);
+      } finally { isSaving = false; }
+    },
+  });
+}
+/** A box under the page's own name, with a star when the SKU cannot be saved without it. */
+function mdpfField(field) {
+  const name = (MDPF_NAMES[field.key] || [])[1] || field.label;
+  return Object.assign({}, field, { label: name + (MDPF_REQUIRED.includes(field.key) ? ' *' : '') });
+}
+const mdpfWords = text => Object.values(MDPF_NAMES).reduce((said, [old, name]) => said.replace(old, name), String(text || ''));
+/** The parts of the form and their boxes, as [name, keys]. A box nobody has placed yet still shows, under Other. */
+function mdpfPartsOf(keys) {
+  const placed = MDPF_PARTS.flatMap(([, own]) => own), parts = MDPF_PARTS.map(([name, own]) => [name, own.filter(key => keys.includes(key))]);
+  return parts.concat([['Other', keys.filter(key => !placed.includes(key))]]).filter(([, own]) => own.length);
+}
+const mdpfIsNeeded = (key, valueOf) => !MDPF_NEEDS_YES[key] || valueOf(MDPF_NEEDS_YES[key]) === 'yes';
+
+/* ---- drawing ---- */
+/** Moves the boxes the pop-up has drawn into their parts. They are the same boxes, so the pop-up still reads and saves them. */
+function mdpfArrange(body, cfg, { row, usage }) {
+  const parts = mdpfPartsOf(cfg.fields.map(f => f.key)), names = (usage ? ['Where it is'] : []).concat(parts.map(([name]) => name));
+  const frame = document.createElement('div');
+  frame.className = 'mdpf';
+  frame.innerHTML = `<nav class="mdpf-jumps" aria-label="Parts of the form">${names.map(name => `<button type="button" class="ghost" data-mdpfjump="${esc(name)}">${esc(name)}</button>`).join('')}</nav>`
+    + `<div class="mdpf-parts">${usage ? mdpfPartHtml('Where it is', mdpfUsageHtml(usage)) : ''}${parts.map(([name]) => mdpfPartHtml(name, mdpfExtraHtml(name, row) + '<div class="ptgrid"></div>')).join('')}</div>`;
+  for (const [name, keys] of parts) mdpfPartIn(frame, name).querySelector('.ptgrid').append(...keys.map(key => $('ptf_' + key).closest('label')));
+  body.replaceChildren(frame);
+  frame.addEventListener('click', e => { const jump = e.target.closest('[data-mdpfjump]'); if (jump) mdpfJump(frame, jump.dataset.mdpfjump); });
+  frame.addEventListener('input', mdpfShowNeeded);
+  mdpfShowNeeded();
+}
+const mdpfPartHtml = (name, inside) => `<section class="mdpf-part" data-mdpfpart="${esc(name)}"><h3 tabindex="-1">${esc(name)}</h3>${inside}</section>`;
+const mdpfPartIn = (frame, name) => frame.querySelector(`[data-mdpfpart="${name}"]`);
+/** What a part says above its boxes. */
+function mdpfExtraHtml(name, row) {
+  if (name === 'Pictures' && row) return `<div class="mdpf-picture">${ptImgSpan(row.sku, MDPF_PICTURE_PX)}<span class="mdpf-say">Picture the ERP shows now</span></div>`;
+  if (name === 'Basics') return '<p id="mdpfReady" class="mdpf-say hide">Bought finished, not made by Ridhi: cloth, cutting and accessories are not needed.</p>';
+  return '';
+}
+/** Where the SKU is used now, counted from the live rows (mdbUsage): never a stock figure. */
+function mdpfUsageHtml({ total, breakdown }) {
+  if (!total) return '<p class="mdpf-say">Not used in any live row yet.</p>';
+  const rows = Object.entries(breakdown).filter(([, count]) => count > 0).map(([place, count]) => `<div><dt>${esc(place)}</dt><dd>${nf(count)} ${count === 1 ? 'row' : 'rows'}</dd></div>`);
+  return `<dl class="mdpf-uses">${rows.join('')}</dl><p class="mdpf-say">Changing the description here changes what those rows are taken to be. A SKU in use cannot be deleted.</p>`;
+}
+
+/* ---- while it is being filled in ---- */
+const mdpfValueOf = key => { const box = $('ptf_' + key); return box ? box.value : ''; };
+function mdpfShowNeeded() {
+  Object.keys(MDPF_NEEDS_YES).forEach(key => $('ptf_' + key).closest('label').classList.toggle('hide', !mdpfIsNeeded(key, mdpfValueOf)));
+  $('mdpfReady').classList.toggle('hide', !mdbIsReady({ manufacturer: mdpfValueOf('manufacturer') }));
+}
+function mdpfJump(frame, name) {
+  const part = mdpfPartIn(frame, name);
+  frame.querySelector('.mdpf-parts').scrollTop = part.offsetTop;
+  part.querySelector('h3').focus({ preventScroll: true });
+}
+/** Takes the reader to the first box that must be filled and is not. */
+function mdpfGoToBlank(values) {
+  const blank = MDPF_REQUIRED.find(key => mdpText(values[key]) === '');
+  if (blank) $('ptf_' + blank).focus();
 }
 /* ============================== FILE: src/app/masters/master-page-bulk.js ============================== */
 /* ================= MASTER DATABASE PAGE: BULK EDIT =================
