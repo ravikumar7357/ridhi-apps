@@ -54,7 +54,9 @@ const newRef = () => randomBytes(3).toString('hex').toUpperCase();
 
 /* A message from inside the database or a library: never shown as it is. An action's own plain sentence ("Challan … was
  * not found — press Refresh.") does not look like this and is shown unchanged. */
-const INTERNAL = /permission denied|violates|relation |function |column |syntax error|duplicate key|null value|operator does not|invalid input syntax|rt_save:|rt_cas:|rt_get:|next_no|core\.|pg_|ECONN|ETIMEDOUT|EPIPE|fetch failed|aborted|timeout|socket|connection terminated|terminating connection|not queryable|end on the pool|JSON input|valid JSON|in JSON at|database \d{3}|^\w*Error:|[A-Z_]{3,}\(|https?:\/\//i;
+const INTERNAL = /permission denied|violates|relation |function |column |syntax error|duplicate key|null value|operator does not|invalid input syntax|rt_save:|rt_cas:|rt_get:|next_no|core\.|pg_|ECONN|ETIMEDOUT|EPIPE|fetch failed|aborted|timeout|socket|connection terminated|terminating connection|not queryable|end on the pool|JSON input|valid JSON|in JSON at|database \d{3}|^\w*Error:|https?:\/\//i;
+/** a database function's name before a bracket: CAPITALS( or snake_case( — but not the "line(s)" of a plain sentence */
+const INTERNAL_CALL = /[A-Z_]{3,}\(|\w_\w+\(/;
 const NO_ANSWER = /timeout|aborted|ECONN|ETIMEDOUT|EPIPE|fetch failed|socket|connection terminated|terminating connection|not queryable|end on the pool/i;
 
 /** A save was sent but its answer never came (our wait ended, the connection dropped, or COMMIT itself failed): it may be
@@ -79,7 +81,7 @@ export function publicError(message: string, about: 'save' | 'read' | 'unknown' 
   if (about === 'unknown') return { error: `We could not confirm whether this was saved. Refresh and check before trying again. Ref ${ref}`, ref, internal: true };
   const notSaved = about === 'save' ? ' — nothing was saved' : '';
   if (!m) return { error: `Something went wrong${notSaved}. Ref ${ref}`, ref, internal: true };
-  if (!INTERNAL.test(m)) return { error: m.slice(0, 300), ref, internal: false };
+  if (!INTERNAL.test(m) && !INTERNAL_CALL.test(m)) return { error: m.slice(0, 300), ref, internal: false };
   if (/permission denied|not an ERP sign-in|only an admin/i.test(m)) return { error: `You are not allowed to do this. Ref ${ref}`, ref, internal: true };
   if (NO_ANSWER.test(m)) return { error: `The database did not answer in time${notSaved}. Try again. Ref ${ref}`, ref, internal: true };
   return { error: `The database ${about === 'read' ? 'could not answer this' : 'refused this'}${notSaved}. If it happens again, give this reference: ${ref}`, ref, internal: true };

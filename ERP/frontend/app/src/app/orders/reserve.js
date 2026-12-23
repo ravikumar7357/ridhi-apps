@@ -147,6 +147,21 @@ function resRender() {
   on('resAll', () => { ready.forEach(r => RES_PICK.add(r.sku)); resRender(); });
   on('resNone', () => { RES_PICK.clear(); resRender(); });
   on('resSend', () => resSend());
+
+  /* THE SERVER'S LIST BESIDE THIS ONE (core/erp-server.js): compared and logged, never drawn. Not when one of the reads behind the list
+   * failed: it is then not the real one. A tick redraws the list but changes nothing in the key, so it is not asked again. */
+  if (typeof srvOn === 'function' && srvOn('reserve') && VO.rows && !VO.err && !VO.busy && (SOX.rows || []).length && !SOX.err && ptHas(PTG_ALL) && !PTG.err) {
+    const what = ['articleType', 'subtype', 'color', 'size'], pile = a => ({ skus: a.length, pcs: pcs(a) });
+    srvRead('reserve', {
+      key: [VO.at, SOX.at, PTG.at].concat([VO.rows, SOX.rows, PTG.mdb, PTG.ob, typeof FLOW !== 'undefined' ? FLOW.ppc : null].map(soGenOf)),
+      body: {}, rows: () => rows, keyOf: r => r.sku, serverKeyOf: r => r.sku,
+      fields: ['need', 'on', 'left', 'group'].concat(what.map(k => [k, r => (r.m || {})[k], r => (r.m || {})[k]]),
+        [['needed by', r => (r.src ? Object.fromEntries(r.src) : null), r => r.src],
+          ['who has it', r => (r.group === RES_GROUP.ready ? resWho(r.sku).sort() : null), r => (r.who ? r.who.slice().sort() : null)]]),
+      extra: out => { const theirs = out.summary || {}, mine = Object.assign(pile(rows), { ready: pile(ready), metres: pile(metres), unknown: pile(unknown), src: Object.fromEntries(resTotals(rows)) });
+        return Object.keys(mine).filter(k => JSON.stringify(srvPlain(mine[k])) !== JSON.stringify(srvPlain(theirs[k]))).map(k => `total ${k}: page ${srvSays(srvPlain(mine[k]))} / server ${srvSays(srvPlain(theirs[k]))}`); },
+    });
+  }
 }
 
 /** Hand the picked SKUs to the ordinary order form, already filled in. */
@@ -566,6 +581,19 @@ async function voPlace(given) {
    * read the order is still placed — an unstamped line is shared out by rule, as every older one is —
    * because refusing to order cloth over a missing annotation would be the wrong way round. */
   try { await ptNeed(PTG_ALL, { why: 'reserve', has: 'ob' }); order.lines = voStampOrders(order.lines, channel); } catch (e) { /* placed unstamped */ }
+
+  /* What would the server write for this order? Compared and logged only (core/erp-server.js); the save below is the page's own. The form's
+   * Save button stays off while it is asked, so a second press cannot place the order twice. The running-cloth question was asked above.
+   * The vendor's login row is listed only when it changes, as the server does. The quick Give from the Demand totals says no channel, and
+   * the server takes no order without one: that is noted, not asked, until it is decided whose channel such an order has. */
+  if (typeof srvOn === 'function' && srvOn('place-vendor-order') && !channel) srvNote('place-vendor-order', 'none', 'an order with no channel (given from the Demand totals): the server takes none without one');
+  else if (typeof srvOn === 'function' && srvOn('place-vendor-order')) await srvTry('place-vendor-order',
+    () => ({ vendorCode: code, channel, service: order.service, fillService: !!(svcRec && svcRec.fill), filler, kind: order.orderType, notes: order.notes,
+      confirmDuplicate: order.orderType === 'running', lines: order.lines }),
+    () => Object.assign({ ['pt_vendorOrders/' + code + '/' + order.id]: order },
+      vend.email && (m => !m || Object.keys(m).some(k => k !== 'email' && k !== 'name') || m.email !== String(vend.email).toLowerCase() || m.name !== (vend.name || code))((VO.map || {})[code])
+        ? { ['pt_vendorMap/' + code]: { email: String(vend.email).toLowerCase(), name: vend.name || code } } : {}),
+    { ids: /vpo_[^/]+$/, ignore: ['/id', '/orderNo', '/placeRequestId'] });   // the id and the number are made on the spot by each side
 
   await ptPut('pt_vendorOrders/' + code + '/' + order.id, order);
   /* The vendor list the portal reads is a separate node, and it only gets written when the master

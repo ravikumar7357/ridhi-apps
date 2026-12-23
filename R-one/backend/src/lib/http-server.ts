@@ -4,6 +4,7 @@
  *   /  or /api   the Apps Script routes (src/routes)
  *   /save        saves that must reach an outside service (src/saves)
  *   /erp/action/rfd-challan   make an RFD challan in one step (src/erp/actions)
+ *   /erp/dry/<name>        the same action tried without saving, for the page's comparison (src/erp/dry-run.ts); needs ERP_DRY=on
  *   /erp/save, /erp/read   the ERP door (src/erp/door.ts): sign-in checked here, then the database
  *   /health      is it up, and how is the queue doing (no key needed; says nothing private)
  *
@@ -31,12 +32,16 @@ export interface ServerDeps extends Omit<Deps, 'routes'> {
   erpAccessMode?: DoorDeps['accessMode'];
   /** ERP_ACTIONS_OPEN=on: every registered server save has its /erp/action/<name> route. Off = only the first eleven. */
   erpActionsOpen?: boolean;
+  /** ERP_DRY=on: every registered action can be tried without saving at /erp/dry/<name>. Off = no such address. */
+  erpDry?: boolean;
+  /** ERP_SAVES=off: this server saves nothing (the test server): the door, its actions and /save all refuse. */
+  erpSavesOff?: boolean;
   /** One database transaction as the signed-in person, for all-or-nothing actions (PgDb.tx). */
   erpTx?: DoorDeps['tx'];
   /** The page's own lookups for the server saves (Job Work, Finished Goods entry, FBA lists). Without them those saves refuse in plain words. */
   erpPages?: Pick<DoorDeps, 'jobWorkPage' | 'fgEntry' | 'fbaLists'>;
   /** The Order Console's lines worked out on the server (erp/order-lines.ts). Without it the route says it is off. */
-  orderLines?: { query(raw: unknown): Promise<{ ok: boolean; [k: string]: unknown }>; book?(raw: unknown): Promise<{ ok: boolean; [k: string]: unknown }> };
+  orderLines?: { query(raw: unknown, who?: string): Promise<{ ok: boolean; [k: string]: unknown }>; book?(raw: unknown, who?: string): Promise<{ ok: boolean; [k: string]: unknown }> };
   /** The fast screen reads (erp/reads/*), by screen name; a screen not in here says it is switched off. */
   screenReads?: Record<string, { query(raw: unknown, who?: string): Promise<{ ok: boolean; [k: string]: unknown }> }>;
 }
@@ -58,6 +63,9 @@ function send(res: ServerResponse, a: Answer): void {
 }
 
 class TooLarge extends Error {}
+
+/** the actions that can be tried without saving: the registered ones and the four the door calls by name */
+const DRY_NAMES = new Set([...TX_ACTION_NAMES, 'rfd-challan', 'approve-sales-order', 'approve-vendor-order', 'due-receive']);
 
 const DRAIN_MAX = 5_000_000;   // a too-large body is read to its end (kept nowhere) only up to here; nginx lets no more through
 const DRAIN_MS = 10_000;       // …and only this long
@@ -101,7 +109,7 @@ export async function orderLinesRead(d: ServerDeps, method: string, raw: string)
   const t0 = Date.now();
   try {
     // { book: true } = the whole book view (columns, dropdowns, tiles); otherwise plain lines
-    const out = p && p.book === true && d.orderLines.book ? await d.orderLines.book(p) : await d.orderLines.query(p);
+    const out = p && p.book === true && d.orderLines.book ? await d.orderLines.book(p, email) : await d.orderLines.query(p, email);
     d.log?.({ read: 'order-lines', who: email, ok: out.ok, total: (out as any).total, ms: Date.now() - t0 });
     return out;
   } catch (e) {
@@ -203,13 +211,18 @@ export function requestHandler(d: ServerDeps) {
       }
       const door = path.match(/^\/erp\/(save|read|action\/rfd-challan|action\/receive-challan|action\/approve-sales-order|action\/approve-vendor-order|action\/due-receive|action\/ppc-plan|action\/place-vendor-order|action\/accept-printer-delivery|action\/qc-pass|action\/job-work-correction|action\/freeze-payout)$/)
         // ERP_ACTIONS_OPEN=on: every registered save action has its route (the door still checks sign-in, rights and its own switches); off = only the ones above
-        || (() => { const m = d.erpActionsOpen ? path.match(/^\/erp\/action\/([a-z][a-z0-9-]{0,60})$/) : null; return m && TX_ACTION_NAMES.includes(m[1]) ? [m[0], 'action/' + m[1]] : null; })();
+        || (() => { const m = d.erpActionsOpen ? path.match(/^\/erp\/action\/([a-z][a-z0-9-]{0,60})$/) : null; return m && TX_ACTION_NAMES.includes(m[1]) ? [m[0], 'action/' + m[1]] : null; })()
+        || (() => { const m = d.erpDry ? path.match(/^\/erp\/dry\/([a-z][a-z0-9-]{0,60})$/) : null; return m && DRY_NAMES.has(m[1]) ? [m[0], 'dry/' + m[1]] : null; })();
       if (door) {
         if (req.method === 'OPTIONS') { preflight('POST'); return; }
         if (req.method !== 'POST' || !d.verifyIdToken) { send(res, { status: 200, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, error: 'The ERP door takes POST only.' }) }); return; }
         const raw = await readBody(req, MAX_ERP_BODY);
-        const out = await erpDoor({ verifyIdToken: d.verifyIdToken, rules: d.erpRules, ruleMode: d.erpRuleMode, accessMode: d.erpAccessMode, repeat, perPerson, log: d.log, now: d.now, fetch: d.erpFetch, tx: d.erpTx, ...(d.erpPages || {}) }, door[1], raw);
+        const out = await erpDoor({ verifyIdToken: d.verifyIdToken, rules: d.erpRules, ruleMode: d.erpRuleMode, accessMode: d.erpAccessMode, repeat, perPerson, log: d.log, now: d.now, fetch: d.erpFetch, savesOff: d.erpSavesOff, origin: String(req.headers.origin || ''), tx: d.erpTx, ...(d.erpPages || {}) }, door[1], raw);
         send(res, { status: 200, headers: JSON_HEADERS, body: JSON.stringify(out) });
+        return;
+      }
+      if (path === '/save' && d.erpSavesOff && req.method !== 'OPTIONS') {
+        send(res, { status: 200, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, code: 'saves_off', error: 'Saving is switched off on this server. Nothing was saved.' }) });
         return;
       }
       const routes = path === '/'|| path === '/api' ? d.apiRoutes : path === '/save' ? d.saveRoutes : null;

@@ -1,0 +1,94 @@
+# THE TEST SERVER: the R-one backend beside the live one on the same Droplet (3 Dec; moved to the new folders 23 Dec).
+#
+#   push to dev touching R-one/backend/   tests, then (if the keys are set) the image is built and the TEST container switches to it
+#   Run workflow by hand on a branch      the same, for that branch, so a pull request can be tried before it is merged. Not on main.
+#
+# It never touches the live server: its own image tag (test-<commit>), its own Droplet user (deploy-rone-test) whose key can
+# only run /opt/rone-test/deploy.sh, its own folder and .env (/opt/rone-test), its own container (rone-backend-test) and
+# its own address (https://erp.ridhiblockprint.info/test-backend/). The test server runs with TIMERS=off: no timed jobs and
+# no ERP saves (src/lib/erp-defaults.ts); deploy.sh on the Droplet refuses to start it any other way.
+#
+# What the deploy needs (GitHub -> Settings -> Environments -> rone-test):
+#   DEPLOY_HOST          the Droplet's address
+#   DEPLOY_SSH_KEY       the private rone_test_deploy key (it can only run /opt/rone-test/deploy.sh <tag> as deploy-rone-test)
+#   DEPLOY_KNOWN_HOSTS   the Droplet's ssh host key line
+# Without them the tests still run and nothing is deployed. Setup: R-one/backend/droplet/test-server/README.md
+name: R-one backend (TEST server) — test, deploy
+
+on:
+  push:
+    branches: [dev]
+    paths: ['R-one/backend/**', '.github/workflows/rone-backend-test.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: rone-backend-test
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: R-one/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: Build (TypeScript -> lib/)
+        run: npm run build
+      - name: Tests
+        run: npm test
+
+  deploy:
+    needs: test
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: rone-test
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/ravikumar7357/rone
+      HAS_KEYS: ${{ secrets.DEPLOY_HOST != '' && secrets.DEPLOY_SSH_KEY != '' && secrets.DEPLOY_KNOWN_HOSTS != '' }}
+    steps:
+      - name: No deploy keys
+        if: env.HAS_KEYS != 'true'
+        run: echo "::warning::DEPLOY_HOST, DEPLOY_SSH_KEY or DEPLOY_KNOWN_HOSTS is missing in rone-test — tests passed, nothing was deployed."
+      - uses: actions/checkout@v4
+        if: env.HAS_KEYS == 'true'
+      - name: Sign in to GitHub's image store
+        if: env.HAS_KEYS == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and store the TEST image (tagged test-<commit>, never a live tag)
+        if: env.HAS_KEYS == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: R-one/backend
+          push: true
+          tags: ${{ env.IMAGE }}:test-${{ github.sha }}
+      - name: Switch the TEST container to this image (rolls back by itself if it isn't healthy)
+        if: env.HAS_KEYS == 'true'
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/rone_test_deploy && chmod 600 ~/.ssh/rone_test_deploy
+          printf '%s\n' "$HOSTS" > ~/.ssh/known_hosts
+          ssh -o BatchMode=yes -i ~/.ssh/rone_test_deploy deploy-rone-test@"$HOST" "test-${{ github.sha }}"
+          rm -f ~/.ssh/rone_test_deploy

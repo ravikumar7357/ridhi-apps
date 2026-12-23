@@ -592,6 +592,24 @@ async function flowDateDecide(no, id, ok, why) {
   FLOW.ch = Object.assign({}, FLOW.ch, { [no]: Object.assign({}, FLOW.ch[no], { receipts: Object.assign({}, FLOW.ch[no].receipts, { [id]: nr }) }) });
   return '';
 }
+/** THE SERVER'S ANSWER BESIDE THIS SAVE (core/erp-server.js): what would it write for the same receipt? Compared and logged only. `per` and
+ *  `patch` as flowDueRecvSave made them, `ch` the no-challan record when there is one. The server writes each challan whole and names its
+ *  receipt after the request, so the page's receipts are laid beside it under that same name (stableId in R-one's tx-kit.ts). Never throws:
+ *  a mistake here is a console line and the save goes on. */
+async function flowDueTry(typed, note, per, patch, ch, test) { try {
+  const rq = 'try-' + auditId(), nos = [...per.keys()];
+  const stable = s => { let a = 0x811c9dc5, b = 0x01000193; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0; } return a.toString(36) + b.toString(36); };
+  await srvTry('due-receive',
+    () => Object.assign({ requestId: rq, typedDate: typed, note, receipts: [...per].map(([no, items]) => ({ no, items })) },
+      ch ? { record: { test, orders: ch.orders, vendor: ch.vendor, deduct: ch.deduct, lines: ch.lines, items: ch.receipts.r0.items } } : {}),
+    () => { const up = {}, id = 'r' + stable(String(ME.email || '').toLowerCase() + '|due-receive|' + rq);
+      Object.keys(patch).forEach(p => { up[p.replace(/\/receipts\/[^/]+$/, '/receipts/' + id)] = patch[p]; });
+      if (ch) up['pt_flowChallans/' + ch.no] = ch;
+      return up; },
+    /* a challan not received on here is the new record: its number is each side's own, so it is compared by what is in it */
+    { ignore: ['no'], ids: new RegExp('^pt_flowChallans/' + (nos.length ? '(?!(?:' + nos.join('|') + ')$)' : '') + '[^/]+$'),
+      before: p => { const k = p.split('/'); return k.length === 2 ? (FLOW.ch || {})[k[1]] : null; } });   // a receipt or a closing is new
+} catch (e) { console.warn('[server check] due-receive was not asked:', e); } }
 async function flowDueRecvSave(key, got, o) {
   const rows = flowDueOf(key); if (!rows.length) return 'Nothing is owed by that printer any more — press Refresh.';
   const typed = (o && o.date) || dToday(), note = (o && o.note) || '', deduct = !(o && o.deduct === false), now = new Date().toISOString();
@@ -617,7 +635,11 @@ async function flowDueRecvSave(key, got, o) {
   });
   if (bad.length) return bad.join(' · ');
   if (!per.size && !extra.length) return 'Type what came back for at least one line.';
-  for (const no of per.keys()) { const g = await flowGuard('ch_' + no); if (g) return g; }
+  /* flowGuard moves the challan's revision, which tells everybody else "saved": the receipts must follow at once. So while the server check
+   * is on, it is asked first and the guard comes after its answer. */
+  const asking = typeof srvOn === 'function' && srvOn('due-receive');
+  const guardAll = async () => { for (const no of per.keys()) { const g = await flowGuard('ch_' + no); if (g) return g; } return ''; };
+  if (!asking) { const g = await guardAll(); if (g) return g; }
   const patch = {}, made = [], chNew = Object.assign({}, FLOW.ch);
   per.forEach((items, no) => {
     const c = FLOW.ch[no], recv = flowChRecv(c), id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -637,6 +659,7 @@ async function flowDueRecvSave(key, got, o) {
       recordOnly: true, noChallan: true, deduct, note: 'Printed goods received with no RFD challan — the cloth went without one' + (note ? ' · ' + note : ''),
       lines, receipts: { r0: Object.assign({ date, at: now, by: ME.email || '', items: Object.fromEntries(extra.map(({ x, q }) => [x.l.key, q])), note, via: 'printed fabric in' }, dateAsk ? { dateAsk } : {}) },
       closed: { at: now, by: ME.email || '', why: 'received with no RFD challan — record' } };
+    if (asking) { await flowDueTry(typed, note, per, patch, ch, test); const g = await guardAll(); if (g) return g; }   // here the record is the first write
     for (let k = 0, taken = []; ; k++) {
       let er = ''; try { er = await flowClaim('pt_flowChallans/' + no, ch); } catch (e) { return 'Could not save: ' + (e.message || e); }
       if (!er) break;
@@ -646,7 +669,7 @@ async function flowDueRecvSave(key, got, o) {
     }
     if (typeof ptCas !== 'function') patch['pt_flowChallans/' + no] = ch;
     chNew[no] = ch; made.push(no);
-  }
+  } else if (asking) { await flowDueTry(typed, note, per, patch, null, false); const g = await guardAll(); if (g) return g; }
   try { if (Object.keys(patch).length) await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
   FLOW.ch = chNew;
   flowDueRecvSave.said = `Received from ${rows[0].printer}${per.size ? ` on ${[...per.keys()].join(', ')}` : ''}${made.length ? `${per.size ? '; ' : ' — '}no RFD challan for some of it, recorded on ${made.join(', ')}` : ''}.`;

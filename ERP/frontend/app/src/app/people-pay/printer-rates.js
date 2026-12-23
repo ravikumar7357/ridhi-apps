@@ -34,7 +34,20 @@ function prRowsOf(raw) {
 }
 const prNewKey = i => 'pr_' + Date.now().toString(36) + '_' + String(i).padStart(3, '0') + '_' + Math.random().toString(36).slice(2, 7);
 
-async function hrSavePrRate() {
+/* THE SERVER CHECK of a rate decision (core/erp-server.js) is waited for before the save, up to 5 s. The list already carries the
+ * decision by then, so until the wait is over no other change to the list is started: it would be sent along with this one, or be
+ * undone if this one failed. With the check off HR.prAsking is never set. */
+const PR_WAIT = 'Another change to these rates is still being saved. Try again in a few seconds.';
+async function prTry(ask, patch) {
+  const snap = PR_SNAP;
+  HR.prAsking = true;
+  try { await srvTry(ask.name, ask.body, () => patch, { ignore: ask.ignore }); } finally { HR.prAsking = false; }
+  /* Reloaded meanwhile (Refresh): the screen now holds the database's rows, and this change was made to the old ones. */
+  if (PR_SNAP !== snap) throw new Error('The list was reloaded while this was being saved, so nothing was saved. Make the change again.');
+}
+
+/** `ask`: { name, body, ignore } for the server check of this save; nothing when it is not checked. */
+async function hrSavePrRate(ask) {
   const rows = HR.prate || [];
   /* A row with no key is new. The index is in the name because an upload makes a hundred of these in
    * one millisecond. */
@@ -44,6 +57,8 @@ async function hrSavePrRate() {
     if (PR_SNAP[r._key] !== now[r._key]) patch['pt_printerRates/' + r._key] = prBare(r); });
   Object.keys(PR_SNAP).forEach(k => { if (!(k in now)) patch['pt_printerRates/' + k] = null; });
   if (!Object.keys(patch).length) return;
+  /* Before the read below, not after it: the wait must not come between seeing that nobody changed these rows and writing them. */
+  if (ask) await prTry(ask, patch);
 
   /* ONLY THE ROWS BEING TOUCHED have to be what this page last saw. Somebody else's change to a
    * different rate is none of this save's business — which is the difference from the whole-list
@@ -814,6 +829,7 @@ $('hrPrFile').onchange = async e => {
     PRU = { rows: null, name: '' };
     return say('');
   }
+  if (HR.prAsking) return say(PR_WAIT, true);
   HR.prate = (HR.prate || []).concat(plan.rows.map(prRec));
   try { await hrSavePrRate(); }
   catch (err) { return say('Not saved: ' + (err.message || err), true); }
@@ -848,6 +864,7 @@ $('hrPrNew').onclick = () => ptOpenDialog({
       add.push(prRec(one));
     });
     if (bad.length) return bad.slice(0, 4).join(' ') + (bad.length > 4 ? ` …and ${nf(bad.length - 4)} more.` : '');
+    if (HR.prAsking) return PR_WAIT;
     HR.prate = (HR.prate || []).concat(add);
     await hrSavePrRate();
     renderHr();
@@ -874,6 +891,7 @@ async function prSetOk(i, ok, why) {
   /* Checked here as well as on the button: a page left open while somebody else approves the same
    * row still has the old buttons drawn on it. */
   if (prStatus(r) !== 'Pending') return `That rate is already ${prStatus(r).toLowerCase()}.`;
+  if (HR.prAsking) return PR_WAIT;
   const now = new Date().toISOString();
   /* The array this change is being made to. A save that clashes reloads the list from the database,
    * and then putting the old row back at slot i would be writing it into somebody else's list. */
@@ -882,7 +900,10 @@ async function prSetOk(i, ok, why) {
     ? { status: 'Approved', approvedBy: ME.email, approvedAt: now, refusedBy: '', refusedAt: '', refusedWhy: '' }
     : { status: 'Refused', refusedBy: ME.email, refusedAt: now, refusedWhy: String(why || '').trim(),
         approvedBy: '', approvedAt: '' });
-  try { await hrSavePrRate(); }
+  let ask = null;
+  if (typeof srvOn === 'function' && srvOn('decide-printer-rate')) ask = { name: 'decide-printer-rate', ignore: [ok ? 'approvedAt' : 'refusedAt'],
+    body: () => Object.assign({ key: r._key, ok: !!ok }, ok ? {} : { why: String(why || '') }) };
+  try { await hrSavePrRate(ask); }
   catch (e) {
     if (HR.prate === list) HR.prate[i] = r;      // not reloaded: the change is ours to undo
     return 'Not saved: ' + (e.message || e);
@@ -898,6 +919,7 @@ $('hrPrOkAll').onclick = async () => {
    * a screen showing three would be a surprise. */
   const open = (HR.rows || []).filter(x => x && prStatus(x.r) === 'Pending');
   if (!open.length) return say('Nothing in this view is waiting for approval.');
+  if (HR.prAsking) return say(PR_WAIT, true);
   const vend = new Set(open.map(x => x.r.vendor)).size;
   /* Named, not "are you sure?" — this is the step that lets these rates price real orders. */
   if (!confirm(`Approve ${nf(open.length)} rate(s) across ${nf(vend)} vendor(s)?\n\n`
@@ -908,7 +930,9 @@ $('hrPrOkAll').onclick = async () => {
     HR.prate[i] = Object.assign({}, HR.prate[i],
       { status: 'Approved', approvedBy: ME.email, approvedAt: now, refusedBy: '', refusedAt: '', refusedWhy: '' });
   });
-  try { await hrSavePrRate(); }
+  let ask = null;
+  if (typeof srvOn === 'function' && srvOn('approve-all-printer-rates')) ask = { name: 'approve-all-printer-rates', ignore: ['approvedAt'], body: () => ({ keys: open.map(x => x.r._key) }) };
+  try { await hrSavePrRate(ask); }
   catch (e) {
     /* Only onto the list these approvals were made to. A clash has already replaced it with what the
      * database really holds, and dropping the old array back over that would undo the reload. */
@@ -929,6 +953,7 @@ function prEdit(i) {
     onSave: async v => {
       const err = prCheck(v, i);
       if (err) return err;
+      if (HR.prAsking) return PR_WAIT;
       HR.prate[i] = Object.assign({}, prRec(v), { addedAt: r.addedAt || r.at },
         r._key != null ? { _key: r._key } : {});
       await hrSavePrRate();
@@ -938,8 +963,11 @@ function prEdit(i) {
     /* Deleting is the approvers', the way it was the admins'. A proposal is refused, not deleted —
      * that is what leaves a record of the decision. */
     onDelete: prCanApprove() ? (async () => {
+      if (HR.prAsking) return PR_WAIT;
       HR.prate = HR.prate.filter((_, j) => j !== i);
-      await hrSavePrRate();
+      let ask = null;
+      if (typeof srvOn === 'function' && srvOn('delete-printer-rate')) ask = { name: 'delete-printer-rate', body: () => ({ key: r._key }) };
+      await hrSavePrRate(ask);
       renderHr();
       return '';
     }) : null,
@@ -1152,6 +1180,11 @@ $('hrEhNew').onclick = () => {
         enteredBy: ME.email, enteredByName: ME.email, enteredAt: new Date().toISOString(),
         authorizedBy: '', authorizedByName: '', authorizedAt: '',
       };
+      /* Held by day and person: closed and filled in again during the wait, this form would log the same day twice. */
+      const dayKey = date + '|' + hrN(name);
+      if (ehHeld(dayKey)) return EH_WAIT;
+      if (typeof srvOn === 'function' && srvOn('log-extra-hours')) await ehTry('log-extra-hours', [dayKey], () => ({ date, dept, name, from: v.from, to: v.to, remarks: v.remarks }),
+        () => ({ ['pt_extraHours/' + row.id]: row }), { ids: /pt_extraHours\/[^/]+/, ignore: ['id', 'enteredAt'] });
       await ptPut('pt_extraHours/' + row.id, row);
       HR.eh = (HR.eh || []).concat(Object.assign({ _key: row.id }, row));
       renderHr();
@@ -1204,6 +1237,10 @@ function hrEditEh(id) {
       }
       if (status !== 'authorized') { next.authorizedBy = ''; next.authorizedByName = ''; next.authorizedAt = ''; }
       delete next._key;
+      if (ehHeld(r.id)) return EH_WAIT;
+      if (typeof srvOn === 'function' && srvOn('edit-extra-hours')) await ehTry('edit-extra-hours', [r.id],
+        () => ({ id: r.id, from: v.from, to: v.to, remarks: v.remarks, status: v.status || undefined, date: v.date || undefined }),   // an empty box means "as it was", which the server reads from a missing field
+        () => ({ ['pt_extraHours/' + r.id]: next }), { ignore: status === 'authorized' && !isAuth ? ['editedAt', 'authorizedAt'] : ['editedAt'] });
       await ptPut('pt_extraHours/' + r.id, next);
       HR.eh = (HR.eh || []).map(x => (x.id === r.id ? Object.assign({ _key: r.id }, next) : x));
       renderHr();
@@ -1211,6 +1248,8 @@ function hrEditEh(id) {
     },
     onDelete: async () => {
       if (ehFrozen(r.date)) return `${ehMonthKey(r.date)} is frozen — extra hours for that month are locked.`;
+      if (ehHeld(r.id)) return EH_WAIT;
+      if (typeof srvOn === 'function' && srvOn('edit-extra-hours')) await ehTry('edit-extra-hours', [r.id], () => ({ id: r.id, remove: true }), () => ({ ['pt_extraHours/' + r.id]: null }));
       await ptDelete('pt_extraHours/' + r.id);
       HR.eh = (HR.eh || []).filter(x => x.id !== r.id);
       renderHr();

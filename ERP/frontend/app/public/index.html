@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 232 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 233 files of src/ joined into one page.
      The real, grouped source: ERP/frontend/app/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, replenishment, masters, production, vendors, orders, shopify, flow, dashboard, people-pay, inventory, reports, shared, meera
@@ -4267,6 +4267,7 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
           <select id="audView" style="flex:0 0 190px">
             <option value="log">Who changed what</option>
             <option value="bin">Recycle bin (deleted records)</option>
+            <option value="srv">Server check</option>
           </select>
           <input id="audMonth" type="month" style="flex:0 0 150px" title="Which month's changes">
           <input id="audQ" type="search" placeholder="Search person, register, SKU, order…" style="flex:1 1 200px">
@@ -7578,6 +7579,317 @@ async function prGet(params, opt) {
   return d;
 }
 
+/* ============================== FILE: src/app/core/erp-server.js ============================== */
+/* ================= THE R-ONE SERVER, CHECKED AGAINST THIS PAGE (23 Dec) =================
+ *
+ * The R-one server can work out many screens and saves by itself. Before any of them is used, its answer is laid beside what this page
+ * does today, on real work, and every difference is kept. That is all this file does:
+ *
+ *   srvRead(name, …)   after a screen has drawn itself: asks the server for the same rows and compares them
+ *   srvTry(name, …)    just before a screen saves: asks the server what IT would write (/erp/dry/<name>, always undone there) and
+ *                      compares that with what the page is about to write
+ *
+ * THE PAGE'S OWN WORK IS NEVER CHANGED BY IT. The page draws its own rows and saves its own save, whatever the server says; an error, a
+ * slow answer or no answer here is a line in the log. There is no code here that saves through the server.
+ *
+ * Off for everybody on the live ERP. On the Test page every connection compares (with the test server). One browser can change one
+ * connection: Change history → "Server check", or localStorage 'srv:<name>' = 'compare' | 'off'. Never for vendors, in UAT mode (the
+ * server cannot see changes kept in this browser) or in the test harnesses. */
+const SRV_ADDRESS = Object.freeze({
+  live: 'https://erp.ridhiblockprint.info',                    // where it answers today (checked 23 Dec: /backend is not set up yet)
+  liveBehindPages: 'https://erp.ridhiblockprint.info/backend',  // once ERP/deploy/front-door.conf serves the pages at the root
+  test: 'https://erp.ridhiblockprint.info/test-backend',
+  pc: 'http://127.0.0.1:8080',
+});
+/* Every connection, by its server name. A name that is not here is never asked. */
+const SRV_READS = Object.freeze({
+  'order-lines': 'Order Console', flow: 'Production flow', ppc: 'PPC board', 'quality-control': 'Quality control',
+  'sales-orders': 'Sales orders', reserve: 'Reserved stock',
+});
+const SRV_SAVES = Object.freeze({
+  'accept-printer-delivery': 'Accept a printer delivery', 'due-receive': 'Receive what is due', 'approve-sales-order': 'Approve a sales order',
+  'approve-vendor-order': 'Approve a vendor order', 'place-vendor-order': 'Place a vendor order', 'freeze-payout': 'Freeze a payout',
+  'mark-attendance': 'Mark attendance', 'log-extra-hours': 'Log extra hours', 'edit-extra-hours': 'Edit extra hours',
+  'authorise-extra-hours': 'Authorise extra hours', 'decide-printer-rate': 'Decide a printer rate',
+  'approve-all-printer-rates': 'Approve all printer rates', 'delete-printer-rate': 'Delete a printer rate',
+  'fg-over-review': 'More than ordered: seen', 'fg-release': 'Release held shop stock', 'press-edit': 'Edit a press entry',
+});
+const SRV_READ_MS = 30000, SRV_TRY_MS = 5000, SRV_LOOK_MS = 31000, SRV_PAGE_ROWS = 600, SRV_MAX_PAGES = 10, SRV_KEEP = 200, SRV_REST_MS = 5 * 60 * 1000;
+/** Written by whichever side saves, so never the same: not compared. */
+const SRV_IGNORE = ['at', 'by', 'ts', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'requestKey', 'requestId', '_key'];
+/** Pay and printer rates: the log keeps which field differs, never the figure (it stays in this browser after a sign-out). */
+const SRV_QUIET = new Set(['freeze-payout', 'decide-printer-rate', 'approve-all-printer-rates', 'delete-printer-rate']);
+const SRV = { asked: {}, busy: {}, down: 0, downTill: 0 };
+
+const srvIsTest = () => typeof window !== 'undefined' && !!window.__TEST_ERP;
+/** Where the server is for this page; 'erpBackend' may only pick one of the known addresses, never send a sign-in anywhere else. */
+function srvBase() {
+  try {
+    const own = String(localStorage.getItem('erpBackend') || '').trim().replace(/\/+$/, '');
+    if (own && Object.values(SRV_ADDRESS).includes(own)) return own;
+  } catch (e) { /* no storage */ }
+  return srvIsTest() ? SRV_ADDRESS.test : SRV_ADDRESS.live;
+}
+/** Is this connection compared on this browser? */
+function srvOn(name) {
+  try {
+    if (!Object.prototype.hasOwnProperty.call(SRV_READS, name) && !Object.prototype.hasOwnProperty.call(SRV_SAVES, name)) return false;
+    if (typeof AUDIT === 'undefined' || !AUDIT.on) return false;                       // the test harnesses
+    if (typeof spIsVendor === 'function' && spIsVendor()) return false;
+    if (typeof window !== 'undefined' && window.__UAT && window.__UAT.on) return false;
+    const own = localStorage.getItem('srv:' + name);
+    return own === 'compare' || (own !== 'off' && srvIsTest());
+  } catch (e) { return false; }
+}
+
+/** One question to the server. Throws an Error with `kind`: 'none' (no usable answer) or 'refused' (the server's own plain no). */
+async function srvPost(path, body, ms) {
+  const none = why => Object.assign(new Error(why), { kind: 'none' });
+  if (Date.now() < SRV.downTill) throw none('The server did not answer a moment ago; it is asked again in a few minutes.');
+  const missed = why => { if (++SRV.down >= 3) { SRV.down = 0; SRV.downTill = Date.now() + SRV_REST_MS; } return none(why); };
+  let out = null, status = 0, t = 0;
+  const ctl = new AbortController();
+  try {
+    /* one time limit over everything: the sign-in token, the request and the reading of its answer */
+    await Promise.race([(async () => {
+      const idToken = auth && auth.currentUser ? await auth.currentUser.getIdToken() : '';
+      if (!idToken) throw none('Not signed in.');
+      const r = await fetch(srvBase() + path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(Object.assign({}, body, { idToken })), signal: ctl.signal });
+      status = r.status;
+      out = await r.json();
+    })(), new Promise((res, rej) => { t = setTimeout(() => { rej(none('No answer in ' + Math.round(ms / 1000) + ' s.')); ctl.abort(); }, ms); })]);
+  } catch (e) { throw missed(e && e.kind ? e.message : status ? `The server answered ${status}, not data.` : 'The server could not be reached.'); }
+  finally { clearTimeout(t); }
+  if (status === 404) throw missed('This server does not have it.');
+  SRV.down = 0;
+  if (!out || out.ok !== true) {
+    const text = String((out && out.error) || 'The server gave no reason.').slice(0, 300), code = out && out.code;
+    /* only the server's own plain no counts as a refusal: an error inside it, or a figure it was not given, says nothing about its rules */
+    if (status !== 200 || (code !== 'refused' && code !== 'not_allowed') || /not switched on|cannot be tried|pieces per pack are not known/.test(text)) throw none(text);
+    throw Object.assign(new Error(text), { kind: 'refused' });
+  }
+  return out;
+}
+
+/* ---- comparing ---- */
+const srvEmpty = v => v === null || v === undefined || v === '' || (typeof v === 'object' && !Object.keys(v).length);
+/** A value with its keys sorted, empty fields and the ignored names left out, so two that mean the same read the same. */
+function srvPlain(v, ignore) {
+  if (Array.isArray(v)) return v.map(x => { const y = srvPlain(x, ignore); return y === undefined ? null : y; });
+  if (v && typeof v === 'object') {
+    const o = {};
+    Object.keys(v).sort().forEach(k => { if (ignore && ignore.has(k)) return; const y = srvPlain(v[k], ignore); if (!srvEmpty(y)) o[k] = y; });
+    return Object.keys(o).length ? o : undefined;
+  }
+  if (typeof v === 'number' && isFinite(v)) return Math.round(v * 1e6) / 1e6;      // 0.1 + 0.2
+  return srvEmpty(v) ? undefined : v;
+}
+const srvSays = v => { const s = v === undefined ? 'nothing' : JSON.stringify(v); return s.length > 80 ? s.slice(0, 77) + '…' : s; };
+
+/** What two lists of rows disagree on, by key: [text]. `fields`: 'name', or [name, pageRow => value, serverRow => value]. */
+function srvRowDiffs(pageRows, serverRows, fields, pageKey, serverKey) {
+  const diffs = [], mine = new Map(), theirs = new Map();
+  pageRows.forEach(r => mine.set(String(pageKey(r)), r)); serverRows.forEach(r => theirs.set(String(serverKey(r)), r));
+  if (mine.size !== pageRows.length || theirs.size !== serverRows.length) diffs.push(`some rows share a key (page ${pageRows.length - mine.size}, server ${serverRows.length - theirs.size}) and were not compared one by one`);
+  mine.forEach((m, k) => {
+    const s = theirs.get(k);
+    if (!s) { diffs.push(`${k}: only on the page`); return; }
+    fields.forEach(f => {
+      const [name, a, b] = Array.isArray(f) ? f : [f, r => r[f], r => r[f]];
+      const x = srvPlain(a(m)), y = srvPlain(b(s));
+      if (JSON.stringify(x) !== JSON.stringify(y)) diffs.push(`${k} · ${name}: page ${srvSays(x)} / server ${srvSays(y)}`);
+    });
+  });
+  theirs.forEach((s, k) => { if (!mine.has(k)) diffs.push(`${k}: only on the server`); });
+  return diffs;
+}
+
+/** Every single value a save writes, by its full path. `whole`: the records written whole, by path. A record under an id made at
+ *  the moment of saving (its path matches `ids`) is kept apart, by its content: the two sides can never make the same id. An ignored
+ *  name written '/name' is left out on the record itself only, not inside its lists (an order's own number, but not a line's orders).
+ *  The paths are kept by record (their first two parts), so a save of a thousand records does not look through all of them each time. */
+const srvRec = p => p.split('/', 2).join('/');
+function srvLeaves(list, ignore, ids) {
+  const leaf = new Map(), made = [], whole = new Set(), byRec = new Map(), off = n => ignore.has(n) || ignore.has('/' + n);
+  const under = w => (w.includes('/') ? [...(byRec.get(srvRec(w)) || [])] : [...leaf.keys()]).filter(k => k === w || k.startsWith(w + '/'));
+  const walk = (p, v) => {
+    if (off(p.slice(p.lastIndexOf('/') + 1))) return;
+    if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length) { Object.keys(v).forEach(k => walk(p + '/' + k, v[k])); return; }
+    leaf.set(p, srvPlain(v, ignore));
+    const r = srvRec(p); if (!byRec.has(r)) byRec.set(r, new Set()); byRec.get(r).add(p);
+  };
+  list.forEach(c => {
+    const p = String(c.p || '').split('/').filter(Boolean).join('/');
+    if (!p || /^pt_(sync|syncAudit|audit|trash|dataMeter)(\/|$)/.test(p)) return;   // bookkeeping each side does its own way
+    under(p).forEach(k => { leaf.delete(k); byRec.get(srvRec(k)).delete(k); });   // the last write to a place counts
+    if (ids && ids.test(p)) {
+      const v = c.v && typeof c.v === 'object' && !Array.isArray(c.v) ? Object.fromEntries(Object.entries(c.v).filter(([k]) => !off(k))) : c.v;
+      made.push({ at: p.replace(ids, '#'), v: srvPlain(v, ignore) }); return;
+    }
+    if (c.v && typeof c.v === 'object') whole.add(p);
+    walk(p, c.v);
+  });
+  return { leaf, made, whole, under };
+}
+/** Two values field by field, into lists too: [text]. */
+function srvFieldDiffs(p, a, b) {
+  if (JSON.stringify(a) === JSON.stringify(b)) return [];
+  const box = v => v && typeof v === 'object';
+  if (box(a) && box(b) && Array.isArray(a) === Array.isArray(b)) return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap(k => srvFieldDiffs(p + '/' + k, a[k], b[k]));
+  return [`${p}: page ${srvSays(a)} / server ${srvSays(b)}`];
+}
+/** What the page's save and the server's trial disagree on: { diffs, unsure }.
+ *  One side may write a record whole where the other writes only its changed fields. Then the whole write also repeats fields nobody
+ *  changed, and drops the ones it does not carry. With `before(path)` both are judged: it gives the record as the screen holds it, null
+ *  when there was none (a new one repeats and drops nothing), undefined when the screen does not know. Not known is only counted (`unsure`). */
+function srvSaveDiffs(pageList, serverList, o) {
+  o = o || {};
+  const ignore = new Set(SRV_IGNORE.concat(o.ignore || [])), a = srvLeaves(pageList, ignore, o.ids), b = srvLeaves(serverList, ignore, o.ids);
+  const diffs = []; let unsure = 0;
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const wholeOver = (p, side) => { for (let i = p.lastIndexOf('/'); i > 0; i = p.lastIndexOf('/', i - 1)) if (side.whole.has(p.slice(0, i))) return p.slice(0, i); return ''; };
+  const touches = (side, w) => side.under(w).length > 0;
+  const was = w => { if (!o.before) return undefined; try { return o.before(w); } catch (e) { return undefined; } };
+  const check = (mine, other, side) => {
+    mine.leaf.forEach((v, p) => {
+      if (other.leaf.has(p)) { if (side === 'page' && !same(v, other.leaf.get(p))) diffs.push(...srvFieldDiffs(p, v, other.leaf.get(p))); return; }
+      const w = wholeOver(p, mine);
+      if (v === undefined) { if (!w && !wholeOver(p, other)) diffs.push(`${p}: only the ${side} removes it`); return; }
+      if (w && !other.whole.has(w) && touches(other, w)) {               // a whole write beside a write of single fields: new, or just repeated?
+        const old = was(w);
+        if (old === undefined) { unsure++; return; }
+        if (old !== null && same(srvPlain(p.slice(w.length + 1).split('/').reduce((x, k) => (x == null ? undefined : x[k]), old), ignore), v)) return;
+      }
+      diffs.push(`${p}: only the ${side} writes ${srvSays(v)}`);
+    });
+    mine.whole.forEach(w => {                                            // what this whole write would wipe out of the record
+      if (other.whole.has(w) || !touches(other, w)) return;
+      const old = was(w); if (old === undefined) { unsure++; return; } if (!old || typeof old !== 'object') return;   // not known: what it wipes cannot be told
+      srvLeaves([{ p: w, v: old }], ignore).leaf.forEach((v, p) => { if (v !== undefined && mine.leaf.get(p) === undefined && !other.leaf.has(p)) diffs.push(`${p}: the ${side} drops ${srvSays(v)}`); });
+    });
+  };
+  check(a, b, 'page'); check(b, a, 'server');
+  /* New records: the same ones go out in pairs; when one is left on each side at the same place, they are the same record worked out twice,
+   * so the fields that differ are named. */
+  const say = m => m.at + ' = ' + JSON.stringify(m.v === undefined ? null : m.v), left = b.made.slice(), mine = [];
+  a.made.forEach(m => { const i = left.findIndex(x => say(x) === say(m)); if (i >= 0) left.splice(i, 1); else mine.push(m); });
+  mine.forEach(m => {
+    const t = left.filter(x => x.at === m.at);
+    if (t.length !== 1 || mine.filter(x => x.at === m.at).length !== 1) { diffs.push('new record, only from the page: ' + say(m).slice(0, 200)); return; }
+    left.splice(left.indexOf(t[0]), 1);
+    diffs.push(...srvFieldDiffs('new record ' + m.at, m.v, t[0].v));
+  });
+  left.forEach(m => diffs.push('new record, only from the server: ' + say(m).slice(0, 200)));
+  return { diffs, unsure };
+}
+
+/* ---- the log of what was found, in this browser only ---- */
+function srvLog() { try { const l = JSON.parse(localStorage.getItem('srvLog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+/** kind: 'same' | 'differs' | 'unsure' (nothing found, but a part could not be judged: not counted as the same) | 'none' (not compared) */
+function srvNote(name, kind, text, diffs) {
+  if (SRV_QUIET.has(name)) diffs = (diffs || []).map(d => String(d).replace(/(: page |: only the \S+ writes |: the \S+ drops | = ).*$/, m => (/drops/.test(m) ? ': dropped' : ': not the same')));
+  const line = { at: new Date().toISOString(), name, kind, text: String(text || '').slice(0, 300), n: (diffs || []).length, first: (diffs || []).slice(0, 5).map(d => String(d).slice(0, 200)) };
+  try { const l = srvLog(); l.push(line); localStorage.setItem('srvLog', JSON.stringify(l.slice(-SRV_KEEP))); } catch (e) { /* storage full or off: the console has it */ }
+  if (kind === 'differs') console.warn(`[server check] ${name}: ${line.text}`, (diffs || []).slice(0, 50));
+  return line;
+}
+
+/* ---- the two questions a screen asks ---- */
+/** AFTER A SCREEN HAS DRAWN: ask the server for the same rows. Never throws, never waits, changes nothing on the screen.
+ *  o = { key    what was asked and when the page's data was read, so a filter, a Refresh or a save asks again
+ *        body   the server's question (filters …), without paging
+ *        rows   () => the page's rows, all of them (called once, now)     keyOf(row), serverKeyOf(row)     fields (see srvRowDiffs)
+ *  The server's copy may be half a minute older than the page's (right after a save it is). So when something differs the server is asked once
+ *  more, after its copy has been renewed, and only what differs both times is kept. If the screen has moved on by then, it is not compared.
+ *        total  the page's row count        extra(out) → [text]  more to compare (tiles …)        done(line)  called with the result } */
+function srvRead(name, o) {
+  if (!srvOn(name)) return;
+  try {
+    const key = JSON.stringify(o.key);
+    if (SRV.asked[name] === key || SRV.busy[name]) return;
+    SRV.asked[name] = key; SRV.busy[name] = true;
+    const mine = JSON.parse(JSON.stringify(o.rows().map(r => ({ k: String(o.keyOf(r)), v: o.fields.map(f => { const y = srvPlain(Array.isArray(f) ? f[1](r) : r[f]); return y === undefined ? null : y; }) }))));
+    const total = o.total == null ? mine.length : o.total;
+    (async () => {
+      let line;
+      try {
+        const look = async () => {
+          const ask = offset => srvPost('/erp/read/' + name, Object.assign({}, o.body, { offset, limit: SRV_PAGE_ROWS }), SRV_READ_MS);
+          const first = await ask(0), rows = first.rows.slice(), want = Math.min(Number(first.total) || 0, SRV_PAGE_ROWS * SRV_MAX_PAGES);
+          for (let i = 1; i < SRV_MAX_PAGES && rows.length < want; i++) { const p = await ask(i * SRV_PAGE_ROWS); if (!p.rows.length) break; rows.push(...p.rows); }
+          const all = rows.length >= (Number(first.total) || 0), seen = new Set(rows.map(r => String(o.serverKeyOf(r))));
+          const fields = o.fields.map((f, i) => Array.isArray(f) ? [f[0], m => m.v[i], f[2]] : [f, m => m.v[i], r => r[f]]);
+          const diffs = srvRowDiffs(all ? mine : mine.filter(m => seen.has(m.k)), rows, fields, m => m.k, o.serverKeyOf);
+          if (Number(first.total) !== total) diffs.unshift(`rows: page ${total} / server ${first.total}`);
+          if (o.extra) diffs.push(...(o.extra(first) || []));
+          return { diffs, what: `${rows.length} row(s)${all ? '' : ` of ${first.total}`}${first.stale ? ', the server used an older copy' : ''}` };
+        };
+        let { diffs, what } = await look();
+        if (diffs.length) {
+          SRV.busy[name] = false;                                          // the screen may ask something else meanwhile
+          await new Promise(res => setTimeout(res, SRV_LOOK_MS));
+          if (SRV.asked[name] !== key || !srvOn(name)) throw new Error('something differed, but the screen changed before a second look');
+          SRV.busy[name] = true;
+          const again = await look(), both = new Set(again.diffs);
+          diffs = diffs.filter(d => both.has(d)); what = again.what + (diffs.length ? ', seen twice' : ', at the second look');
+        }
+        line = srvNote(name, diffs.length ? 'differs' : 'same', diffs.length ? `${diffs.length} difference(s) in ${what}` : `the same, ${what}`, diffs);
+      } catch (e) { line = srvNote(name, 'none', e.message || String(e)); }
+      finally { if (SRV.asked[name] === key) SRV.busy[name] = false; }
+      if (o.done) { try { o.done(line); } catch (e) { /* the screen is gone */ } }
+    })();
+  } catch (e) { SRV.busy[name] = false; srvNote(name, 'none', 'the page could not ask: ' + (e.message || e)); }
+}
+
+const SRV_GEN = {};
+/** A number that goes up when any of a screen's lists was read again, replaced by a save or added to: so the server is asked again then,
+ *  and not on every draw. */
+function srvGen(name, lists) {
+  const now = lists.concat(lists.map(l => (Array.isArray(l) ? l.length : 0))), g = SRV_GEN[name] || (SRV_GEN[name] = { n: 0, was: [] });
+  if (now.length !== g.was.length || now.some((x, i) => x !== g.was[i])) { g.n++; g.was = now; }
+  return g.n;
+}
+/** The page's figures (tiles, counts) the server does not agree with: [text]. */
+const srvFigures = (what, page, server) => Object.keys(page).filter(k => !(Math.abs((+page[k] || 0) - (+(server || {})[k] || 0)) < 1e-6))
+  .map(k => `${what} ${k}: page ${page[k]} / server ${server && server[k] != null ? server[k] : 'nothing'}`);
+
+/** JUST BEFORE A SCREEN SAVES: what would the server write? Call it as
+ *      if (srvOn(name)) await srvTry(name, () => body, () => updates, { ids, ignore, before });
+ *  right before the page's own ptPatch / ptPut, when every check of the page has passed. It must come BEFORE the write: afterwards the
+ *  server would be looking at a record that is already saved. It waits at most SRV_TRY_MS and never throws, so the save always goes on.
+ *  updates: { path: value } as ptPatch takes it (null = removed). */
+async function srvTry(name, body, updates, o) {
+  try {
+    if (!srvOn(name)) return;
+    const ask = JSON.parse(JSON.stringify(Object.assign({ requestId: 'try-' + auditId() }, body()))), up = JSON.parse(JSON.stringify(updates()));
+    const page = Object.keys(up).map(p => ({ p, v: up[p] }));
+    const out = await srvPost('/erp/dry/' + name, ask, SRV_TRY_MS);
+    if (out.dryRun !== true || !Array.isArray(out.changes)) throw new Error('The answer was not a trial.');
+    const d = srvSaveDiffs(page, out.changes, o);
+    const left = d.unsure ? ` (${d.unsure} repeated value(s) not judged)` : '';
+    srvNote(name, d.diffs.length ? 'differs' : d.unsure ? 'unsure' : 'same', (d.diffs.length ? `${d.diffs.length} difference(s)` : `the same, ${page.length} place(s) written`) + left, d.diffs);
+  } catch (e) {
+    if (e && e.kind === 'refused') srvNote(name, 'differs', 'the page saves it, the server refuses: ' + e.message, ['server: ' + e.message]);
+    else srvNote(name, 'none', (e && e.message) || String(e));
+  }
+}
+
+/* ---- Change history → "Server check" (admins) ---- */
+function srvPanel() {
+  const log = srvLog(), rows = [...Object.entries(SRV_READS).map(([k, l]) => [k, l, 'screen']), ...Object.entries(SRV_SAVES).map(([k, l]) => [k, l, 'save'])];
+  const when = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+  const say = { same: 'Same', differs: 'Differs', unsure: 'Not sure', none: 'Not compared' };
+  $('audBody').innerHTML = '<table><thead><tr>' + ['What', 'Kind', 'Check', 'Same', 'Differs', 'Last result', 'When'].map(h => `<th style="text-align:left">${h}</th>`).join('') + '</tr></thead><tbody>'
+    + rows.map(([name, label, kind]) => {
+      const mine = log.filter(x => x.name === name), last = mine[mine.length - 1];
+      return `<tr><td>${esc(label)}</td><td>${kind}</td><td><select data-srv="${esc(name)}" aria-label="Check ${esc(label)}"><option value="off">Off</option><option value="compare"${srvOn(name) ? ' selected' : ''}>Compare</option></select></td>`
+        + `<td>${mine.filter(x => x.kind === 'same').length}</td><td>${mine.filter(x => x.kind === 'differs').length}</td>`
+        + `<td style="text-align:left;white-space:normal">${last ? `<b>${say[last.kind] || ''}</b> ${esc(last.text)}${(last.first || []).map(d => '<br>' + esc(d)).join('')}` : '<span class="muted">Not compared yet</span>'}</td><td style="white-space:nowrap">${last ? esc(when(last.at)) : ''}</td></tr>`;
+    }).join('') + '</tbody></table>';
+  $('audBody').querySelectorAll('[data-srv]').forEach(s => { s.onchange = () => { try { localStorage.setItem('srv:' + s.getAttribute('data-srv'), s.value); } catch (e) { /* no storage */ } srvPanel(); }; });
+  $('audMsg').className = 'muted';
+  $('audMsg').textContent = 'The R-one server\'s answers beside this page\'s own, as seen in this browser (the last ' + SRV_KEEP + '). The page always uses its own. Server: ' + srvBase();
+}
 /* ============================== FILE: src/app/core/helpers.js ============================== */
 /* ================= CORE HELPERS: DATES AND CSV =================
  * Gathered here from the Follow-ups and Replenishment files (2026-10-01, step 3 of the module plan), where they had
@@ -18447,8 +18759,21 @@ const attState = r => !r ? 'none' : (r.status === 'A' ? 'absent' : (r.outAt ? 'o
  *
  * Everything goes through here — the punch buttons, the typed times, marking somebody absent — so
  * there is one place that decides what a valid day looks like.
+ *
+ * `punch` ('in' | 'out') is only told to the server check (core/erp-server.js). That check is waited for before the write, up to 5 s, so
+ * while it is on the changes to ONE person's day take turns: the out time typed right after the in time would otherwise start from the
+ * row without it and wipe it. With the check off nobody waits for anything.
  */
-async function attSave(day, person, patch) {
+const ATT_TURN = new Map();
+async function attSave(day, person, patch, punch) {
+  if (typeof srvOn !== 'function' || !srvOn('mark-attendance')) return attSaveNow(day, person, patch);
+  const id = attId(day, person && person.name);
+  const mine = (ATT_TURN.get(id) || Promise.resolve()).then(() => attSaveNow(day, person, patch, punch));
+  const turn = mine.then(() => {}, () => {});
+  ATT_TURN.set(id, turn);
+  try { return await mine; } finally { if (ATT_TURN.get(id) === turn) ATT_TURN.delete(id); }
+}
+async function attSaveNow(day, person, patch, punch) {
   if (!attCanMark()) return ATT_NO_MARK;
   const d = String(day || '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return 'Pick the day first.';
@@ -18469,6 +18794,8 @@ async function attSave(day, person, patch) {
   if (next.inAt && next.outAt && String(next.outAt) <= String(next.inAt))
     return 'The out time has to be after the in time.';
 
+  if (typeof srvOn === 'function' && srvOn('mark-attendance')) await srvTry('mark-attendance', () => Object.assign({ day: d, name: person.name }, punch ? { punch } : {}, patch),
+    () => ({ ['pt_attend/' + id]: next }), { ignore: was && was.markedAt ? [] : ['markedAt'] });
   try { await ptPut('pt_attend/' + id, next); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   ATT.rows = (ATT.rows || []).filter(r => !(r && String(r.id) === id)).concat([Object.assign({ _key: id }, next)]);
@@ -18487,7 +18814,8 @@ async function attPunch(name, which) {
   if (which === 'in' && row && row.inAt) return attMsg(`${person.name} was already punched in at ${row.inAt}.`, true);
   if (which === 'out' && (!row || !row.inAt)) return attMsg(`${person.name} has not been punched in yet.`, true);
   if (which === 'out' && row && row.outAt) return attMsg(`${person.name} was already punched out at ${row.outAt}.`, true);
-  const err = await attSave(day, person, which === 'in' ? { inAt: attNow(), status: 'P' } : { outAt: attNow() });
+  if (ATT_TURN.has(attId(day, person.name))) return attMsg(`${person.name} is still being saved. Try again in a few seconds.`, true);   // only while a server check waits
+  const err = await attSave(day, person, which === 'in' ? { inAt: attNow(), status: 'P' } : { outAt: attNow() }, which);
   attMsg(err || `${person.name} punched ${which} at ${attNow()}.`, !!err);
 }
 
@@ -19180,7 +19508,7 @@ ptDebounce('ptmQ', renderPmdb); ptDebounce('pbQ', renderPbase); ptDebounce('pcQ'
 $('ptmClear').onclick = () => { ['ptmBrand', 'ptmArt', 'ptmSub', 'ptmCol', 'ptmSz', 'ptmCut', 'ptmMaker', 'ptmQ'].forEach(id => $(id).value = ''); renderPmdb(); };
 if ($('audGo')) {
   $('audGo').onclick = () => audLoad();
-  $('audView').onchange = () => { if ($('audView').value === 'bin' ? !AUD.bin : !AUD.rows) audLoad(); else audRender(); };
+  $('audView').onchange = () => { if ($('audView').value === 'srv') audRender(); else if ($('audView').value === 'bin' ? !AUD.bin : !AUD.rows) audLoad(); else audRender(); };
   $('audQ').addEventListener('input', () => audRender());
   $('audBody').addEventListener('click', async e => {
     const b = e.target.closest && e.target.closest('[data-aud-restore]'); if (!b) return;
@@ -19699,6 +20027,7 @@ function audWhat(path, val) {
 }
 async function audLoad() {
   if (!ME.admin) { $('audMsg').className = 'err'; $('audMsg').textContent = 'Only an admin can read the change history.'; return; }
+  if ($('audView').value === 'srv') { audRender(); return; }
   if (AUD.busy) return;
   const ym = $('audMonth').value || dToday().slice(0, 7);
   $('audMonth').value = ym;
@@ -19711,6 +20040,11 @@ async function audLoad() {
   audRender();
 }
 function audRender() {
+  if ($('audView').value === 'srv') {   // the R-one server's answers beside this page's (core/erp-server.js)
+    $('audMonth').classList.add('hide');
+    if (ME.admin) srvPanel(); else { $('audBody').innerHTML = ''; $('audMsg').className = 'err'; $('audMsg').textContent = 'Only an admin can see the server check.'; }
+    return;
+  }
   const bin = $('audView').value === 'bin';
   const list = bin ? AUD.bin : AUD.rows;
   $('audMonth').classList.toggle('hide', bin);
@@ -25163,6 +25497,15 @@ $('ptDlgDelete').onclick = async () => {
 };
 
 /* ---- Press Inventory: edit ---- */
+/* The server check (core/erp-server.js) is waited for before the save, up to 5 s. No other press entry is saved or deleted meanwhile:
+ * Save stays live while Delete waits, and an order's cap is counted from rows that do not carry this change yet. With the check off
+ * PRESS_ASKING is never set. */
+let PRESS_ASKING = false;
+const PRESS_WAIT = 'A press entry is still being saved. Try again in a few seconds.';
+async function pressTry(body, updates, o) {
+  PRESS_ASKING = true;
+  try { await srvTry('press-edit', body, updates, o); } finally { PRESS_ASKING = false; }
+}
 function pressEdit(id) {
   const r = (PTG.press || []).find(x => x.id === id);
   if (!r) return;
@@ -25196,6 +25539,10 @@ function pressEdit(id) {
         editedBy: ME.email, editedAt: new Date().toISOString(),
       });
       delete next._key;
+      if (PRESS_ASKING) return PRESS_WAIT;
+      const changed = pcs !== ptNum(r.pieces) || next.remarks !== String(r.remarks || '').trim() || next.entryDate !== r.entryDate;   // else the server writes nothing
+      if (changed && typeof srvOn === 'function' && srvOn('press-edit')) await pressTry(() => ({ op: 'edit', id: String(r.id), values: { pieces: v.pieces, remarks: v.remarks, entryDate: v.entryDate } }),
+        () => ({ ['pt_pressInventory/' + r.id]: next }), { ignore: ['editedAt'] });
       await ptPut('pt_pressInventory/' + r.id, next);
       PTG.press = (PTG.press || []).map(x => (x.id === r.id ? Object.assign({ _key: r.id }, next) : x));
       renderPpress();
@@ -25204,6 +25551,8 @@ function pressEdit(id) {
       return '';
     },
     onDelete: async () => {
+      if (PRESS_ASKING) return PRESS_WAIT;
+      if (typeof srvOn === 'function' && srvOn('press-edit')) await pressTry(() => ({ op: 'delete', id: String(r.id) }), () => ({ ['pt_pressInventory/' + r.id]: null }));
       await ptDelete('pt_pressInventory/' + r.id);
       PTG.press = (PTG.press || []).filter(x => x.id !== r.id);
       renderPpress();
@@ -26356,6 +26705,27 @@ function renderQcInbox(view) {
     ? `${nf(rows.length)} entr${rows.length === 1 ? 'y' : 'ies'} finished QC, newest first · every piece passed or rejected, nothing left at spotting, touching or with a karigar`
     : `${nf(rows.length)} entr${rows.length === 1 ? 'y' : 'ies'}, oldest first · QC Accept = QC has received the pieces; then QC pass checks them (passed, alteration, rejected, spotting, touching) · a row stays here until nothing is left waiting, at spotting, at touching or with a karigar, then moves to QC passed`)
     + (rows.length > 600 ? ' · showing the first 600 — narrow the dates or search' : '');
+  /* The server's rows beside these: compares only. typeof: the harnesses load this screen without core/erp-server.js. */
+  if (typeof srvOn === 'function' && srvOn('quality-control')) qcSrvCheck(view, rows);
+}
+/* ---- THE R-ONE SERVER'S ANSWER BESIDE THE SCREEN'S OWN (23 Dec, core/erp-server.js) ----
+ * A cutting entry with no date on it is dated "now" wherever it is worked out (qcInboxEntries), so its day is not compared. */
+const qcSrvLast = x => (x.r.fromCut && Math.abs(Date.now() - x.last) < 5 * 60 * 1000 ? 'now' : x.last);
+const QC_SRV_SUMS = ['since', 'wait', 'passed', 'alteration', 'spotting', 'touching', 'rejected'];
+const QC_SRV_FIELDS = QC_SRV_SUMS.concat(['accepted', 'done', 'by', 'ms', 'received', 'receivedBy', 'receivedMs', ['last received', qcSrvLast, qcSrvLast]],
+  ['sku', 'orderNo', 'empName'].map(k => [k, x => x.r[k], x => x.r[k]]));
+function qcSrvCheck(view, rows) {
+  try {
+    if (QC.busy || QC.err || PTG.busy || PTG.err || !QC.checks || !QC.issue || !QC.ret) return;
+    const [d1, d2] = ptRangeOf('qcD1', 'qcD2'), body = { view, q: $('qcQ').value.trim().toLowerCase(), d1, d2 }, tiles = {};
+    srvRead('quality-control', { body, key: [body, QC.at, srvGen('quality-control', [QC.checks, QC.issue, QC.ret, PT.base, PT.cut])],
+      rows: () => {   // called once, only when the question is really sent: the cards are added up here for the same reason
+        QC_SRV_SUMS.forEach(k => { tiles[k] = rows.reduce((a, x) => a + (Number(x[k]) || 0), 0); });
+        tiles.waitingRows = rows.filter(x => x.wait > 0).length;
+        return rows; },
+      keyOf: x => x.r.id, serverKeyOf: x => x.r.id, fields: QC_SRV_FIELDS,
+      extra: out => srvFigures('total', tiles, out.tiles) });
+  } catch (e) { srvNote('quality-control', 'none', 'the page could not ask: ' + (e.message || e)); }
 }
 /* Ravi, 19 Nov: "when I do qc Accept it should show me qc accept to get grey but qc pass to stay untouched by system and
  * only work when the user clicks on it" — QC Accept, once pressed, is a grey closed button saying when and by whom; QC pass
@@ -28730,6 +29100,32 @@ async function ensureOrd() {
   ORD.busy = false; ORD.at = ptStamp();
   ordQtyBadge();
   renderOrd();
+}
+
+/* ---- THE R-ONE SERVER'S ANSWER BESIDE THE SCREEN'S OWN (23 Dec, core/erp-server.js) ----
+ * Compares only: called at the very end of a draw, it changes nothing on the screen and saves nothing. */
+/** What the order book's rows are compared on: the figures of the line, then the columns read from other registers. */
+const ORD_SRV_FIELDS = ['qty', 'cut', 'issued', 'received', 'rejected', 'pressed', 'pendingCut', 'pendingMake', 'madeToPress', 'overRecv', 'unrecorded',
+  'cutReq', 'cutDone', 'printer', 'printed', 'orderDate', 'handedAt', 'shopDoneAt', 'mtoDue',
+  ['qc', r => ordQcOf(r.orderNo, r.sku), r => (r.cols || {}).qc], ['store and FBA', r => ordFgAt(r.orderNo, r.sku), r => (r.cols || {}).fg],
+  ...['given', 'back', 'onChallan'].map(k => ['printing ' + k, r => (ordVendorShown(r) || {})[k], r => ((r.cols || {}).vendor || {})[k]]),
+  ['quantity changes', r => ordQtyUnseen(r.orderNo, r.sku).length, r => (r.cols || {}).qtyUnseen], ['delete asked', r => !!odrPendingOf(r.orderNo, r.sku), r => !!(r.cols || {}).odrPending]];
+/** v: the view, f: the filters, shown: the lines they let through (the tiles), rows: those of the picked tile (the table), all of them. */
+function ordSrvCheck(v, f, shown, rows, orphan) {
+  try {
+    /* A list that could not be read is empty here and full on the server: that is no difference in the work, so it is not asked. */
+    if (ORD.busy || PTG.busy || PTG.err || ORD.adjErr || MDBX.err || FGI.err || VO.err || [QC.checks, FGI.rows, VO.rows, SOX.rows, ODR.rows].some(l => !l)
+      || (!QC.checks.length && (PTG.qc || []).length)) return;
+    const body = { book: true, view: v, filters: f, sort: ($('odSort') || {}).value === 'old' ? 'old' : 'new', kpi: ORD_KPI }, tiles = {};
+    srvRead('order-lines', { body, key: [body, ORD.at, srvGen('order-lines', [ordLines(), QC.checks, FGI.rows, VO.rows, SOX.rows, ODR.rows, FLOW.ppc, FLOW.ch])],
+      rows: () => {   // called once, only when the question is really sent: the tiles are added up here for the same reason
+        const sum = of => shown.reduce((a, r) => a + (Number(of(r)) || 0), 0);
+        Object.assign(tiles, { orders: new Set(shown.map(r => r.orderNo)).size, lines: shown.length, ordered: sum(r => r.qty) });
+        Object.keys(ORD_KPI_FIELDS).forEach(k => { tiles[k] = sum(ORD_KPI_FIELDS[k].of); });
+        return rows; },
+      keyOf: r => r.orderNo + '|' + r.sku, serverKeyOf: r => r.orderNo + '|' + r.sku, fields: ORD_SRV_FIELDS,
+      extra: out => srvFigures('tile', tiles, out.tiles).concat(srvFigures('rows with no order', orphan, out.orphans)) });
+  } catch (e) { srvNote('order-lines', 'none', 'the page could not ask: ' + (e.message || e)); }
 }
 
 /** Does this SKU need cutting: the override first, then the master row, then yes. */
@@ -32741,6 +33137,8 @@ function renderOrd() {
     : '';
   ordMoreBtn(rows.length);
   ptImgFill(rows.slice(0, ORD_CAP).map(r => r.sku), false, ptIfTab('ord', renderOrd));
+  /* The server's lines beside these (orders/order-console.js): compares only. typeof: the harnesses load this screen without core/erp-server.js. */
+  if (typeof srvOn === 'function' && srvOn('order-lines')) ordSrvCheck(v, f, shown, rows, orphan);
 }
 
 ['odOrd', 'odArt', 'odSub', 'odCol', 'odSz', 'odStatus'].forEach(id => $(id).addEventListener('change', renderOrd));
@@ -41169,6 +41567,24 @@ async function flowDateDecide(no, id, ok, why) {
   FLOW.ch = Object.assign({}, FLOW.ch, { [no]: Object.assign({}, FLOW.ch[no], { receipts: Object.assign({}, FLOW.ch[no].receipts, { [id]: nr }) }) });
   return '';
 }
+/** THE SERVER'S ANSWER BESIDE THIS SAVE (core/erp-server.js): what would it write for the same receipt? Compared and logged only. `per` and
+ *  `patch` as flowDueRecvSave made them, `ch` the no-challan record when there is one. The server writes each challan whole and names its
+ *  receipt after the request, so the page's receipts are laid beside it under that same name (stableId in R-one's tx-kit.ts). Never throws:
+ *  a mistake here is a console line and the save goes on. */
+async function flowDueTry(typed, note, per, patch, ch, test) { try {
+  const rq = 'try-' + auditId(), nos = [...per.keys()];
+  const stable = s => { let a = 0x811c9dc5, b = 0x01000193; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0; } return a.toString(36) + b.toString(36); };
+  await srvTry('due-receive',
+    () => Object.assign({ requestId: rq, typedDate: typed, note, receipts: [...per].map(([no, items]) => ({ no, items })) },
+      ch ? { record: { test, orders: ch.orders, vendor: ch.vendor, deduct: ch.deduct, lines: ch.lines, items: ch.receipts.r0.items } } : {}),
+    () => { const up = {}, id = 'r' + stable(String(ME.email || '').toLowerCase() + '|due-receive|' + rq);
+      Object.keys(patch).forEach(p => { up[p.replace(/\/receipts\/[^/]+$/, '/receipts/' + id)] = patch[p]; });
+      if (ch) up['pt_flowChallans/' + ch.no] = ch;
+      return up; },
+    /* a challan not received on here is the new record: its number is each side's own, so it is compared by what is in it */
+    { ignore: ['no'], ids: new RegExp('^pt_flowChallans/' + (nos.length ? '(?!(?:' + nos.join('|') + ')$)' : '') + '[^/]+$'),
+      before: p => { const k = p.split('/'); return k.length === 2 ? (FLOW.ch || {})[k[1]] : null; } });   // a receipt or a closing is new
+} catch (e) { console.warn('[server check] due-receive was not asked:', e); } }
 async function flowDueRecvSave(key, got, o) {
   const rows = flowDueOf(key); if (!rows.length) return 'Nothing is owed by that printer any more — press Refresh.';
   const typed = (o && o.date) || dToday(), note = (o && o.note) || '', deduct = !(o && o.deduct === false), now = new Date().toISOString();
@@ -41194,7 +41610,11 @@ async function flowDueRecvSave(key, got, o) {
   });
   if (bad.length) return bad.join(' · ');
   if (!per.size && !extra.length) return 'Type what came back for at least one line.';
-  for (const no of per.keys()) { const g = await flowGuard('ch_' + no); if (g) return g; }
+  /* flowGuard moves the challan's revision, which tells everybody else "saved": the receipts must follow at once. So while the server check
+   * is on, it is asked first and the guard comes after its answer. */
+  const asking = typeof srvOn === 'function' && srvOn('due-receive');
+  const guardAll = async () => { for (const no of per.keys()) { const g = await flowGuard('ch_' + no); if (g) return g; } return ''; };
+  if (!asking) { const g = await guardAll(); if (g) return g; }
   const patch = {}, made = [], chNew = Object.assign({}, FLOW.ch);
   per.forEach((items, no) => {
     const c = FLOW.ch[no], recv = flowChRecv(c), id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -41214,6 +41634,7 @@ async function flowDueRecvSave(key, got, o) {
       recordOnly: true, noChallan: true, deduct, note: 'Printed goods received with no RFD challan — the cloth went without one' + (note ? ' · ' + note : ''),
       lines, receipts: { r0: Object.assign({ date, at: now, by: ME.email || '', items: Object.fromEntries(extra.map(({ x, q }) => [x.l.key, q])), note, via: 'printed fabric in' }, dateAsk ? { dateAsk } : {}) },
       closed: { at: now, by: ME.email || '', why: 'received with no RFD challan — record' } };
+    if (asking) { await flowDueTry(typed, note, per, patch, ch, test); const g = await guardAll(); if (g) return g; }   // here the record is the first write
     for (let k = 0, taken = []; ; k++) {
       let er = ''; try { er = await flowClaim('pt_flowChallans/' + no, ch); } catch (e) { return 'Could not save: ' + (e.message || e); }
       if (!er) break;
@@ -41223,7 +41644,7 @@ async function flowDueRecvSave(key, got, o) {
     }
     if (typeof ptCas !== 'function') patch['pt_flowChallans/' + no] = ch;
     chNew[no] = ch; made.push(no);
-  }
+  } else if (asking) { await flowDueTry(typed, note, per, patch, null, false); const g = await guardAll(); if (g) return g; }
   try { if (Object.keys(patch).length) await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
   FLOW.ch = chNew;
   flowDueRecvSave.said = `Received from ${rows[0].printer}${per.size ? ` on ${[...per.keys()].join(', ')}` : ''}${made.length ? `${per.size ? '; ' : ' — '}no RFD challan for some of it, recorded on ${made.join(', ')}` : ''}.`;
@@ -43630,6 +44051,21 @@ function renderFlow() {
     (FLOW.testOnly != null ? FLOW.testOnly : flowTestOnly()) ? 'Showing test orders only' : '',
     (nFilt || q) && shown.length < all.length ? `Showing ${nf(shown.length)} of ${nf(all.length)} line(s) — ${[q ? `search “${q}”` : '', nFilt ? nFilt + ' filter(s)' : ''].filter(Boolean).join(' + ')}` : '']
     .filter(Boolean).join('\n');
+  /* The server's lines beside these: compares only. typeof: the harnesses load this screen without core/erp-server.js. */
+  if (typeof srvOn === 'function' && srvOn('flow')) flowSrvCheck(q, ff, only, n, rows);
+}
+/* ---- THE R-ONE SERVER'S ANSWER BESIDE THE SCREEN'S OWN (23 Dec, core/erp-server.js) ----
+ * Print orders and printed fabric in are not lists of lines, so the server has no answer for them; nor while a list is missing here. */
+const FLOW_SRV_FIELDS = ['bucket', 'route', 'isNew', 'given', 'back', 'cut', 'issuedNet', 'received', 'made', 'india', 'canCut', 'canIssue', 'needFab', 'needAcc',
+  'fabNeed', 'fabSent', 'needReprint'].map(k => [k, x => x.s[k], x => x.s[k]]).concat([['qty', x => x.r.qty, x => x.r.qty], ['recent', x => !!x.recent, x => !!x.recent]]);
+function flowSrvCheck(q, ff, only, n, rows) {
+  try {
+    if (['pord', 'dhist'].includes(FLOW_VIEW) || FLOW.busy || FLOW.err || !FLOW.readErr || FLOW.readErr.length || PTG.busy || PTG.err || FGI.err || !QC.checks || !FGI.rows) return;
+    const body = { view: FLOW_VIEW, q, filters: ff, testOnly: !!only }, counts = Object.assign({}, n);
+    delete counts.demand;   // the sum of the Demand tabs, added on this screen only
+    srvRead('flow', { body, key: [body, dToday(), FLOW.at, srvGen('flow', [flowRows(), FLOW.ch, FLOW.po])], rows: () => rows,
+      keyOf: x => x.s.key, serverKeyOf: x => x.s.key, fields: FLOW_SRV_FIELDS, extra: out => srvFigures('count', counts, out.counts) });
+  } catch (e) { srvNote('flow', 'none', 'the page could not ask: ' + (e.message || e)); }
 }
 
 /* ---- SEARCH AND FILTERS (Ravi, 15 Oct: "add a search bar and filter all action") ----
@@ -52629,7 +53065,20 @@ function prRowsOf(raw) {
 }
 const prNewKey = i => 'pr_' + Date.now().toString(36) + '_' + String(i).padStart(3, '0') + '_' + Math.random().toString(36).slice(2, 7);
 
-async function hrSavePrRate() {
+/* THE SERVER CHECK of a rate decision (core/erp-server.js) is waited for before the save, up to 5 s. The list already carries the
+ * decision by then, so until the wait is over no other change to the list is started: it would be sent along with this one, or be
+ * undone if this one failed. With the check off HR.prAsking is never set. */
+const PR_WAIT = 'Another change to these rates is still being saved. Try again in a few seconds.';
+async function prTry(ask, patch) {
+  const snap = PR_SNAP;
+  HR.prAsking = true;
+  try { await srvTry(ask.name, ask.body, () => patch, { ignore: ask.ignore }); } finally { HR.prAsking = false; }
+  /* Reloaded meanwhile (Refresh): the screen now holds the database's rows, and this change was made to the old ones. */
+  if (PR_SNAP !== snap) throw new Error('The list was reloaded while this was being saved, so nothing was saved. Make the change again.');
+}
+
+/** `ask`: { name, body, ignore } for the server check of this save; nothing when it is not checked. */
+async function hrSavePrRate(ask) {
   const rows = HR.prate || [];
   /* A row with no key is new. The index is in the name because an upload makes a hundred of these in
    * one millisecond. */
@@ -52639,6 +53088,8 @@ async function hrSavePrRate() {
     if (PR_SNAP[r._key] !== now[r._key]) patch['pt_printerRates/' + r._key] = prBare(r); });
   Object.keys(PR_SNAP).forEach(k => { if (!(k in now)) patch['pt_printerRates/' + k] = null; });
   if (!Object.keys(patch).length) return;
+  /* Before the read below, not after it: the wait must not come between seeing that nobody changed these rows and writing them. */
+  if (ask) await prTry(ask, patch);
 
   /* ONLY THE ROWS BEING TOUCHED have to be what this page last saw. Somebody else's change to a
    * different rate is none of this save's business — which is the difference from the whole-list
@@ -53409,6 +53860,7 @@ $('hrPrFile').onchange = async e => {
     PRU = { rows: null, name: '' };
     return say('');
   }
+  if (HR.prAsking) return say(PR_WAIT, true);
   HR.prate = (HR.prate || []).concat(plan.rows.map(prRec));
   try { await hrSavePrRate(); }
   catch (err) { return say('Not saved: ' + (err.message || err), true); }
@@ -53443,6 +53895,7 @@ $('hrPrNew').onclick = () => ptOpenDialog({
       add.push(prRec(one));
     });
     if (bad.length) return bad.slice(0, 4).join(' ') + (bad.length > 4 ? ` …and ${nf(bad.length - 4)} more.` : '');
+    if (HR.prAsking) return PR_WAIT;
     HR.prate = (HR.prate || []).concat(add);
     await hrSavePrRate();
     renderHr();
@@ -53469,6 +53922,7 @@ async function prSetOk(i, ok, why) {
   /* Checked here as well as on the button: a page left open while somebody else approves the same
    * row still has the old buttons drawn on it. */
   if (prStatus(r) !== 'Pending') return `That rate is already ${prStatus(r).toLowerCase()}.`;
+  if (HR.prAsking) return PR_WAIT;
   const now = new Date().toISOString();
   /* The array this change is being made to. A save that clashes reloads the list from the database,
    * and then putting the old row back at slot i would be writing it into somebody else's list. */
@@ -53477,7 +53931,10 @@ async function prSetOk(i, ok, why) {
     ? { status: 'Approved', approvedBy: ME.email, approvedAt: now, refusedBy: '', refusedAt: '', refusedWhy: '' }
     : { status: 'Refused', refusedBy: ME.email, refusedAt: now, refusedWhy: String(why || '').trim(),
         approvedBy: '', approvedAt: '' });
-  try { await hrSavePrRate(); }
+  let ask = null;
+  if (typeof srvOn === 'function' && srvOn('decide-printer-rate')) ask = { name: 'decide-printer-rate', ignore: [ok ? 'approvedAt' : 'refusedAt'],
+    body: () => Object.assign({ key: r._key, ok: !!ok }, ok ? {} : { why: String(why || '') }) };
+  try { await hrSavePrRate(ask); }
   catch (e) {
     if (HR.prate === list) HR.prate[i] = r;      // not reloaded: the change is ours to undo
     return 'Not saved: ' + (e.message || e);
@@ -53493,6 +53950,7 @@ $('hrPrOkAll').onclick = async () => {
    * a screen showing three would be a surprise. */
   const open = (HR.rows || []).filter(x => x && prStatus(x.r) === 'Pending');
   if (!open.length) return say('Nothing in this view is waiting for approval.');
+  if (HR.prAsking) return say(PR_WAIT, true);
   const vend = new Set(open.map(x => x.r.vendor)).size;
   /* Named, not "are you sure?" — this is the step that lets these rates price real orders. */
   if (!confirm(`Approve ${nf(open.length)} rate(s) across ${nf(vend)} vendor(s)?\n\n`
@@ -53503,7 +53961,9 @@ $('hrPrOkAll').onclick = async () => {
     HR.prate[i] = Object.assign({}, HR.prate[i],
       { status: 'Approved', approvedBy: ME.email, approvedAt: now, refusedBy: '', refusedAt: '', refusedWhy: '' });
   });
-  try { await hrSavePrRate(); }
+  let ask = null;
+  if (typeof srvOn === 'function' && srvOn('approve-all-printer-rates')) ask = { name: 'approve-all-printer-rates', ignore: ['approvedAt'], body: () => ({ keys: open.map(x => x.r._key) }) };
+  try { await hrSavePrRate(ask); }
   catch (e) {
     /* Only onto the list these approvals were made to. A clash has already replaced it with what the
      * database really holds, and dropping the old array back over that would undo the reload. */
@@ -53524,6 +53984,7 @@ function prEdit(i) {
     onSave: async v => {
       const err = prCheck(v, i);
       if (err) return err;
+      if (HR.prAsking) return PR_WAIT;
       HR.prate[i] = Object.assign({}, prRec(v), { addedAt: r.addedAt || r.at },
         r._key != null ? { _key: r._key } : {});
       await hrSavePrRate();
@@ -53533,8 +53994,11 @@ function prEdit(i) {
     /* Deleting is the approvers', the way it was the admins'. A proposal is refused, not deleted —
      * that is what leaves a record of the decision. */
     onDelete: prCanApprove() ? (async () => {
+      if (HR.prAsking) return PR_WAIT;
       HR.prate = HR.prate.filter((_, j) => j !== i);
-      await hrSavePrRate();
+      let ask = null;
+      if (typeof srvOn === 'function' && srvOn('delete-printer-rate')) ask = { name: 'delete-printer-rate', body: () => ({ key: r._key }) };
+      await hrSavePrRate(ask);
       renderHr();
       return '';
     }) : null,
@@ -53747,6 +54211,11 @@ $('hrEhNew').onclick = () => {
         enteredBy: ME.email, enteredByName: ME.email, enteredAt: new Date().toISOString(),
         authorizedBy: '', authorizedByName: '', authorizedAt: '',
       };
+      /* Held by day and person: closed and filled in again during the wait, this form would log the same day twice. */
+      const dayKey = date + '|' + hrN(name);
+      if (ehHeld(dayKey)) return EH_WAIT;
+      if (typeof srvOn === 'function' && srvOn('log-extra-hours')) await ehTry('log-extra-hours', [dayKey], () => ({ date, dept, name, from: v.from, to: v.to, remarks: v.remarks }),
+        () => ({ ['pt_extraHours/' + row.id]: row }), { ids: /pt_extraHours\/[^/]+/, ignore: ['id', 'enteredAt'] });
       await ptPut('pt_extraHours/' + row.id, row);
       HR.eh = (HR.eh || []).concat(Object.assign({ _key: row.id }, row));
       renderHr();
@@ -53799,6 +54268,10 @@ function hrEditEh(id) {
       }
       if (status !== 'authorized') { next.authorizedBy = ''; next.authorizedByName = ''; next.authorizedAt = ''; }
       delete next._key;
+      if (ehHeld(r.id)) return EH_WAIT;
+      if (typeof srvOn === 'function' && srvOn('edit-extra-hours')) await ehTry('edit-extra-hours', [r.id],
+        () => ({ id: r.id, from: v.from, to: v.to, remarks: v.remarks, status: v.status || undefined, date: v.date || undefined }),   // an empty box means "as it was", which the server reads from a missing field
+        () => ({ ['pt_extraHours/' + r.id]: next }), { ignore: status === 'authorized' && !isAuth ? ['editedAt', 'authorizedAt'] : ['editedAt'] });
       await ptPut('pt_extraHours/' + r.id, next);
       HR.eh = (HR.eh || []).map(x => (x.id === r.id ? Object.assign({ _key: r.id }, next) : x));
       renderHr();
@@ -53806,6 +54279,8 @@ function hrEditEh(id) {
     },
     onDelete: async () => {
       if (ehFrozen(r.date)) return `${ehMonthKey(r.date)} is frozen — extra hours for that month are locked.`;
+      if (ehHeld(r.id)) return EH_WAIT;
+      if (typeof srvOn === 'function' && srvOn('edit-extra-hours')) await ehTry('edit-extra-hours', [r.id], () => ({ id: r.id, remove: true }), () => ({ ['pt_extraHours/' + r.id]: null }));
       await ptDelete('pt_extraHours/' + r.id);
       HR.eh = (HR.eh || []).filter(x => x.id !== r.id);
       renderHr();
@@ -54535,6 +55010,15 @@ function ehStamp(row, on) {
   return next;
 }
 
+/* THE SERVER CHECK of an extra-hours save (core/erp-server.js) is waited for before the save, up to 5 s. The entries it is about are
+ * held meanwhile: a second press would start from the old row and undo the first. With the check off nothing is ever held. */
+const EH_ASKING = new Set(), EH_WAIT = 'That entry is still being saved. Try again in a few seconds.';
+const ehHeld = id => EH_ASKING.has(id);
+async function ehTry(name, ids, body, updates, o) {
+  ids.forEach(id => EH_ASKING.add(id));
+  try { await srvTry(name, body, updates, o); } finally { ids.forEach(id => EH_ASKING.delete(id)); }
+}
+
 async function ehSetOne(id, on) {
   const r = (HR.eh || []).find(x => x.id === id); if (!r) return;
   if (!ME.admin) { $('hrMsg').className = 'err'; $('hrMsg').textContent = 'Only an admin can authorise extra hours.'; return; }
@@ -54543,8 +55027,11 @@ async function ehSetOne(id, on) {
     $('hrMsg').textContent = `${ehMonthKey(r.date)} is frozen — extra hours for that month are locked.`;
     return;
   }
+  if (ehHeld(r.id)) { $('hrMsg').className = 'err'; $('hrMsg').textContent = EH_WAIT; return; }
   const next = ehStamp(r, on);
   try {
+    if (typeof srvOn === 'function' && srvOn('authorise-extra-hours')) await ehTry('authorise-extra-hours', [r.id], () => ({ ids: [r.id], on }),
+      () => ({ ['pt_extraHours/' + r.id]: next }), { ignore: on ? ['authorizedAt'] : [] });
     await ptPut('pt_extraHours/' + r.id, next);
     HR.eh = (HR.eh || []).map(x => (x.id === r.id ? Object.assign({ _key: r.id }, next) : x));
     renderHr();
@@ -54566,6 +55053,7 @@ $('hrAuthAll').onclick = async () => {
     $('hrMsg').textContent = shown.length ? `All ${nf(shown.length)} of those are in a frozen month.` : 'Nothing pending in this view.';
     return;
   }
+  if (open.some(r => ehHeld(r.id))) { $('hrMsg').className = 'err'; $('hrMsg').textContent = 'Some of those entries are still being saved. Try again in a few seconds.'; return; }
   const hours = open.reduce((s, r) => s + ptNum(r.hours), 0);
   const people = new Set(open.map(r => r.empName)).size;
   /* Named, not "are you sure?" — this is the step that lets these hours reach a payout. */
@@ -54580,6 +55068,11 @@ $('hrAuthAll').onclick = async () => {
   $('hrMsg').className = 'muted';
   $('hrMsg').textContent = `Authorising ${nf(open.length)}…`;
   try {
+    if (typeof srvOn === 'function' && srvOn('authorise-extra-hours')) {
+      await ehTry('authorise-extra-hours', open.map(r => r.id), () => ({ ids: open.map(r => r.id), on: true }), () => upd,
+        { ignore: ['authorizedAt'], before: p => open.find(r => 'pt_extraHours/' + r.id === p) });
+      $('hrAuthAll').disabled = true;                      // a redraw during the wait may have opened it again
+    }
     await ptPatch(upd);
     const byId = {}; stamped.forEach((n, i) => { byId[open[i].id] = n; });
     HR.eh = (HR.eh || []).map(x => (byId[x.id] ? Object.assign({ _key: x.id }, byId[x.id]) : x));
@@ -54713,6 +55206,16 @@ function payFreezeRec(empType, yr, mo) {
   return r ? JSON.parse(JSON.stringify(r)) : { frozen: {}, periods: {}, meta: {} };
 }
 
+/** The server check of a freeze (core/erp-server.js), for both kinds. A redraw during the wait can open the button again, and a second
+ *  freeze would start from the record before this one: HR.frzAsking keeps the button silent, and it is shut again for the save. */
+async function payTryFreeze(kind, yr, mo, per, on, key, rec) {
+  HR.frzAsking = true;
+  try {
+    await srvTry('freeze-payout', () => Object.assign({ kind, yr, mo, per, on }, on ? { rows: rec.periods[per] } : {}),
+      () => ({ ['pt_payoutFreezes/' + key]: Object.keys(rec.frozen).length ? rec : null }));
+  } finally { HR.frzAsking = false; $('hrFreeze').disabled = true; }
+}
+
 async function paySetFreeze(on) {
   const kind = $('hrView').value;
   if (kind === 'vpay') return vpaySetFreeze(on);
@@ -54754,6 +55257,7 @@ async function paySetFreeze(on) {
   $('hrFreeze').disabled = true;
   try {
     const empty = !Object.keys(rec.frozen).length;
+    if (typeof srvOn === 'function' && srvOn('freeze-payout')) await payTryFreeze(kind, yr, mo, per, on, key, rec);
     await ptPut('pt_payoutFreezes/' + key, empty ? null : rec);
     const next = Object.assign({}, HR.freezes || {});
     if (empty) delete next[key]; else next[key] = rec;
@@ -54770,6 +55274,7 @@ async function paySetFreeze(on) {
 };
 
 $('hrFreeze').onclick = () => {
+  if (HR.frzAsking) return;                                // a freeze is waiting for its server check (payTryFreeze)
   const kind = $('hrView').value;
   const { yr, mo } = payParts();
   paySetFreeze(!payFrozen(kind === 'vpay' ? VPAY_TYPE : PAY_TYPES[kind], yr, mo, payPeriod()));
@@ -54813,6 +55318,7 @@ async function vpaySetFreeze(on) {
   $('hrFreeze').disabled = true;
   try {
     const empty = !Object.keys(rec.frozen).length;
+    if (typeof srvOn === 'function' && srvOn('freeze-payout')) await payTryFreeze('vpay', yr, mo, per, on, key, rec);
     await ptPut('pt_payoutFreezes/' + key, empty ? null : rec);
     const next = Object.assign({}, HR.freezes || {});
     if (empty) delete next[key]; else next[key] = rec;
@@ -57688,6 +58194,30 @@ function renderSox() {
     + (missing ? ` · ${nf(missing)} approved SKU(s) not in the order book` : '');
   $('sxMsg').title = 'Cut and made are counted against this order only, so work booked to another order cannot finish it.'
     + (missing ? ` ${nf(missing)} approved SKU(s) never reached the order book, so nothing can be cut or pressed against them.` : '');
+
+  /* THE SERVER'S ROWS BESIDE THESE (core/erp-server.js): compared and logged, never drawn. Not while a register is missing or failed: the
+   * figures above are then not the real ones. */
+  if (typeof srvOn === 'function' && srvOn('sales-orders') && ptHas(PTG_ALL) && !PTG.err && !PTG.busy) {
+    const count = all.length;   // as drawn now; the answer lands later
+    srvRead('sales-orders', {
+      key: [ch, st, q, md, smo, sxD1, sxD2, SOX.at, PTG.at].concat([SOX.rows, PTG.ob, PTG.press, PTG.qc, PT.cut, PT.base].map(soGenOf)),
+      body: { filters: { ch, st, md, smo, d1: sxD1, d2: sxD2, q } },
+      rows: () => rows, keyOf: x => x.o._id, serverKeyOf: r => r.o._id,
+      fields: ['skus', 'lines', 'qty', 'cut', 'press', 'missing', 'cutPct', 'mfgPct'].map(k => [k, x => x.s[k], r => r.s[k]])
+        .concat([['status', x => soStatus(x.o), r => soStatus(r.o)], ['channel', x => x.o.channel, r => r.o.channel], ['orderDate', x => x.o.orderDate, r => r.o.orderDate]]),
+      extra: out => { const t = out.tiles || {}, pieces = rows.reduce((s, x) => s + x.s.qty, 0);
+        return [['all orders', count, out.all], ['pieces ordered', pieces, t.pieces], ['missing from the order book', missing, t.missing]]
+          .filter(([, a, b]) => a !== b).map(([what, a, b]) => `${what}: page ${a} / server ${b}`); },
+    });
+  }
+}
+/* Which copy of a list a figure was worked out from: a list read again or replaced by a save gets a new number, one that was added to a
+ * new length. Only the server check asks (here and in Reserve), so that it asks the server again after a Refresh or a save. */
+const SO_GEN = { ids: new WeakMap(), n: 0 };
+function soGenOf(list) {
+  if (!list || typeof list !== 'object') return '';
+  if (!SO_GEN.ids.has(list)) SO_GEN.ids.set(list, ++SO_GEN.n);
+  return SO_GEN.ids.get(list) + ':' + (Array.isArray(list) ? list.length : '');
 }
 
 /* ---- B2B: SIZE, COLOUR, QUALITY AND DELIVERY ON A LINE (Ravi, 27 Oct) ----
@@ -59200,6 +59730,75 @@ function vlCancelledStop(orders) {
   const o = (orders || []).find(x => x && String(x.status || '') === 'Cancelled');
   return o ? `Not accepted — ${o.orderNo || o.id} is Cancelled, so it takes no more goods. Ask whoever cancelled it, or press "Didn't arrive" if the goods never came. Nothing was saved.` : '';
 }
+/** One order with these of its deliveries accepted, worked out and not saved: { found, next }, next null when none of them could be
+ *  accepted; null when the delivery is gone. `items` (the server check's) is filled with what was asked, row by row. */
+function vlAcceptPlan(list, now, qtyFor, note, rejFor, ordersFor, items) {
+  const found = vlFind(list[0]);
+  if (!found) return null;
+  const lines = found.lines.map(l => Object.assign({}, l));
+  let touched = 0;
+  list.forEach(r => {
+    const l = lines[r.li]; if (!l) return;
+    const dels = voDels(l).map(x => Object.assign({}, x));
+    const d = dels[r.di]; if (!d) return;
+    const asked = qtyFor(r, d);
+    if (!(asked >= 0)) return;
+    /* NEVER MORE THAN THE ORDER (Ravi, 2026-09-28: "accept sirf order ke equal hi ho"). What the other deliveries on
+     * the line are worth comes off first; anything past the order stays on this delivery as `beyond` — seen by
+     * everybody, credited to nobody. Bulk accepts are capped the same way, row after row on the same line. */
+    const lineOrd = voQty(found.o, l);
+    /* Earlier deliveries fill the order first: they count at what they are worth; a LATER one counts only once it is
+     * accepted, so of two challans past the order it is the later one that is cut, whatever order they are ticked in. */
+    const others = dels.reduce((a, x, i) => a + (i === r.di ? 0 : i < r.di ? vlQtyOf(x) : (vlOk(x) ? vlQtyOf(x) : 0)), 0);
+    const q = lineOrd > 0 ? Math.min(asked, Math.max(0, lineOrd - others)) : asked;
+    const beyond = Math.max(0, asked - q);
+    /* WHAT WAS SAID BEFORE IS KEPT. This figure decides what a printer is owed and paid for, so a
+     * correction has to leave a trail — otherwise there is nothing to settle an argument with.
+     * Capped at ten, oldest dropped: a trail, not an archive. */
+    const prev = vlOk(d);
+    const was = (prev && Array.isArray(prev.was) ? prev.was.slice() : []);
+    if (prev) {
+      was.push({ qty: parseFloat(prev.qty) || 0, rej: parseFloat(prev.rej) || 0,
+        by: prev.by || '', at: prev.at || '' });
+      while (was.length > 10) was.shift();
+    }
+    d.ok = { qty: q, by: ME.email, at: now };
+    if (beyond > 0) d.ok.beyond = Math.round(beyond * 100) / 100;
+    if (was.length) d.ok.was = was;
+    /* Pieces looked at and sent back. Stored beside the good figure, never inside it — the printer
+     * is credited with ok.qty alone, so a returned piece stays owed and has to be made again. */
+    const rj = rejFor ? rejFor(r, d) : 0;
+    if (rj > 0) d.ok.rej = rj;
+    /* MORE THAN THE CHALLAN SAID. Worked out here rather than passed in, so it cannot disagree
+     * with the figures it is the difference between. It is stored because it is the one direction
+     * that costs money — the printer is credited with what was kept — and a row that quietly
+     * credits two extra pieces is a row nobody can question a month later. */
+    const over = (q + rj) - (parseFloat(d.qty) || 0);
+    if (over > 0) d.ok.over = over;
+    if (note) d.ok.note = String(note).slice(0, 200);
+    /* FOR WHICH ORDERS (2026-10-03). Typed in the dialog, or worked out the way the Order Console shares it. Never
+     * more than was kept. */
+    if (voKind(l) === 'cut') {
+      let ords = ordersFor ? ordersFor(r, d, q) : null;
+      if (!Array.isArray(ords)) ords = vlOrderPlan(found.o, found.l, q).filter(o2 => o2.qty > 0).map(o2 => ({ orderNo: o2.orderNo, qty: o2.qty }));
+      let room = q;
+      ords = ords.map(o2 => { const t = Math.min(room, parseFloat(o2.qty) || 0); room -= t; return { orderNo: obUC(o2.orderNo), qty: t }; }).filter(o2 => o2.orderNo && o2.qty > 0);
+      if (ords.length) d.ok.orders = ords;
+    }
+    l.deliveries = dels;
+    /* The two cached totals the staff screens read are rewritten from the deliveries, never added
+     * to — the same rule the portal follows when it records one. */
+    l.vendorQty = dels.reduce((s, x) => s + vlQtyOf(x), 0);
+    l.dispatchedQty = l.vendorQty;
+    lines[r.li] = l;
+    touched++;
+    if (items) items.push({ vendorCode: r.vendorCode, orderId: r.id, li: r.li, di: r.di, kept: asked, returned: rj, orders: d.ok.orders });
+  });
+  if (!touched) return { found, next: null };
+  const next = Object.assign({}, found.o, { lines, staffUpdatedAt: now, staffUpdatedBy: ME.email });
+  delete next.vendorCode;
+  return { found, next };
+}
 async function vlAcceptWrite(rows, qtyFor, note, rejFor, ordersFor) {
   if (!vlCanAccept()) return VLOG_NO_ACCEPT;
   /* Page registers on: the list opens on the master alone, but accepting puts the pieces against the sales orders they were for, which
@@ -59217,70 +59816,25 @@ async function vlAcceptWrite(rows, qtyFor, note, rejFor, ordersFor) {
    * before the first write, so a bulk accept never half-saves. "Didn't arrive" (vlNoWrite) still answers such a delivery. */
   const stop = vlCancelledStop([...byOrder.values()].map(list => (vlFind(list[0]) || {}).o).filter(Boolean));
   if (stop) return stop;
+  /* What would the server write for this acceptance? Compared and logged only (core/erp-server.js); the loop below works every order out again
+   * and saves as before. One question for all the orders, because the server saves them together. A single accept is held by its window's
+   * button; "Accept ticked" has no such hold, so its button is off while the server is asked. */
+  if (typeof srvOn === 'function' && srvOn('accept-printer-delivery')) {
+    const b = $('vlAccept'), off = !!(b && b.disabled), up = {};
+    if (b) b.disabled = true;
+    await srvTry('accept-printer-delivery', () => {
+      const items = [];
+      for (const [key, list] of byOrder) { const p = vlAcceptPlan(list, now, qtyFor, note, rejFor, ordersFor, items); if (!p) break; if (p.next) up['pt_vendorOrders/' + key] = p.next; }
+      if (!items.length) throw new Error('There is nothing in it to save.');
+      return { note: String(note || ''), items };
+    }, () => up, { ignore: ['staffUpdatedAt'] });
+    if (b) b.disabled = off;
+  }
   for (const [key, list] of byOrder) {
-    const found = vlFind(list[0]);
-    if (!found) return 'That delivery is no longer there — press Refresh.';
-    const lines = found.lines.map(l => Object.assign({}, l));
-    let touched = 0;
-    list.forEach(r => {
-      const l = lines[r.li]; if (!l) return;
-      const dels = voDels(l).map(x => Object.assign({}, x));
-      const d = dels[r.di]; if (!d) return;
-      const asked = qtyFor(r, d);
-      if (!(asked >= 0)) return;
-      /* NEVER MORE THAN THE ORDER (Ravi, 2026-09-28: "accept sirf order ke equal hi ho"). What the other deliveries on
-       * the line are worth comes off first; anything past the order stays on this delivery as `beyond` — seen by
-       * everybody, credited to nobody. Bulk accepts are capped the same way, row after row on the same line. */
-      const lineOrd = voQty(found.o, l);
-      /* Earlier deliveries fill the order first: they count at what they are worth; a LATER one counts only once it is
-       * accepted, so of two challans past the order it is the later one that is cut, whatever order they are ticked in. */
-      const others = dels.reduce((a, x, i) => a + (i === r.di ? 0 : i < r.di ? vlQtyOf(x) : (vlOk(x) ? vlQtyOf(x) : 0)), 0);
-      const q = lineOrd > 0 ? Math.min(asked, Math.max(0, lineOrd - others)) : asked;
-      const beyond = Math.max(0, asked - q);
-      /* WHAT WAS SAID BEFORE IS KEPT. This figure decides what a printer is owed and paid for, so a
-       * correction has to leave a trail — otherwise there is nothing to settle an argument with.
-       * Capped at ten, oldest dropped: a trail, not an archive. */
-      const prev = vlOk(d);
-      const was = (prev && Array.isArray(prev.was) ? prev.was.slice() : []);
-      if (prev) {
-        was.push({ qty: parseFloat(prev.qty) || 0, rej: parseFloat(prev.rej) || 0,
-          by: prev.by || '', at: prev.at || '' });
-        while (was.length > 10) was.shift();
-      }
-      d.ok = { qty: q, by: ME.email, at: now };
-      if (beyond > 0) d.ok.beyond = Math.round(beyond * 100) / 100;
-      if (was.length) d.ok.was = was;
-      /* Pieces looked at and sent back. Stored beside the good figure, never inside it — the printer
-       * is credited with ok.qty alone, so a returned piece stays owed and has to be made again. */
-      const rj = rejFor ? rejFor(r, d) : 0;
-      if (rj > 0) d.ok.rej = rj;
-      /* MORE THAN THE CHALLAN SAID. Worked out here rather than passed in, so it cannot disagree
-       * with the figures it is the difference between. It is stored because it is the one direction
-       * that costs money — the printer is credited with what was kept — and a row that quietly
-       * credits two extra pieces is a row nobody can question a month later. */
-      const over = (q + rj) - (parseFloat(d.qty) || 0);
-      if (over > 0) d.ok.over = over;
-      if (note) d.ok.note = String(note).slice(0, 200);
-      /* FOR WHICH ORDERS (2026-10-03). Typed in the dialog, or worked out the way the Order Console shares it. Never
-       * more than was kept. */
-      if (voKind(l) === 'cut') {
-        let ords = ordersFor ? ordersFor(r, d, q) : null;
-        if (!Array.isArray(ords)) ords = vlOrderPlan(found.o, found.l, q).filter(o2 => o2.qty > 0).map(o2 => ({ orderNo: o2.orderNo, qty: o2.qty }));
-        let room = q;
-        ords = ords.map(o2 => { const t = Math.min(room, parseFloat(o2.qty) || 0); room -= t; return { orderNo: obUC(o2.orderNo), qty: t }; }).filter(o2 => o2.orderNo && o2.qty > 0);
-        if (ords.length) d.ok.orders = ords;
-      }
-      l.deliveries = dels;
-      /* The two cached totals the staff screens read are rewritten from the deliveries, never added
-       * to — the same rule the portal follows when it records one. */
-      l.vendorQty = dels.reduce((s, x) => s + vlQtyOf(x), 0);
-      l.dispatchedQty = l.vendorQty;
-      lines[r.li] = l;
-      touched++;
-    });
-    if (!touched) continue;
-    const next = Object.assign({}, found.o, { lines, staffUpdatedAt: now, staffUpdatedBy: ME.email });
-    delete next.vendorCode;
+    const plan = vlAcceptPlan(list, now, qtyFor, note, rejFor, ordersFor);
+    if (!plan) return 'That delivery is no longer there — press Refresh.';
+    const { found, next } = plan;
+    if (!next) continue;
     const cut = key.indexOf('/');
     await ptPut('pt_vendorOrders/' + key.slice(0, cut) + '/' + key.slice(cut + 1), next);
     VO.rows = (VO.rows || []).map(x => (x.id === found.o.id && x.vendorCode === found.o.vendorCode
@@ -59466,7 +60020,9 @@ function vlNoOne(rowKey) {
 }
 
 /** Everything ticked, accepted at exactly what the printer said. */
+let VL_ACCEPTING = false;   // ticking a box opens the button again, so the button alone does not stop a second press while the first is saving
 async function vlAcceptPicked() {
+  if (VL_ACCEPTING) { $('vlMsg').className = 'err'; $('vlMsg').textContent = 'The deliveries accepted a moment ago are still being saved. Try again in a few seconds.'; return; }
   if (!vlCanAccept()) { $('vlMsg').className = 'err'; $('vlMsg').textContent = 'You do not have access to accept deliveries.'; return; }
   /* A row somebody has said never arrived must not be swept into a bulk accept. */
   const rows = (VLOG.rows || []).filter(r => VL_PICKED.has(r.key2) && !vlOk(r.del) && !vlNo(r.del));
@@ -59480,7 +60036,9 @@ async function vlAcceptPicked() {
     + '\n\nUse this when the challan matches — nothing returned, nothing short. Anything with a return '
     + 'or a shortfall should be accepted on its own row, where both counts can be typed.')) return;
   $('vlMsg').className = 'muted'; $('vlMsg').textContent = 'Accepting…';
-  const err = await vlAcceptWrite(rows, (r, d) => parseFloat(d.qty) || 0, '');
+  let err = '';
+  VL_ACCEPTING = true;
+  try { err = await vlAcceptWrite(rows, (r, d) => parseFloat(d.qty) || 0, ''); } finally { VL_ACCEPTING = false; }
   VL_PICKED = new Set();
   renderVlog();
   if (err) { $('vlMsg').className = 'err'; $('vlMsg').textContent = err; return; }
@@ -61355,6 +61913,13 @@ async function soApproveRun(id, form = soApproveForm()) {
         itemName: String(l.itemName || ''), label: String(l.label || ''), material: String(l.material || ''), customization: String(l.customization || '') } : {}));
   });
 
+  /* What would the server write for this approval? Compared and logged only (core/erp-server.js); the save below is the page's own, all its
+   * batches taken together. The window's button stays off while it is asked. */
+  if (typeof srvOn === 'function' && srvOn('approve-sales-order')) await srvTry('approve-sales-order',
+    () => ({ orderId: id, mode: whole ? 'complete' : 'lines', date: whole ? form.date : undefined, remarks: form.remarks }),
+    () => Object.assign({ ['pt_salesOrders/' + id]: next }, Object.fromEntries(recs.map(r => ['pt_orderBook/' + r.id, r]))),
+    { ignore: ['approvedAt', 'uploadedAt'] });
+
   await ptPut('pt_salesOrders/' + id, next);
   SOX.rows = (SOX.rows || []).map(s => (s._id === id ? next : s));
 
@@ -62525,6 +63090,21 @@ function resRender() {
   on('resAll', () => { ready.forEach(r => RES_PICK.add(r.sku)); resRender(); });
   on('resNone', () => { RES_PICK.clear(); resRender(); });
   on('resSend', () => resSend());
+
+  /* THE SERVER'S LIST BESIDE THIS ONE (core/erp-server.js): compared and logged, never drawn. Not when one of the reads behind the list
+   * failed: it is then not the real one. A tick redraws the list but changes nothing in the key, so it is not asked again. */
+  if (typeof srvOn === 'function' && srvOn('reserve') && VO.rows && !VO.err && !VO.busy && (SOX.rows || []).length && !SOX.err && ptHas(PTG_ALL) && !PTG.err) {
+    const what = ['articleType', 'subtype', 'color', 'size'], pile = a => ({ skus: a.length, pcs: pcs(a) });
+    srvRead('reserve', {
+      key: [VO.at, SOX.at, PTG.at].concat([VO.rows, SOX.rows, PTG.mdb, PTG.ob, typeof FLOW !== 'undefined' ? FLOW.ppc : null].map(soGenOf)),
+      body: {}, rows: () => rows, keyOf: r => r.sku, serverKeyOf: r => r.sku,
+      fields: ['need', 'on', 'left', 'group'].concat(what.map(k => [k, r => (r.m || {})[k], r => (r.m || {})[k]]),
+        [['needed by', r => (r.src ? Object.fromEntries(r.src) : null), r => r.src],
+          ['who has it', r => (r.group === RES_GROUP.ready ? resWho(r.sku).sort() : null), r => (r.who ? r.who.slice().sort() : null)]]),
+      extra: out => { const theirs = out.summary || {}, mine = Object.assign(pile(rows), { ready: pile(ready), metres: pile(metres), unknown: pile(unknown), src: Object.fromEntries(resTotals(rows)) });
+        return Object.keys(mine).filter(k => JSON.stringify(srvPlain(mine[k])) !== JSON.stringify(srvPlain(theirs[k]))).map(k => `total ${k}: page ${srvSays(srvPlain(mine[k]))} / server ${srvSays(srvPlain(theirs[k]))}`); },
+    });
+  }
 }
 
 /** Hand the picked SKUs to the ordinary order form, already filled in. */
@@ -62944,6 +63524,19 @@ async function voPlace(given) {
    * read the order is still placed — an unstamped line is shared out by rule, as every older one is —
    * because refusing to order cloth over a missing annotation would be the wrong way round. */
   try { await ptNeed(PTG_ALL, { why: 'reserve', has: 'ob' }); order.lines = voStampOrders(order.lines, channel); } catch (e) { /* placed unstamped */ }
+
+  /* What would the server write for this order? Compared and logged only (core/erp-server.js); the save below is the page's own. The form's
+   * Save button stays off while it is asked, so a second press cannot place the order twice. The running-cloth question was asked above.
+   * The vendor's login row is listed only when it changes, as the server does. The quick Give from the Demand totals says no channel, and
+   * the server takes no order without one: that is noted, not asked, until it is decided whose channel such an order has. */
+  if (typeof srvOn === 'function' && srvOn('place-vendor-order') && !channel) srvNote('place-vendor-order', 'none', 'an order with no channel (given from the Demand totals): the server takes none without one');
+  else if (typeof srvOn === 'function' && srvOn('place-vendor-order')) await srvTry('place-vendor-order',
+    () => ({ vendorCode: code, channel, service: order.service, fillService: !!(svcRec && svcRec.fill), filler, kind: order.orderType, notes: order.notes,
+      confirmDuplicate: order.orderType === 'running', lines: order.lines }),
+    () => Object.assign({ ['pt_vendorOrders/' + code + '/' + order.id]: order },
+      vend.email && (m => !m || Object.keys(m).some(k => k !== 'email' && k !== 'name') || m.email !== String(vend.email).toLowerCase() || m.name !== (vend.name || code))((VO.map || {})[code])
+        ? { ['pt_vendorMap/' + code]: { email: String(vend.email).toLowerCase(), name: vend.name || code } } : {}),
+    { ids: /vpo_[^/]+$/, ignore: ['/id', '/orderNo', '/placeRequestId'] });   // the id and the number are made on the spot by each side
 
   await ptPut('pt_vendorOrders/' + code + '/' + order.id, order);
   /* The vendor list the portal reads is a separate node, and it only gets written when the master
@@ -76026,11 +76619,18 @@ function fgiRenderOver() {
 
 async function fgiOverReview(id) {
   if (!fgiCanEdit()) return FGI_NO_EDIT;
-  const r = (FGI.rows || []).find(x => fgiRowId(x) === id); if (!r) return 'That receipt is gone.';
+  let r = (FGI.rows || []).find(x => fgiRowId(x) === id); if (!r) return 'That receipt is gone.';
   if (r.overStatus !== 'open') return 'That one is already reviewed.';
+  if (FGI.overAsking && FGI.overAsking[id]) return 'That one is still being saved.';   // a second press while the server check below waits
   const at = new Date().toISOString();
-  await ptPatch({ ['pt_fgiLedger/' + id + '/overStatus']: 'reviewed', ['pt_fgiLedger/' + id + '/overReviewedBy']: ME.email,
-    ['pt_fgiLedger/' + id + '/overReviewedAt']: at });
+  const upd = { ['pt_fgiLedger/' + id + '/overStatus']: 'reviewed', ['pt_fgiLedger/' + id + '/overReviewedBy']: ME.email,
+    ['pt_fgiLedger/' + id + '/overReviewedAt']: at };
+  if (typeof srvOn === 'function' && srvOn('fg-over-review')) {
+    (FGI.overAsking = FGI.overAsking || {})[id] = true;
+    try { await srvTry('fg-over-review', () => ({ id }), () => upd, { ignore: ['overReviewedAt'] }); } finally { delete FGI.overAsking[id]; }
+    r = (FGI.rows || []).find(x => fgiRowId(x) === id) || r;   // the ledger may have been read again during the wait
+  }
+  await ptPatch(upd);
   Object.assign(r, { overStatus: 'reviewed', overReviewedBy: ME.email, overReviewedAt: at });
   fgiOverBadge();
   renderFgi();
@@ -77044,8 +77644,16 @@ async function fgiReleaseCreate(v) {
   if (!sku) return 'Pick the SKU to release.';
   if (!Number.isInteger(pieces) || pieces < 1) return 'Type how many pieces of ' + sku + ' to release, as a whole number.';
   if (!reason) return 'Say why these pieces of ' + sku + ' can go to FBA.';
+  if (FGI.relAsking) return 'Another release is still being saved. Try again in a few seconds.';   // this form closed and filled in again while the check below waits
   const rec = { sku, pcs: pieces, left: pieces, reason, by: ME.email, at: new Date().toISOString() };
   try {
+    if (typeof srvOn === 'function' && srvOn('fg-release')) {
+      FGI.relAsking = true;
+      try {
+        await srvTry('fg-release', () => ({ sku, pieces, reason }), () => ({ [SHP_HOLD_PATH + '/releases/' + v.id]: rec }),
+          { ids: /pt_fgiSettings\/_shopHold\/releases\/[^/]+/ });
+      } finally { FGI.relAsking = false; }
+    }
     const answer = await ptCas(SHP_HOLD_PATH + '/releases/' + v.id, null, rec);
     if (answer) return 'This release of ' + sku + ' is already saved — press Refresh to see it.';
   } catch (e) { return 'The release of ' + sku + ' was not saved: ' + (e.message || e) + ' — try again.'; }
@@ -84784,10 +85392,12 @@ async function vrqApprove(id, opts) {
   if (r.status !== 'pending') return `${r.reqNo || id} is not waiting for approval any more (${r.status}).`;
   /* Switch on: the request is looked at in the database itself before any printer order is made, so a request somebody has
    * already rejected or withdrawn never reaches the printer's portal. */
-  if (lineHoldOn()) {
+  const answered = async () => {
+    if (!lineHoldOn()) return '';
     let f = null; try { f = await ptGetFresh('pt_vendorOrderReqs/' + id); } catch (e) { console.warn('[line hold] could not read the request before approving it:', e); }
-    if (f && typeof f === 'object' && f.status && f.status !== 'pending') return `${f.reqNo || id} was ${f.status} by somebody else a moment ago — press Refresh.`;
-  }
+    return f && typeof f === 'object' && f.status && f.status !== 'pending' ? `${f.reqNo || id} was ${f.status} by somebody else a moment ago — press Refresh.` : '';
+  };
+  { const gone = await answered(); if (gone) return gone; }
   const code = String((opts && opts.vendor) || r.vendorCode || '').trim();
   const vend = voAllVendors().find(v => String(v.code) === code);
   if (!vend) return 'That vendor is not active in the vendor master any more. Pick another one.';
@@ -84831,6 +85441,28 @@ async function vrqApprove(id, opts) {
   if (!have && order.orderType === 'cut') order.demandSource = 'bulk';
   /* Raised for what is now a flow order: PPC gives a flow order its printer (flowOwnsOrder, test link only). */
   if (!have) { const fo = flowOwnedIn(order.lines); if (fo.length) return 'Not sent — ' + flowOwnsMsg(fo, 'PPC raises its printer order in PPC · Production flow. Reject this request with a note.'); }
+  const moved = String(r.vendorCode || '') !== code;
+  const next = Object.assign({}, r, {
+    status: 'approved', approvedBy: ME.email, approvedAt: now, approveNote: note,
+    sentTo: code, sentToName: vname, vendorOrderId: oid, vendorOrderNo: order.orderNo,
+    log: (Array.isArray(r.log) ? r.log : []).concat([{ at: now, by: ME.email,
+      what: 'Approved and sent to ' + vname + ' as ' + order.orderNo
+        + (moved ? ' (asked for ' + (r.vendorName || voName(r.vendorCode)) + ')' : '') + (note ? ' — ' + note : '') }]),
+  });
+  delete next._key;
+  /* What would the server write for this approval? Compared and logged only (core/erp-server.js); every save below is the page's own, taken
+   * together here. The window's button stays off while it is asked, and the order's id comes from the request, so a second press is the
+   * same order. The order number is each side's own, and the log line carries it. */
+  if (typeof srvOn === 'function' && srvOn('approve-vendor-order')) {
+    await srvTry('approve-vendor-order',
+    () => ({ reqId: id, vendor: code, note, stampedLines: have ? undefined : order.lines }),
+    () => { const up = { ['pt_vendorOrderReqs/' + id]: next };
+      if (!have) { up['pt_vendorOrders/' + code + '/' + oid] = order;
+        if (vend.email && VO.map) up['pt_vendorMap/' + code] = { email: String(vend.email).toLowerCase(), name: vend.name || code }; }
+      return up; },
+    { ignore: ['/orderNo', '/vendorOrderNo', 'approvedAt', '/log'] });
+    const gone = await answered(); if (gone) return gone;   // rejected or withdrawn during the wait: nothing goes to the printer
+  }
   if (!have) {
     const put = Object.assign({}, order); delete put._key;
     /* TWO APPROVERS (Ravi, 26 Nov: "two users, one request" — the printer order was written under a new number each time, so
@@ -84849,15 +85481,6 @@ async function vrqApprove(id, opts) {
     VO.rows = (VO.rows || []).concat([Object.assign({ vendorCode: code }, put)]);
   }
 
-  const moved = String(r.vendorCode || '') !== code;
-  const next = Object.assign({}, r, {
-    status: 'approved', approvedBy: ME.email, approvedAt: now, approveNote: note,
-    sentTo: code, sentToName: vname, vendorOrderId: oid, vendorOrderNo: order.orderNo,
-    log: (Array.isArray(r.log) ? r.log : []).concat([{ at: now, by: ME.email,
-      what: 'Approved and sent to ' + vname + ' as ' + order.orderNo
-        + (moved ? ' (asked for ' + (r.vendorName || voName(r.vendorCode)) + ')' : '') + (note ? ' — ' + note : '') }]),
-  });
-  delete next._key;
   try { const clash = await vrqWrite(id, next); if (clash) return `${order.orderNo} is with ${vname}, but the request was answered meanwhile: ${clash}`; }
   catch (e) {
     return `${order.orderNo} is with ${vname}, but the request could not be marked approved (${e.message || e}). `
@@ -114766,6 +115389,31 @@ function p1DrawInv() {
   on('[data-p1lim]', () => { P1.lim += 700; p1Draw(); });
   on('[data-p1r]', (b, e) => { e.preventDefault(); p1Load(true); });
   const qi = el.querySelector('#p1Q'); if (qi) qi.oninput = () => { P1.q = qi.value; clearTimeout(P1.qt); P1.qt = setTimeout(() => { P1.lim = 300; p1Draw(); const n = $('p1Q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); };
+  /* The server's lots beside these: compares only. A moment later (same turn), because the first draw after a read comes just before P1.more is
+   * set: the board is drawn again when the vendor orders are in, and that is the one to compare. Drawn twice in one turn, only the last draw is
+   * compared (P1.srvDraw): the question is read from P1, and must be the one these rows answer. typeof: the harnesses load this file alone. */
+  if (typeof srvOn === 'function' && srvOn('ppc')) { const mine = P1.srvDraw = {}; Promise.resolve().then(() => { if (P1.srvDraw === mine) p1SrvCheck({ pending: base.length, late: late.length, stuck: stuck.length, done: done.length }, tabRows, P1.tab === 'done' ? done : rows); }); }
+}
+/* ---- THE R-ONE SERVER'S ANSWER BESIDE THE SCREEN'S OWN (23 Dec, core/erp-server.js) ---- */
+const p1SrvNames = v => [...(v || [])].sort();   // a Set here, a list there
+const P1_SRV_FIELDS = ['sku', 'ordered', 'notPlanned', 'at', 'due', ['lot', r => r.lot && r.lot.no, r => r.lot && r.lot.no], ['new', r => !!r.isNew, r => !!r.isNew],
+  ['days late', r => r.over || 0, r => r.over || 0], ['days stuck', r => r.stuck || 0, r => r.stuck || 0], ['lines', r => r.lines.length, r => r.lines],
+  ...['orders', 'chans', 'printers', 'kars'].map(k => [k, r => p1SrvNames(r[k]), r => p1SrvNames(r[k])]),
+  ...P1_BUCKETS.map(([k, t]) => [t, r => r.stg[k], r => (r.stg || {})[k]])];
+const P1_SRV_DONE = ['sku', 'ordered', 'day', 'printer', ['lot', r => r.lot && r.lot.no, r => r.lot && r.lot.no], ...['orders', 'chans'].map(k => [k, r => p1SrvNames(r[k]), r => p1SrvNames(r[k])])];
+/** tabs: the four counts; tabRows: the lots the stage boxes add up; list: the lots of the tab on screen, all of them. */
+function p1SrvCheck(tabs, tabRows, list) {
+  try {
+    if (!P1.built || P1.loading || P1.more || P1.err || PTG.err || FLOW.err || !FLOW.readErr || FLOW.readErr.length || VO.err || FGI.err || !QC.checks || !FGI.rows) return;
+    const body = { q: P1.q.trim().toUpperCase(), ch: P1.ch, prn: P1.prn, kar: P1.kar, due: P1.due, tab: P1.tab, stage: P1.stage }, tiles = {};
+    srvRead('ppc', { body, key: [body, p1Local(), P1.at, srvGen('ppc', [P1_BOARDC.out, P1_DONEC.out])],
+      rows: () => {   // called once, only when the question is really sent: the stage boxes are added up here for the same reason
+        P1_BUCKETS.forEach(([k]) => { const ls = tabRows.filter(r => r.stg[k] && (r.stg[k].w > 0 || r.stg[k].m > 0));
+          tiles[k] = { pcs: ls.reduce((s, r) => s + r.stg[k].w, 0), m: ls.reduce((s, r) => s + r.stg[k].m, 0), lots: ls.length, late: ls.filter(r => r.over > 0).length }; });
+        return list; },
+      keyOf: r => r.gk, serverKeyOf: r => r.gk, fields: body.tab === 'done' ? P1_SRV_DONE : P1_SRV_FIELDS,
+      extra: out => Object.keys(tiles).reduce((a, k) => a.concat(srvFigures('box ' + P1_NOW[k] + ',', tiles[k], (out.tiles || {})[k])), srvFigures('tab', tabs, out.tabs)) });
+  } catch (e) { srvNote('ppc', 'none', 'the page could not ask: ' + (e.message || e)); }
 }
 
 /* ---------- A LOT'S HISTORY (Ravi, 2 Nov: "what about the history function", after the SHP board's order flow) ----------

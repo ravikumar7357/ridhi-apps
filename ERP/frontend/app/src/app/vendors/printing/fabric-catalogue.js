@@ -499,7 +499,7 @@ ptDebounce('ptmQ', renderPmdb); ptDebounce('pbQ', renderPbase); ptDebounce('pcQ'
 $('ptmClear').onclick = () => { ['ptmBrand', 'ptmArt', 'ptmSub', 'ptmCol', 'ptmSz', 'ptmCut', 'ptmMaker', 'ptmQ'].forEach(id => $(id).value = ''); renderPmdb(); };
 if ($('audGo')) {
   $('audGo').onclick = () => audLoad();
-  $('audView').onchange = () => { if ($('audView').value === 'bin' ? !AUD.bin : !AUD.rows) audLoad(); else audRender(); };
+  $('audView').onchange = () => { if ($('audView').value === 'srv') audRender(); else if ($('audView').value === 'bin' ? !AUD.bin : !AUD.rows) audLoad(); else audRender(); };
   $('audQ').addEventListener('input', () => audRender());
   $('audBody').addEventListener('click', async e => {
     const b = e.target.closest && e.target.closest('[data-aud-restore]'); if (!b) return;

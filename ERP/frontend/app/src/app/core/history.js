@@ -204,6 +204,7 @@ function audWhat(path, val) {
 }
 async function audLoad() {
   if (!ME.admin) { $('audMsg').className = 'err'; $('audMsg').textContent = 'Only an admin can read the change history.'; return; }
+  if ($('audView').value === 'srv') { audRender(); return; }
   if (AUD.busy) return;
   const ym = $('audMonth').value || dToday().slice(0, 7);
   $('audMonth').value = ym;
@@ -216,6 +217,11 @@ async function audLoad() {
   audRender();
 }
 function audRender() {
+  if ($('audView').value === 'srv') {   // the R-one server's answers beside this page's (core/erp-server.js)
+    $('audMonth').classList.add('hide');
+    if (ME.admin) srvPanel(); else { $('audBody').innerHTML = ''; $('audMsg').className = 'err'; $('audMsg').textContent = 'Only an admin can see the server check.'; }
+    return;
+  }
   const bin = $('audView').value === 'bin';
   const list = bin ? AUD.bin : AUD.rows;
   $('audMonth').classList.toggle('hide', bin);

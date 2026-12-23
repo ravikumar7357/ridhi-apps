@@ -858,6 +858,31 @@ function p1DrawInv() {
   on('[data-p1lim]', () => { P1.lim += 700; p1Draw(); });
   on('[data-p1r]', (b, e) => { e.preventDefault(); p1Load(true); });
   const qi = el.querySelector('#p1Q'); if (qi) qi.oninput = () => { P1.q = qi.value; clearTimeout(P1.qt); P1.qt = setTimeout(() => { P1.lim = 300; p1Draw(); const n = $('p1Q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); };
+  /* The server's lots beside these: compares only. A moment later (same turn), because the first draw after a read comes just before P1.more is
+   * set: the board is drawn again when the vendor orders are in, and that is the one to compare. Drawn twice in one turn, only the last draw is
+   * compared (P1.srvDraw): the question is read from P1, and must be the one these rows answer. typeof: the harnesses load this file alone. */
+  if (typeof srvOn === 'function' && srvOn('ppc')) { const mine = P1.srvDraw = {}; Promise.resolve().then(() => { if (P1.srvDraw === mine) p1SrvCheck({ pending: base.length, late: late.length, stuck: stuck.length, done: done.length }, tabRows, P1.tab === 'done' ? done : rows); }); }
+}
+/* ---- THE R-ONE SERVER'S ANSWER BESIDE THE SCREEN'S OWN (23 Dec, core/erp-server.js) ---- */
+const p1SrvNames = v => [...(v || [])].sort();   // a Set here, a list there
+const P1_SRV_FIELDS = ['sku', 'ordered', 'notPlanned', 'at', 'due', ['lot', r => r.lot && r.lot.no, r => r.lot && r.lot.no], ['new', r => !!r.isNew, r => !!r.isNew],
+  ['days late', r => r.over || 0, r => r.over || 0], ['days stuck', r => r.stuck || 0, r => r.stuck || 0], ['lines', r => r.lines.length, r => r.lines],
+  ...['orders', 'chans', 'printers', 'kars'].map(k => [k, r => p1SrvNames(r[k]), r => p1SrvNames(r[k])]),
+  ...P1_BUCKETS.map(([k, t]) => [t, r => r.stg[k], r => (r.stg || {})[k]])];
+const P1_SRV_DONE = ['sku', 'ordered', 'day', 'printer', ['lot', r => r.lot && r.lot.no, r => r.lot && r.lot.no], ...['orders', 'chans'].map(k => [k, r => p1SrvNames(r[k]), r => p1SrvNames(r[k])])];
+/** tabs: the four counts; tabRows: the lots the stage boxes add up; list: the lots of the tab on screen, all of them. */
+function p1SrvCheck(tabs, tabRows, list) {
+  try {
+    if (!P1.built || P1.loading || P1.more || P1.err || PTG.err || FLOW.err || !FLOW.readErr || FLOW.readErr.length || VO.err || FGI.err || !QC.checks || !FGI.rows) return;
+    const body = { q: P1.q.trim().toUpperCase(), ch: P1.ch, prn: P1.prn, kar: P1.kar, due: P1.due, tab: P1.tab, stage: P1.stage }, tiles = {};
+    srvRead('ppc', { body, key: [body, p1Local(), P1.at, srvGen('ppc', [P1_BOARDC.out, P1_DONEC.out])],
+      rows: () => {   // called once, only when the question is really sent: the stage boxes are added up here for the same reason
+        P1_BUCKETS.forEach(([k]) => { const ls = tabRows.filter(r => r.stg[k] && (r.stg[k].w > 0 || r.stg[k].m > 0));
+          tiles[k] = { pcs: ls.reduce((s, r) => s + r.stg[k].w, 0), m: ls.reduce((s, r) => s + r.stg[k].m, 0), lots: ls.length, late: ls.filter(r => r.over > 0).length }; });
+        return list; },
+      keyOf: r => r.gk, serverKeyOf: r => r.gk, fields: body.tab === 'done' ? P1_SRV_DONE : P1_SRV_FIELDS,
+      extra: out => Object.keys(tiles).reduce((a, k) => a.concat(srvFigures('box ' + P1_NOW[k] + ',', tiles[k], (out.tiles || {})[k])), srvFigures('tab', tabs, out.tabs)) });
+  } catch (e) { srvNote('ppc', 'none', 'the page could not ask: ' + (e.message || e)); }
 }
 
 /* ---------- A LOT'S HISTORY (Ravi, 2 Nov: "what about the history function", after the SHP board's order flow) ----------

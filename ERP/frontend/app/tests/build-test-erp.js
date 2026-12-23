@@ -375,6 +375,19 @@ const GUARD = `<script>/* TEST ERP GUARD — added by Replenish-App/tests/build-
   var BACKEND_GET_WRITES = /[?&](notify|shopSkuBuild|adState)=|[?&]repl=(primeSetup|primeStop|primeLiveSetup|primeTest|histbuild)(&|$)/;
   /* UAT: the only sends allowed out — signing in, keeping the sign-in fresh, and Firestore reading (never its save channel) */
   var UAT_MAY_SEND = /identitytoolkit\\.googleapis\\.com\\/v1\\/accounts:(signInWithPassword|signInWithCustomToken|lookup)\\b|securetoken\\.googleapis\\.com\\/|firestore\\.googleapis\\.com\\/(?!.*(\\/Write\\/|:commit|:batchWrite))/;
+  /* THE R-ONE SERVER (23 Dec): the page may ask it for rows and for a trial of a save (/erp/dry/…, undone there), never save through it.
+   * Judged by the address's path on ANY host, so a save cannot get out through another address of the same server. The server refuses
+   * a save from this site as well. In UAT mode nothing goes to it: it cannot see the changes kept in this browser. */
+  var R1_HOST = /^(erp\\.ridhiblockprint\\.info|localhost|127\\.0\\.0\\.1)$/i;
+  var R1_ASK = /\\/erp\\/(read|read\\/[a-z0-9-]+|dry\\/[a-z0-9-]+|action\\/report-reads)\\/*$/;
+  function r1Write(url, method) {
+    var u; try { u = new URL(url, location.href); } catch (e) { return false; }
+    var p = u.pathname; try { p = decodeURIComponent(p); } catch (e) { /* as it is */ }
+    if (u.origin === location.origin && !/\\/erp\\//.test(p)) return false;                 // this page's own files
+    if (!R1_HOST.test(u.hostname) && !/\\/erp\\/(save|action|dry|read)(\\/|$)/.test(p)) return false;   // some other service
+    if (method === 'GET' || method === 'HEAD') return BACKEND_GET_WRITES.test(url);
+    return !(method === 'POST' && R1_ASK.test(p));
+  }
   var SB_READ_RE = new RegExp('/rest/v1/rpc/(' + ${JSON.stringify(SB_READ_DOORS.join('|'))} + ')$');
   var origFetch = window.fetch;
   window.__TEST_ERP.origFetch = origFetch;
@@ -385,6 +398,7 @@ const GUARD = `<script>/* TEST ERP GUARD — added by Replenish-App/tests/build-
     if (/firebasedatabase\\.app|firebaseio\\.com/.test(url) && method !== 'GET' && method !== 'HEAD') { write = true; what = 'database ' + method; }
     else if (/identitytoolkit\\.googleapis\\.com\\/v1\\/accounts:(signUp|update|delete|sendOobCode|setAccountInfo)/.test(url)) { write = true; what = 'login change'; }
     else if (/script\\.google(usercontent)?\\.com/.test(url) && (method !== 'GET' || BACKEND_GET_WRITES.test(url))) { write = true; what = 'backend ' + method; }
+    else if (r1Write(url, method)) { write = true; what = 'R-one server ' + method; }
     /* The Shopify hub's "mark these lines shipped" (only when HUB_SHOPIFY_WRITES is on), and its two Amazon MCF READS —
      * fees (mcf preview) and status — which change nothing on Amazon. Nothing else; an MCF parcel stays stopped. */
     if (write && method === 'POST' && /script\\.google\\.com/.test(url)) {
