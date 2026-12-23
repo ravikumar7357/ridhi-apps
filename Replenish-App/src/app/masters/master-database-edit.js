@@ -44,6 +44,34 @@ const mdbM2 = v => { const n = mdbNum(v); return n == null ? null : Math.round(n
 /** For a table cell: "1.30", or a dash. */
 const mdbM2Txt = v => { const n = mdbM2(v); return n == null ? '' : n.toFixed(2); };
 
+/* THE BUCKET: how a SKU sells, in Ravi's five words (Minutes of Meeting, 11 Dec 2026), looked at again every three months. Stored as
+ * salesBucket, because "bucket" alone already means the production bucket. The day it was put in is kept with it. */
+const MDB_BUCKETS = ['Bestsellers', 'Topseller', 'New launch', 'Season-wise', 'Opportunistic'];
+const MDB_BUCKET_REVIEW_MONTHS = 3;
+const mdbBucket = v => MDB_BUCKETS.find(b => mdbLetters(b) === mdbLetters(v)) || '';
+const mdbLetters = v => String(v == null ? '' : v).toLowerCase().replace(/[^a-z]/g, '');
+/** A day as YYYY-MM-DD, however it was typed or Excel sent it (23/12/2026, or its own day number); '' when it is no real day. */
+function mdbDay(v) {
+  const typed = String(v == null ? '' : v).trim(), isExcelNumber = /^\d{5}(\.0+)?$/.test(typed);
+  const at = isExcelNumber ? new Date((Number(typed) - MDB_EXCEL_1970) * MDB_DAY_MS) : new Date(pdIso(typed) + 'T00:00:00Z');
+  const day = isNaN(at) ? '' : at.toISOString().slice(0, 10);
+  return isExcelNumber || day === pdIso(typed) ? day : '';
+}
+const MDB_EXCEL_1970 = 25569, MDB_DAY_MS = 86400000;        // Excel counts days; 1 Jan 1970 is its day 25,569
+/** The two bucket fields of a record; a form or file that does not carry the bucket says nothing about it, so none. */
+function mdbBucketFields(v) {
+  if (v.salesBucket === undefined) return {};
+  const salesBucket = mdbBucket(v.salesBucket);
+  return { salesBucket, salesBucketSince: salesBucket ? mdbDay(v.salesBucketSince) || dToday() : '' };
+}
+/** Three months or more in the same bucket: the same day of the month three months on, or that month's last day. */
+function mdbBucketReviewDue(r, today) {
+  if (!mdbBucket(r.salesBucket) || !mdbDay(r.salesBucketSince)) return false;
+  const [year, month, day] = mdbDay(r.salesBucketSince).split('-').map(Number), lastDay = new Date(Date.UTC(year, month - 1 + MDB_BUCKET_REVIEW_MONTHS + 1, 0));
+  lastDay.setUTCDate(Math.min(day, lastDay.getUTCDate()));
+  return lastDay.toISOString().slice(0, 10) <= today;
+}
+
 /** The stored shape, built from form values — the same fields and the same nulls as the old tool. */
 /**
  * A SKU as typed. The recipe is NOT applied here — mdbRecord serves both add and edit, and on an
@@ -85,7 +113,15 @@ function mdbRecord(v, isCustom) {
     /* EMBROIDERY THREAD NUMBER (Ravi, 10 Dec) — a free code, stored as typed. */
     embThreadNo: String(v.embThreadNo || '').trim(),
     isCustom: !!isCustom,
+    ...mdbBucketFields(v),
   };
+}
+/** A SKU already here, as typed. What the form does not carry (the day it was added, a merge mark) stays: an edit and an import write
+ * the whole record, and used to wipe it. */
+function mdbRecordOver(old, v, isCustom) {
+  const { _key, ...kept } = Object.assign({}, old, mdbRecord(v, isCustom));
+  Object.keys(kept).forEach(k => { if (kept[k] === undefined) delete kept[k]; });
+  return kept;
 }
 
 /** The checks the old tool makes, in the order it makes them. */
@@ -100,6 +136,9 @@ function mdbValidate(v, existingSku) {
   if (obUC(v.sku) !== obUC(existingSku || '') && (PTG.mdb || []).some(r => obUC(r.sku) === obUC(v.sku)))
     return `SKU "${obUC(v.sku)}" is already in the master database.`;
   if (String(v.packType || '').trim() && !mdbPackType(v.packType)) return `Packing type "${String(v.packType).trim()}" — pick Polythene or Box.`;
+  if (String(v.salesBucket || '').trim() && !mdbBucket(v.salesBucket)) return `Bucket "${String(v.salesBucket).trim()}": pick one of ${MDB_BUCKETS.join(', ')}.`;
+  if (String(v.salesBucketSince || '').trim() && !mdbDay(v.salesBucketSince)) return `Bucket since "${String(v.salesBucketSince).trim()}" is not a day: type it like 2026-12-23.`;
+  if (mdbDay(v.salesBucketSince) > dToday()) return 'Bucket since cannot be a day that has not come yet.';
   /* A READY PRODUCT needs none of the making details, so none of their checks apply. */
   const ready = mdbIsReady(v);
   if (!ready && v.isZip === 'yes' && !(mdbNum(v.chainLength) > 0)) return 'Zip size (chain length) is required when zip is Yes.';
@@ -186,7 +225,10 @@ function mdbFields(r) {
     { key: 'printMode', label: 'Printing', type: 'select', value: mdbPrintMode(m('printMode', '')), options: MDB_PRINTMODE },
     { key: 'embThreadNo', label: 'Embroidery thread number', value: m('embThreadNo', '') },
     { key: 'imageUrl', label: 'Image link', value: m('imageUrl', ''), span: true },
-  ];
+  ].concat(!mdpOn() ? [] : [
+    { key: 'salesBucket', label: 'Bucket', type: 'select', value: mdbBucket(m('salesBucket', '')), options: [''].concat(MDB_BUCKETS) },
+    { key: 'salesBucketSince', label: 'Bucket since', type: 'date', value: m('salesBucketSince', '') },
+  ]);
 }
 
 /** What the recipe for the article, subtype and size in the form would fill in, said before saving. */
@@ -276,7 +318,7 @@ function mdbEdit(sku) {
     onSave: async v => {
       const err = mdbValidate(v, r.sku);
       if (err) return err;
-      const rec = mdbRecord(v, r.isCustom === true);
+      const rec = mdbRecordOver(r, v, r.isCustom === true);
       await ptPut('pt_masterDB/' + r._key, rec);
       PTG.mdb = (PTG.mdb || []).map(x => (x._key === r._key ? Object.assign({ _key: r._key }, rec) : x));
       PT.mdb = PTG.mdb;
@@ -321,9 +363,7 @@ function mdbEditCustom(sku) {
       v.sku = r.sku;
       const err = mdbValidate(v, r.sku);
       if (err) return err;
-      const old = Object.assign({}, r); delete old._key;
-      const rec = Object.assign(old, mdbRecord(v, true), { isCustom: true, updatedAt: new Date().toISOString(), updatedBy: ME.email || '' });
-      Object.keys(rec).forEach(k => { if (rec[k] === undefined) delete rec[k]; });
+      const rec = Object.assign(mdbRecordOver(r, v, true), { updatedAt: new Date().toISOString(), updatedBy: ME.email || '' });
       try { await ptPut('pt_customSkus/' + r._key, rec); } catch (e) { return 'Not saved: ' + (e.message || e); }
       MDBX.custom = (MDBX.custom || []).map(x => (x && x._key === r._key ? Object.assign({ _key: r._key }, rec) : x));
       if (typeof CUST_IX !== 'undefined') CUST_IX = { src: null, map: null };
@@ -515,6 +555,8 @@ const MDB_IMPORT_COLS = ['SKU', 'Brand', 'Article', 'Subtype', 'Color', 'Size', 
   'Pack of', 'Cutting required', 'Zip', 'Zips per piece', 'Zip size', 'Ruffle', 'Ruffle metres',
   'Ruffle fabric', 'Piping dori', 'Piping dori metres', 'Filler fabric', 'Filling qty', 'Valuation price', 'Image', 'ASIN', 'Parent ASIN',
   'Manufacturer', 'Piping fabric', 'Packing type', 'Packing material', 'Listing status', 'Printing', 'Embroidery thread number'];
+/* The bucket is a column of the files only where the page shows it; Import reads it wherever it finds it. */
+const mdbFileCols = () => MDB_IMPORT_COLS.concat(mdpOn() ? ['Bucket', 'Bucket since'] : []);
 
 /** The recipe template: every combination, its recipe so far, and what its SKUs say. */
 function recipeTemplateDownload() {
@@ -594,10 +636,11 @@ $('ptmTemplate').onclick = () => {
     'Sheeting 82', 0.28, '2', 'Yes', 'Yes', 1, 18, 'No', '', '', 'Yes', 2.1, 'No', '', '', '', '', '', 'Ridhi', 'Sheeting 82', 'Polythene', '12x16 polythene', '', 'Running', ''];
   /* AN EXCEL SHEET, with Yes/No and the cloth as dropdowns, so a spelling nobody agreed to cannot be
    * typed into it. Import reads .xlsx and .csv alike. */
-  const ix = h => MDB_IMPORT_COLS.indexOf(h);
-  const bytes = recipeXlsx([MDB_IMPORT_COLS, ex], { name: 'SKUs', freeze: 1,
+  const cols = mdbFileCols(), ix = h => cols.indexOf(h);
+  const bytes = recipeXlsx([cols, ex], { name: 'SKUs', freeze: 1,
     cols: { yn: ['Cutting required', 'Zip', 'Ruffle', 'Piping dori', 'Filler fabric'].map(ix), fab: ['Fabric', 'Ruffle fabric', 'Piping fabric'].map(ix) },
-    list: { name: 'Printing', values: ['', 'Running', 'Cut Piece'], cols: ['Printing'].map(ix) } });
+    list: { name: 'Printing', values: ['', 'Running', 'Cut Piece'], cols: ['Printing'].map(ix) },
+    lists: cols.includes('Bucket') ? [{ name: 'Bucket', values: [''].concat(MDB_BUCKETS), cols: [ix('Bucket')] }] : [] });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   a.download = `master-database-template-${dToday()}.xlsx`;

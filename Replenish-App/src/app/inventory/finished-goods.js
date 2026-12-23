@@ -205,13 +205,13 @@ async function fgiStockReread() {
 }
 
 /** Every SKU the ledger has ever touched, and what it adds up to. */
-function fgiStock() {
+function fgiStock(ledger = FGI.rows) {
   const by = new Map();
   const get = sku => {
     if (!by.has(sku)) by.set(sku, { sku, opening: 0, pending: 0, received: 0, issued: 0, fba: 0, moves: 0, last: '' });
     return by.get(sku);
   };
-  (FGI.rows || []).slice()
+  (ledger || []).slice()
     .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
     .forEach(r => {
       const sku = obUC(r.sku); if (!sku) return;
