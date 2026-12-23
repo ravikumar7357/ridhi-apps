@@ -3,9 +3,9 @@ process.env.TZ = 'Asia/Kolkata';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
-import { makeInvOrdersJob, invOrdersMode, parseArgs, parseHistState, histKey, type InvOrdersDeps } from '../src/jobs/inv-orders.ts';
-import { gatewaySource, type ReportOutcome, type ReportSource } from '../src/jobs/inv-orders-source.ts';
-import { ThrottledError, AmazonGateway } from '../src/lib/gateway.ts';
+import { makeInvOrdersJob, invOrdersMode, parseArgs, parseHistState, parseOrdState, histKey, ordKey, type InvOrdersDeps } from '../src/jobs/inv-orders.ts';
+import { downloadLimits, gatewaySource, type ReportOutcome, type ReportSource } from '../src/jobs/inv-orders-source.ts';
+import { AmazonError, PausedError, SwitchesUnreadError, ThrottledError, AmazonGateway } from '../src/lib/gateway.ts';
 import { MemoryLimiter } from '../src/lib/limiter.ts';
 import { controlsFrom } from '../src/lib/controls.ts';
 import { clearTokenCache } from '../src/lib/amazon.ts';
@@ -27,12 +27,12 @@ const CTX: any = { env: () => '', db: {}, now: () => NOW, gateway: async () => {
 const ord = (brand?: Brand, args: Record<string, unknown> = {}): Task => ({ job: 'inv-orders', ...(brand ? { brand } : {}), args: { step: 'ord', ...args } });
 const hist = (brand?: Brand, args: Record<string, unknown> = {}): Task => ({ job: 'inv-orders', ...(brand ? { brand } : {}), args: { step: 'hist', ...args } });
 
-interface Call { brand: Brand; start: string; end: string; marketplace: string; wait: number }
+interface Call { brand: Brand; start: string; end: string; marketplace: string; wait: number; reportId?: string }
 /** A fake Amazon: answers each report request from `answer`, and records what was asked. */
 function fakeSource(answer: (call: Call, n: number) => ReportOutcome | Promise<ReportOutcome> | Error): ReportSource & { calls: Call[] } {
   const calls: Call[] = [];
-  const f = (async (brand, spec, wait) => {
-    const c: Call = { brand, start: spec.dataStartTime!, end: spec.dataEndTime!, marketplace: spec.marketplaceIds[0], wait };
+  const f = (async (brand, spec, wait, reportId) => {
+    const c: Call = { brand, start: spec.dataStartTime!, end: spec.dataEndTime!, marketplace: spec.marketplaceIds[0], wait, ...(reportId ? { reportId } : {}) };
     calls.push(c);
     const a = await answer(c, calls.length);
     if (a instanceof Error) throw a;
@@ -154,8 +154,151 @@ test('ord: a report that is broken, cut, empty or not ready never replaces anyth
   }
   const { job, store } = setup({ source: fakeSource(() => ({ kind: 'pending', reportId: 'R1' })) });
   await seed(store, 'SP', [O('KEEP', 'S')]);
-  const r = await job.run(ord('SP'), CTX) as any;
-  assert.deepEqual(r.details.brands[0].pending, { from: '2026-11-23', to: '2026-12-12' }); assert.deepEqual(writes(store), []);
+  const e = await fails(job.run(ord('SP'), CTX));
+  assert.deepEqual(e.details.brands[0].pending, { from: '2026-11-23', to: '2026-12-12' }); assert.deepEqual(writes(store), ['setMeta']);   // only the note
+  assert.equal((await store.getOrders('SP', '2026-01-01', '2026-12-31')).length, 1);
+});
+
+/* ---------- step ord: a report that is not ready is collected later, the same one ---------- */
+
+const fails = (p: Promise<unknown>): Promise<any> => p.then(() => assert.fail('the run should have thrown'), e => e);
+const MIN = 60_000;
+const one = () => text(rep(line('1', IN, 'S', 1, 1)));
+const pend = (reportId: string): ReportOutcome => ({ kind: 'pending', reportId });
+
+test('ord not ready: the id is kept, the queue is asked back in 5 minutes, the retry collects THAT report and leaves the written brand alone', async () => {
+  let t = NOW, ready = false;
+  const src = fakeSource(c => (c.brand === 'CPC' && !ready ? pend('C-1') : one()));
+  const { job, store } = setup({ source: src, now: () => t });
+  await seed(store, 'CPC', [O('OLD', 'S')]);
+  const e = await fails(job.run(ord(), CTX));
+  assert.equal(e.retryAfterMs, 5 * MIN); assert.match(e.message, /^CPC: .*not ready/); assert.equal(e.details.brands[0].wrote, 1);
+  const kept = await store.getMeta(ordKey('CPC')) as any;
+  assert.deepEqual(kept.pending, { reportId: 'C-1', from: '2026-11-23', to: '2026-12-12', askedAt: new Date(NOW).toISOString(), cycle: new Date(NOW).toISOString() });
+  assert.equal((await store.getOrders('CPC', '2026-01-01', '2026-12-31'))[0].order_id, 'OLD');
+
+  t += 9 * MIN; src.calls.length = 0;                                               // still not ready: the same id again, SP is not asked again
+  assert.equal((await fails(job.run(ord(), CTX))).retryAfterMs, 5 * MIN);
+  assert.deepEqual(src.calls.map(c => [c.brand, c.reportId]), [['CPC', 'C-1']]);
+  assert.equal((await store.getMeta(ordKey('CPC')) as any).pending.askedAt, new Date(NOW).toISOString());   // its age still counts from the first ask
+
+  t += 9 * MIN; ready = true; src.calls.length = 0;
+  const r = await job.run(ord(), CTX) as any;
+  assert.deepEqual(src.calls.map(c => [c.brand, c.reportId]), [['CPC', 'C-1']]);
+  assert.equal(r.rows, 1); assert.match(r.details.brands[0].skippedWhy, /already written/);
+  assert.deepEqual((await store.getOrders('CPC', '2026-01-01', '2026-12-31')).map(x => x.order_id), ['1']);
+  assert.equal((await store.getMeta(ordKey('CPC')) as any).pending, null);
+
+  t += 10 * MIN; src.calls.length = 0;                                              // the cycle is over: the next run does both brands, with new reports
+  await job.run(ord(), CTX);
+  assert.deepEqual(src.calls.map(c => [c.brand, c.reportId]), [['SP', undefined], ['CPC', undefined]]);
+});
+
+test('ord: a kept report id is dropped after an hour, on a new Los Angeles day, and when that report failed, was cancelled or was refused', async () => {
+  const start = async (at = NOW) => {
+    const x = { t: at, next: pend('R-1') as ReportOutcome | Error };
+    const src = fakeSource(() => x.next);
+    const s = setup({ source: src, now: () => x.t });
+    await seed(s.store, 'SP', [O('KEEP', 'S')]);
+    await fails(s.job.run(ord('SP'), CTX));
+    src.calls.length = 0;
+    return { ...s, x, src };
+  };
+  const old = await start(); old.x.t += 61 * MIN; old.x.next = one();
+  await old.job.run(ord('SP'), CTX); assert.equal(old.src.calls[0].reportId, undefined);
+
+  const night = await start(Date.UTC(2026, 11, 13, 7, 50)); night.x.t += 20 * MIN; night.x.next = one();     // 23:50 → 00:10 in Los Angeles
+  await night.job.run(ord('SP'), CTX); assert.equal(night.src.calls[0].reportId, undefined);
+
+  for (const bad of [new Error('Amazon failed report R-1'), { kind: 'empty', why: 'Amazon cancelled report R-1' } as ReportOutcome, text('Settlement\tTotal\n1\t2\n')]) {
+    const s = await start(); s.x.next = bad;
+    await s.job.run(ord('SP'), CTX).catch(() => {});
+    assert.equal(s.src.calls[0].reportId, 'R-1');
+    assert.equal((await s.store.getMeta(ordKey('SP')) as any).pending, null);
+    assert.deepEqual((await s.store.getOrders('SP', '2026-01-01', '2026-12-31')).map(x => x.order_id), ['KEEP']);
+  }
+  const slow = await start(); slow.x.next = new ThrottledError('reports.getReport', 9000, 'limit');           // only told to wait: the id stays
+  assert.equal((await fails(slow.job.run(ord('SP'), CTX))).retryAfterMs, 9000);
+  assert.equal((await slow.store.getMeta(ordKey('SP')) as any).pending.reportId, 'R-1');
+
+  // the connection or the download broke: the report is still good, so the same one is collected in 5 minutes
+  for (const e of [new AmazonError('reports.getReport', 0, 'network: reset'), new AmazonError('reports.getReport', 503, 'busy'), new Error('Downloading report R-1: network: reset')]) {
+    const s = await start(); s.x.next = e;
+    assert.equal((await fails(s.job.run(ord('SP'), CTX))).retryAfterMs, 5 * MIN, e.message);
+    assert.equal((await s.store.getMeta(ordKey('SP')) as any).pending.reportId, 'R-1', e.message);
+    s.x.t += 5 * MIN; s.x.next = one();
+    await s.job.run(ord('SP'), CTX);
+    assert.deepEqual(s.src.calls.map(c => c.reportId), ['R-1', 'R-1']);
+    assert.deepEqual((await s.store.getOrders('SP', '2026-01-01', '2026-12-31')).map(x => x.order_id), ['1']);
+  }
+  const off = await start(); off.x.next = new PausedError('everything');                                       // paused by a person: kept, but not tried against the switch
+  assert.equal((await fails(off.job.run(ord('SP'), CTX))).retryAfterMs, undefined);
+  assert.equal((await off.store.getMeta(ordKey('SP')) as any).pending.reportId, 'R-1');
+  const gone = await start(); gone.x.next = new AmazonError('reports.getReport', 404, 'no such report');       // Amazon does not know it: dropped
+  await fails(gone.job.run(ord('SP'), CTX));
+  assert.equal((await gone.store.getMeta(ordKey('SP')) as any).pending, null);
+});
+
+test('ord: a store that cannot be read, or switches that cannot be read, keep the report id and ask the queue back; nothing is written', async () => {
+  let next: ReportOutcome | Error = pend('R-1');
+  const src = fakeSource(() => next);
+  const { job, store } = setup({ source: src });
+  await seed(store, 'SP', [O('KEEP', 'S')]);
+  await fails(job.run(ord('SP'), CTX));
+  next = one(); store.failNext.add('getOrders');
+  assert.equal((await fails(job.run(ord('SP'), CTX))).retryAfterMs, 5 * MIN);
+  next = new SwitchesUnreadError();
+  const e = await fails(job.run(ord('SP'), CTX));
+  assert.equal(e.retryAfterMs, 5 * MIN); assert.match(e.message, /switches .* could not be read/);
+  assert.equal((await store.getMeta(ordKey('SP')) as any).pending.reportId, 'R-1');
+  assert.deepEqual((await store.getOrders('SP', '2026-01-01', '2026-12-31')).map(x => x.order_id), ['KEEP']);
+  next = one();
+  await job.run(ord('SP'), CTX);
+  assert.deepEqual(src.calls.map(c => c.reportId), [undefined, 'R-1', 'R-1', 'R-1']);
+  assert.deepEqual((await store.getOrders('SP', '2026-01-01', '2026-12-31')).map(x => x.order_id), ['1']);
+  const fresh = setup({ source: fakeSource(() => new SwitchesUnreadError()) });                             // the very first ask: nothing to keep, still asked back
+  assert.equal((await fails(fresh.job.run(ord('SP'), CTX))).retryAfterMs, 5 * MIN);
+});
+
+test('ord: a report that was ready in the very first run is kept too when the store or the download fails, and the retry writes that same report', async () => {
+  const ready: ReportOutcome = { ...(one() as { kind: 'text'; text: string }), reportId: 'R-7' };
+  const cut = Object.assign(new Error('Downloading report R-7: network: reset'), { reportId: 'R-7' });
+  for (const [name, first, broken] of [['read', ready, 'getOrders'], ['write', ready, 'replaceOrders'], ['download', cut, '']] as [string, ReportOutcome | Error, string][]) {
+    let next = first;
+    const src = fakeSource(() => next);
+    const { job, store } = setup({ source: src });
+    await seed(store, 'SP', [O('KEEP', 'S')]);
+    if (broken) store.failNext.add(broken);
+    assert.equal((await fails(job.run(ord('SP'), CTX))).retryAfterMs, 5 * MIN, name);
+    assert.equal((await store.getMeta(ordKey('SP')) as any).pending.reportId, 'R-7', name);
+    next = ready;
+    await job.run(ord('SP'), CTX);
+    assert.deepEqual(src.calls.map(c => c.reportId), [undefined, 'R-7'], name);
+    assert.deepEqual((await store.getOrders('SP', '2026-01-01', '2026-12-31')).map(x => x.order_id), ['1'], name);
+    assert.equal((await store.getMeta(ordKey('SP')) as any).pending, null, name);
+  }
+  const dead = setup({ source: fakeSource(() => Object.assign(new Error('Amazon failed report R-8'), { reportId: 'R-8' })) });     // Amazon will never finish it: not kept
+  assert.equal((await fails(dead.job.run(ord('SP'), CTX))).retryAfterMs, undefined);
+  assert.equal(await dead.store.getMeta(ordKey('SP')), null);
+  const dry = setup({ mode: 'dry', source: fakeSource(() => cut) });
+  assert.equal((await fails(dry.job.run(ord('SP'), CTX))).retryAfterMs, undefined); assert.deepEqual(writes(dry.store), []);
+});
+
+test('the download shares the time that is left: three tries fit in it, none longer than 2 minutes or shorter than 15 seconds', () => {
+  assert.deepEqual(downloadLimits(undefined), {});
+  assert.deepEqual([400_000, 185_000, 1000, -5].map(ms => downloadLimits(ms).timeoutMs), [120_000, 60_000, 15_000, 15_000]);
+});
+
+test('ord not ready in dry: no note, no retry; in write, an id that cannot be kept is a failure without a retry; an odd note counts as none', async () => {
+  const dry = setup({ mode: 'dry', source: fakeSource(() => pend('R-1')) });
+  const r = await dry.job.run(ord('SP'), CTX) as any;
+  assert.ok(r.details.brands[0].pending); assert.deepEqual(dry.store.calls, []);
+  const w = setup({ source: fakeSource(() => pend('R-1')) }); w.store.failNext.add('setMeta');
+  const e = await fails(w.job.run(ord('SP'), CTX));
+  assert.match(e.message, /could not be kept/); assert.equal(e.retryAfterMs, undefined);
+  const good = { reportId: 'R', from: '2026-11-23', to: '2026-12-12', askedAt: new Date(NOW).toISOString(), cycle: new Date(NOW).toISOString() };
+  assert.deepEqual(parseOrdState({ pending: good, writtenAt: null }, NOW), { pending: good, writtenAt: null });
+  for (const bad of [null, 'x', {}, { pending: { ...good, reportId: '' } }, { pending: { ...good, to: 'soon' } }, { pending: { ...good, askedAt: '2027-01-01T00:00:00Z' } }]) assert.deepEqual(parseOrdState(bad, NOW), { pending: null, writtenAt: null });
 });
 
 test('ord: a report much smaller than what the store holds looks partial and is refused (force lifts only that); unreadable store → refused', async () => {
@@ -241,7 +384,7 @@ test('a store that hangs is cut off by its timeout (dry compare says so, write r
   assert.match(r.details.brands[0].compare.error, /did not answer within/);
   const wr = makeInvOrdersJob({ mode: 'write', store, source: src, now: () => NOW, storeTimeoutMs: 30 });
   await assert.rejects(() => wr.run(ord('SP'), CTX), /could not be read/);
-  assert.deepEqual(store.calls, []);
+  assert.deepEqual(writes(store), []);
 });
 
 /* ---------- step hist ---------- */
@@ -349,6 +492,26 @@ test('hist: no window is started without the time to finish it', async () => {
   assert.equal(src.calls.length, 0); assert.match(r.details.brands[0].skippedWhy, /time budget/); assert.equal(store.orders.size, 0);
 });
 
+test('hist for both brands: a slow SP uses only its own half of the time, CPC still loads its windows', async () => {
+  let t = NOW;
+  const src = fakeSource(c => { t += c.brand === 'SP' ? c.wait : 1000; return c.brand === 'SP' ? pend('H-1') : histRows(['a', '2025-01-15T20:00:00Z']); });
+  const { job, store } = setup({ source: src, now: () => t });
+  const r = await job.run(hist(undefined, { windows: 2 }), CTX) as any;
+  assert.equal(src.calls[0].wait, 190_000);                                           // half of 7 minutes, less the 20 s kept for the store
+  assert.ok(r.details.brands[0].pending); assert.equal(r.details.brands[1].windows.length, 2);
+  assert.equal(((await store.getMeta(histKey('CPC'))) as any).windows, 2);
+});
+
+test('an ord task that meets a running hist comes back in 5 minutes instead of being dropped; a second hist is still skipped', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>(r => { release = r; });
+  const { job } = setup({ source: fakeSource(async () => { await gate; return histRows(['a', '2025-01-15T20:00:00Z']); }) });
+  const first = job.run(hist('SP', { windows: 1 }), CTX);
+  assert.equal((await fails(job.run(ord(), CTX))).retryAfterMs, 5 * MIN);
+  assert.match((await job.run(hist('CPC'), CTX) as any).details.skipped, /still going/);
+  release(); await first;
+});
+
 /* ---------- through the real gateway, with a fake Amazon ---------- */
 
 const SPHOST = 'sellingpartnerapi-na.amazon.com';
@@ -389,6 +552,11 @@ test('through the gateway: the source reuses/creates one report, reads it (gzip 
   const slow = amazon({ statuses: ['IN_PROGRESS'] });
   assert.deepEqual(await run(slow, 3000), { kind: 'pending', reportId: 'NEW-1' });
   assert.ok(slow.looks() >= 2 && slow.looks() <= 5, 'looked ' + slow.looks() + ' times');           // a limited number of looks
+  const known = amazon({ body: 'k\n' }), f = fakeFetch([lwa, known.route]);                          // a kept id: that report is read, nothing is listed or asked for
+  try {
+    assert.deepEqual(await gatewaySource(realGateway().gw, opts)('SP', spec, 5000, 'KEPT-3'), { kind: 'text', text: 'k\n', reportId: 'KEPT-3' });
+    assert.equal(known.posts.length, 0); assert.ok(f.calls.some(c => c.url.endsWith('/reports/KEPT-3'))); assert.ok(!f.calls.some(c => c.url.includes('/reports?')));
+  } finally { f.restore(); }
   await assert.rejects(() => run(amazon({ statuses: ['FATAL'] })), /failed report NEW-1/);
   await assert.rejects(() => run(amazon({ statuses: ['DONE'], fileStatus: 403 })), /Downloading report/);
   await assert.rejects(() => gatewaySource(realGateway().gw, opts)('SP', spec, -1), /number of milliseconds/);

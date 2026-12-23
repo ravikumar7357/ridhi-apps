@@ -5,7 +5,8 @@
  *
  * Retries happen only for "retry" (Amazon or our own speed limit said wait), with a growing wait, like Cloud Tasks.
  * The queue lives in memory: if the process stops, waiting tasks are lost and the next timer tick queues them again.
- * That is fine because every job reads what it needs fresh; nothing is half-done between runs. */
+ * That is fine because every job reads what it needs fresh; nothing is half-done between runs. A planned stop calls
+ * stop(), which gives running tasks a little time and answers what was cut or never ran (lib/shutdown.ts logs it). */
 
 import type { Task, TaskResult } from './tasks.ts';
 
@@ -19,16 +20,31 @@ export interface QueueOpts {
   /** Stand-in for setTimeout, so tests control time. */
   setTimer?: (fn: () => void, ms: number) => unknown;
   log?: (line: object) => void;
+  /** Told about each task that ended as failed (not about one that will be tried again). In-memory queue only. */
+  onFailed?: (r: TaskResult) => void;
+}
+
+export interface StopResult {
+  /** True when nothing was still running at the end of the wait. */
+  finished: boolean;
+  running: Task[];
+  /** Tasks that were waiting (or waiting for another try) and never ran. */
+  dropped: Task[];
 }
 
 interface Item { task: Task; attempt: number }
+interface Retry { item: Item; timer: unknown }
 
 export class LocalQueue {
   private run: (t: Task) => Promise<TaskResult>;
   private o: QueueOpts;
   private waiting: Item[] = [];
-  private running = 0;
+  private active = new Set<Item>();
+  private retries = new Set<Retry>();
   private counts = { done: 0, failed: 0, retried: 0 };
+  private stopping = false;
+  private dropped: Task[] = [];
+  private idleWaiters = new Set<() => void>();
 
   constructor(run: (t: Task) => Promise<TaskResult>, o: QueueOpts = {}) {
     this.run = run;
@@ -36,42 +52,75 @@ export class LocalQueue {
   }
 
   enqueue(task: Task, attempt = 1): void {
+    if (this.stopping) { this.dropped.push(task); return; }
     this.waiting.push({ task, attempt });
     this.pump();
   }
 
   stats() {
-    return { pending: this.waiting.length, running: this.running, ...this.counts };
+    return { pending: this.waiting.length, running: this.active.size, ...this.counts };
+  }
+
+  /** Take no more tasks, forget the waiting ones and the retry waits, and give the running ones up to waitMs to end.
+   *  Never throws. The running tasks cannot be cut from here: the caller ends the process. */
+  async stop(waitMs: number): Promise<StopResult> {
+    this.stopping = true;
+    for (const i of this.waiting.splice(0)) this.dropped.push(i.task);
+    for (const r of this.retries) {
+      clearTimeout(r.timer as ReturnType<typeof setTimeout>);
+      this.dropped.push(r.item.task);
+    }
+    this.retries.clear();
+    if (this.active.size) {
+      await new Promise<void>(resolve => {
+        const end = () => { clearTimeout(timer); this.idleWaiters.delete(end); resolve(); };
+        const timer = setTimeout(end, Math.max(0, waitMs));
+        this.idleWaiters.add(end);
+      });
+    }
+    return { finished: this.active.size === 0, running: [...this.active].map(i => i.task), dropped: [...this.dropped] };
   }
 
   private pump(): void {
     const max = Math.max(1, this.o.concurrency ?? 2);
-    while (this.running < max && this.waiting.length) {
+    while (!this.stopping && this.active.size < max && this.waiting.length) {
       const item = this.waiting.shift()!;
-      this.running++;
+      this.active.add(item);
       this.run(item.task)
         .catch((e): TaskResult => ({ job: item.task.job, ok: false, rows: 0, ms: 0, error: String((e as Error)?.message || e), outcome: 'failed' }))
         .then(r => this.after(item, r))
-        .finally(() => { this.running--; this.pump(); });
+        .finally(() => {
+          this.active.delete(item);
+          this.pump();
+          if (!this.active.size) for (const w of [...this.idleWaiters]) w();
+        });
     }
   }
 
   private after(item: Item, r: TaskResult): void {
     const maxTries = this.o.maxAttempts ?? 5;
     if (r.outcome === 'retry' && item.attempt < maxTries) {
+      if (this.stopping) { this.dropped.push(item.task); return; }   // no time left for another try
       const min = this.o.minBackoffMs ?? 10_000, cap = this.o.maxBackoffMs ?? 600_000;
       const wait = Math.min(cap, Math.max(r.retryAfterMs || 0, min * 2 ** (item.attempt - 1)));
       this.counts.retried++;
-      (this.o.setTimer ?? setTimeout)(() => this.enqueue(item.task, item.attempt + 1), wait);
+      const retry: Retry = { item, timer: undefined };
+      this.retries.add(retry);
+      retry.timer = (this.o.setTimer ?? setTimeout)(() => {
+        if (this.retries.delete(retry)) this.enqueue(item.task, item.attempt + 1);   // not there any more = stop() dropped it
+      }, wait);
       this.o.log?.({ job: r.job, outcome: 'retry', attempt: item.attempt, waitMs: wait });
       return;
     }
     if (r.outcome === 'done') this.counts.done++; else this.counts.failed++;
     this.o.log?.({ job: r.job, outcome: r.outcome, attempt: item.attempt, rows: r.rows, ms: r.ms, error: r.error });
+    if (r.outcome !== 'done') {
+      try { this.o.onFailed?.(r); } catch { /* telling somebody must never stop the queue */ }
+    }
   }
 }
 
-/** "every 30 minutes" / "every 2 hours" → milliseconds. Anything else (cron) is not run here yet: null. */
+/** "every 30 minutes" / "every 2 hours" → milliseconds. Anything else (cron) is null; see dailyAt. */
 export function everyMs(schedule: string): number | null {
   const m = /^every\s+(\d+)\s+(minutes?|hours?)$/i.exec(String(schedule).trim());
   if (!m) return null;
@@ -80,23 +129,73 @@ export function everyMs(schedule: string): number | null {
   return n * (m[2].toLowerCase().startsWith('hour') ? 3_600_000 : 60_000);
 }
 
+const DAY_MS = 86_400_000;
+const INDIA_MS = 330 * 60_000;   // UTC+5:30 all year, no summer time
+
+/** A plain daily cron, "M H * * *" → how far into the India day it falls, in milliseconds. Any other cron: null. */
+export function dailyAt(schedule: string): number | null {
+  const m = /^(\d{1,2})\s+(\d{1,2})\s+\*\s+\*\s+\*$/.exec(String(schedule).trim());
+  if (!m) return null;
+  const minute = Number(m[1]), hour = Number(m[2]);
+  if (minute > 59 || hour > 23) return null;
+  return (hour * 60 + minute) * 60_000;
+}
+
+/** The first moment after `now` that is `at` milliseconds into an India day. */
+export function nextDaily(at: number, now: number): number {
+  const midnight = Math.floor((now + INDIA_MS) / DAY_MS) * DAY_MS - INDIA_MS;
+  const today = midnight + at;
+  return today > now ? today : today + DAY_MS;
+}
+
 export interface TimerLike { name: string; schedule: string; tasks(): Task[] }
 
 export interface TimerOpts {
   /** Queue each timer's tasks once at start, so a fresh start shows a run straight away. */
   runAtStart?: boolean;
   setEvery?: (fn: () => void, ms: number) => unknown;
+  /** Stand-ins for setTimeout and the clock, used by the daily timers. */
+  setOnce?: (fn: () => void, ms: number) => unknown;
+  now?: () => number;
+  /** Given one function per started timer that stops it (used at shutdown). */
+  onStarted?: (cancel: () => void) => void;
   log?: (line: object) => void;
+}
+
+/** Run `tick` once a day at that India time; answers the function that stops it. */
+function startDaily(at: number, tick: () => void, o: TimerOpts): () => void {
+  const now = o.now ?? Date.now;
+  let next = nextDaily(at, now()), handle: unknown, cancelled = false;
+  const arm = () => {
+    handle = (o.setOnce ?? setTimeout)(() => {
+      if (cancelled) return;
+      if (now() < next - 1000) { arm(); return; }   // woken too early (the clock was set back): wait for the real time
+      // from the planned time, not from now, so waking a few ms early can never run it twice; days slept through are not made up
+      next = nextDaily(at, Math.max(next, now()));
+      arm();
+      tick();
+    }, Math.max(0, next - now()));
+  };
+  arm();
+  return () => { cancelled = true; clearTimeout(handle as ReturnType<typeof setTimeout>); };
 }
 
 /** Start every timer this process can run; answers the names started. A timer it can't read is named in the log. */
 export function startTimers(timers: TimerLike[], enqueue: (t: Task) => void, o: TimerOpts = {}): string[] {
   const started: string[] = [];
   for (const t of timers) {
-    const ms = everyMs(t.schedule);
-    if (ms === null) { o.log?.({ timer: t.name, skipped: `schedule "${t.schedule}" is not "every N minutes/hours"` }); continue; }
+    const ms = everyMs(t.schedule), daily = ms === null ? dailyAt(t.schedule) : null;
     const tick = () => { for (const task of t.tasks()) enqueue(task); };
-    (o.setEvery ?? setInterval)(tick, ms);
+    if (ms !== null) {
+      const handle = (o.setEvery ?? setInterval)(tick, ms);
+      o.onStarted?.(() => clearInterval(handle as ReturnType<typeof setInterval>));
+    } else if (daily !== null) {
+      const cancel = startDaily(daily, tick, o);
+      o.onStarted?.(cancel);
+    } else {
+      o.log?.({ timer: t.name, skipped: `schedule "${t.schedule}" is not "every N minutes/hours" or a daily "M H * * *"` });
+      continue;
+    }
     if (o.runAtStart) tick();
     started.push(t.name);
   }

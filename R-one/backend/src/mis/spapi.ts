@@ -6,7 +6,7 @@
  * Every parser keeps figures and product names only — no customer names, comments, addresses or order numbers. */
 
 import { gunzipSync } from 'node:zlib';
-import { call, callJson, downloadSignal } from './http.ts';
+import { HttpError, call, callJson, downloadSignal } from './http.ts';
 import { lwaToken, SP_HOST, MARKETPLACE_US, type LwaCred } from './amazon.ts';
 
 const r2 = (v: unknown) => Math.round((Number(v) || 0) * 100) / 100;
@@ -65,6 +65,17 @@ export function tsv(text: string): Record<string, string>[] {
   if (!lines.length) return [];
   const head = lines[0].split('\t').map(h => h.trim().toLowerCase());
   return lines.slice(1).map(l => { const c = l.split('\t'); const o: Record<string, string> = {}; head.forEach((h, i) => { o[h] = (c[i] || '').trim(); }); return o; });
+}
+/** The column each tab-separated report must have (one of these); the other reports are JSON. */
+const MUST_HAVE: Partial<Record<ReportKind, string[]>> = { returns: ['return-date'], aged: ['sku'], stranded: ['sku'], inactive: ['seller-sku', 'sku'] };
+/** The file came, but it is no use: collecting the same report again would give the same file. */
+export class BadReport extends Error {}
+/** Throws when the file cannot be this report. A report with its header and no rows is fine: nothing happened. */
+export function checkReport(kind: ReportKind, text: string): void {
+  const head = text.replace(/\r/g, '').split('\n').find(l => l.trim());
+  if (!head) throw new BadReport(`the ${kind} report is empty (not even a header)`);
+  const need = MUST_HAVE[kind];
+  if (need && !head.split('\t').some(h => need.includes(h.trim().toLowerCase()))) throw new BadReport(`the ${kind} report has no column ${need.join(' or ')}: ${head.slice(0, 120)}`);
 }
 const pick = (o: Record<string, string>, ...names: string[]) => { for (const n of names) if (o[n] != null && o[n] !== '') return o[n]; return ''; };
 
@@ -215,19 +226,59 @@ export function parseInactive(text: string) {
   return { skus: rows.length, suppressed, rows: rows.slice(0, 200) };
 }
 
+/* ---------------- lists that come in pages ----------------
+ * ALL PAGES OR NOTHING. Until 23 Dec 2026 these loops stopped at a fixed page and saved what they had as if it were the
+ * whole list: Ridhi's stock was cut at exactly 3,000 SKUs every day (60 pages of 50) and inbound shipments at 50 (page one).
+ * Now a list that goes past its limit, repeats a page token or answers without a payload is an ERROR: the step fails, says
+ * so in fetch_runs, and the last good figures stay. The limits are far above both accounts, only there to stop a loop. */
+export const MAX_INVENTORY_PAGES = 400;      // 20,000 SKUs
+export const MAX_INBOUND_PAGES = 100;        // 5,000 shipments
+export const MAX_FINANCE_PAGES = 150;        // the busiest 4 days so far were about 50
+
+/** `read` handles one page ('' = the first) and answers the token of the next one ('' = that was the last). */
+async function everyPage(what: string, maxPages: number, read: (next: string) => Promise<string>): Promise<void> {
+  const seen = new Set<string>();
+  let next = '';
+  for (let page = 0; page < maxPages; page++) {
+    next = await read(next);
+    if (!next) return;
+    if (seen.has(next)) throw new Error(`${what}: Amazon repeated a page token — refusing a looping list`);
+    seen.add(next);
+  }
+  throw new Error(`${what}: more than ${maxPages} pages — refusing a partial list`);
+}
+const payloadOf = (what: string, j: any): any => {
+  if (!j || !j.payload || typeof j.payload !== 'object') throw new Error(`${what}: the answer had no payload — refusing a partial list`);
+  return j.payload;
+};
+
 /* ---------------- FBA inventory (direct) ---------------- */
 export async function inventorySummaries(c: LwaCred) {
-  const out: any[] = [];
-  let next = '';
-  for (let page = 0; page < 60; page++) {
-    const q = new URLSearchParams({ details: 'true', granularityType: 'Marketplace', granularityId: MARKETPLACE_US, marketplaceIds: MARKETPLACE_US });
-    if (next) q.set('nextToken', next);
-    const j = await sp<any>(c, 'Amazon FBA inventory', '/fba/inventory/v1/summaries?' + q);
-    out.push(...((j.payload && j.payload.inventorySummaries) || []));
-    next = (j.pagination && j.pagination.nextToken) || '';
-    if (!next) break;
+  const what = 'Amazon FBA inventory';
+  let onLaterPage = false;
+  const readAll = async () => {
+    const out: any[] = [];
+    await everyPage(what, MAX_INVENTORY_PAGES, async next => {
+      onLaterPage = !!next;
+      const q = new URLSearchParams({ details: 'true', granularityType: 'Marketplace', granularityId: MARKETPLACE_US, marketplaceIds: MARKETPLACE_US });
+      if (next) q.set('nextToken', next);
+      const j = await sp<any>(c, what, '/fba/inventory/v1/summaries?' + q), list = payloadOf(what, j).inventorySummaries;
+      if (!Array.isArray(list)) throw new Error(`${what}: a page had no list of SKUs — refusing a partial list`);
+      out.push(...list);
+      return (j.pagination && j.pagination.nextToken) || '';
+    });
+    return out;
+  };
+  let list: any[];
+  try { list = await readAll(); }
+  catch (e) {
+    // a page token lives 30 seconds: after a slow page Amazon answers 400. Once more from the first page, then it is an error.
+    if (!(onLaterPage && e instanceof HttpError && e.status === 400)) throw e;
+    list = await readAll();
   }
-  return foldInventory(out);
+  const inv = foldInventory(list);
+  if (!inv.totals.skus) throw new Error(`${what}: not one SKU in the answer — refusing to save an empty stock`);
+  return inv;
 }
 export function foldInventory(list: any[]) {
   const skus = list.map(x => {
@@ -242,13 +293,20 @@ export function foldInventory(list: any[]) {
 
 /* ---------------- inbound shipments (direct) ---------------- */
 export async function inboundShipments(c: LwaCred) {
-  const q = new URLSearchParams({ MarketplaceId: MARKETPLACE_US, QueryType: 'SHIPMENT', ShipmentStatusList: 'WORKING,READY_TO_SHIP,SHIPPED,IN_TRANSIT,DELIVERED,CHECKED_IN,RECEIVING' });
-  const j = await sp<any>(c, 'Amazon inbound shipments', '/fba/inbound/v0/shipments?' + q);
-  const list = ((j.payload && j.payload.ShipmentData) || []).map((s: any) => ({ id: s.ShipmentId || '', name: String(s.ShipmentName || '').slice(0, 60), status: s.ShipmentStatus || '',
-    center: s.DestinationFulfillmentCenterId || '', boxContents: s.BoxContentsSource || '' }));
-  const byStatus: Record<string, number> = {};
+  const what = 'Amazon inbound shipments', byId = new Map<string, any>();
+  await everyPage(what, MAX_INBOUND_PAGES, async next => {
+    const q = new URLSearchParams(next ? { MarketplaceId: MARKETPLACE_US, QueryType: 'NEXT_TOKEN', NextToken: next }
+      : { MarketplaceId: MARKETPLACE_US, QueryType: 'SHIPMENT', ShipmentStatusList: 'WORKING,READY_TO_SHIP,SHIPPED,IN_TRANSIT,DELIVERED,CHECKED_IN,RECEIVING' });
+    const p = payloadOf(what, await sp<any>(c, what, '/fba/inbound/v0/shipments?' + q));
+    if (p.ShipmentData != null && !Array.isArray(p.ShipmentData)) throw new Error(`${what}: the shipments are not a list — refusing a partial list`);
+    for (const s of p.ShipmentData || []) byId.set(s.ShipmentId || `no id ${byId.size}`, { id: s.ShipmentId || '', name: String(s.ShipmentName || '').slice(0, 60), status: s.ShipmentStatus || '',
+      center: s.DestinationFulfillmentCenterId || '', boxContents: s.BoxContentsSource || '' });
+    return p.NextToken || '';
+  });
+  const list = [...byId.values()], byStatus: Record<string, number> = {};
   for (const s of list) byStatus[s.status] = (byStatus[s.status] || 0) + 1;
-  return { count: list.length, byStatus, shipments: list.slice(0, 100) };
+  // the MIS page counts these rows itself, so a short list here would be a wrong number there
+  return { count: list.length, byStatus, shipments: list };
 }
 
 /* ---------------- catalog sales rank (direct) ---------------- */
@@ -267,16 +325,15 @@ export async function salesRanks(c: LwaCred, asins: string[]) {
 
 /* ---------------- finances: fees and refunds per Pacific day (direct) ---------------- */
 export async function financialEvents(c: LwaCred, fromIso: string, toIso: string) {
-  const events: any[] = [];
-  let next = '';
-  for (let page = 0; page < 40; page++) {
+  const events: any[] = [], what = 'Amazon finances';
+  await everyPage(what, MAX_FINANCE_PAGES, async next => {
     const q = new URLSearchParams({ PostedAfter: fromIso, PostedBefore: toIso, MaxResultsPerPage: '100' });
     if (next) q.set('NextToken', next);
-    const j = await sp<any>(c, 'Amazon finances', '/finances/v0/financialEvents?' + q);
-    events.push((j.payload && j.payload.FinancialEvents) || {});
-    next = (j.payload && j.payload.NextToken) || '';
-    if (!next) break;
-  }
+    const p = payloadOf(what, await sp<any>(c, what, '/finances/v0/financialEvents?' + q));
+    if (p.FinancialEvents != null && (typeof p.FinancialEvents !== 'object' || Array.isArray(p.FinancialEvents))) throw new Error(`${what}: the events cannot be read — refusing a partial list`);
+    events.push(p.FinancialEvents || {});
+    return p.NextToken || '';
+  });
   return events;
 }
 /** Fold the finance pages into one row per Pacific day: product sales charged, Amazon fees by type, refunds. */

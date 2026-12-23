@@ -5,6 +5,7 @@
  *                      timer 'every 3 hours' (InvSync ended every scheduled inventory run, at 0,3,6 … 21 India time, with `repl`).
  *                      'write' puts the snapshot documents through the ONE document writer (lib/doc-sink.ts) with the
  *                      engine-inbox mirror for replshop / replshoprows that SbMirror.gs gave them; 'dry' gets no writer at all.
+ *                      'write' is refused by the job itself until owner:fba-inventory is `backend` (repl-snap-job.ts).
  *   job `order-audits` ORDER_AUDITS_JOB = off | dry | write (anything else = off)  sources: storeAuditSources(store)
  *                      NO timer: Apps Script only ever ran these checks by hand (OrderAudits.gs), so none is invented here.
  *                      Start it as a task by hand, or ask for a timer (a decision for Umesh).
@@ -47,7 +48,7 @@ export interface InventoryWiringDeps {
   timersOff: boolean;
   /** only a client object; nothing is read until a job or a route uses it */
   store: InventoryStore;
-  /** the rows of the dry stock run (dry-stock.ts); used by a dry repl-snap only, never by a write */
+  /** the link to the stock run of the same tick (dry-stock.ts): repl-snap waits for it in both modes, but only a dry one ever builds from its rows */
   dryStock?: DryStock;
   /** the `core` schema client for the document writer and reader; asked for ONLY when a job is on, then kept */
   coreDb: () => Pick<DbLike, 'rpc'>;
@@ -105,14 +106,13 @@ export function wireInventoryPieces(d: InventoryWiringDeps): InventoryWiring {
     const coreDb = () => core ?? (core = d.coreDb());
 
     if (replSnap !== 'off') {
-      const dryStock = replSnap === 'dry' ? d.dryStock : undefined, from = new Map<string, StockOrigin>();
-      const store = dryStock ? dryStock.overlay(d.store, (b, o) => { from.set(b, o); }) : d.store;
+      const dryStock = d.dryStock, from = new Map<string, StockOrigin>();
+      // write mode reads the table itself: rows that were never written must not reach a snapshot that is
+      const store = dryStock && replSnap === 'dry' ? dryStock.overlay(d.store, (b, o) => { from.set(b, o); }) : d.store;
       d.jobs['repl-snap'] = makeReplSnapJob({
         mode: replSnap,
         inputs: storeSnapshotInputs(store, d.now ? { now: d.now } : {}),
         dryStock: dryStock ? { settle: b => dryStock.settle(b), origin: b => from.get(b) } : undefined,
-        // one brand's inputs took 130 s of the 150 s allowed once the orders went back to 2025, and a dry stock run now reads beside it
-        loadTimeoutMs: replSnap === 'dry' ? 210_000 : undefined,
         sink: replSnap === 'write' ? new SupabaseDocSink(coreDb(), { allowed: REPL_COLLECTIONS, mirror: REPL_MIRROR }) : undefined,
         // what ERP data holds now: the same reader the Replenishment screens use (a read only)
         current: currentFromFeed(replFeedProvider({ fsDoc: (coll, id) => coreDb().rpc('fs_get', { p_coll: coll, p_id: id }) })),

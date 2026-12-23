@@ -28,6 +28,8 @@ export interface Controls {
   paused(job: string): boolean;
   owner(dataset: Dataset): string;
   share: number;
+  /** The switches could not be read, so everything counts as paused. Nobody chose that: a job may come back in a while. */
+  unreadable?: true;
 }
 
 export function controlsFrom(rows: { key: string; value: unknown }[]): Controls {
@@ -46,6 +48,6 @@ export async function loadControls(db: DbLike): Promise<Controls> {
   try {
     return controlsFrom(await db.select<{ key: string; value: unknown }>('controls', 'select=key,value'));
   } catch {
-    return { pausedAll: true, paused: () => true, owner: () => 'apps-script', share: 0.5 };
+    return { pausedAll: true, paused: () => true, owner: () => 'apps-script', share: 0.5, unreadable: true };
   }
 }

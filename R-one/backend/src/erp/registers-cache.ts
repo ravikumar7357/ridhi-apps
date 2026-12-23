@@ -44,16 +44,16 @@ export class RegistersCache {
   /** One connection for one list, read only, told it is the server (service role) so the change feed answers it,
    *  with a statement time limit. */
   private async withConn<T>(work: (q: (t: string, p?: unknown[]) => Promise<any[]>) => Promise<T>): Promise<T> {
-    const c = await this.db.pool.connect();
-    try {
-      await c.query('begin read only');
-      await c.query(`select set_config('statement_timeout', $1, true)`, [String(STATEMENT_MS)]);
-      await c.query(`select set_config('request.jwt.claims', '{"role":"service_role"}', true)`);
-      const out = await work(async (t, p = []) => (await c.query(t, p)).rows);
-      await c.query('commit');
-      return out;
-    } catch (e) { await c.query('rollback').catch(() => {}); throw e; }
-    finally { c.release(); }
+    return this.db.withClient(async c => {   // a connection dropped meanwhile fails this list, never the server
+      try {
+        await c.query('begin read only');
+        await c.query(`select set_config('statement_timeout', $1, true)`, [String(STATEMENT_MS)]);
+        await c.query(`select set_config('request.jwt.claims', '{"role":"service_role"}', true)`);
+        const out = await work(async (t, p = []) => (await c.query(t, p)).rows);
+        await c.query('commit');
+        return out;
+      } catch (e) { await c.query('rollback').catch(() => {}); throw e; }
+    });
   }
 
   /** Bring one list up to date: the changes since the last read when the feed can say them, else the whole list.

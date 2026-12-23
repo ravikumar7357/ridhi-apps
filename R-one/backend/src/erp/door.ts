@@ -10,7 +10,7 @@
 
 import { checkSave, REFUSING, refusalText } from './rules/check.ts';
 import { accessRefusals, accessReadRefusal, accessRefusalText, type AccessMode } from './access-gate.ts';
-import { publicError, RateLimiter } from '../lib/guard.ts';
+import { OutcomeUnknown, provesUndone, publicError, RateLimiter } from '../lib/guard.ts';
 import { OWNER_EMAIL } from './rules-biz/access.ts';
 import { makeRfdChallan, RepeatGuard } from './actions/rfd-challan.ts';
 import { receiveOnChallan } from './actions/receive-challan.ts';
@@ -216,22 +216,44 @@ export interface DoorDeps {
 
 type Out = { ok: true; [k: string]: unknown } | { ok: false; error: string };
 
+/** the request never left: no address, or nobody took the connection */
+const NEVER_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
+
+/** Did a refusal come from the database (or from its own front door before the save ran)? A bare 5xx from a gateway, or a
+ *  connection the database lost halfway (PGRST001), leaves the save's outcome open. */
+function answeredNo(status: number, code: unknown): boolean {
+  const c = String(code ?? '');
+  if (/^PGRST/.test(c)) return c !== 'PGRST001';
+  return c ? provesUndone(c) || (status < 500 && !/^[0-9A-Z]{5}$/.test(c)) : status < 500;
+}
+
 async function asPerson(d: DoorDeps, token: string, fn: string, args: object): Promise<unknown> {
   const f = d.fetch || fetch;
-  const r = await f(`${d.url || ERP_SUPABASE_URL}/rest/v1/rpc/${fn}`, {
-    method: 'POST',
-    headers: { apikey: ERP_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json',
-      'Content-Profile': 'core', 'Accept-Profile': 'core' },
-    body: JSON.stringify(args),
-    signal: AbortSignal.timeout(15_000),   // a stuck database never holds the request (or its repeat guard) for ever
-  });
-  const text = await r.text();
+  const writes = fn !== 'rt_get';
+  // no answer to a write that was sent: it may be saved or not, and nobody may say "nothing was saved"
+  const lost = (e: any): Error => {
+    const code = String(e?.cause?.code || e?.code || '');
+    return writes && !NEVER_SENT.has(code) ? new OutcomeUnknown(`${fn}: no answer: ${String(e?.message || e)}${code ? ` (${code})` : ''}`, e) : e;
+  };
+  let r: Response, text: string;
+  try {
+    r = await f(`${d.url || ERP_SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+      method: 'POST',
+      headers: { apikey: ERP_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json',
+        'Content-Profile': 'core', 'Accept-Profile': 'core' },
+      body: JSON.stringify(args),
+      signal: AbortSignal.timeout(15_000),   // a stuck database never holds the request (or its repeat guard) for ever
+    });
+    text = await r.text();
+  } catch (e) { throw lost(e); }
   if (!r.ok) {
-    let msg = text;
-    try { msg = JSON.parse(text).message || text; } catch { /* plain text */ }
-    throw new Error(String(msg || `database ${r.status}`).slice(0, 300));
+    let msg = text, code: unknown;
+    try { const j = JSON.parse(text); msg = j.message || text; code = j.code; } catch { /* plain text */ }
+    const full = String(msg || `database ${r.status}`).slice(0, 300);
+    if (writes && !answeredNo(r.status, code)) throw new OutcomeUnknown(`${fn}: database ${r.status}: ${full}`);
+    throw new Error(full);
   }
-  return text ? JSON.parse(text) : null;
+  try { return text ? JSON.parse(text) : null; } catch (e) { throw lost(e); }   // an answer cut short
 }
 
 /** Handle one door request. Never throws. */
@@ -319,7 +341,9 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
       if (first) { d.log?.({ door: action, who: email, repeat: true }); return (await first) as Out; }
       const run = go();
       if (p.requestId) d.repeat?.set(id, now(), run);
-      try { out = await run; } catch (e) { d.repeat?.forget(id); throw e; }   // a failed try may be sent again
+      // a failed try may be sent again. Also when its outcome is unknown: the action then looks in the database and finds
+      // what its request already wrote (requestKey, or compare-and-set); an error kept here would hide that for an hour.
+      try { out = await run; } catch (e) { d.repeat?.forget(id); throw e; }
     } else if (action === 'save') {
       if (!Array.isArray(p.changes) || !p.changes.length) return { ok: false, error: 'Nothing to save (changes must be a list).' };
       await accessSave(p.changes, p.screen);
@@ -347,8 +371,9 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
   } catch (e) {
     // the full text stays in the log; the browser gets a plain sentence (and, for an inside error, only a reference)
     const full = String((e as Error)?.message || e).slice(0, 500);
-    const shown = publicError(full);
-    d.log?.({ door: action, who: email, ok: false, ms: now() - t0, error: full, ref: shown.ref });
+    const unknown = e instanceof OutcomeUnknown;
+    const shown = publicError(full, action === 'read' || action === 'action/report-reads' ? 'read' : unknown ? 'unknown' : 'save');
+    d.log?.({ door: action, who: email, ok: false, ms: now() - t0, error: full, ref: shown.ref, ...(unknown ? { outcomeUnknown: true } : {}) });
     return { ok: false, error: shown.error };
   }
 }

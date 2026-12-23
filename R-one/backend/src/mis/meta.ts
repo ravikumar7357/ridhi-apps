@@ -44,6 +44,7 @@ export async function insightsHourly(token: string, account: string, from: strin
     }
     url = (j && j.paging && j.paging.next) || '';
   }
+  if (url) throw new Error('Meta insights by hour: more than 40 pages — refusing a partial list');
   return out;
 }
 

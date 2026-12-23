@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { OPS } from '../src/lib/amazon-limits.ts';
 import { ThrottledError } from '../src/lib/gateway.ts';
-import { PausedError } from '../src/lib/gateway.ts';
+import { PausedError, SwitchesUnreadError } from '../src/lib/gateway.ts';
 import type { CatalogEdit, CatalogRow } from '../src/lib/inventory-store.ts';
 import { makeInvCatalogJob, catMode, type CatMode } from '../src/jobs/inv-catalog.ts';
 import { buildRows, catalogMap, compareCatalog, itemInfo, keep, listingType, needLookup, parseFnsku, parseListings, tsv } from '../src/jobs/inv-cat-rules.ts';
@@ -256,17 +256,65 @@ test('dry: compares (same / new / changed / only in store) and WRITES NOTHING; e
   assert.equal(cat(store).length, 3); assert.ok(gw.calls.length > 0);
 });
 
-/* ---------- reports: not ready is not a failure; the same report is reused ---------- */
+/* ---------- reports: not ready = the queue comes back in 5 minutes; the same report is reused ---------- */
 
-test('a report still cooking: no write, no error, and the next run reuses the SAME report (asked for once)', async () => {
+const fails = (p: Promise<unknown>): Promise<any> => p.then(() => assert.fail('the run should have thrown'), e => e);
+
+test('a report still cooking: no write, BOTH brands tried, a retry in 5 minutes, and the retry reuses the SAME report (asked for once)', async () => {
+  const both = mkGw(W1({ readyAfter: 1000 }));
+  const e0 = await fails(run(mkJob(new MemInventoryStore()), both));
+  assert.equal(e0.retryAfterMs, 5 * 60_000); assert.match(e0.message, /SP: .*not ready.* · CPC: .*not ready/);
+  assert.deepEqual([...new Set(both.calls.map(c => c.brand))], ['SP', 'CPC']);
+
   const store = new MemInventoryStore(), w = W1({ readyAfter: 1000 }), gw = mkGw(w), job = mkJob(store);
-  const o: any = await run(job, gw, 'SP');
-  assert.match(o.details.brands[0].waiting, /listings report is not ready/); assert.equal(o.rows, 0); assert.equal(cat(store).length, 0);
+  const e = await fails(run(job, gw, 'SP'));
+  assert.equal(e.retryAfterMs, 5 * 60_000);
+  assert.match(e.details.brands[0].waiting, /listings report is not ready/); assert.equal(cat(store).length, 0);
   assert.ok(gw.count('reports.getReport') > 3);                                           // it looked, with waits in between
   w.readyAfter = 0;
   const o2: any = await run(job, gw, 'SP');
   assert.equal(o2.rows, 2);
   assert.equal(gw.count('reports.createReport'), 2);                                      // listings once + FNSKU once, over BOTH runs
+});
+
+test('only the FNSKU report is late: the listings are written with the held FNSKUs, the retry is still asked for and brings the fresh ones', async () => {
+  const store = new MemInventoryStore();
+  store.catalog.set('SP\u0001K1', row('K1', { asin: 'B01', fnsku: 'OLDFN' }));
+  const gw = mkGw(W1()), h = gw.handle;
+  let late = true;
+  gw.handle = (op, b, r) => (late && op === 'reports.getReport' && gw.made.find(x => r.path.endsWith('/' + x.reportId))?.reportType === FNSKU_REPORT ? { processingStatus: 'IN_PROGRESS' } : h(op, b, r));
+  const job = mkJob(store);
+  const e = await fails(run(job, gw, 'SP'));
+  assert.equal(e.retryAfterMs, 5 * 60_000); assert.match(e.message, /FNSKU report is not ready/); assert.equal(e.details.brands[0].fnsku, 'kept');
+  assert.deepEqual(cat(store).map(r => [r.sku, r.title, r.fnsku]), [['K1', 'Title B01', 'OLDFN'], ['K2', 'Title B02', null]]);
+  late = false;
+  await run(job, gw, 'SP');
+  assert.deepEqual(cat(store).map(r => r.fnsku), ['FN1', 'FN2']); assert.equal(gw.count('reports.createReport'), 2);
+});
+
+test('a report download that hangs once is asked for again inside the same look, and the run succeeds', async () => {
+  const real = globalThis.fetch;
+  let downloads = 0;
+  globalThis.fetch = ((url: any, init: any) => {
+    if (++downloads > 1) return real(url, init);
+    return new Promise((_, rej) => { init.signal.addEventListener('abort', () => rej(init.signal.reason)); });
+  }) as typeof fetch;
+  try {
+    const store = new MemInventoryStore();
+    const o: any = await run(mkJob(store, 'write', { callTimeoutMs: 400 }), mkGw(W1()), 'SP');
+    assert.equal(o.rows, 2); assert.equal(downloads, 3);                                    // listings twice, FNSKU once
+  } finally { globalThis.fetch = real; }
+});
+
+test('one brand told to wait and the other really failed: the retry is kept', async () => {
+  const store = new MemInventoryStore(), orig = store.getCatalog.bind(store);
+  store.getCatalog = async b => { if (b === 'SP') throw new ThrottledError('x', 9000, 'limit'); return orig(b); };
+  const gw = mkGw(W1()), h = gw.handle;
+  gw.handle = (op, b, r) => { if (op === 'reports.createReport') throw httpErr(op, 500); return h(op, b, r); };
+  const e = await fails(run(mkJob(store), gw));
+  assert.equal(e.retryAfterMs, 9000); assert.match(e.message, /SP: .*speed limit.* · CPC: .*500/);
+  // and a real failure alone asks for no retry
+  assert.equal((await fails(run(mkJob(new MemInventoryStore()), gw))).retryAfterMs, undefined);
 });
 
 test('a gzip report is read; a listings report that failed, is empty, has no data or looks cut writes nothing', async () => {
@@ -331,7 +379,9 @@ test('an ASIN Amazon does not know (asked, not answered) is written from the lis
   await run(mkJob(store), mkGw(W1({ items: { B02: item('B02') } })), 'SP');
   assert.equal(cat(store)[0].title, 'Listing 1'); assert.equal(cat(store)[0].image_url, null); assert.equal(cat(store)[1].title, 'Title B02');
   const g = mkGw(W1()); g.fail = op => (op === 'catalog.searchCatalogItems' ? new PausedError('the job "inv-catalog"') : undefined);
-  await assert.rejects(run(mkJob(new MemInventoryStore()), g, 'SP'), /paused/);
+  await assert.rejects(run(mkJob(new MemInventoryStore()), g, 'SP'), (e: any) => /paused/.test(e.message) && e.retryAfterMs === undefined);
+  g.fail = () => new SwitchesUnreadError();                                                                  // nobody paused it: the queue tries again
+  await assert.rejects(run(mkJob(new MemInventoryStore()), g), (e: any) => /could not be read/.test(e.message) && e.retryAfterMs === 120_000);
 });
 
 /* ---------- hand edits ---------- */
@@ -406,6 +456,6 @@ test('task checks, brands, one run at a time', async () => {
 test('a throttled report ask is "come back later" for the queue, not a failure of the data', async () => {
   const gw = mkGw(W1()); const h = gw.handle;
   gw.handle = (op, b, r) => { if (op === 'reports.getReports') throw new ThrottledError(op, 9000, 'amazon'); return h(op, b, r); };
-  const o: any = await run(mkJob(new MemInventoryStore(), 'write', { reportWaitMs: 60_000 }), gw, 'SP');       // the ask itself is retried inside the wait; never ready: waiting
-  assert.match(o.details.brands[0].waiting, /not ready/);
+  const e = await fails(run(mkJob(new MemInventoryStore(), 'write', { reportWaitMs: 60_000 }), gw, 'SP'));       // the ask itself is retried inside the wait; never ready: waiting
+  assert.match(e.details.brands[0].waiting, /not ready/); assert.equal(e.retryAfterMs, 5 * 60_000);
 });

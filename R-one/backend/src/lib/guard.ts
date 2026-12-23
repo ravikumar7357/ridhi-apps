@@ -5,7 +5,8 @@
  *                  the GitHub test site, this PC (localhost) — plus any extra in the setting ERP_ORIGINS (comma list).
  *   RateLimiter    a speed limit per caller: N requests a minute, then "slow down" until the minute is over.
  *   publicError    what the browser is told when something inside failed: a plain sentence and a reference; the full
- *                  database text stays in the server log under that reference (it named tables and functions before). */
+ *                  database text stays in the server log under that reference (it named tables and functions before).
+ *   OutcomeUnknown a save was sent and no answer came: the person is told to check, never "nothing was saved". */
 
 import { randomBytes } from 'node:crypto';
 
@@ -53,15 +54,33 @@ const newRef = () => randomBytes(3).toString('hex').toUpperCase();
 
 /* A message from inside the database or a library: never shown as it is. An action's own plain sentence ("Challan … was
  * not found — press Refresh.") does not look like this and is shown unchanged. */
-const INTERNAL = /permission denied|violates|relation |function |column |syntax error|duplicate key|null value|operator does not|invalid input syntax|rt_save:|rt_cas:|rt_get:|next_no|core\.|pg_|ECONN|ETIMEDOUT|fetch failed|aborted|timeout|socket|database \d{3}|^\w*Error:|[A-Z_]{3,}\(|https?:\/\//i;
+const INTERNAL = /permission denied|violates|relation |function |column |syntax error|duplicate key|null value|operator does not|invalid input syntax|rt_save:|rt_cas:|rt_get:|next_no|core\.|pg_|ECONN|ETIMEDOUT|EPIPE|fetch failed|aborted|timeout|socket|connection terminated|terminating connection|not queryable|end on the pool|JSON input|valid JSON|in JSON at|database \d{3}|^\w*Error:|[A-Z_]{3,}\(|https?:\/\//i;
+const NO_ANSWER = /timeout|aborted|ECONN|ETIMEDOUT|EPIPE|fetch failed|socket|connection terminated|terminating connection|not queryable|end on the pool/i;
 
-/** What to tell the browser for an error, and the reference the log keeps it under. */
-export function publicError(message: string): { error: string; ref: string; internal: boolean } {
+/** A save was sent but its answer never came (our wait ended, the connection dropped, or COMMIT itself failed): it may be
+ *  saved or not. Thrown only by the place that sent the save, because the words of an error cannot tell: a database's own
+ *  "statement timeout" really did undo the save, our own timeout did not. */
+export class OutcomeUnknown extends Error {
+  constructor(message: string, cause?: unknown) { super(message, { cause }); this.name = 'OutcomeUnknown'; }
+}
+
+/** Is this database error code (SQLSTATE) proof that the statement was undone? Not for a lost connection (08…), a server
+ *  going down (57P0…) or "completion unknown" (40003). */
+export function provesUndone(code: unknown): boolean {
+  const c = String(code ?? '');
+  return /^[0-9A-Z]{5}$/.test(c) && !/^(08|57P0|40003)/.test(c);
+}
+
+/** What to tell the browser for an error, and the reference the log keeps it under. `about`: a save that surely did not
+ *  happen (default), a read (nothing to save, so nothing is said about saving), or a save whose outcome is unknown. */
+export function publicError(message: string, about: 'save' | 'read' | 'unknown' = 'save'): { error: string; ref: string; internal: boolean } {
   const m = String(message || '').trim();
   const ref = newRef();
-  if (!m) return { error: `Something went wrong — nothing was saved. Ref ${ref}`, ref, internal: true };
+  if (about === 'unknown') return { error: `We could not confirm whether this was saved. Refresh and check before trying again. Ref ${ref}`, ref, internal: true };
+  const notSaved = about === 'save' ? ' — nothing was saved' : '';
+  if (!m) return { error: `Something went wrong${notSaved}. Ref ${ref}`, ref, internal: true };
   if (!INTERNAL.test(m)) return { error: m.slice(0, 300), ref, internal: false };
   if (/permission denied|not an ERP sign-in|only an admin/i.test(m)) return { error: `You are not allowed to do this. Ref ${ref}`, ref, internal: true };
-  if (/timeout|aborted|ECONN|ETIMEDOUT|fetch failed|socket/i.test(m)) return { error: `The database did not answer in time — nothing was saved. Try again. Ref ${ref}`, ref, internal: true };
-  return { error: `The database refused this — nothing was saved. If it happens again, give this reference: ${ref}`, ref, internal: true };
+  if (NO_ANSWER.test(m)) return { error: `The database did not answer in time${notSaved}. Try again. Ref ${ref}`, ref, internal: true };
+  return { error: `The database ${about === 'read' ? 'could not answer this' : 'refused this'}${notSaved}. If it happens again, give this reference: ${ref}`, ref, internal: true };
 }

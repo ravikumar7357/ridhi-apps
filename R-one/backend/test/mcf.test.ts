@@ -281,6 +281,21 @@ test('create: a call that never answers stops waiting, and says the order may ha
   assert.match(got.error, /press Send again/);
 });
 
+test('create: a connection that broke while Amazon answered also says the order may have been placed; it is sent once', async () => {
+  let sent = 0;
+  const cut: any = { call: async () => { sent++; throw new AmazonError('outbound.createFulfillmentOrder', 0, 'network: ' + 'terminated '.repeat(40)); }, flush: async () => {} };
+  const got = await create(goodOrder(), { gateway: async () => cut });
+  assert.equal(got.ok, false); assert.equal(sent, 1);
+  assert.match(got.error, /may or may not have placed the order: press Send again, a repeat is safe because the order id is the same\.$/);
+});
+
+test('create: Amazon answering 5xx to the end also says the order may have been placed', () => withAmazon(async () => {
+  W.onCreate = () => new Response('upstream', { status: 503 });
+  const got = await create();
+  assert.equal(got.ok, false);
+  assert.match(got.error, /503.*may or may not have placed the order: press Send again/);
+}));
+
 test('create: without a gateway the backend says so plainly', async () => {
   const got = await create(goodOrder(), { gateway: null });
   assert.deepEqual(got, { ok: false, error: 'This backend cannot call Amazon: no gateway was set up.' });

@@ -6,7 +6,11 @@
  *   repl-snap (dry)   settle(brand): waits for a run that is still going, up to a limit; then the store given by overlay() answers getStock
  *                     with these rows, while they are fresh. No fresh rows = the table, and the report says so (`stockFrom`).
  *
- * Only dry runs ever use it: standalone.ts builds it only when BOTH jobs are in 'dry'. */
+ * Both jobs in 'write': the same object is only a SIGNAL. inv-stock calls begin() / done() / end() and never put(); repl-snap calls settle()
+ * and then reads the table, never the overlay. So the snapshot of a tick waits for the stock of that tick. The signal is a help, not the
+ * guard: repl-snap also refuses to write from stock older than an hour (a stock run that failed, or that has not started yet).
+ *
+ * standalone.ts builds it only when both jobs are in the SAME mode, 'dry' or 'write'. */
 
 import type { Brand, InventoryStore, StockSet } from '../lib/inventory-store.ts';
 
@@ -34,10 +38,11 @@ export class DryStock {
     this.waitMs = o.waitMs ?? 4 * 60_000;
   }
 
-  /** A dry stock run starts for these brands: what was held for them is dropped, so a failed run can never pass old rows off as new. */
+  /** A stock run starts for these brands: what was held for them is dropped, so a failed run can never pass old rows off as new. */
   begin(brands: readonly Brand[]): void { for (const b of brands) { this.held.delete(b); this.pending.add(b); } }
+  /** Dry runs only: the rows of a run that wrote are in the table. */
   put(brand: Brand, rows: Record<string, unknown>[], at: string): void { this.held.set(brand, { rows, at }); this.done(brand); }
-  /** This brand has no answer (failed or refused): whoever waits for it stops waiting. */
+  /** This brand is finished (written, failed or refused): whoever waits for it stops waiting. */
   done(brand: Brand): void { this.pending.delete(brand); this.wake(); }
   /** The run is over, however it ended. */
   end(): void { this.pending.clear(); this.wake(); }

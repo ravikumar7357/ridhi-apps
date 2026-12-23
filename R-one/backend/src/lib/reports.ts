@@ -46,7 +46,30 @@ export async function findOrCreateReport(gw: AmazonGateway, brand: Brand, spec: 
   return { reportId: String(made.reportId), reused: false };
 }
 
-export async function collectReport(gw: AmazonGateway, brand: Brand, reportId: string, ctx: CallCtx): Promise<string | null> {
+export const DOWNLOAD_TIMEOUT_MS = 120_000;
+export interface DownloadOpts { timeoutMs?: number; tries?: number; waitMs?: number }
+
+/** The report's file, whole or an error. Each try has its own time limit (reading included); a time-out, a broken connection, 429 and
+ *  5xx are tried again, any other refusal is not (the address is signed and does not get better). */
+async function download(url: string, reportId: string, o: DownloadOpts): Promise<Buffer> {
+  const ms = o.timeoutMs ?? DOWNLOAD_TIMEOUT_MS, tries = o.tries ?? 3, waitMs = o.waitMs ?? 1500;
+  for (let attempt = 1; ; attempt++) {
+    const signal = AbortSignal.timeout(ms);
+    let why: string, again = true;
+    try {
+      const file = await fetch(url, { signal });              // Amazon's file store, not a rate-limited API call
+      if (file.ok) return Buffer.from(await file.arrayBuffer());
+      why = String(file.status);
+      again = file.status === 429 || file.status >= 500;
+    } catch (e) {
+      why = signal.aborted ? `took longer than ${Math.round(ms / 1000)} s` : 'network: ' + String((e as Error)?.message || e);
+    }
+    if (!again || attempt >= tries) throw new Error(`Downloading report ${reportId}: ${why}`);
+    await new Promise<void>(r => setTimeout(r, waitMs * attempt));
+  }
+}
+
+export async function collectReport(gw: AmazonGateway, brand: Brand, reportId: string, ctx: CallCtx, dl: DownloadOpts = {}): Promise<string | null> {
   const r = await gw.call<{ processingStatus?: string; reportDocumentId?: string }>('reports.getReport', brand, {
     path: '/reports/2021-06-30/reports/' + encodeURIComponent(reportId),
   }, ctx);
@@ -58,8 +81,6 @@ export async function collectReport(gw: AmazonGateway, brand: Brand, reportId: s
     path: '/reports/2021-06-30/documents/' + encodeURIComponent(r.reportDocumentId),
   }, ctx);
   if (!doc?.url) throw new Error(`Amazon gave no download address for report ${reportId}`);
-  const file = await fetch(doc.url);                         // Amazon's file store, not a rate-limited API call
-  if (!file.ok) throw new Error(`Downloading report ${reportId}: ${file.status}`);
-  const bytes = Buffer.from(await file.arrayBuffer());
+  const bytes = await download(doc.url, reportId, dl);
   return (doc.compressionAlgorithm === 'GZIP' ? gunzipSync(bytes) : bytes).toString('utf8');
 }

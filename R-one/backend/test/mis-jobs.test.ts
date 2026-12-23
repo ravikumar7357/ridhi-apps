@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runTask } from '../src/lib/tasks.ts';
 import { JOBS } from '../src/jobs/index.ts';
-import { summarise, SKIPPED } from '../src/jobs/mis-run.ts';
+import { summarise, pausedRun, SKIPPED } from '../src/jobs/mis-run.ts';
 import type { StepResult } from '../src/mis/live.ts';
 import { FakeDb, envFrom, ENV } from './fakes.ts';
 
@@ -44,6 +44,44 @@ test('the switch is read per run, so a task queued by hand while it is off still
   const off = await runTask({ job: 'mis-feeds' }, deps({ MIS_FEEDS: 'off' }));
   assert.equal(off.outcome, 'done');
   assert.equal(off.rows, 0);
+});
+
+/* The pause switches. No key is set in these tests, so a job that is NOT paused fails on the missing key: that is how
+ * they tell "went on" from "stopped", without any network. */
+const ON = { MIS_LIVE: 'on', MIS_FEEDS: 'on', MIS_SALES: '', SUPABASE_SERVICE_KEY: '' };
+const MIS = ['mis-live', 'mis-feeds', 'mis-sales'];
+
+test('pause_all and pause:<job> stop a MIS job, and the run says which switch did it', async () => {
+  for (const job of MIS) for (const key of ['pause_all', 'pause:' + job]) {
+    const db = new FakeDb();
+    await db.upsert('controls', [{ key, value: true }], 'key');
+    const r = await runTask({ job }, deps(ON, db));
+    assert.equal(r.outcome, 'done', `${job} with ${key}`);
+    assert.deepEqual(db.runs[0].details, { skipped: `paused by ${key} in backend.controls` });
+  }
+});
+
+test('a switch that is false, or another job\'s, pauses nothing', async () => {
+  const db = new FakeDb();
+  await db.upsert('controls', [{ key: 'pause_all', value: false }, { key: 'pause:mis-live', value: true }], 'key');
+  await runTask({ job: 'mis-sales' }, deps(ON, db));
+  assert.match(db.runs[0].error!, /SUPABASE_SERVICE_KEY is not set/);
+});
+
+test('switches that cannot be read, or do not answer, never stop a MIS job; it is logged', async () => {
+  const real = console.error, said: string[] = [];
+  console.error = (...a: unknown[]) => { said.push(a.join(' ')); };
+  try {
+    for (const job of MIS) {
+      const db = new FakeDb();
+      db.failSelect = true;
+      await runTask({ job }, deps(ON, db));
+      assert.match(db.runs[0].error!, /SUPABASE_SERVICE_KEY is not set/, `${job} should have gone on`);
+    }
+    assert.equal(await pausedRun({ db: { select: () => new Promise(() => {}) } } as any, 'mis-live', 20), null);
+  } finally { console.error = real; }
+  assert.equal(said.length, 4);
+  assert.match(said[0], /mis-live: the pause switches could not be read/);
 });
 
 const step = (job: string, ok: boolean, rows = 0): StepResult =>

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { makeInvStockJob, invStockMode, lastKey, SETTINGS_KEY, type InvStockDeps } from '../src/jobs/inv-stock.ts';
 import { fetchAwd, fetchFba, type AmzOpts } from '../src/jobs/inv-stock-amazon.ts';
 import { compareStock, normCell } from '../src/jobs/inv-stock-compare.ts';
-import { AmazonError, NotOwnerError, PausedError, ThrottledError } from '../src/lib/gateway.ts';
+import { AmazonError, NotOwnerError, PausedError, SwitchesUnreadError, ThrottledError } from '../src/lib/gateway.ts';
 import { OPS } from '../src/lib/amazon-limits.ts';
 import { DATASETS } from '../src/lib/controls.ts';
 import type { Task } from '../src/lib/tasks.ts';
@@ -185,8 +185,13 @@ test('wait, pause and not-owner answers of the gateway are passed on as they are
   assert.equal(gw.calls.length, 1);                                               // not tried again by the job
   const gw2 = new FakeGateway({ fbaItems: items(3), awdItems: [] });
   gw2.hook = () => Promise.reject(new PausedError('the job "inv-stock"'));
-  await assert.rejects(mk(store, 'write').run(TASK, ctxFor(gw2)), /paused/);
+  await assert.rejects(mk(store, 'write').run(TASK, ctxFor(gw2)), (e: any) => /paused/.test(e.message) && e.retryAfterMs === undefined);
   assert.equal(gw2.calls.length, 1);
+  gw2.hook = () => Promise.reject(new SwitchesUnreadError());                    // nobody paused it: the queue tries again
+  await assert.rejects(mk(store, 'write').run(TASK, ctxFor(gw2)), (e: any) => /could not be read/.test(e.message) && e.retryAfterMs === 120_000);
+  let n = 0;                                                                      // SP is told to wait, CPC really fails: the retry stays
+  gw2.hook = () => Promise.reject(n++ ? new NotOwnerError('fba-inventory', 'apps-script') : new ThrottledError(FBA, 12_000, 'amazon'));
+  await assert.rejects(mk(store, 'write').run({ job: 'inv-stock' }, ctxFor(gw2)), (e: any) => e.retryAfterMs === 12_000 && /belongs to/.test(e.message));
   const gw3 = new FakeGateway({ fbaItems: items(3), awdItems: [] });
   gw3.hook = () => Promise.reject(new NotOwnerError('fba-inventory', 'apps-script'));
   await assert.rejects(mk(store, 'write').run(TASK, ctxFor(gw3)), /belongs to apps-script/);

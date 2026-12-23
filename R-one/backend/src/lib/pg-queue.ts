@@ -109,5 +109,6 @@ export class PgQueue {
     return started;
   }
 
-  stop(): Promise<void> { return this.boss.stop({ graceful: true, timeout: 20_000 } as any); }
+  /** Running tasks get waitMs to end. pg-boss looks every 500 ms and then marks a cut task itself, so it is told a little less. */
+  stop(waitMs = 20_000): Promise<void> { return this.boss.stop({ graceful: true, timeout: Math.max(1000, waitMs - 1000) } as any); }
 }

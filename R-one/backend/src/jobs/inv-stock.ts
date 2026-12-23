@@ -10,7 +10,8 @@
  *                                 switch-over: the table here is only as fresh as this backend's last write (`storedAt`). Write mode is
  *                                 still refused by the gateway until the owner switch says backend. pause:inv-stock stops both
  *   INV_STOCK_JOB = 'write'       also replaces the brand's stock snapshot (needs Umesh's yes before it is ever set anywhere; Apps Script
- *                                 InvSync keeps running until the numbers match for two weeks)
+ *                                 InvSync keeps running until the numbers match for two weeks); it tells a waiting repl-snap when each
+ *                                 brand is done, and hands no rows over: they are in the table
  *   anything else counts as 'off' - never as 'write'.
  *
  * Task: { job: 'inv-stock', brand?: 'SP'|'CPC', args?: { force?: true, awdFailOk?: true } }. No brand = both, one after the other.
@@ -32,7 +33,7 @@
 import type { JobDef, JobCtx, Task } from '../lib/tasks.ts';
 import type { Brand } from '../lib/env.ts';
 import type { InventoryStore } from '../lib/inventory-store.ts';
-import { ThrottledError } from '../lib/gateway.ts';
+import { ThrottledError, isWait, type SwitchesUnreadError } from '../lib/gateway.ts';
 import { marketplaceId } from '../lib/amazon.ts';
 import { withTimeout } from '../lib/with-timeout.ts';
 import { buildStock, checkStock, implausible, parseSettings, ptDay, salesFrom, type StockResult } from './inv-stock-rules.ts';
@@ -51,7 +52,7 @@ const MAX_ORDERS = 1_000_000;
 export interface InvStockDeps {
   mode: InvStockMode;
   store: InventoryStore;
-  /** dry mode only: where the computed rows are left for the dry repl-snap */
+  /** tells the repl-snap of the same tick that a stock run is going and when each brand is done; the computed rows are left there in dry mode only */
   dryStock?: DryStock;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
@@ -72,7 +73,7 @@ export interface InvStockDeps {
 interface BrandReport {
   brand: Brand; fbaSkus?: number; fbaPages?: number; fbaRestarted?: boolean; awdSkus?: number; awdNote?: string;
   rows?: number; months?: string[]; checkedInTrimmed?: number; orders?: number; shipments?: number;
-  compare?: StockDiff | { error: string }; storedAt?: string | null; wouldRefuse?: string; refused?: string; wrote?: { rows: number; at: string }; warnings?: string[]; error?: string; throttled?: ThrottledError; ms: number;
+  compare?: StockDiff | { error: string }; storedAt?: string | null; wouldRefuse?: string; refused?: string; wrote?: { rows: number; at: string }; warnings?: string[]; error?: string; throttled?: ThrottledError | SwitchesUnreadError; ms: number;
 }
 
 const msg = (e: unknown) => String((e as Error)?.message || e).slice(0, 300);
@@ -89,7 +90,7 @@ export function makeInvStockJob(d: InvStockDeps): JobDef {
       if (busy) return { rows: 0, details: { skipped: 'the last run is still going' } };
       if (task?.brand !== undefined && !BRANDS.includes(task.brand)) throw new Error(`inv-stock: the brand "${String(task.brand)}" is not SP or CPC.`);
       busy = true;
-      const dryStock = d.mode === 'dry' ? d.dryStock : undefined;
+      const dryStock = d.dryStock;                 // begin / done / end in both modes; put() only in the dry branch below
       try {
         const now = d.now || ctx.now || Date.now;
         const t0 = now(), force = task?.args?.force === true, awdFailOk = task?.args?.awdFailOk === true;
@@ -165,7 +166,7 @@ export function makeInvStockJob(d: InvStockDeps): JobDef {
             try { await d.store.setMeta(lastKey(b), { at, fbaSkus: rep.fbaSkus, rows: res.rows.length, pages: rep.fbaPages }); }
             catch (e) { rep.warnings = ['the stock is written; the note for the next run could not be saved: ' + msg(e)]; }
           } catch (e) {
-            if (e instanceof ThrottledError) rep.throttled = e;
+            if (isWait(e)) rep.throttled = e;
             rep.error = msg(e);
           } finally { rep.ms = now() - tb; dryStock?.done(b); }
         }
@@ -174,13 +175,13 @@ export function makeInvStockJob(d: InvStockDeps): JobDef {
         d.log?.({ job: JOB, ...facts });
         const failed = reports.filter(r => r.error || r.refused);
         if (failed.length) {
-          /* every failure is "come back later": hand the wait on, so the queue tries the task again */
+          /* "come back later" of either brand: hand the wait on, so the queue tries the task again (the other brand's real failure does not take it away) */
+          const wait = Math.max(0, ...failed.map(r => r.throttled?.retryAfterMs ?? 0));
           if (failed.every(r => r.throttled)) {
-            const wait = Math.max(...failed.map(r => r.throttled!.retryAfterMs));
             throw Object.assign(new ThrottledError(JOB, wait, 'limit'), { message: failed.map(r => `${r.brand}: ${r.error}`).join(' · '), details: facts });
           }
           const text = failed.map(r => `${r.brand}: ${r.error || 'refused to write: ' + r.refused}`).join(' · ');
-          throw Object.assign(new Error(text), { details: facts });
+          throw Object.assign(new Error(text), { details: facts }, wait > 0 ? { retryAfterMs: wait } : {});
         }
         return { rows: written, details: facts };
       } finally { busy = false; dryStock?.end(); }

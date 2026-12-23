@@ -3,10 +3,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { FakeDb, fakeFetch, json, env } from './mis-fakes.ts';
-import { runMis } from '../src/mis/feeds.ts';
+import { runMis, misInventory, misReports, misFees, misShopify } from '../src/mis/feeds.ts';
+import { ordersBetween } from '../src/mis/shopify.ts';
+import { brandConfig } from '../src/mis/config.ts';
 import * as sp from '../src/mis/spapi.ts';
 import * as sx from '../src/mis/shopextra.ts';
-import { ptDay } from '../src/mis/time.ts';
+import { ptDay, ptMidnight, daysBetween } from '../src/mis/time.ts';
 
 const NOW = Date.parse('2026-11-30T18:00:00Z');
 
@@ -140,6 +142,372 @@ test('Amazon refusing one report only fails that report', async () => {
     const r = out.find(x => x.job === 'mis_reports' && x.brand === 'SP')!;
     assert.ok(r.ok);
     assert.match(JSON.stringify(r.details), /health: .*403/);
+  } finally { f.restore(); }
+});
+
+/* ---- which traffic day is asked for, and when it counts as done (NOW is 30 Nov: the window is 16 to 27 Nov) ---- */
+const H = 3600000;
+const SP = brandConfig(env, 'SP');
+
+/** A db whose traffic days are all saved except these, and the fake that answers "which days are saved" from it. */
+async function trafficDb(missing: string[]) {
+  const db = new FakeDb();
+  await db.upsert('mis_snapshot', daysBetween('2026-11-16', '2026-11-27').filter(d => !missing.includes(d))
+    .map(day => ({ brand: 'SP', kind: 'traffic', day, data: {} })), 'brand,kind,day');
+  const savedDays = (u: URL) => {
+    if (u.pathname !== '/rest/v1/mis_snapshot') return null;
+    const range = u.searchParams.getAll('day');
+    const from = range.find(x => x.startsWith('gte.'))!.slice(4), to = range.find(x => x.startsWith('lte.'))!.slice(4);
+    return json(db.rows('mis_snapshot').filter(r => 'eq.' + r.brand === u.searchParams.get('brand') && 'eq.' + r.kind === u.searchParams.get('kind')
+      && r.day >= from && r.day <= to).map(r => ({ day: r.day })));
+  };
+  return { db, savedDays };
+}
+const isTrafficStatus = (u: URL) => u.pathname.startsWith('/reports/2021-06-30/reports/') && u.pathname.includes('SALES_AND_TRAFFIC');
+const failTraffic = (u: URL) => isTrafficStatus(u) ? json({ processingStatus: 'FATAL' }) : null;
+const isTrafficAsk = (c: { url: string; method: string; body?: string }) => c.method === 'POST' && c.url.endsWith('/reports/2021-06-30/reports') && !!c.body?.includes('SALES_AND_TRAFFIC');
+const askedDays = (calls: { url: string; method: string; body?: string }[]) => calls.filter(isTrafficAsk).map(c => ptDay(Date.parse(JSON.parse(c.body!).dataStartTime)));
+
+test('traffic: a report that failed leaves its day open; it is asked for again after 6 hours and done only once saved', async () => {
+  const { db, savedDays } = await trafficDb(['2026-11-27']);
+  let f = fakeFetch([savedDays, failTraffic, ...routes()]);
+  try {
+    await misReports(db as any, SP, NOW);
+    await misReports(db as any, SP, NOW + H);                                // collected: FATAL
+    assert.ok(!db.state['mis_reports:SP'].traffic.doneFor, 'a failed day is not done');
+    await misReports(db as any, SP, NOW + 2 * H);
+    assert.deepEqual(askedDays(f.calls), ['2026-11-27'], 'not asked for every hour');
+    await misReports(db as any, SP, NOW + 6 * H);
+    assert.deepEqual(askedDays(f.calls), ['2026-11-27', '2026-11-27']);
+  } finally { f.restore(); }
+  f = fakeFetch([savedDays, ...routes({ reportsReady: true })]);
+  try {
+    await misReports(db as any, SP, NOW + 7 * H);
+    assert.equal(db.rows('mis_snapshot').find(r => r.kind === 'traffic' && r.day === '2026-11-27').data.sessions, 300);
+    assert.equal(db.state['mis_reports:SP'].traffic.doneFor, '2026-11-27');
+    await misReports(db as any, SP, NOW + 8 * H);
+    assert.deepEqual(askedDays(f.calls), [], 'every day saved: nothing to ask for');
+  } finally { f.restore(); }
+});
+
+test('reports: one that could not be SAVED is kept, and the same report is saved the next hour', async () => {
+  const { db, savedDays } = await trafficDb(['2026-11-27']);
+  const f = fakeFetch([savedDays, ...routes({ reportsReady: true })]);
+  const asks = () => f.calls.filter(c => c.method === 'POST' && c.url.endsWith('/reports/2021-06-30/reports')).length;
+  try {
+    await misReports(db as any, SP, NOW);
+    db.failUpsert = 'mis_snapshot';
+    await misReports(db as any, SP, NOW + H).catch(() => 0);                 // every kind fails to save: the step says so
+    db.failUpsert = null;
+    assert.ok(!db.state['mis_reports:SP'].traffic.doneFor);
+    assert.equal(asks(), 6);
+    const x = await misReports(db as any, SP, NOW + 2 * H) as any;
+    assert.equal(x.details.done.length, 6);
+    assert.equal(asks(), 6, 'no new report was needed');
+    assert.equal(db.state['mis_reports:SP'].traffic.doneFor, '2026-11-27');
+  } finally { f.restore(); }
+});
+
+test('reports: one that cannot be collected for 3 hours is asked for again the next hour, not a day later', async () => {
+  const db = new FakeDb();
+  const down = (u: URL) => u.pathname.startsWith('/reports/2021-06-30/reports/') && u.pathname.includes('PERFORMANCE') ? json({ errors: [] }, 403) : null;
+  const f = fakeFetch([down, ...routes({ reportsReady: true })]);
+  const healthAsks = () => f.calls.filter(c => c.method === 'POST' && !!c.body?.includes('PERFORMANCE')).length;
+  try {
+    for (const [h, asks] of [[0, 1], [1, 1], [2, 1], [3, 1], [4, 2]]) { await misReports(db as any, SP, NOW + h * H); assert.equal(healthAsks(), asks, 'hour ' + h); }
+  } finally { f.restore(); }
+});
+
+test('reports: a garbled answer while collecting keeps the report; an asking that failed is tried again after 6 hours', async () => {
+  const db = new FakeDb();
+  let garbled = false, refuse = true;
+  const f = fakeFetch([(u: URL, i: RequestInit) => garbled && u.pathname.startsWith('/reports/2021-06-30/reports/') && u.pathname.includes('PERFORMANCE') ? new Response('<html>busy</html>', { status: 200 })
+    : refuse && i.method === 'POST' && String(i.body).includes('PLANNING') ? json({ errors: [] }, 403) : null, ...routes({ reportsReady: true })]);
+  const asks = (what: string) => f.calls.filter(c => c.method === 'POST' && !!c.body?.includes(what)).length;
+  try {
+    await misReports(db as any, SP, NOW);
+    refuse = false; garbled = true;
+    await misReports(db as any, SP, NOW + H);
+    garbled = false;
+    await misReports(db as any, SP, NOW + 2 * H);
+    assert.ok(db.rows('mis_snapshot').some(r => r.kind === 'health')); assert.equal(asks('PERFORMANCE'), 1);
+    for (const [h, n] of [[5, 1], [6, 2]]) { await misReports(db as any, SP, NOW + h * H); assert.equal(asks('PLANNING'), n, 'hour ' + h); }
+  } finally { f.restore(); }
+});
+
+test('traffic: a day Amazon is only late with is never given up; after 5 reports it is asked for once a day', async () => {
+  const { db, savedDays } = await trafficDb(['2026-11-20']);
+  const f = fakeFetch([savedDays, u => u.hostname === 'dl.example' && u.pathname.includes('SALES_AND_TRAFFIC') ? new Response(gzipSync(Buffer.from(JSON.stringify({ ...TRAFFIC, salesAndTrafficByAsin: [] })))) : null, ...routes({ reportsReady: true })]);
+  const at: number[] = [];
+  try {
+    for (let h = 0; h < 78; h++) {
+      const before = f.calls.length;
+      const x = await misReports(db as any, SP, NOW + h * H) as any;
+      if (askedDays(f.calls.slice(before)).includes('2026-11-20')) at.push(h);
+      assert.equal(x.details.trafficGaveUp, undefined, 'hour ' + h);
+    }
+  } finally { f.restore(); }
+  assert.equal(at.length, 7, at.join());
+  for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= (i < 5 ? 6 : 24), at.join());
+});
+
+test('returns: a report collected days after it was asked for writes no zeros for the days it never read', async () => {
+  const db = new FakeDb(), f = fakeFetch(routes({ reportsReady: true }));
+  try {
+    await misReports(db as any, SP, NOW);
+    await misReports(db as any, SP, NOW + 48 * H);
+    const days = db.rows('mis_snapshot').filter(r => r.kind === 'returns').map(r => r.day).sort();
+    assert.deepEqual([days.length, days[0], days[30]], [31, '2026-10-31', '2026-11-30']);
+  } finally { f.restore(); }
+});
+
+test('traffic: a day that always fails is given up after 5 reports and never holds back the other days', async () => {
+  const { db, savedDays } = await trafficDb(['2026-11-20', '2026-11-27']);
+  const f = fakeFetch([savedDays, failTraffic, ...routes()]);
+  const at: Record<string, number[]> = {};
+  let last: any;
+  try {
+    for (let h = 0; h < 48; h++) {
+      const before = f.calls.length;
+      last = await misReports(db as any, SP, NOW + h * H);
+      for (const d of askedDays(f.calls.slice(before))) (at[d] = at[d] || []).push(h);
+    }
+  } finally { f.restore(); }
+  assert.equal(at['2026-11-20'][0], 0, 'the oldest missing day goes first');
+  assert.equal(at['2026-11-27'][0], 2, 'the next one does not wait for it');
+  assert.equal(at['2026-11-20'].length, 5);
+  for (const hours of Object.values(at)) for (let i = 1; i < hours.length; i++) assert.ok(hours[i] - hours[i - 1] >= 6, hours.join());
+  assert.ok(last.details.trafficGaveUp.includes('2026-11-20'), 'and the run says which day it gave up');
+});
+
+test('traffic: a report Amazon refuses to make waits its turn but uses up no try', async () => {
+  const { db, savedDays } = await trafficDb(['2026-11-27']);
+  const f = fakeFetch([savedDays, (u: URL, i: RequestInit) => i.method === 'POST' && String(i.body).includes('SALES_AND_TRAFFIC') ? json({ errors: [] }, 403) : null, ...routes()]);
+  try {
+    await misReports(db as any, SP, NOW);
+    await misReports(db as any, SP, NOW + H);
+    assert.equal(askedDays(f.calls).length, 1);
+    assert.equal(db.state['mis_reports:SP'].traffic.tries['2026-11-27'].n, 0);
+  } finally { f.restore(); }
+});
+
+test('traffic: a report the OLD code asked for is still saved under the day it was asked for', async () => {
+  const { db, savedDays } = await trafficDb(['2026-11-26', '2026-11-27']);
+  db.state['mis_reports:SP'] = { traffic: { pending: 'R-GET_SALES_AND_TRAFFIC_REPORT', askedMs: NOW - H, doneFor: '2026-11-26' } };
+  const f = fakeFetch([savedDays, ...routes({ reportsReady: true })]);
+  try {
+    await misReports(db as any, SP, NOW);
+    assert.equal(db.rows('mis_snapshot').find(r => r.kind === 'traffic' && r.day === '2026-11-26')?.data.sessions, 300);
+    assert.ok(!db.rows('mis_snapshot').some(r => r.kind === 'traffic' && r.day >= '2026-11-27'));
+    await misReports(db as any, SP, NOW + H);
+    assert.deepEqual(askedDays(f.calls), ['2026-11-27'], 'saved days are not asked for again');
+  } finally { f.restore(); }
+});
+
+test('traffic: an older day filled in late does not replace the current top ASINs', async () => {
+  const { db, savedDays } = await trafficDb(['2026-11-20']);
+  db.state['mis_reports:SP'] = { traffic: { doneFor: '2026-11-27' } };
+  db.state['mis_top_asins:SP'] = { top: ['CURRENT'] };
+  const f = fakeFetch([savedDays, ...routes({ reportsReady: true })]);
+  try {
+    await misReports(db as any, SP, NOW);
+    await misReports(db as any, SP, NOW + H);
+    assert.equal(db.rows('mis_snapshot').find(r => r.kind === 'traffic' && r.day === '2026-11-20')?.data.sessions, 300);
+    assert.deepEqual(db.state['mis_top_asins:SP'].top, ['CURRENT']);
+    assert.equal(db.state['mis_reports:SP'].traffic.doneFor, '2026-11-27');
+  } finally { f.restore(); }
+});
+
+/* ---- fees after an outage ---- */
+const financeStarts = (calls: { url: string }[]) => calls.filter(c => c.url.includes('/finances/')).map(c => ptDay(Date.parse(new URL(c.url).searchParams.get('PostedAfter')!)));
+
+test('fees: after an outage longer than 3 days the walk back starts again, 4 days a run, never past 31 days', async () => {
+  const db = new FakeDb(), f = fakeFetch(routes());
+  db.state['mis_fees_back:SP'] = { back: '2026-10-20' };                     // all filled in long ago
+  db.state['mis_fees:SP:last'] = { last: NOW - 10 * 24 * H };                // last good run 20 Nov
+  try {
+    let runs = 0;
+    do {
+      const before = f.calls.length;
+      await misFees(db as any, SP, NOW);
+      db.state['mis_fees:SP:last'] = { last: NOW };                          // what runMis does after a good run
+      assert.equal(financeStarts(f.calls.slice(before)).length, 2, 'the last 3 days and one older chunk');
+      if (!runs) assert.equal(db.state['mis_fees_back:SP'].back, '2026-11-23');
+    } while (db.state['mis_fees_back:SP'].back > '2026-10-30' && ++runs < 20);
+    assert.ok(db.rows('mis_snapshot').some(r => r.kind === 'fees' && r.day === '2026-11-23'));
+    assert.equal(financeStarts(f.calls).sort()[0], '2026-10-30');            // 31 days, no further
+    const before = f.calls.length;
+    await misFees(db as any, SP, NOW);
+    assert.deepEqual(financeStarts(f.calls.slice(before)), ['2026-11-27'], 'filled in again: only the last 3 days');
+  } finally { f.restore(); }
+});
+
+test('fees: a last good run inside the 3 days is no gap, and a chunk that could not be saved is not counted as read', async () => {
+  const db = new FakeDb(), f = fakeFetch(routes());
+  db.state['mis_fees_back:SP'] = { back: '2026-10-20' };
+  db.state['mis_fees:SP:last'] = { last: ptMidnight('2026-11-27') + H };
+  try {
+    await misFees(db as any, SP, NOW);
+    assert.deepEqual(financeStarts(f.calls), ['2026-11-27']);
+    db.state['mis_fees_back:SP'] = { back: '2026-11-23' };
+    db.failUpsert = 'mis_snapshot';
+    await assert.rejects(() => misFees(db as any, SP, NOW), /boom/);
+    assert.equal(db.state['mis_fees_back:SP'].back, '2026-11-23');
+  } finally { f.restore(); }
+});
+
+/* ---- lists that come in pages: all of it, or an error and the old figures stay ---- */
+const token = (u: URL) => u.hostname === 'api.amazon.com' ? json({ access_token: 'tok', expires_in: 3600 }) : null;
+/** `pages` pages of `per` rows; the page token is the number of the next page. */
+const paged = (path: string, key: string, pages: number, per: number, answer: (rows: any[], next: string | undefined) => object, row: (n: number) => object) => (u: URL) => {
+  if (u.pathname !== path) return null;
+  const p = Number(u.searchParams.get(key) || 1);
+  return json(answer(Array.from({ length: per }, (_, i) => row((p - 1) * per + i)), p < pages ? String(p + 1) : undefined));
+};
+const stockPages = (pages: number) => paged('/fba/inventory/v1/summaries', 'nextToken', pages, 50, (rows, next) => ({ payload: { inventorySummaries: rows }, pagination: next ? { nextToken: next } : {} }),
+  n => ({ sellerSku: 'S' + n, inventoryDetails: { fulfillableQuantity: 1 } }));
+
+test('stock: every page is read (it was cut at 60 pages = 3,000 SKUs)', async () => {
+  const db = new FakeDb(), f = fakeFetch([token, stockPages(67)]);
+  try {
+    await misInventory(db as any, SP, NOW);
+    const d = db.rows('mis_snapshot')[0].data;
+    assert.deepEqual([d.totals.skus, d.totals.fulfillable, d.skus.length], [3350, 3350, 3350]);
+  } finally { f.restore(); }
+});
+
+test('stock: a list past the limit, a repeated page token or a page with no payload is refused, and the old figures stay', async () => {
+  const path = '/fba/inventory/v1/summaries';
+  const cases: [RegExp, (u: URL) => Response | null][] = [
+    [/refusing a partial list/, stockPages(sp.MAX_INVENTORY_PAGES + 1)],
+    [/looping list/, u => u.pathname === path ? json({ payload: { inventorySummaries: [] }, pagination: { nextToken: 'same' } }) : null],
+    [/no payload/, u => u.pathname !== path ? null : u.searchParams.get('nextToken') ? json({}) : json({ payload: { inventorySummaries: [{ sellerSku: 'S1' }] }, pagination: { nextToken: '2' } })],
+  ];
+  for (const [why, route] of cases) {
+    const db = new FakeDb(), f = fakeFetch([token, route]);
+    await db.upsert('mis_snapshot', [{ brand: 'SP', kind: 'inventory', day: '2026-11-30', data: 'old' }], 'brand,kind,day');
+    try { await assert.rejects(() => misInventory(db as any, SP, NOW), why); } finally { f.restore(); }
+    assert.equal(db.rows('mis_snapshot')[0].data, 'old');
+  }
+});
+
+test('inbound shipments: every page is read by its token (only the first 50 were counted), a repeated shipment once', async () => {
+  const f = fakeFetch([token, paged('/fba/inbound/v0/shipments', 'NextToken', 4, 50, (rows, next) => ({ payload: { ShipmentData: rows, NextToken: next } }),
+    n => ({ ShipmentId: 'FBA' + Math.min(n, 189), ShipmentStatus: n < 10 ? 'CHECKED_IN' : 'RECEIVING' }))]);
+  try {
+    const x = await sp.inboundShipments(SP.sales!);
+    assert.deepEqual([x.count, x.shipments.length, x.byStatus], [190, 190, { CHECKED_IN: 10, RECEIVING: 180 }]);
+    const types = f.calls.filter(c => c.url.includes('/inbound/')).map(c => new URL(c.url).searchParams.get('QueryType'));
+    assert.deepEqual(types, ['SHIPMENT', 'NEXT_TOKEN', 'NEXT_TOKEN', 'NEXT_TOKEN']);
+  } finally { f.restore(); }
+});
+
+test('fees: a busy week past 40 pages is read to its end; past the limit nothing is returned', async () => {
+  const fin = (pages: number) => paged('/finances/v0/financialEvents', 'NextToken', pages, 1, (rows, next) => ({ payload: { FinancialEvents: { ShipmentEventList: rows }, NextToken: next } }), () => ({}));
+  let f = fakeFetch([token, fin(55)]);
+  try { assert.equal((await sp.financialEvents(SP.sales!, 'a', 'b')).length, 55); } finally { f.restore(); }
+  f = fakeFetch([token, fin(sp.MAX_FINANCE_PAGES + 1)]);
+  try { await assert.rejects(() => sp.financialEvents(SP.sales!, 'a', 'b'), /refusing a partial list/); } finally { f.restore(); }
+});
+
+test('Shopify: a field refused inside an answer says why; endless order and checkout lists are refused', async () => {
+  const link = { link: '<https://x.myshopify.com/n?page_info=n>; rel="next"' };
+  const f = fakeFetch([(u: URL, i: RequestInit) => !u.pathname.endsWith('/graphql.json') ? json({ checkouts: [], orders: [] }, 200, link)
+    : String(i.body).includes('shopifyqlQuery') ? json({ data: { shopifyqlQuery: null }, errors: [{ message: 'Access denied: read_reports' }] })
+      : json({ data: { orders: { pageInfo: { hasNextPage: true, endCursor: 'c' }, nodes: [] } } })]);
+  try {
+    await assert.rejects(() => sx.sessionsByDay('x', 't'), /read_reports/);
+    await assert.rejects(() => sx.recentOrders('x', 't', iso0), /refusing a partial list/);
+    await assert.rejects(() => sx.abandonedCheckouts('x', 't', iso0, ptDay), /refusing a partial list/);
+    await assert.rejects(() => ordersBetween('x', 't', NOW - H, NOW), /refusing a partial list/);
+  } finally { f.restore(); }
+});
+const iso0 = new Date(NOW).toISOString();
+
+test('stock: a page token that ran out starts the list again once; a page without a list and an empty stock are refused', async () => {
+  const path = '/fba/inventory/v1/summaries', good = stockPages(3);
+  const expiring = (times: number) => (u: URL) => u.pathname === path && u.searchParams.get('nextToken') === '3' && times-- > 0 ? json({ errors: [{ message: 'token expired' }] }, 400) : null;
+  let f = fakeFetch([token, expiring(1), good]);
+  try { assert.equal((await sp.inventorySummaries(SP.sales!)).totals.skus, 150, 'and no SKU twice'); } finally { f.restore(); }
+  f = fakeFetch([token, expiring(9), good]);
+  try { await assert.rejects(() => sp.inventorySummaries(SP.sales!), /400/); } finally { f.restore(); }
+  assert.equal(f.calls.filter(c => c.url.includes(path)).length, 6, 'once more, not for ever');
+  for (const [payload, why] of [[{}, /no list of SKUs/], [{ inventorySummaries: [] }, /empty stock/]] as [object, RegExp][]) {
+    f = fakeFetch([token, u => u.pathname === path ? json({ payload }) : null]);
+    try { await assert.rejects(() => sp.inventorySummaries(SP.sales!), why); } finally { f.restore(); }
+  }
+});
+
+test('fees: older days that cannot be read do not cost the last 3 days, and the gap is not forgotten', async () => {
+  const db = new FakeDb();
+  db.state['mis_fees_back:SP'] = { back: '2026-10-20' };
+  db.state['mis_fees:SP:last'] = { last: NOW - 10 * 24 * H };
+  const refuseOlder = (u: URL) => u.pathname.startsWith('/finances/') && u.searchParams.get('PostedAfter')! < '2026-11-27' ? json({ errors: [] }, 403) : null;
+  let f = fakeFetch([refuseOlder, ...routes()]);
+  try {
+    const x = await misFees(db as any, SP, NOW);
+    assert.match((x.details as any).olderError, /403/);
+    assert.ok(db.rows('mis_snapshot').some(r => r.kind === 'fees' && r.day === '2026-11-29'));
+    assert.equal(db.state['mis_fees_back:SP'].back, '2026-11-27');
+    db.state['mis_fees:SP:last'] = { last: NOW };                            // the run was good for the last 3 days
+  } finally { f.restore(); }
+  f = fakeFetch(routes());
+  try {
+    await misFees(db as any, SP, NOW);
+    assert.equal(db.state['mis_fees_back:SP'].back, '2026-11-23', 'the next run reads the days it could not');
+  } finally { f.restore(); }
+});
+
+test('reports: a file that is not the report, or traffic without products, is not saved over good figures', async () => {
+  const head = 'sku\tasin\n';
+  for (const [kind, text] of [['returns', '<Error>expired</Error>'], ['returns', ''], ['aged', 'x\ty\n1\t2\n'], ['stranded', ' \n'], ['inactive', 'nothing'], ['health', '']] as [sp.ReportKind, string][])
+    assert.throws(() => sp.checkReport(kind, text), /report (is empty|has no column)/, kind);
+  for (const [kind, text] of [['returns', 'return-date\tsku\n'], ['aged', head], ['stranded', head], ['inactive', 'item-name\tseller-sku\n'], ['health', '{}']] as [sp.ReportKind, string][]) sp.checkReport(kind, text);
+
+  const { db, savedDays } = await trafficDb(['2026-11-27']);
+  await db.upsert('mis_snapshot', [{ brand: 'SP', kind: 'returns', day: '2026-11-28', data: { units: 7 } }], 'brand,kind,day');
+  const f = fakeFetch([savedDays, u => u.hostname !== 'dl.example' ? null
+    : u.pathname.includes('SALES_AND_TRAFFIC') ? new Response(gzipSync(Buffer.from(JSON.stringify({ ...TRAFFIC, salesAndTrafficByAsin: [] }))))
+      : u.pathname.includes('RETURNS') ? new Response(gzipSync(Buffer.from('<Error/>'))) : null, ...routes({ reportsReady: true })]);
+  try {
+    await misReports(db as any, SP, NOW);
+    const x = await misReports(db as any, SP, NOW + H) as any;
+    assert.match(x.details.errors.join(' · '), /traffic: .*no products yet.*returns: .*no column return-date/);
+    assert.ok(!db.rows('mis_snapshot').some(r => r.kind === 'traffic' && r.day === '2026-11-27'));
+    assert.equal(db.rows('mis_snapshot').find(r => r.kind === 'returns' && r.day === '2026-11-28').data.units, 7);
+    await misReports(db as any, SP, NOW + 7 * H);
+    assert.deepEqual(askedDays(f.calls), ['2026-11-27', '2026-11-27'], 'the day is still open');
+  } finally { f.restore(); }
+});
+
+/** Shopify's order list with these orders and errors; sessions and checkouts answer as usual. */
+const shopOrders = (nodes: object[], errors?: object[]) => (u: URL, i: RequestInit) => u.pathname.endsWith('/graphql.json') && !String(i.body).includes('shopifyqlQuery')
+  ? json({ data: { orders: { pageInfo: { hasNextPage: false }, nodes } }, ...(errors ? { errors } : {}) }) : null;
+const guest = { createdAt: '2026-11-29T18:00:00Z', test: false, displayFulfillmentStatus: 'UNFULFILLED', totalPriceSet: { shopMoney: { amount: '100' } }, customer: null, refunds: [] };
+
+test('Shopify: when only the customers are hidden, everything else is saved and no "all guests" figure is written', async () => {
+  const refused = { message: 'Access denied for customer field. Required access: `read_customers` access scope.', path: ['orders', 'nodes', 0, 'customer'], extensions: { code: 'ACCESS_DENIED' } };
+  for (const [route, why] of [[shopOrders([guest], [refused]), /read_customers/], [shopOrders(Array(20).fill(guest)), /none of 20 orders shows its customer/]] as const) {
+    const db = new FakeDb(), f = fakeFetch([route, ...routes()]);
+    try {
+      const x = await misShopify(db as any, SP, NOW) as any;
+      assert.match(x.details.customers, why);
+      const kinds = db.rows('mis_snapshot').map(r => r.kind);
+      assert.ok(!kinds.includes('shop_customers') && kinds.includes('shop_refunds') && kinds.includes('shop_fulfil') && kinds.includes('shop_checkouts'));
+    } finally { f.restore(); }
+  }
+  // any other refused field would read as "none": nothing is saved
+  const db = new FakeDb(), f = fakeFetch([shopOrders([guest], [{ message: 'boom', path: ['orders', 'nodes', 0, 'refunds'] }]), ...routes()]);
+  try { await assert.rejects(() => misShopify(db as any, SP, NOW), /boom/); assert.equal(db.rows('mis_snapshot').length, 0); } finally { f.restore(); }
+});
+
+test('Shopify: "too fast" inside a 200 is waited for as long as Shopify says, then asked again', async () => {
+  let slow = 2;
+  const f = fakeFetch([(u, i) => u.pathname.endsWith('/graphql.json') && slow-- > 0
+    ? json({ errors: [{ message: 'Throttled', extensions: { code: 'THROTTLED' } }], extensions: { cost: { requestedQueryCost: 100, throttleStatus: { currentlyAvailable: 90, restoreRate: 1000 } } } }) : null, ...routes()]);
+  try {
+    const x = await sx.recentOrders('x', 't', iso0);
+    assert.deepEqual([x.orders.length, x.noCustomers, f.calls.length], [3, '', 3]);
   } finally { f.restore(); }
 });
 

@@ -62,15 +62,17 @@ export async function amazonSales(db: Db, cfg: BrandConfig, now: number): Promis
   rows += await db.upsert('sales_daily', days.map(r => dayRow(b, 'amazon', r.day, r, 'sales_api', r.day <= shiftDay(today, -7), now)), 'brand,channel,day');
   const key = 'amazon_hours:' + b, st = await db.getState<{ done?: Record<string, 1> }>(key);
   let done = st.done || {}, fetched: string[] = [];
+  const short: string[] = [];                                            // a day that came back without all its hours: asked for again next run
   for (const n of COMPARE_DAYS) {
     const d = shiftDay(today, n);
     if (done[d]) continue;
     const h = (await orderMetrics(c, ptMidnight(d), ptMidnight(shiftDay(d, 1)), 'Hour')).filter(r => Number.isFinite(r.ms));
     rows += await db.upsert('sales_hourly', h.map(r => hourRow(b, 'amazon', r.ms, r, now)), 'brand,channel,hour_start');
+    if (h.length < 23) { short.push(d); continue; }                      // 23 hours on the day the clocks go forward
     done[d] = 1; fetched.push(d);
   }
   if (fetched.length) await db.setState(key, { done: trimDone(done, today) });
-  return { rows, details: { hours: hrs.length, days: days.length, compareFetched: fetched } };
+  return { rows, details: { hours: hrs.length, days: days.length, compareFetched: fetched, ...(short.length ? { compareShort: short } : {}) } };
 }
 
 /* ---------------- Shopify ---------------- */
@@ -137,7 +139,7 @@ export async function shopifyBreakdown(db: Db, cfg: BrandConfig, now: number): P
  * The same fold as the 7-day step, over EVERY order updated since BREAKDOWN_FIRST_DAY: an order placed, refunded or
  * cancelled on any day since then was updated on or after that day, so each day gets all its sales and all its refunds.
  * Writes from the store's first day with anything on it up to the day before the 7-day window (that window stays the
- * regular step's), a zero row for a quiet day so no day is missing. All pages or nothing (strict read): a partial read
+ * regular step's), a zero row for a quiet day so no day is missing. All pages or nothing: a partial read
  * throws and is tried again on the next run. Once written, 'shop_breakdown_back:<brand>' is marked done and it never
  * runs again. About 100 Shopify order pages per store, once. */
 export const BREAKDOWN_FIRST_DAY = '2025-12-20';     // Ridhi's store's first sale was 28 Dec 2025
@@ -145,7 +147,7 @@ export const BREAKDOWN_BACKFILL_PAGES = 600;         // 150,000 orders: far abov
 export async function shopifyBreakdownBackfill(db: Db, cfg: BrandConfig, now: number): Promise<StepOut> {
   const b = cfg.brand, s = cfg.shop!, tz = await breakdownTz(db, cfg);
   const until = shiftDay(dayIn(now, tz), -BREAKDOWN_DAYS);             // the last day before the regular step's window
-  const orders = await ordersUpdatedSince(s.store, s.token, zonedHour(BREAKDOWN_FIRST_DAY, 0, tz), BREAKDOWN_BACKFILL_PAGES, true);
+  const orders = await ordersUpdatedSince(s.store, s.token, zonedHour(BREAKDOWN_FIRST_DAY, 0, tz), BREAKDOWN_BACKFILL_PAGES);
   const byDay = foldBreakdown(orders, BREAKDOWN_FIRST_DAY, tz), at = nowIso(now);
   const first = [...byDay.keys()].sort()[0];
   const rows = first && first <= until ? daysBetween(first, until).map(d => {
@@ -283,9 +285,14 @@ export async function runTick(db: Db, env: Env, now = Date.now()): Promise<StepR
     // One Meta ad account shared by both brands would be counted twice: only its first brand gets it.
     if (cfg.meta && !metaSeen.has(cfg.meta.account)) { metaSeen.add(cfg.meta.account); await step('meta_ads', brand, () => metaAds(db, cfg, now)); }
   }
-  // Once a day (the first run after 03:00 UTC): drop run log rows older than 30 days.
-  const d = new Date(now);
-  if (d.getUTCHours() === 3 && d.getUTCMinutes() < 10) await step('prune_runs', null, async () => { await db.pruneRuns(30); return { rows: 0 }; });
+  /* Once a day (the first run after 03:00 UTC): drop run log rows older than 30 days. The day it was last done is kept, because
+   * the ticks count from the server's start and may never fall in the minutes just after 03:00. Marked only after it worked. */
+  const utcDay = nowIso(now).slice(0, 10);
+  if (new Date(now).getUTCHours() >= 3) {
+    let last: string | undefined = utcDay;                              // state not readable: leave it for the next run
+    try { last = (await db.getState<{ day?: string }>('prune_runs')).day; } catch { /* only a clean-up: never fail the run for it */ }
+    if (last !== utcDay) await step('prune_runs', null, async () => { await db.pruneRuns(30); await db.setState('prune_runs', { day: utcDay }); return { rows: 0 }; });
+  }
   return out;
 }
 

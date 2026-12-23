@@ -65,7 +65,8 @@ test('gateway: the pause switches stop a compare-only read too, and so do switch
     await assert.rejects(realGateway([{ key: 'pause:inv-stock', value: true }]).call(FBA, 'SP', { path: '/x' }, c), PausedError);
     const db = new FakeDb(); db.failSelect = true;
     const blind = new AmazonGateway({ env, controls: await loadControls(db), limiter: new MemoryLimiter(() => NOW) });
-    await assert.rejects(blind.call(FBA, 'SP', { path: '/x' }, c), PausedError);
+    // still a PausedError for whoever stops on one, but it asks the queue back: no person paused anything
+    await assert.rejects(blind.call(FBA, 'SP', { path: '/x' }, c), (e: any) => e instanceof PausedError && e.retryAfterMs === 120_000 && /could not be read/.test(e.message));
     assert.equal(f.calls.length, 0);
   } finally { f.restore(); }
 });
@@ -160,7 +161,10 @@ test('snapshot dry compares with what is live at the END of the run, not with th
   assert.equal(r2.details.brands[0].storedAt, 'v9');
 });
 
-/** both jobs wired as standalone.ts does, on a table frozen at 21 Dec with stock 10; Amazon now says 25 */
+/** the ctx of a snapshot run while fba-inventory belongs to the backend */
+const owned = { db: { select: async () => [{ key: 'owner:fba-inventory', value: 'backend' }] } } as any;
+
+/** both jobs wired as standalone.ts does (the same mode for both), on a table frozen at 21 Dec with stock 10; Amazon now says 25 */
 async function wired(replMode: 'dry' | 'write') {
   const store = new MemInventoryStore();
   for (const b of ['SP', 'CPC'] as const) await store.setStock(b, [{ SKU: 'S1', 'Total Stock': 10 }, { SKU: 'S2', 'Total Stock': 10 }], '2026-12-21T04:25:20.000Z');
@@ -168,7 +172,7 @@ async function wired(replMode: 'dry' | 'write') {
   const dryStock = new DryStock({ now: () => NOW }), jobs: Record<string, JobDef> = {}, puts: any[] = [];
   const core = { rpc: async (fn: string, a: any) => { if (fn === 'fs_get') return null; if (fn === 'mirror') return a.p_changes.length; puts.push(...a.p_docs); return a.p_docs.length; } };
   wireInventoryPieces({ env: n => (n === 'REPL_SNAP_JOB' ? replMode : ''), timersOff: false, store, dryStock, coreDb: () => core as any, jobs, timerList: [], log: () => {}, now: () => NOW });
-  return { store, dryStock, puts, repl: jobs['repl-snap'], stock: stockJob(store, 'dry', dryStock) };
+  return { store, dryStock, puts, repl: jobs['repl-snap'], stock: stockJob(store, replMode, dryStock) };
 }
 
 test('end to end: started on the same tick, the dry snapshot waits for the dry stock run and builds from its rows; nothing is written', async () => {
@@ -187,8 +191,37 @@ test('end to end: with no dry stock the snapshot still runs, from the table, and
 
 test('a snapshot in write mode never uses dry rows, even when some are held', async () => {
   const w = await wired('write');
+  await w.store.setStock('SP', [{ SKU: 'S1', 'Total Stock': 10 }, { SKU: 'S2', 'Total Stock': 10 }], new Date(NOW - 60_000).toISOString());
   w.dryStock.put('SP', items(3).map(i => ({ SKU: i.sellerSku })), new Date(NOW).toISOString());
-  const r: any = await w.repl.run({ job: 'repl-snap', brand: 'SP' }, {} as any);
+  const r: any = await w.repl.run({ job: 'repl-snap', brand: 'SP' }, owned);
   assert.equal(r.rows, 2);
   assert.equal(w.puts.find(d => d.p === 'repl/SP').v.n, 2);
+});
+
+test('end to end, both in write: started on the same tick, the snapshot waits until the stock is written and is built from it', async () => {
+  const w = await wired('write'), gw = new FakeGateway({ fbaItems: items(3, 25), awdItems: [] });
+  const [, r]: any[] = await Promise.all([w.stock.run({ job: 'inv-stock' }, stockCtx(gw)), w.repl.run({ job: 'repl-snap' }, owned)]);
+  assert.equal(r.rows, 6);
+  for (const b of ['SP', 'CPC']) assert.deepEqual([w.puts.find(d => d.p === 'repl/' + b).v.n, w.puts.find(d => d.p === 'replshop/' + b).v.dataAt], [3, new Date(NOW).toISOString()]);
+});
+
+test('end to end, both in write: when the stock run fails the old stock is not published under a new time', async () => {
+  const w = await wired('write'), down = new FakeGateway({ fbaItems: [], awdItems: [] }); down.hook = () => Promise.reject(new Error('down'));
+  const [s, r] = await Promise.allSettled([w.stock.run({ job: 'inv-stock' }, stockCtx(down)), w.repl.run({ job: 'repl-snap' }, owned)]);
+  assert.equal(s.status, 'rejected');
+  assert.equal(r.status, 'rejected'); assert.match(String((r as PromiseRejectedResult).reason?.message), /SP: refused to write: the stock is \d+ minutes old.*CPC: refused/);
+  assert.deepEqual(w.puts, []);
+});
+
+test('stock write: the signal is given (a waiter is held until the brand is written, and let go when the run fails), the rows are not', async () => {
+  const store = new MemInventoryStore(), dry = new DryStock({ now: () => NOW, waitMs: 10_000 });
+  let handed = 0; const put = dry.put.bind(dry); dry.put = (...a: Parameters<typeof put>) => { handed++; put(...a); };
+  const seen: boolean[] = [];
+  const going = stockJob(store, 'write', dry).run({ job: 'inv-stock', brand: 'SP' }, stockCtx(new FakeGateway({ fbaItems: items(4), awdItems: [] })));
+  const waited = dry.settle('SP').then(() => { seen.push(store.stock.has('SP')); });
+  await Promise.all([going, waited]);
+  assert.deepEqual([seen, handed], [[true], 0]);
+  const down = new FakeGateway({ fbaItems: [], awdItems: [] }); down.hook = () => Promise.reject(new Error('down'));
+  const failing = assert.rejects(Promise.resolve(stockJob(store, 'write', dry).run({ job: 'inv-stock', brand: 'SP' }, stockCtx(down))));
+  await dry.settle('SP'); await failing;
 });

@@ -22,6 +22,17 @@ test('a failing job is logged as failed and does not throw (the next job still r
   assert.equal(db.runs[0].ok, false);
 });
 
+test('a failing job\'s own report (a plain object on the error) is kept in the log; text, lists and class objects are not', async () => {
+  const db = new FakeDb();
+  const fail = (details: unknown) => runJob(db, 'x', async () => { throw Object.assign(new Error('CPC: down'), { details }); });
+  const r = await fail({ brands: [{ brand: 'SP', rows: 3 }] });
+  assert.equal(r.ok, false);
+  assert.deepEqual(db.runs[0].details, { brands: [{ brand: 'SP', rows: 3 }] });
+  for (const other of ['Key (id)=(5) already exists.', ['a'], new Map([['a', 1]]), null, undefined, 7]) await fail(other);
+  assert.equal(db.runs.length, 7);
+  assert.ok(db.runs.slice(1).every(x => x.details === undefined && x.error === 'CPC: down'));
+});
+
 test('never save empty over good: an empty result stops the job before it writes', async () => {
   const db = new FakeDb();
   const r = await runJob(db, 'listings', async () => {

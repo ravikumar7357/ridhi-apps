@@ -66,7 +66,7 @@ test('one full run writes every source, and logs one line per step', async () =>
     const bad = out.filter(r => !r.ok);
     assert.deepEqual(bad, [], JSON.stringify(bad));
     assert.deepEqual(out.map(r => r.job + ':' + (r.brand || '')), [
-      'backfill:', 'amazon_sales:SP', 'shopify:SP', 'shopify_breakdown:SP', 'shopify_breakdown_backfill:SP', 'amazon_ads:SP', 'meta_ads:SP', 'amazon_sales:CPC', 'amazon_ads:CPC', 'meta_ads:CPC',
+      'backfill:', 'amazon_sales:SP', 'shopify:SP', 'shopify_breakdown:SP', 'shopify_breakdown_backfill:SP', 'amazon_ads:SP', 'meta_ads:SP', 'amazon_sales:CPC', 'amazon_ads:CPC', 'meta_ads:CPC', 'prune_runs:',
     ]);
     // Shopify's breakdown: the 7 Pacific days to today, every day written (zero where nothing happened)
     const bd = db.rows('shop_breakdown').filter(r => r.brand === 'SP').sort((a, b) => a.day.localeCompare(b.day));
@@ -130,6 +130,29 @@ test('the second run collects the ad reports and asks again; history and compari
   } finally { f.restore(); }
 });
 
+test('Amazon sales: a comparison day that came back without all its hours is asked for again; an answer without figures is an error, not zero sales', async () => {
+  const { amazonSales } = await import('../src/mis/live.ts');
+  const { brandConfig } = await import('../src/mis/config.ts');
+  const db = new FakeDb(), sp = brandConfig(env, 'SP'), login = (u: URL) => u.hostname === 'api.amazon.com' ? json({ access_token: 'tok', expires_in: 3600 }) : null;
+  let cut = true;
+  let f = fakeFetch([login, async u => {
+    const whole = metricsAnswer(u);
+    if (!cut || u.searchParams.get('granularity') !== 'Hour' || !String(u.searchParams.get('interval')).startsWith('2026-11-13')) return whole;
+    return json({ payload: ((await whole.json()) as any).payload.slice(0, 10) });
+  }] as any);
+  try {
+    assert.deepEqual((await amazonSales(db as any, sp, NOW) as any).details.compareShort, ['2026-11-13']);
+    assert.ok(!db.state['amazon_hours:SP'].done['2026-11-13'] && db.state['amazon_hours:SP'].done['2026-10-23']);
+    cut = false;
+    const again = await amazonSales(db as any, sp, NOW) as any;
+    assert.deepEqual([again.details.compareFetched, again.details.compareShort], [['2026-11-13'], undefined]);
+  } finally { f.restore(); }
+  const before = db.rows('sales_hourly').length;
+  f = fakeFetch([login, u => u.pathname.startsWith('/sales/') ? json({}) : null]);
+  try { await assert.rejects(() => amazonSales(db as any, sp, NOW), /no list of figures/); } finally { f.restore(); }
+  assert.equal(db.rows('sales_hourly').length, before);
+});
+
 test('the breakdown backfill: every day from the first sale to before the 7-day window, refunds on their own day, once only', async () => {
   const db = new FakeDb();
   const f = fakeFetch([
@@ -179,6 +202,22 @@ test('the breakdown backfill refuses a partial read and is not marked done', asy
     await assert.rejects(() => live.shopifyBreakdownBackfill(db as any, brandConfig(env, 'SP'), NOW), /refusing a partial list/);
     assert.ok(!(db.state['shop_breakdown_back:SP'] || {}).done);
     assert.equal(db.rows('shop_breakdown').length, 0);
+  } finally { f.restore(); }
+});
+
+test('the run-log clean-up runs once per UTC day after 03:00, at whatever minute the ticks fall, and again only if it failed', async () => {
+  const db = new FakeDb(), f = services();
+  let broken = true, pruned = 0;
+  db.pruneRuns = async () => { if (broken) throw new Error('Supabase prune_runs 500'); pruned++; };
+  const ran = async (at: string) => (await runTick(db as any, env, Date.parse(at))).filter(r => r.job === 'prune_runs').map(r => r.ok);
+  try {
+    assert.deepEqual(await ran('2026-11-21T05:16:00Z'), [false]);
+    broken = false;
+    assert.deepEqual(await ran('2026-11-21T05:46:00Z'), [true], 'a failed clean-up is not marked done');
+    assert.deepEqual(await ran('2026-11-21T06:16:00Z'), [], 'once a day');
+    assert.deepEqual(await ran('2026-11-22T02:46:00Z'), [], 'not before 03:00');
+    assert.deepEqual(await ran('2026-11-22T03:16:00Z'), [true]);
+    assert.equal(pruned, 2);
   } finally { f.restore(); }
 });
 

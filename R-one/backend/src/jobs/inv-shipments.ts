@@ -27,7 +27,7 @@
 import type { JobCtx, JobDef, Task } from '../lib/tasks.ts';
 import type { Brand } from '../lib/env.ts';
 import type { InventoryStore, ShipmentRow } from '../lib/inventory-store.ts';
-import { ThrottledError, type AmazonGateway } from '../lib/gateway.ts';
+import { isWait, type AmazonGateway } from '../lib/gateway.ts';
 import { marketplaceId } from '../lib/amazon.ts';
 import { withTimeout } from '../lib/with-timeout.ts';
 import { awdDetail, classicItems, listAwd, listClassic, type FetchEnv } from './inv-ship-fetch.ts';
@@ -148,7 +148,7 @@ export function makeInvShipmentsJob(d: InvShipmentsDeps): JobDef {
         }
       }
     } catch (e) {
-      if (e instanceof ThrottledError) throw e;       // "come back later": the queue retries the task
+      if (isWait(e)) throw e;                         // "come back later": the queue retries the task
       rep.error = msg(e);
     } finally {
       if (warnings.length) rep.warnings = warnings.slice(0, 20);
@@ -171,11 +171,11 @@ export function makeInvShipmentsJob(d: InvShipmentsDeps): JobDef {
         const gw = await ctx.gateway();
         const t0 = ctx.now(), deadline = t0 + budget;
         const reports: ShipBrandReport[] = [];
-        let throttled: ThrottledError | null = null;
+        let retryAfterMs = 0;
         for (const b of task?.brand ? [task.brand] : [...BRANDS]) {
           try { reports.push(await brandRun(b, mode, store, gw, ctx, deadline)); }
           catch (e) {
-            if (e instanceof ThrottledError) { throttled = throttled ?? e; reports.push({ brand: b, ms: 0, error: msg(e) }); }
+            if (isWait(e)) { retryAfterMs = Math.max(retryAfterMs, e.retryAfterMs); reports.push({ brand: b, ms: 0, error: msg(e) }); }
             else throw e;
           }
         }
@@ -184,8 +184,9 @@ export function makeInvShipmentsJob(d: InvShipmentsDeps): JobDef {
         d.log?.({ job: 'inv-shipments', ...facts });
         const failed = reports.filter(r => r.error || r.refused);
         if (failed.length) {
-          if (throttled && failed.every(r => r.error === msg(throttled))) throw throttled;
-          throw Object.assign(new Error(failed.map(r => `${r.brand}: ${r.error || 'refused to write: ' + r.refused}`).join(' · ').slice(0, 480)), { details: facts });
+          // one brand's real failure does not take the retry away from the other brand's "come back later"
+          throw Object.assign(new Error(failed.map(r => `${r.brand}: ${r.error || 'refused to write: ' + r.refused}`).join(' · ').slice(0, 480)),
+            { details: facts }, retryAfterMs > 0 ? { retryAfterMs } : {});
         }
         return { rows: written, details: facts };
       } finally { busy = false; }
