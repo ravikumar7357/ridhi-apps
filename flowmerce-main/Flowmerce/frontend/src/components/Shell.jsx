@@ -449,7 +449,7 @@ function GlobalSearch() {
         <span className="kbd" style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)' }}>/</span>
       </div>
       {open && q.trim().length >= 2 ? (<div className="search-results" role="listbox">
-          {hits.length ? hits.map((h, i) => (<a key={h.type + h.id} className={`search-hit ${i === active ? 'active' : ''}`} href={h.to} onClick={(e) => { e.preventDefault(); go(h.to); }} role="option" aria-selected={i === active}>
+          {hits.length ? hits.map((h, i) => (<a key={h.type + h.id} className={`search-hit ${i === active ? 'active' : ''}`} href={withBase(h.to)} onClick={(e) => { e.preventDefault(); go(h.to); }} role="option" aria-selected={i === active}>
               <Icon name={h.type === 'Article' ? 'blogs' : 'topics'}/>
               <span style={{ minWidth: 0, flex: 1 }}>
                 <span className="ellipsis strong" style={{ display: 'block' }}>{h.title}</span>
@@ -624,7 +624,7 @@ function TasksDrawer({ tasks, loading, onClose }) {
       {loading && !tasks.length ? <div style={{ padding: 18 }} className="muted">Loading…</div> : null}
       {!loading && !tasks.length ? (<div className="empty"><Icon name="checkCircle"/><h3>Nothing waiting on you</h3><p>Reviews, publish approvals, returned drafts and tagging for your role ({me.user.roleLabel}) will appear here.</p></div>) : null}
       <div className="alert-list">
-        {tasks.map((t, i) => (<a key={i} className="alert-item" href={t.link} onClick={(e) => { e.preventDefault(); onClose(); if (t.kind === 'tag') setBrand(t.brand); nav(t.link); }}>
+        {tasks.map((t, i) => (<a key={i} className="alert-item" href={withBase(t.link)} onClick={(e) => { e.preventDefault(); onClose(); if (t.kind === 'tag') setBrand(t.brand); nav(t.link); }}>
             <Icon name={t.kind === 'tag' ? 'sparkle' : t.kind === 'review' ? 'eye' : t.kind === 'authorize' ? 'shield' : t.kind === 'failed' ? 'alert' : t.kind === 'topic' ? 'topics' : 'edit'}/>
             <span style={{ minWidth: 0, flex: 1 }}>
               <span className="strong small" style={{ display: 'block' }}>{t.action}</span>
