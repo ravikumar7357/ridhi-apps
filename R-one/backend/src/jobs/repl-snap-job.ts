@@ -166,8 +166,8 @@ export function makeReplSnapJob(d: ReplSnapDeps): JobDef {
             const cb = cur[b] ?? null;
             if (d.mode === 'dry') {
               rep.stockFrom = d.dryStock?.origin(b);
-              /* Apps Script writes its snapshot a minute or two into the same tick, after this run began: read it again now, so that new is
-                 compared with new and not with the one of three hours ago. If that read fails, the one from the start stands. */
+              /* Apps Script has normally written its snapshot before this run (inv-times.ts), but on a slow round it comes while this one waits:
+                 read it again now, so that new is compared with new. If that read fails, the one from the start stands. */
               let live = cb, liveErr = curErr;
               try { live = (await within(d.current(), loadMs, 'the current snapshot'))[b] ?? null; liveErr = ''; } catch (e) { if (curErr) liveErr = String((e as Error)?.message || e).slice(0, 300); }
               rep.storedAt = live?.at;

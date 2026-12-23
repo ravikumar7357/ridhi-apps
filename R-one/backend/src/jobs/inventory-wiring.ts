@@ -2,7 +2,7 @@
  * standalone.ts calls wireInventoryPieces() once; everything that can be tested without a server is here.
  *
  *   job `repl-snap`    REPL_SNAP_JOB = off | dry | write   (anything else = off)   inputs: storeSnapshotInputs(store)
- *                      timer 'every 3 hours' (InvSync ended every scheduled inventory run, at 0,3,6 … 21 India time, with `repl`).
+ *                      timer: every 3 hours at a fixed India time, a minute after the stock run (inv-times.ts).
  *                      'write' puts the snapshot documents through the ONE document writer (lib/doc-sink.ts) with the
  *                      engine-inbox mirror for replshop / replshoprows that SbMirror.gs gave them; 'dry' gets no writer at all.
  *                      'write' is refused by the job itself until owner:fba-inventory is `backend` (repl-snap-job.ts).
@@ -30,6 +30,7 @@ import { replFeedProvider } from '../erp/reads/repl-feed.ts';
 import { makeReplSnapJob, replSnapMode, currentFromFeed, type ReplSnapMode } from './repl-snap-job.ts';
 import { makeOrderAuditsJob, auditsMode, COLLECTION as AUDITS_COLLECTION, type AuditsMode } from './order-audits.ts';
 import type { DryStock, StockOrigin } from './dry-stock.ts';
+import { SNAPSHOT_SCHEDULE } from './inv-times.ts';
 import { storeSnapshotInputs,storeCatalogSource } from './inventory-inputs.ts';
 import { storeAuditSources } from './inventory-caches.ts';
 import { makeSkuImagesRoute, makePictureLinksRoute } from '../routes/sku-pictures.ts';
@@ -40,7 +41,6 @@ export const REPL_COLLECTIONS = ['repl', 'replrows', 'replslim', 'replslimrows',
 export const REPL_MIRROR = { match: /^replshop(rows)?\//, screen: 'pricing api double write' } as const;
 /** The dataset whose owner switch decides when the two picture routes may answer. */
 export const PICTURES_DATASET: Dataset = 'catalog';
-export const REPL_TIMER_SCHEDULE = 'every 3 hours';
 
 export interface InventoryWiringDeps {
   env: Env;
@@ -119,7 +119,7 @@ export function wireInventoryPieces(d: InventoryWiringDeps): InventoryWiring {
         now: d.now, log: d.log,
       });
       // no brand = both, one after the other; the job itself refuses an overlapping run
-      d.timerList.push({ name: 'replsnap', schedule: REPL_TIMER_SCHEDULE, tasks: (): Task[] => [{ job: 'repl-snap' }] });
+      d.timerList.push({ name: 'replsnap', schedule: SNAPSHOT_SCHEDULE, tasks: (): Task[] => [{ job: 'repl-snap' }] });
       registered.push('repl-snap');
     }
 

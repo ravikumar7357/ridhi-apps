@@ -5,7 +5,8 @@ process.env.TZ = 'Asia/Kolkata';
 
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REPL_COLLECTIONS, REPL_TIMER_SCHEDULE, ownedBy, pictureRoutes, wireInventoryPieces, type InventoryWiringDeps } from '../src/jobs/inventory-wiring.ts';
+import { REPL_COLLECTIONS, ownedBy, pictureRoutes, wireInventoryPieces, type InventoryWiringDeps } from '../src/jobs/inventory-wiring.ts';
+import { SNAPSHOT_SCHEDULE } from '../src/jobs/inv-times.ts';
 import type { JobCtx, JobDef } from '../src/lib/tasks.ts';
 import type { TimerLike } from '../src/lib/local-queue.ts';
 import type { Route, Ctx } from '../src/lib/router.ts';
@@ -117,14 +118,13 @@ test('bad deps are refused at once', () => {
 
 /* ------------------------------------------------------------------ job repl-snap */
 
-test('REPL_SNAP_JOB=dry registers the job and an "every 3 hours" timer (a form the local queue runs); only the other job stays out', async () => {
+test('REPL_SNAP_JOB=dry registers the job and its timer, a minute after the stock run; only the other job stays out', async () => {
   const s = setup({ REPL_SNAP_JOB: 'dry' }, { store: await filledStore() });
   assert.deepEqual(s.w.registered, ['repl-snap']);
   assert.deepEqual(Object.keys(s.jobs), ['repl-snap']);
   assert.equal(s.jobs['repl-snap'].name, 'repl-snap');
   assert.equal(s.timerList.length, 1);
-  assert.deepEqual([s.timerList[0].name, s.timerList[0].schedule], ['replsnap', REPL_TIMER_SCHEDULE]);
-  assert.match(s.timerList[0].schedule, /^every \d+ hours$/);
+  assert.deepEqual([s.timerList[0].name, s.timerList[0].schedule], ['replsnap', SNAPSHOT_SCHEDULE]);
   assert.deepEqual(s.timerList[0].tasks(), [{ job: 'repl-snap' }]);
   assert.equal(s.core.built(), 0);                           // nothing is built until the job runs
 });

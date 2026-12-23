@@ -89,6 +89,7 @@ import { makeInvOrdersJob, invOrdersMode, histTasks, HIST_TIMER_SCHEDULE } from 
 import { makeInvShipmentsJob, invMode } from './jobs/inv-shipments.ts';
 import { makeInvCatalogJob, catMode } from './jobs/inv-catalog.ts';
 import { makeInvStockJob, invStockMode } from './jobs/inv-stock.ts';
+import { SHIPMENTS_SCHEDULE, STOCK_SCHEDULE } from './jobs/inv-times.ts';
 import { DryStock } from './jobs/dry-stock.ts';
 import { replSnapMode } from './jobs/repl-snap-job.ts';
 import { META_COLL, DAYS_COLL } from './jobs/shopify-cache-rules.ts';
@@ -322,7 +323,7 @@ if ((cacheJobMode !== 'off' || skuJobMode !== 'off') && !timersOff) {
 }
 /* THE INVENTORY JOBS (E9, from Pricing-API InvSync.gs, writing the `inventory` tables): each is OFF unless its switch is 'dry' or 'write'.
  * 'dry' reads Amazon, compares with what the tables hold and writes NOTHING; 'write' only with Umesh's yes. Each switched-on job brings
- * its own timer (as the InvSync schedule: orders 6 h, shipments and stock 3 h, catalogue every 24 h); a test server (TIMERS=off) runs none.
+ * its own timer (as the InvSync schedule: orders 6 h, shipments and stock 3 h at fixed India times (jobs/inv-times.ts), catalogue every 24 h); a test server (TIMERS=off) runs none.
  * The history load (inv-orders step 'hist') has a timer of its own (every 30 minutes, write mode only) that ends itself: a brand whose
  * history is loaded answers from its progress record without calling Amazon. Needs the `inventory` schema exposed. */
 const invModes = {
@@ -349,7 +350,7 @@ if (Object.values(invModes).some(m => m !== 'off') && !timersOff) {
   }
   if (invModes.shipments !== 'off') {
     jobs['inv-shipments'] = makeInvShipmentsJob({ mode: invModes.shipments, store, log });
-    timerList.push({ name: 'invshipments', schedule: 'every 3 hours', tasks: () => [{ job: 'inv-shipments' }] });
+    timerList.push({ name: 'invshipments', schedule: SHIPMENTS_SCHEDULE, tasks: () => [{ job: 'inv-shipments' }] });
   }
   if (invModes.catalog !== 'off') {
     jobs['inv-catalog'] = makeInvCatalogJob({ mode: invModes.catalog, store, log });
@@ -357,11 +358,11 @@ if (Object.values(invModes).some(m => m !== 'off') && !timersOff) {
   }
   if (invModes.stock !== 'off') {
     jobs['inv-stock'] = makeInvStockJob({ mode: invModes.stock, store, dryStock, log });
-    timerList.push({ name: 'invstock', schedule: 'every 3 hours', tasks: () => [{ job: 'inv-stock' }] });
+    timerList.push({ name: 'invstock', schedule: STOCK_SCHEDULE, tasks: () => [{ job: 'inv-stock' }] });
   }
   log({ msg: 'Inventory jobs on', ...invModes });
 }
-/* THE THREE READERS OF THE INVENTORY TABLES (jobs/inventory-wiring.ts): job repl-snap (REPL_SNAP_JOB, every 3 hours), job order-audits
+/* THE THREE READERS OF THE INVENTORY TABLES (jobs/inventory-wiring.ts): job repl-snap (REPL_SNAP_JOB, after the stock), job order-audits
  * (ORDER_AUDITS_JOB, no timer: Apps Script only ran it by hand) and the routes imgsku / piclinks (refused until owner:catalog is backend).
  * Each job is OFF unless its switch is 'dry' or 'write'; with all off no database client is built for them. */
 const invPieces = wireInventoryPieces({
@@ -375,7 +376,7 @@ const invPieces = wireInventoryPieces({
  * hand while the switch is off does nothing either.
  *
  * Both schedules must stay in the "every N minutes" form: the durable queue turns that into cron, and the in-memory
- * queue only understands that form and a plain daily "M H * * *" (local-queue.ts) and would skip any other cron. They coincide on the
+ * queue only understands that form, "M H * * *" and "M *\/N * * *" (local-queue.ts) and would skip any other cron. They coincide on the
  * hour, which is safe: every step catches its own errors, and the feeds run paces itself inside (feeds.ts, due()). */
 if (!timersOff && env('MIS_LIVE') === 'on') {
   timerList.push({ name: 'mislive', schedule: 'every 30 minutes', tasks: () => [{ job: 'mis-live' }] });
