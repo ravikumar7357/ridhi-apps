@@ -5,6 +5,8 @@
 # Supabase Storage before the app answers.
 # There is ONE container, so a deploy stops the old one (with up to 60 s for a last backup of the SEO database) and then starts
 # the new one: Flowmerce is unavailable for a few minutes. Do not deploy while someone is editing in SEO & Blog.
+# After a good deploy only two versions stay on the disk: this one and the one before it. Each is about 2 GB, and on 23 Dec 2026
+# 38 old ones had filled the disk. A clean-up that fails is reported, never undoes the deploy.
 set -euo pipefail
 [[ "${1:-}" =~ ^[a-zA-Z0-9._-]+$ ]] || { echo "bad tag"; exit 1; }
 cd /opt/flowmerce
@@ -12,10 +14,23 @@ cd /opt/flowmerce
 NEW="$1"
 OLD="$(cat .last_good 2>/dev/null || true)"
 CONTAINER=flowmerce
+REPO=ghcr.io/ravikumar7357/flowmerce
 WAIT_SECONDS=300
 
 is_healthy() {
   [ "$(docker inspect --format '{{.State.Health.Status}}' "$CONTAINER" 2>/dev/null)" = "healthy" ]
+}
+
+# Only Flowmerce's own versions, never another app's. Without -f, Docker itself refuses to remove one that is in use.
+remove_old_versions() {
+  local images image
+  images="$(docker image ls "$REPO" --format '{{.Repository}}:{{.Tag}}')" || return 1
+  for image in $images; do
+    case "$image" in
+      "$REPO:$NEW" | "$REPO:$OLD" | *"<none>") continue ;;
+    esac
+    docker image rm "$image" >/dev/null || echo "clean-up: could not remove $image"
+  done
 }
 
 export IMAGE_TAG="$NEW"
@@ -40,5 +55,9 @@ until is_healthy; do
 done
 
 echo "$NEW" > .last_good
-docker image prune -f
+# The same version again (a restart) says nothing about which one came before it, so nothing is removed then.
+if [ -n "$OLD" ] && [ "$OLD" != "$NEW" ]; then
+  remove_old_versions || echo "clean-up: the old versions could not be listed"
+fi
+docker image prune -f || echo "clean-up: unnamed images could not be removed"
 echo "deployed $NEW"
