@@ -76,9 +76,16 @@ later (`CRO_WARM_VIEWS=true`, `CRO_READ_WORKERS=8`).
 4. One run at a time: while a run waits for approval, a newer merge waits behind it without building (a third replaces the second). To get
    the newest change live, approve the waiting run and then the next one, or reject the waiting run so the newest one builds.
 
+## Disk space (since 23 Dec 2026)
+
+Each version takes about 2 GB. After a good deploy `deploy-flowmerce.sh` removes Flowmerce's older versions and keeps two: the running
+one and the one before it. A merge does not update the script on the Droplet; whenever it changes, copy it there and install it (sudo):
+`sudo install -o root -g root -m 755 <copied file> /opt/flowmerce/deploy-flowmerce.sh`. Check the space with `df -h /`.
+
 ## Going back
 
 - A bad deploy goes back by itself within 5 minutes. By hand: `ssh -i flowmerce_deploy deploy-flowmerce@<host> "<older-commit-sha>"`.
+- The version before the running one stays on the Droplet; an older one is downloaded again from GitHub.
 - The front door: `sudo cp -p /opt/edge/rone.conf.<time>.bak /opt/edge/conf.d/rone.conf`, then
   `sudo docker exec edge-nginx nginx -t && sudo docker exec edge-nginx nginx -s reload`.
 - Stop Flowmerce only: `cd /opt/flowmerce && sudo docker compose down` (R-one, RidhiHR360 and the ERP keep running; `/flowmerce` gives a 502).
