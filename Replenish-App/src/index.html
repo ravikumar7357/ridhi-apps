@@ -1765,7 +1765,9 @@
            "Master database" shows the table below exactly as before. -->
       <nav id="fmNav" class="fm-nav" aria-label="Master data pages"></nav>
       <div id="fmRoot" class="hide"></div>
-      <div class="card" style="padding:12px 14px">
+      <!-- THE NEW PAGE (Ravi, 23 Dec), drawn by masters/master-page.js when its switch is on; the card below then shows only its messages. -->
+      <div id="mdpTop" class="hide"></div>
+      <div id="ptmCard" class="card" style="padding:12px 14px">
         <div class="toolbar">
           <select id="ptmBrand" style="flex:0 0 130px"><option value="">All brands</option></select>
           <select id="ptmArt" style="flex:0 0 160px"><option value="">All articles</option></select>
@@ -1834,7 +1836,8 @@
         </div>
         <div id="ptmKpis" class="kpis" style="margin-top:10px"></div>
       </div>
-      <div class="card xlwrap" style="margin-top:12px"><table class="xl" id="ptmTable"></table></div>
+      <div id="mdpList" class="card mdp-tablecard hide"></div>
+      <div id="ptmTableCard" class="card xlwrap" style="margin-top:12px"><table class="xl" id="ptmTable"></table></div>
     </div>
 
     <div id="panePbase" class="hide">

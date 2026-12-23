@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 236 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 238 files of src/ joined into one page.
      The real, grouped source: Replenish-App/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, replenishment, masters, production, vendors, orders, shopify, flow, dashboard, people-pay, inventory, reports, shared, meera
@@ -2823,6 +2823,58 @@ html.mob .fgt-p-acts button,html.mob .fgt-views button{flex:1 1 calc(50% - 8px);
 .rg-t tr.rg-form td{background:var(--hover,#f1f5f9)}
 .rg-t tr.rg-form textarea{width:100%;min-height:54px;font:inherit}
 .rg-t tr.rg-form button{width:auto;padding:6px 14px}
+
+/* ---- Master Database page (masters/master-page.js, Ravi 23 Dec 2026) ---- */
+.mdp-on #ptmView{display:none}
+.mdp-list #ptmCard{padding:0!important;margin:0;background:none;border:0;box-shadow:none}
+.mdp-list #ptmCard>.toolbar,.mdp-list #ptmKpis,.mdp-list #ptmTableCard{display:none!important}
+.mdp-bar{padding:12px 14px}
+.mdp-bar #mdpQ{flex:1 1 240px;min-width:200px}
+.mdp-bar .toolbar>button,.mdp-menu>button{width:auto}
+.mdp-line{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:13px}
+.mdp-menu{position:relative;display:inline-block}
+.mdp-pop{position:absolute;left:0;top:calc(100% + 6px);z-index:40;width:min(300px,calc(100vw - 32px));max-height:70vh;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:12px;background:var(--card);border-radius:14px;box-shadow:var(--sh-3)}
+.mdp-pop button{width:auto;text-align:left}
+.mdp-field{display:flex;flex-direction:column;gap:4px;margin-bottom:6px;font-size:12.5px;font-weight:700;color:var(--muted)}
+.mdp-field select{font-weight:500;color:var(--ink)}
+.mdp-tick{display:flex;align-items:center;gap:8px;padding:4px 0;font-weight:500}
+.mdp-tick input{width:auto}.mdp-tick .muted{margin-inline-start:auto}
+.mdp-chips{display:inline-flex;gap:6px;flex-wrap:wrap}
+.mdp-chip{width:auto;height:28px;padding:0 10px;border-radius:999px;background:var(--brand-bg);color:var(--brand-ink);box-shadow:none;font-size:12.5px;font-weight:600}
+.mdp-small{width:auto;height:30px;padding:0 10px;font-size:12.5px}
+.mdp-tablecard{padding:0;margin-top:12px;overflow:hidden}
+.mdp-scroll{overflow:auto;max-height:max(420px,calc(100vh - 320px))}
+table.mdp-table{width:100%;min-width:1000px;border-collapse:separate;border-spacing:0}
+.mdp-table th,.mdp-table td{padding:9px 12px;text-align:left;vertical-align:middle;white-space:nowrap;border-bottom:1px solid var(--line);background:var(--card)}
+.mdp-table th{position:sticky;top:0;z-index:3;font-size:12.5px;font-weight:700;color:var(--muted);background:var(--soft)}
+.mdp-table tbody tr:hover td{background:var(--soft)}
+.mdp-short{color:var(--red,#b42318)}
+.mdp-table td.mdp-none{padding:32px 24px;color:var(--muted)}
+.mdp-sort,.mdp-open{all:unset;cursor:pointer;font-weight:700}
+.mdp-table button.mdp-sort:is(:hover,:focus,:active),.mdp-table button.mdp-open:is(:hover,:focus,:active){background:none;color:var(--brand-ink);box-shadow:none;transform:none;filter:none}
+.mdp-table button.mdp-open:hover{text-decoration:underline}
+.mdp-table button.mdp-sort:focus-visible,.mdp-table button.mdp-open:focus-visible{outline:2px solid var(--brand);outline-offset:3px;border-radius:4px}
+.mdp-table .mdp-pin1,.mdp-table .mdp-pin2,.mdp-table .mdp-pinE{position:sticky;z-index:2}
+.mdp-table .mdp-pin1{left:0;width:76px;min-width:76px}.mdp-table .mdp-pin2{left:76px;min-width:140px;box-shadow:6px 0 8px -6px rgba(20,24,31,.12)}.mdp-table .mdp-pinE{right:0;box-shadow:-6px 0 8px -6px rgba(20,24,31,.12)}
+.mdp-table th.mdp-pin1,.mdp-table th.mdp-pin2,.mdp-table th.mdp-pinE{z-index:4}
+.mdp-pager{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-top:1px solid var(--line)}.mdp-gap{flex:1}
+.mdp-unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.mdp-behind{visibility:hidden}.mdp-still{overflow:hidden}
+.mdp-bulk{position:fixed;inset:0;z-index:90;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;background:var(--card);color:var(--ink)}
+.mdp-bulk[open]{display:flex;flex-direction:column}
+.mdp-bulkhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line)}
+.mdp-bulkhead button{width:auto}#mdpBulkSay{flex:1 1 200px;color:var(--muted)}
+.mdp-key{font-size:12px;padding:3px 9px;border-radius:6px;color:#3b3200;background:#fff3b0}.mdp-key.mdp-wrong{background:#ffc9c9;color:#5c0f0f}
+.mdp-bulkbox{flex:1;min-height:0;position:relative}
+button[class*="univer-"]{box-shadow:none}
+.mdp-ask{width:min(460px,calc(100vw - 24px));max-height:calc(100vh - 40px);padding:20px;border:0;border-radius:var(--r-card);background:var(--card);color:var(--ink);box-shadow:var(--sh-3)}
+.mdp-ask[open]{display:flex;flex-direction:column}.mdp-askwide{width:min(860px,calc(100vw - 24px))}
+.mdp-ask::backdrop{background:rgba(15,23,42,.45)}.mdp-ask h3{margin:0 0 10px}.mdp-askbody{overflow:auto;min-height:0}
+.mdp-askfoot{display:flex;justify-content:flex-end;gap:8px;padding-top:14px}.mdp-askfoot button{width:auto}
+.mdp-wide{overflow-x:auto}.mdp-changes{width:100%;min-width:560px;border-collapse:collapse}
+.mdp-changes th,.mdp-changes td{padding:7px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+.mdp-problems{list-style:none;margin:0;padding:0}.mdp-problems li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
+@media (max-width:720px){.mdp-pop{position:fixed;left:12px;right:12px;top:auto;bottom:84px;width:auto;max-height:60vh;z-index:60}.mdp-table td.mdp-pin1,.mdp-table td.mdp-pinE{position:static;box-shadow:none}.mdp-table th.mdp-pin1,.mdp-table th.mdp-pinE{left:auto;right:auto}.mdp-table .mdp-pin2{left:0;min-width:120px}}
 /* ================= THE GUIDE CHARACTER (guide.js, 2026-10-21) =================
    Above everything, the scanner included (9999): the dim, the lit box, the arrow, Master ji and his bubble. */
 #gdRoot{position:fixed;inset:0;z-index:10050;pointer-events:none}
@@ -4797,7 +4849,9 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
            "Master database" shows the table below exactly as before. -->
       <nav id="fmNav" class="fm-nav" aria-label="Master data pages"></nav>
       <div id="fmRoot" class="hide"></div>
-      <div class="card" style="padding:12px 14px">
+      <!-- THE NEW PAGE (Ravi, 23 Dec), drawn by masters/master-page.js when its switch is on; the card below then shows only its messages. -->
+      <div id="mdpTop" class="hide"></div>
+      <div id="ptmCard" class="card" style="padding:12px 14px">
         <div class="toolbar">
           <select id="ptmBrand" style="flex:0 0 130px"><option value="">All brands</option></select>
           <select id="ptmArt" style="flex:0 0 160px"><option value="">All articles</option></select>
@@ -4866,7 +4920,8 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
         </div>
         <div id="ptmKpis" class="kpis" style="margin-top:10px"></div>
       </div>
-      <div class="card xlwrap" style="margin-top:12px"><table class="xl" id="ptmTable"></table></div>
+      <div id="mdpList" class="card mdp-tablecard hide"></div>
+      <div id="ptmTableCard" class="card xlwrap" style="margin-top:12px"><table class="xl" id="ptmTable"></table></div>
     </div>
 
     <div id="panePbase" class="hide">
@@ -6923,6 +6978,8 @@ onAuthStateChanged(auth, async user => {
         if (typeof plgSaveFlag === 'function') plgSaveFlag(!(d && d.printerLedger === false));
         /* ...and the FBA On the way strip (inventory/fba-onway.js), also from the next page load: true on, false off, missing = the default (on for the test website, off on live) (Ravi, 14 Dec). */
         if (typeof fboSaveFlag === 'function') fboSaveFlag(d && (d.fbaOnway === true || d.fbaOnway === 1 || d.fbaOnway === '1' || d.fbaOnway === 'on') ? '1' : d && (d.fbaOnway === false || d.fbaOnway === 0 || d.fbaOnway === '0' || d.fbaOnway === 'off') ? '0' : '');
+        /* ...and the new Master Database page (masters/master-page.js), also from the next page load: true on, false off, missing = the default (on for the test website, off on live) (Ravi, 23 Dec). */
+        if (typeof mdpSaveFlag === 'function') mdpSaveFlag(d && d.masterPage === true ? '1' : d && d.masterPage === false ? '0' : '');
         /* ...and the Photoshoot requests switch for everybody (inventory/fg-shoot-requests.js), also from the next page load: true on, false off, missing = the default (on for the test website, off on live) (Ravi, 14 Dec). */
         if (typeof shrSaveFlag === 'function') shrSaveFlag(d && (d.photoshootRequests === true || d.photoshootRequests === 1 || d.photoshootRequests === '1' || d.photoshootRequests === 'on') ? '1' : d && (d.photoshootRequests === false || d.photoshootRequests === 0 || d.photoshootRequests === '0' || d.photoshootRequests === 'off') ? '0' : '');
         if (typeof plcSaveFlag === 'function') plcSaveFlag(!(d && d.printerLedgerCard === false));   // on unless explicitly false (Ravi, 3 Dec)
@@ -18783,6 +18840,8 @@ function pmdbTools(view) {
 function renderPmdb() {
   /* The page in Ravi's format (fabric-master.js) sits above this table; it draws first, and hides the table unless asked for. */
   if (typeof fmRender === 'function') fmRender();
+  /* The new page (master-page.js) draws the SKU views itself when its switch is on; the table below is then not wanted. */
+  if (typeof mdpRender === 'function' && mdpRender()) return;
   if (PT.busy.mdb) { $('ptmMsg').className = 'muted'; $('ptmMsg').textContent = 'Reading the production database…'; ptEmpty('ptmTable', 'Loading…'); return; }
   if (PT.err.mdb) {
     $('ptmMsg').className = 'err'; $('ptmMsg').textContent = 'Could not read it: ' + PT.err.mdb;
@@ -28123,7 +28182,8 @@ async function mdbImgCacheSave() {
 
 /** The master tab's own list, handed to the shared filler. */
 function mdbImgFill(force) {
-  return ptImgFill((PT._pmdbRows || []).slice(0, PMDB_MAX).map(r => r.sku), force, ptIfTab('pmdb', renderPmdb));
+  const rows = (typeof mdpPictureRows === 'function' && mdpPictureRows()) || (PT._pmdbRows || []).slice(0, PMDB_MAX);
+  return ptImgFill(rows.map(r => r.sku), force, ptIfTab('pmdb', renderPmdb));
 }
 $('ptmImgs').onclick = () => mdbImgFill(true);
 
@@ -94844,6 +94904,691 @@ if ($('panePmdb') && $('panePmdb').addEventListener) {
     FM.q = e.target.value;
     clearTimeout(FM.qt); FM.qt = setTimeout(() => { const pos = e.target.selectionStart; fmRender(); const n = $('fmQ'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (er) { /* search inputs */ } } }, 200);
   });
+}
+/* ============================== FILE: src/app/masters/master-page.js ============================== */
+/* ================= MASTER DATABASE PAGE: ONE TOOLBAR, FILTERS IN WORDS, 50 SKUs A PAGE =================
+ * Ravi, 23 Dec 2026: the page tried out on the safe local copy, put on the dev branch. It is a new face on the Master database
+ * table (masters/master-database.js): the views along the top, one toolbar, the filters in use as chips, and a table whose
+ * headings, picture, SKU and Edit stay in view. A blank cell means the SKU has none of it (no zip, no filler).
+ * The old controls stay in the page, out of sight, and still hold the filters and do the work: New SKU, Edit, Import, Change SKU,
+ * ASIN and Export are the same as before, with the same checks and the same rights. The other views (fabric, cloth per piece,
+ * recipes, SKU codes) keep their own toolbar and table. Bulk edit is masters/master-page-bulk.js.
+ * SWITCH, the first that answers wins:
+ *   1 this PC       localStorage masterPage = '1' on, '0' off.
+ *   2 everybody     config/flags.masterPage: true on, false off; read once at sign-in (core/auth.js), used from the NEXT page load.
+ *   Neither: on for the test website, off on live. Off means the old screen, exactly as it was.
+ * WHEN SOMETHING GOES WRONG: this file only shows. A failed read is said in the table. The switch and the hidden columns fall back
+ * quietly (to the old screen, to the usual columns) with a console line. */
+const MDP_PAGE_SIZE = 50;
+const MDP_PICTURE_PX = 44;
+const MDP_TYPING_MS = 220;
+const MDP_FLAG_KEY = 'masterPageLast', MDP_HIDDEN_KEY = 'mdpHidden';
+const MDP_VIEW_NAMES = { master: 'All SKUs', custom: 'Custom SKUs', fabric: 'Fabric for printing', cons: 'Cloth per piece', recipe: 'Recipes', skucode: 'SKU codes' };
+const MDP_LIST_VIEWS = ['master', 'custom'];
+/* The old drop-down that holds each filter, its key in pmdbFilters(), and its name on this page. */
+const MDP_DROPS = [['ptmBrand', 'brand', 'Brand'], ['ptmArt', 'art', 'Category'], ['ptmSub', 'sub', 'Sub category'], ['ptmCol', 'col', 'Colour'],
+  ['ptmSz', 'sz', 'Size'], ['ptmCut', 'cut', 'Cutting'], ['ptmMaker', 'maker', 'Made by']];
+const MDP_TICKS = [
+  { id: 'zip', label: 'With zip', has: r => !!r.isZip },
+  { id: 'ruffle', label: 'With ruffle', has: r => !!r.isRuffle },
+  { id: 'ruffleGap', label: 'Ruffle, no metres', has: r => !!r.isRuffle && !ptRuffleOf(r) },
+  { id: 'piping', label: 'With piping', has: r => !!r.isPiping },
+  { id: 'filler', label: 'With filler', has: r => !!r.fillerFabricRequired },
+  { id: 'noAsin', label: 'No ASIN', has: r => mdpText(r.asin) === '' },
+];
+/* Each line of a menu presses the old button of that id, and is offered only when that button is. */
+const MDP_MENUS = {
+  Import: [['ptmTemplate', 'Template'], ['ptmTplShort', 'Short template'], ['ptmImport', 'Import from Excel'], ['bulk', 'Bulk edit'], ['ptmRename', 'Change SKU'],
+    ['ptmCustFix', 'Custom-order SKUs'], ['ptmLookalike', 'Fill from look-alikes']],
+  Amazon: [['ptmAsin', 'ASIN from Amazon'], ['ptmImgs', 'Refresh pictures']],
+};
+const MDP_PRINT_WORDS = { running: 'Running', cutpiece: 'Cut Piece' };
+const MDP_COLUMNS = [
+  { key: 'articleType', label: 'Category', text: r => mdpText(r.articleType) },
+  { key: 'subtype', label: 'Sub category', text: r => mdpText(r.subtype) },
+  { key: 'color', label: 'Colour / Design name', text: r => mdpText(r.color) },
+  { key: 'size', label: 'Size', text: r => mdpText(r.size) },
+  { key: 'fabric', label: 'Fabric', text: r => mdpText(r.fabric) },
+  { key: 'consumption', label: 'Consumption', text: r => { const metres = mdbM2Txt(r.consumption); return metres && metres + ' m'; } },
+  { key: 'accessories', label: 'Accessories', text: r => mdpAccessories(r).map(a => a.name + ' ' + a.detail).join(', '), html: r => mdpAccessories(r).map(a => `<div${a.isWrong ? ' class="mdp-short"' : ''}><b>${esc(a.name)}</b> ${esc(a.detail)}</div>`).join('') },
+  { key: 'packing', label: 'Packing', text: r => [r.packType, r.packMaterial].map(mdpText).filter(Boolean).join(' · ') },
+  { key: 'brand', label: 'Brand', text: r => mdpText(r.brand) },
+  { key: 'asin', label: 'ASIN', text: r => mdpText(r.asin) },
+  { key: 'packOf', label: 'Pack of', text: r => mdpText(r.packOf), isExtra: true },
+  { key: 'cutting', label: 'Cutting required', text: r => (r.cuttingRequired ? 'Yes' : ''), isExtra: true },
+  { key: 'manufacturer', label: 'Made by', text: r => mdpText(r.manufacturer) || 'Ridhi', isExtra: true },
+  { key: 'parentAsin', label: 'Parent ASIN', text: r => mdpText(r.parentAsin), isExtra: true },
+  { key: 'listingStatus', label: 'Listing status', text: r => mdpText(r.listingStatus), isExtra: true },
+  { key: 'printMode', label: 'Printing', text: r => MDP_PRINT_WORDS[r.printMode] || '', isExtra: true },
+  { key: 'embThreadNo', label: 'Embroidery thread no.', text: r => mdpText(r.embThreadNo), isExtra: true },
+];
+const MDP_USUALLY_HIDDEN = MDP_COLUMNS.filter(c => c.isExtra).map(c => c.key);
+const MDP = { page: 1, sort: { key: 'sku', isDown: false }, ticks: [], hidden: null, shown: [], isWired: false, typing: 0 };
+
+/* ---- the switch ---- */
+function mdpOn() {
+  try {
+    const own = localStorage.getItem('masterPage'), flag = localStorage.getItem(MDP_FLAG_KEY);
+    if (own === '1' || own === '0') return own === '1';
+    if (flag === '1' || flag === '0') return flag === '1';
+    return typeof window !== 'undefined' && !!window.__TEST_ERP && window.__TEST_ERP.mode !== 'live';
+  } catch (e) { console.warn('Master Database page: this browser blocks saved settings, so the old screen stays.', e); return false; }
+}
+/** Keep config/flags.masterPage for the next page load: '1' on, '0' off, '' not set (the default then decides). */
+function mdpSaveFlag(state) {
+  try { if (state) localStorage.setItem(MDP_FLAG_KEY, state); else localStorage.removeItem(MDP_FLAG_KEY); }
+  catch (e) { console.warn('Master Database page: the switch could not be kept for the next page load.', e); }
+}
+
+/* ---- what a row says ---- */
+function mdpText(value) { return String(value == null ? '' : value).trim(); }
+/** The zip, ruffle, piping and filler of a SKU as { name, detail, isWrong }; none of them means an empty list. */
+function mdpAccessories(r) {
+  const list = [];
+  if (r.isZip) list.push({ name: 'Zip', detail: mdbZipQty(r) + ' × ' + (mdpText(r.chainLength) || '?') + '"' });
+  if (r.isRuffle) list.push(mdpRuffle(r));
+  if (r.isPiping) list.push({ name: 'Piping', detail: [(mdbM2Txt(r.pipingMeters) || '?') + ' m dori', mdpText(r.pipingFabric)].filter(Boolean).join(' · ') });
+  else if (mdpText(r.pipingFabric)) list.push({ name: 'Piping fabric', detail: mdpText(r.pipingFabric) });
+  if (r.fillerFabricRequired) list.push({ name: 'Filler', detail: mdpText(r.standardFillingQty) || '?' });
+  return list;
+}
+/** The metres the cutting issue will use: the SKU's own, else its recipe's, and it says when it is the recipe's. */
+function mdpRuffle(r) {
+  const use = ptRuffleOf(r);
+  if (!use) return { name: 'Ruffle', detail: 'no metres on the SKU or its recipe', isWrong: true };
+  return { name: 'Ruffle', detail: mdbM2Txt(use.meters) + ' m · ' + use.fabric + (use.from === 'sku' ? '' : ' (' + use.from + ')') };
+}
+
+/* ---- which rows, in what order, on what page ---- */
+const mdpTicked = (rows, ticks) => rows.filter(r => MDP_TICKS.every(t => !ticks.includes(t.id) || t.has(r)));
+/** Blank cells go last whichever way it is sorted; size 9 comes before size 10. */
+function mdpSorted(rows, { key, isDown }) {
+  const text = key === 'sku' ? r => mdpText(r.sku) : MDP_COLUMNS.find(c => c.key === key).text;
+  return rows.map(row => ({ row, text: text(row) })).sort((a, b) => {
+    if (!a.text || !b.text) return (a.text ? 0 : 1) - (b.text ? 0 : 1);
+    return a.text.localeCompare(b.text, 'en', { numeric: true, sensitivity: 'base' }) * (isDown ? -1 : 1);
+  }).map(x => x.row);
+}
+function mdpPageOf(rows, wanted) {
+  const pages = Math.max(1, Math.ceil(rows.length / MDP_PAGE_SIZE)), page = Math.min(Math.max(1, wanted), pages);
+  return { page, pages, rows: rows.slice((page - 1) * MDP_PAGE_SIZE, page * MDP_PAGE_SIZE) };
+}
+/** The filters in use, in words: { id, label }. id is the old control to empty, or the tick to take off. */
+function mdpChipsOf(filters, ticks, wordsOf) {
+  const search = filters.q ? [{ id: 'ptmQ', label: 'Search: ' + filters.q }] : [];
+  const drops = MDP_DROPS.filter(([, key]) => filters[key]).map(([id, , name]) => ({ id, label: name + ': ' + wordsOf(id) }));
+  return search.concat(drops, MDP_TICKS.filter(t => ticks.includes(t.id)).map(t => ({ id: t.id, label: t.label })));
+}
+
+/* ---- drawing ---- */
+const mdpView = () => ($('ptmView') || {}).value || 'master';
+/** Draws this page and answers true when the old table is not wanted: the SKU views, with the switch on. */
+function mdpRender() {
+  if (!mdpOn()) return false;
+  mdpWireOnce();
+  const view = mdpView(), isList = MDP_LIST_VIEWS.includes(view);
+  $('panePmdb').classList.add('mdp-on');
+  $('panePmdb').classList.toggle('mdp-list', isList);
+  $('mdpTop').classList.remove('hide');
+  $('mdpBar').classList.toggle('hide', !isList);
+  $('mdpList').classList.toggle('hide', !isList);
+  $('mdpViews').innerHTML = Object.entries(MDP_VIEW_NAMES).map(([id, name]) => `<button type="button" data-mdpview="${id}" aria-current="${id === view ? 'page' : 'false'}">${esc(name)}</button>`).join('');
+  if (!isList) return false;
+  pmdbTools(view);
+  const { rows, wait, error } = mdpRowsOf(view);
+  if (wait || error) mdpDrawEmpty(wait || error, !!error); else mdpDrawRows(rows);
+  return true;
+}
+/** The rows of a view, or why there are none yet. */
+function mdpRowsOf(view) {
+  const isCustom = view === 'custom', isBusy = isCustom ? MDBX.busy : PT.busy.mdb, error = isCustom ? MDBX.err : PT.err.mdb;
+  if (isBusy) return { wait: isCustom ? 'Reading the custom SKUs…' : 'Reading the master database…' };
+  if (error) return { error: 'Could not read it: ' + error + ' Press Refresh to try again.' };
+  return { rows: (isCustom ? MDBX.custom : PT.mdb) || [] };
+}
+function mdpDrawEmpty(text, isError) {
+  PT._pmdbRows = []; MDP.shown = [];
+  $('ptmMsg').textContent = '';
+  $('mdpCount').textContent = '';
+  $('mdpChips').innerHTML = '';
+  $('mdpPager').innerHTML = '';
+  $('mdpTable').innerHTML = `<tbody><tr><td class="mdp-none${isError ? ' err' : ''}">${esc(text)}</td></tr></tbody>`;
+}
+function mdpDrawRows(all) {
+  const filters = pmdbFilters();
+  mdpFillDrops(all, filters);
+  const rows = mdpSorted(mdpTicked(pmdbApply(all, filters), MDP.ticks), MDP.sort), paged = mdpPageOf(rows, MDP.page);
+  PT._pmdbRows = rows;                      // Export takes every row that passes the filters, not just this page
+  MDP.page = paged.page; MDP.shown = paged.rows;
+  mdpDrawBar(filters, rows.length, all.length);
+  $('mdpTable').innerHTML = mdpHeadHtml() + '<tbody>' + (paged.rows.map(mdpRowHtml).join('') || mdpNoneHtml(all.length)) + '</tbody>';
+  $('mdpPager').innerHTML = mdpPagerHtml(paged, rows.length);
+  $('ptmMsg').className = 'muted';
+  $('ptmMsg').textContent = MDBIMG.msg || '';
+}
+function mdpFillDrops(all, filters) {
+  [['ptmBrand', 'brand', 'All brands', 'brand'], ['ptmArt', 'art', 'All articles', 'articleType'], ['ptmSub', 'sub', 'All subtypes', 'subtype'], ['ptmCol', 'col', 'All colors', 'color'],
+    ['ptmSz', 'sz', 'All sizes', 'size']].forEach(([id, skip, allLabel, field]) => ptFill(id, pmdbApply(all, filters, skip).map(r => r[field]), allLabel));
+}
+const mdpWordsOf = id => { const el = $(id), picked = el.options && el.options[el.selectedIndex]; return picked ? picked.textContent : el.value; };
+function mdpDrawBar(filters, shown, total) {
+  const chips = mdpChipsOf(filters, MDP.ticks, mdpWordsOf), filterCount = chips.filter(c => c.id !== 'ptmQ').length, hiddenCount = mdpHidden().length;
+  $('mdpFiltersBtn').textContent = 'Filters' + (filterCount ? ` (${filterCount})` : '');
+  $('mdpColumnsBtn').textContent = 'Columns' + (hiddenCount ? ` (${hiddenCount} hidden)` : '');
+  if (document.activeElement !== $('mdpQ')) $('mdpQ').value = $('ptmQ').value;
+  $('mdpNew').classList.toggle('hide', !mdbCanEdit());
+  $('mdpCount').textContent = `${nf(shown)} of ${nf(total)} SKUs`;
+  $('mdpChips').innerHTML = chips.map(c => `<button type="button" class="mdp-chip" data-mdpoff="${esc(c.id)}" aria-label="Remove filter ${esc(c.label)}">${esc(c.label)} <span aria-hidden="true">×</span></button>`).join('')
+    + (chips.length > 1 ? '<button type="button" class="ghost mdp-small" data-mdpclear>Clear all</button>' : '');
+}
+const mdpShownColumns = () => MDP_COLUMNS.filter(c => !mdpHidden().includes(c.key));
+function mdpHeadHtml() {
+  const order = key => (MDP.sort.key !== key ? 'none' : MDP.sort.isDown ? 'descending' : 'ascending');
+  const arrow = key => ({ none: '', ascending: ' ↑', descending: ' ↓' }[order(key)]);
+  const head = (key, label, cls) => `<th class="${cls}" aria-sort="${order(key)}"><button type="button" class="mdp-sort" data-mdpsort="${key}">${esc(label)}${arrow(key)}</button></th>`;
+  return '<thead><tr><th class="mdp-pin1">Picture</th>' + head('sku', 'SKU', 'mdp-pin2') + mdpShownColumns().map(c => head(c.key, c.label, '')).join('') + '<th class="mdp-pinE"><span class="mdp-unseen">Edit</span></th></tr></thead>';
+}
+function mdpRowHtml(r) {
+  const cells = mdpShownColumns().map(c => `<td>${c.html ? c.html(r) : esc(c.text(r))}</td>`).join('');
+  return `<tr><td class="mdp-pin1">${ptImgSpan(r.sku, MDP_PICTURE_PX)}</td><td class="mdp-pin2"><button type="button" class="mdp-open" data-mdpedit="${esc(r.sku)}">${esc(r.sku)}</button></td>${cells}`
+    + `<td class="mdp-pinE"><button type="button" class="ghost mdp-small" data-mdpedit="${esc(r.sku)}" aria-label="Edit ${esc(r.sku)}">Edit</button></td></tr>`;
+}
+function mdpNoneHtml(total) {
+  const say = total ? 'No SKU matches. <button type="button" class="ghost mdp-small" data-mdpclear>Clear search and filters</button>' : 'There are no SKUs here yet.';
+  return `<tr><td colspan="${mdpShownColumns().length + 3}" class="mdp-none">${say}</td></tr>`;
+}
+function mdpPagerHtml({ page, pages, rows }, total) {
+  const button = (to, label, name) => `<button type="button" class="ghost mdp-small" data-mdppage="${to}" aria-label="${name}"${to < 1 || to > pages || to === page ? ' disabled' : ''}>${label}</button>`;
+  const first = (page - 1) * MDP_PAGE_SIZE + 1, range = total ? `${nf(first)}–${nf(first + rows.length - 1)} of ${nf(total)}` : '';
+  return `<span class="muted">${range}</span><span class="mdp-gap"></span>` + button(1, '« First', 'First page') + button(page - 1, '‹ Previous', 'Previous page')
+    + `<span class="muted">Page ${nf(page)} of ${nf(pages)}</span>` + button(page + 1, 'Next ›', 'Next page') + button(pages, 'Last »', 'Last page');
+}
+/** The SKUs whose pictures are wanted: this page's, or nothing when the old table is the one on show. */
+const mdpPictureRows = () => (mdpOn() && MDP_LIST_VIEWS.includes(mdpView()) ? MDP.shown : null);
+
+/* ---- the columns kept hidden on this PC ---- */
+function mdpHidden() {
+  if (!MDP.hidden) MDP.hidden = mdpReadHidden();
+  return MDP.hidden;
+}
+function mdpReadHidden() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(MDP_HIDDEN_KEY) || 'null');
+    return Array.isArray(kept) ? kept.filter(key => MDP_COLUMNS.some(c => c.key === key)) : MDP_USUALLY_HIDDEN;
+  } catch (e) { console.warn('Master Database page: the kept columns could not be read, so the usual ones show.', e); return MDP_USUALLY_HIDDEN; }
+}
+function mdpHideColumns(keys) {
+  MDP.hidden = keys;
+  try { localStorage.setItem(MDP_HIDDEN_KEY, JSON.stringify(keys)); }
+  catch (e) { console.warn('Master Database page: the columns could not be kept for next time.', e); }
+}
+
+/* ---- the frame, drawn once, so the search box is never taken away while somebody types ---- */
+const mdpMenuHtml = (id, label) => `<span class="mdp-menu"><button type="button" class="ghost" id="${id}" data-mdpmenu="${label}" aria-expanded="false">${label}</button></span>`;
+function mdpWireOnce() {
+  if (MDP.isWired) return;
+  MDP.isWired = true;
+  $('mdpTop').innerHTML = `<nav id="mdpViews" class="fm-nav" aria-label="Master database views"></nav>
+    <div id="mdpBar" class="card mdp-bar"><div class="toolbar">
+      <input id="mdpQ" type="search" placeholder="Search SKU, colour, fabric, ASIN…" aria-label="Search the master database">
+      ${mdpMenuHtml('mdpFiltersBtn', 'Filters')}${mdpMenuHtml('mdpColumnsBtn', 'Columns')}${mdpMenuHtml('mdpImportBtn', 'Import')}${mdpMenuHtml('mdpAmazonBtn', 'Amazon')}
+      <button type="button" class="ghost" data-mdpdo="ptmExport">Download for Excel</button><button type="button" class="ghost" data-mdpdo="ptmGo">Refresh</button>
+      <button type="button" id="mdpNew" data-mdpdo="ptmNew">+ New SKU</button></div>
+      <div class="mdp-line"><span id="mdpCount" class="muted" role="status"></span><span id="mdpChips" class="mdp-chips"></span></div></div>`;
+  $('mdpList').innerHTML = '<div class="mdp-scroll"><table id="mdpTable" class="mdp-table"></table></div><div id="mdpPager" class="mdp-pager"></div>';
+  $('mdpQ').addEventListener('input', mdpSearchSoon);
+  for (const id of ['mdpTop', 'mdpList']) $(id).addEventListener('click', mdpClick);
+  $('mdpTop').addEventListener('change', mdpPicked);
+  document.addEventListener('click', e => { if (!e.target.closest('.mdp-menu')) mdpCloseMenus(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') mdpCloseMenus(); });
+}
+function mdpSearchSoon() {
+  clearTimeout(MDP.typing);
+  MDP.typing = setTimeout(() => { $('ptmQ').value = $('mdpQ').value; mdpShowFirstPage(); }, MDP_TYPING_MS);
+}
+const mdpShowFirstPage = () => mdpShowPage(1);
+function mdpShowPage(page) {
+  MDP.page = page;
+  renderPmdb();
+  $('mdpTable').parentElement.scrollTop = 0;
+  mdbImgFill(false);
+}
+/* What each marked button does, by the mark it carries. */
+const MDP_CLICKS = {
+  mdpview: mdpSwitchView,
+  mdpmenu: (name, button) => mdpToggleMenu(name, button),
+  mdpdo: id => { mdpCloseMenus(); if (id === 'bulk') mdpOpenBulk(); else $(id).click(); },
+  mdpoff: id => { mdpFilterOff(id); mdpShowFirstPage(); },
+  mdpclear: mdpClearFilters,
+  mdpusual: () => { mdpHideColumns(MDP_USUALLY_HIDDEN); renderPmdb(); mdpDrawMenu('Columns'); },
+  mdpsort: key => { MDP.sort = { key, isDown: MDP.sort.key === key && !MDP.sort.isDown }; mdpShowFirstPage(); },
+  mdppage: page => mdpShowPage(Number(page)),
+  mdpedit: sku => (mdpView() === 'custom' ? mdbEditCustom(sku) : mdbEdit(sku)),
+};
+function mdpClick(e) {
+  const mark = Object.keys(MDP_CLICKS).find(name => e.target.closest(`[data-${name}]`));
+  if (!mark) return;
+  const button = e.target.closest(`[data-${mark}]`);
+  MDP_CLICKS[mark](button.dataset[mark], button);
+}
+function mdpSwitchView(view) {
+  if (view === mdpView()) return;
+  MDP.page = 1; MDP.ticks = [];
+  mdpCloseMenus();
+  $('ptmView').value = view;
+  $('ptmView').dispatchEvent(new Event('change'));      // the old drop-down's own handler reads the custom SKUs when they are first asked for
+}
+function mdpFilterOff(id) {
+  if (MDP_TICKS.some(t => t.id === id)) MDP.ticks = MDP.ticks.filter(t => t !== id);
+  else $(id).value = '';
+  if (id === 'ptmQ') $('mdpQ').value = '';
+}
+function mdpClearFilters() {
+  MDP_DROPS.map(([id]) => id).concat('ptmQ', MDP.ticks).forEach(mdpFilterOff);
+  mdpShowFirstPage();
+  mdpCloseMenus();
+}
+
+/* ---- the drop-down panels ---- */
+function mdpCloseMenus() {
+  document.querySelectorAll('.mdp-pop').forEach(pop => pop.remove());
+  document.querySelectorAll('[data-mdpmenu]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+}
+function mdpToggleMenu(name, button) {
+  const isOpen = button.getAttribute('aria-expanded') === 'true';
+  mdpCloseMenus();
+  if (isOpen) return;
+  button.setAttribute('aria-expanded', 'true');
+  button.insertAdjacentHTML('afterend', `<div class="mdp-pop" data-mdppop="${name}" role="group" aria-label="${name}"></div>`);
+  mdpDrawMenu(name);
+}
+function mdpDrawMenu(name) {
+  const pop = document.querySelector(`[data-mdppop="${name}"]`);
+  if (pop) pop.innerHTML = name === 'Filters' ? mdpFiltersHtml() : name === 'Columns' ? mdpColumnsHtml() : mdpActionsHtml(name);
+}
+function mdpFiltersHtml() {
+  const drops = MDP_DROPS.map(([id, , name]) => `<label class="mdp-field">${esc(name)}<select data-mdpdrop="${id}">${$(id).innerHTML}</select></label>`).join('');
+  const rows = mdpRowsOf(mdpView()).rows || [];
+  const ticks = MDP_TICKS.map(t => `<label class="mdp-tick"><input type="checkbox" data-mdptick="${t.id}"${MDP.ticks.includes(t.id) ? ' checked' : ''}> ${esc(t.label)} <span class="muted">${nf(rows.filter(t.has).length)}</span></label>`).join('');
+  setTimeout(mdpShowPicks);                 // the copied lists do not carry what is picked, so it is set once they are drawn
+  return drops + ticks + '<button type="button" class="ghost mdp-small" data-mdpclear>Clear all</button>';
+}
+const mdpShowPicks = () => document.querySelectorAll('[data-mdpdrop]').forEach(el => { el.value = $(el.dataset.mdpdrop).value; });
+function mdpColumnsHtml() {
+  return MDP_COLUMNS.map(c => `<label class="mdp-tick"><input type="checkbox" data-mdpcolumn="${c.key}"${mdpHidden().includes(c.key) ? '' : ' checked'}> ${esc(c.label)}</label>`).join('')
+    + '<button type="button" class="ghost mdp-small" data-mdpusual>Usual columns</button>';
+}
+const mdpIsOffered = id => (id === 'bulk' ? mdpView() === 'master' && mdbCanEdit() : !!$(id) && !$(id).classList.contains('hide'));
+const mdpActionsHtml = name => MDP_MENUS[name].filter(([id]) => mdpIsOffered(id)).map(([id, label]) => `<button type="button" class="ghost" data-mdpdo="${id}">${esc(label)}</button>`).join('');
+
+function mdpPicked(e) {
+  const { mdpdrop, mdptick, mdpcolumn } = e.target.dataset;
+  if (mdpdrop) $(mdpdrop).value = e.target.value;
+  if (mdptick) MDP.ticks = e.target.checked ? MDP.ticks.concat(mdptick) : MDP.ticks.filter(t => t !== mdptick);
+  if (mdpcolumn) { mdpHideColumns(e.target.checked ? mdpHidden().filter(k => k !== mdpcolumn) : mdpHidden().concat(mdpcolumn)); return renderPmdb(); }
+  mdpShowFirstPage();
+  mdpDrawMenu('Filters');
+  const same = document.querySelector(mdpdrop ? `[data-mdpdrop="${mdpdrop}"]` : `[data-mdptick="${mdptick}"]`);
+  if (same) same.focus();                   // the panel was drawn again: the keyboard stays where it was
+}
+/* ============================== FILE: src/app/masters/master-page-bulk.js ============================== */
+/* ================= MASTER DATABASE PAGE: BULK EDIT =================
+ * Import > Bulk edit (Ravi, 23 Dec 2026: "an excel sheet format where we can work on the master data", "check, then save all", "add new
+ * skus"): the whole master as an Excel-like sheet, one review, one save. The sheet itself is Univer's free edition, built outside this
+ * repo (bulk-edit-sheet) into public/vendor/bulk-edit-sheet; it is about 12 MB, so it is loaded only when Bulk edit is opened.
+ * A change is checked by the SKU form's own rules (mdbValidate) and written as the form would write it (mdbRecord), but ONLY the fields that
+ * really change are saved, so somebody else's work on the same SKU is not written over. A new SKU takes its recipe, as in the form.
+ * WHEN SOMETHING GOES WRONG: loud, always. One wrong cell stops the whole save. Just before saving the master is read afresh: a SKU
+ * somebody else changed or deleted meanwhile stops the save and is named. A save that breaks off says how many SKUs were saved, and
+ * pressing Save again carries on: a new SKU keeps its record id, so it is never added twice.
+ * WAY BACK: a "was and now" file downloads before the first change is written, and each save is in the change history. */
+const MDPB_SHEET_JS = '/vendor/bulk-edit-sheet/bulk-edit-sheet.js', MDPB_SHEET_CSS = '/vendor/bulk-edit-sheet/bulk-edit-sheet.css';
+const MDPB_LISTED = 200;                    // lines shown in the review; the counts above them cover everything
+const MDPB_NAMED = 5;                       // SKUs named in a message before it says "and N more"
+const MDPB_PATHS_PER_SAVE = 50;             // the change history keeps the first 50 paths of a save (core/history.js auditLog)
+const MDPB_SAVE_MS = 60000;
+const MDPB_COUNT_MS = 500;                  // the running count waits until typing stops
+const MDPB = { sheet: null, plan: null, rows: [], notes: [], keys: new Map(), timer: 0, code: null, behind: [] };
+
+/* ---- the columns of the sheet: every box of the SKU form ---- */
+const MDPB_YES_NO = ['Yes', 'No'];
+/* parent: the box that must be Yes for this one to be kept (mdbRecord drops a zip size when Zip is No). */
+const MDPB_COLUMNS = [
+  { key: 'sku', label: 'SKU', kind: 'text', isCode: true, width: 170 },
+  { key: 'articleType', label: 'Category', kind: 'text' }, { key: 'subtype', label: 'Sub category', kind: 'text', width: 180 },
+  { key: 'color', label: 'Colour / Design name', kind: 'text', width: 170 }, { key: 'size', label: 'Size', kind: 'text', width: 90 },
+  { key: 'brand', label: 'Brand', kind: 'text', width: 90 }, { key: 'fabric', label: 'Fabric', kind: 'cloth' },
+  { key: 'consumption', label: 'Consumption (m)', kind: 'number' }, { key: 'packOf', label: 'Pack of', kind: 'text', width: 90 },
+  { key: 'cuttingRequired', label: 'Cutting required', kind: 'choice', choices: MDPB_YES_NO, isNeeded: true },
+  { key: 'isZip', label: 'Zip', kind: 'yesno', width: 80 }, { key: 'chainLength', label: 'Zip size (in)', kind: 'number', parent: 'Zip' },
+  { key: 'zipQty', label: 'Zips per piece', kind: 'number', parent: 'Zip' },
+  { key: 'isRuffle', label: 'Ruffle', kind: 'yesno', width: 80 }, { key: 'ruffleMeters', label: 'Ruffle metres', kind: 'number', parent: 'Ruffle' },
+  { key: 'ruffleFabric', label: 'Ruffle fabric', kind: 'cloth', parent: 'Ruffle' },
+  { key: 'isPiping', label: 'Piping dori', kind: 'yesno', width: 100 }, { key: 'pipingMeters', label: 'Piping dori metres', kind: 'number', parent: 'Piping dori' },
+  { key: 'pipingFabric', label: 'Piping fabric', kind: 'cloth' },
+  { key: 'fillerFabricRequired', label: 'Filler', kind: 'yesno', width: 80 }, { key: 'standardFillingQty', label: 'Filling qty', kind: 'number', parent: 'Filler' },
+  { key: 'packType', label: 'Packing', kind: 'choice', choices: ['Polythene', 'Box'] }, { key: 'packMaterial', label: 'Polythene / box used', kind: 'text', width: 170 },
+  { key: 'manufacturer', label: 'Made by', kind: 'text' }, { key: 'asin', label: 'ASIN', kind: 'text' }, { key: 'parentAsin', label: 'Parent ASIN', kind: 'text' },
+  { key: 'listingStatus', label: 'Listing status', kind: 'choice', choices: MDB_LISTING.filter(Boolean) },
+  { key: 'inventoryValuationPrice', label: 'Valuation price', kind: 'number' },
+  { key: 'printMode', label: 'Printing', kind: 'choice', choices: Object.values(MDP_PRINT_WORDS) },
+  { key: 'embThreadNo', label: 'Embroidery thread no.', kind: 'text' }, { key: 'imageUrl', label: 'Image link', kind: 'text', width: 220 },
+];
+/** Cloth is picked from the Fabric Type master, as in the form; with that list not read, nothing could be picked, so it is typed. */
+function mdpbSheetColumns() {
+  const cloths = cutFabrics().map(String), cloth = cloths.length ? { kind: 'choice', choices: cloths } : { kind: 'text' };
+  return MDPB_COLUMNS.map(column => Object.assign({ width: 130 }, column, column.kind === 'cloth' ? cloth : {}));
+}
+
+/** A record in the sheet's words: Yes or blank, and Cutting required always Yes or No. */
+function mdpbCells(rec) {
+  return Object.fromEntries(MDPB_COLUMNS.map(({ key, kind }) => [key, mdpbWord(rec[key], key, kind)]));
+}
+function mdpbWord(value, key, kind) {
+  if (key === 'cuttingRequired') return value ? 'Yes' : 'No';
+  if (key === 'printMode') return MDP_PRINT_WORDS[value] || '';
+  return kind === 'yesno' ? (value ? 'Yes' : '') : mdpText(value);
+}
+const mdpbRecordOf = row => mdbRecord(mdbFormOf(row), row.isCustom === true);
+function mdpbTables(rows) {
+  const columns = mdpbSheetColumns();
+  return [
+    { id: 'skus', name: 'SKUs', columns, rows: rows.map(row => ({ code: row.sku, cells: Object.assign(mdpbCells(mdpbRecordOf(row)), { sku: row.sku }) })) },
+    { id: 'new', name: 'New SKUs', isNew: true, columns: columns.map(c => Object.assign({}, c, { isNeeded: false })), rows: [] },
+  ];
+}
+
+/* ---- from what was typed to what would be saved ---- */
+/** The sheet's changes as the SKU form would hold them. */
+function mdpbForm(changes) {
+  const kindOf = new Map(MDPB_COLUMNS.map(c => [c.key, c.kind]));
+  return Object.fromEntries(changes.map(({ key, after }) => [key, kindOf.get(key) === 'yesno' ? (after === 'Yes' ? 'yes' : 'no') : key === 'cuttingRequired' ? after.toLowerCase() : after]));
+}
+/** The whole save, worked out before anything is written: { problems, edits, added }. Nothing here writes. */
+function mdpbPlan(review, rows) {
+  const byCode = new Map(rows.map(row => [row.sku, row])), changesOf = new Map();
+  review.changes.forEach(change => changesOf.set(change.code, (changesOf.get(change.code) || []).concat(change)));
+  const edits = [...changesOf].map(([code, changes]) => mdpbEditPlan(byCode.get(code), changes)), added = review.added.map(mdpbNewPlan);
+  return { problems: review.problems.concat(edits.flatMap(e => e.problems), added.flatMap(a => a.problems)), added, edits: edits.filter(e => Object.keys(e.fields).length) };
+}
+function mdpbEditPlan(row, changes) {
+  const oldForm = mdbFormOf(row), form = Object.assign({}, oldForm, mdpbForm(changes));
+  const was = mdpbRecordOf(row), now = mdbRecord(form, row.isCustom === true);
+  const refusal = mdbValidate(form, row.sku), isOldFault = refusal === mdbValidate(oldForm, row.sku);     // an old gap does not block work on the SKU's other boxes
+  const fields = Object.fromEntries(Object.keys(now).filter(key => key !== 'sku' && !mdpbIsSame(was[key], now[key])).map(key => [key, now[key]]));
+  return { row, code: row.sku, fields, lines: mdpbLines(was, now), problems: mdpbProblems(row.sku, isOldFault ? '' : refusal, changes, now) };
+}
+function mdpbNewPlan({ code, changes }) {
+  const form = Object.assign({ sku: code }, mdpbForm(changes)), typed = mdbRecord(form, false), filled = recipeFill(typed);
+  return { code: typed.sku, rec: filled.rec, lines: mdpbFilledLines(filled.rec), recipeLabels: mdpbLabels(filled.from),
+    problems: mdpbProblems(code, mdbValidate(form, ''), changes, typed) };
+}
+const mdpbIsSame = (a, b) => JSON.stringify(a == null || a === '' ? null : a) === JSON.stringify(b == null || b === '' ? null : b);
+const mdpbLabels = keys => MDPB_COLUMNS.filter(c => keys.includes(c.key)).map(c => c.label);
+/** What the review lists: every box that ends up different, those that follow from another (Zip No empties its size) too. */
+function mdpbLines(was, now) {
+  const before = mdpbCells(was), after = mdpbCells(now);
+  return MDPB_COLUMNS.filter(c => !c.isCode && before[c.key] !== after[c.key]).map(c => ({ key: c.key, label: c.label, before: before[c.key], after: after[c.key] }));
+}
+function mdpbFilledLines(rec) {
+  const cells = mdpbCells(rec);
+  return MDPB_COLUMNS.filter(c => !c.isCode && cells[c.key]).map(c => ({ key: c.key, label: c.label, before: '', after: cells[c.key] }));
+}
+function mdpbProblems(code, refusal, changes, rec) {
+  const cells = mdpbCells(rec), columns = new Map(MDPB_COLUMNS.map(c => [c.key, c]));
+  const lost = changes.filter(({ key, after }) => after !== '' && (key === 'cuttingRequired' ? cells[key] !== after : cells[key] === ''));
+  return (refusal ? [refusal] : lost.map(({ key, label }) => (key === 'cuttingRequired' ? 'Cutting required cannot be Yes: Made by says it is bought finished.' : `${label} would not be kept. Set ${columns.get(key).parent || label} to Yes first.`)))
+    .map(text => ({ say: code + ': ' + text }));
+}
+
+/* ---- saving ---- */
+/** What stops the save because the master moved on while the sheet was open, as sentences. fresh = the master as the database holds it now. */
+function mdpbClashes(plan, fresh) {
+  const codes = new Map(Object.entries(fresh).map(([key, rec]) => [obUC(rec && rec.sku), key]));
+  const edits = plan.edits.map(edit => mdpbEditClash(edit, fresh[edit.row._key])).filter(Boolean);
+  return edits.concat(plan.added.filter(a => codes.has(a.code) && codes.get(a.code) !== MDPB.keys.get(a.code)).map(a => a.code + ' was added by somebody else'));
+}
+function mdpbEditClash({ row, code, fields }, rec) {
+  if (!rec) return code + ' is not in the master any more';
+  const now = mdbYnFix(rec), moved = Object.keys(fields).filter(key => !mdpbIsSame(now[key], row[key]) && !mdpbIsSame(now[key], fields[key]));
+  return moved.length ? `${code}: ${mdpbLabels(moved).join(', ') || moved.join(', ')} was changed by somebody else` : '';
+}
+function mdpbKeyFor(code) {
+  if (!MDPB.keys.has(code)) MDPB.keys.set(code, 'mdb_' + Date.now() + '_' + crypto.randomUUID().slice(0, 8));
+  return MDPB.keys.get(code);
+}
+/** One entry per SKU: the paths to write, and the row the screen then shows. */
+function mdpbWrites(plan, now) {
+  const edits = plan.edits.map(({ row, fields }) => ({ paths: Object.fromEntries(Object.entries(fields).map(([key, value]) => ['pt_masterDB/' + row._key + '/' + key, value])), key: row._key, row: Object.assign({}, row, fields) }));
+  const added = plan.added.map(({ code, rec }) => {
+    const key = mdpbKeyFor(code), whole = Object.assign({}, rec, { addedAt: now });     // the day it is added starts its new-product shoot pieces (fg-photoshoot.js)
+    return { paths: { ['pt_masterDB/' + key]: whole }, key, row: Object.assign({ _key: key }, whole) };
+  });
+  return edits.concat(added);
+}
+/** Saves of up to 50 paths each, never splitting a SKU between two. */
+function mdpbBatches(writes) {
+  const batches = [];
+  let size = Infinity;
+  for (const write of writes) {
+    const count = Object.keys(write.paths).length;
+    if (size + count > MDPB_PATHS_PER_SAVE) { batches.push([]); size = 0; }
+    batches[batches.length - 1].push(write);
+    size += count;
+  }
+  return batches;
+}
+async function mdpbSaveAll(plan, onProgress) {
+  const clashes = mdpbClashes(plan, (await ptGetFresh('pt_masterDB')) || {});
+  if (clashes.length) throw new Error(`Nothing was saved. ${mdpbNamed(clashes)}. Close Bulk edit, press Refresh and do it again on the new figures.`);
+  mdpbDownloadWasAndNow(plan);
+  const writes = mdpbWrites(plan, new Date().toISOString());
+  let done = 0;
+  for (const batch of mdpbBatches(writes)) {
+    try { await ptPatch(Object.assign({}, ...batch.map(w => w.paths)), { timeoutMs: MDPB_SAVE_MS }); }
+    catch (e) { throw new Error(`Stopped after ${nf(done)} of ${nf(writes.length)} SKUs: ${e.message || e} Press Save again to carry on.`); }
+    mdpbPutInMaster(batch);
+    done += batch.length;
+    onProgress(done, writes.length);
+  }
+}
+function mdpbPutInMaster(batch) {
+  const saved = new Map(batch.map(w => [w.key, w.row])), have = PTG.mdb || [], known = new Set(have.map(row => row._key));
+  PTG.mdb = have.map(row => saved.get(row._key) || row).concat(batch.filter(w => !known.has(w.key)).map(w => w.row));
+  PT.mdb = PTG.mdb;                         // one array, two names, as ensurePmdb keeps them
+}
+function mdpbDownloadWasAndNow(plan) {
+  const lines = plan.edits.concat(plan.added).flatMap(({ code, lines: boxes, rec }) => boxes.map(b => [code, rec ? 'New SKU' : 'Changed', b.label, b.before, b.after]));
+  ptDownload('bulk-edit-was-and-now', [['SKU', 'What', 'Column', 'Was', 'Now']].concat(lines).map(line => line.map(csvCell).join(',')));
+}
+const mdpbNamed = list => list.slice(0, MDPB_NAMED).join('; ') + (list.length > MDPB_NAMED ? `; and ${nf(list.length - MDPB_NAMED)} more` : '');
+const mdpbCount = (n, one) => nf(n) + ' ' + one + (n === 1 ? '' : 's');
+const mdpbSavingText = plan => [plan.added.length && mdpbCount(plan.added.length, 'new SKU'),
+  plan.edits.length && mdpbCount(plan.edits.reduce((n, e) => n + e.lines.length, 0), 'change') + ' in ' + mdpbCount(plan.edits.length, 'SKU')].filter(Boolean).join(' and ');
+
+/* ---- the window ---- */
+const MDPB_WINDOW = `
+<dialog id="mdpBulk" class="mdp-bulk" aria-labelledby="mdpBulkTitle">
+  <div class="mdp-bulkhead"><b id="mdpBulkTitle">Bulk edit</b><span class="mdp-key">Changed</span><span class="mdp-key mdp-wrong">Wrong</span><span id="mdpBulkSay" role="status"></span>
+    <button id="mdpBulkNew" type="button" class="ghost">+ Add new SKUs</button><button id="mdpBulkClose" type="button" class="ghost">Close</button><button id="mdpBulkReview" type="button">Review and save</button></div>
+  <div id="mdpBulkBox" class="mdp-bulkbox"></div>
+</dialog>
+<dialog id="mdpReview" class="mdp-ask mdp-askwide" aria-labelledby="mdpReviewTitle"><h3 id="mdpReviewTitle">Check before saving</h3><div id="mdpReviewBody" class="mdp-askbody"></div>
+  <p id="mdpReviewMsg" role="status"></p><div class="mdp-askfoot"><button id="mdpReviewBack" type="button" class="ghost">Back to the sheet</button><button id="mdpReviewSave" type="button">Save</button></div></dialog>
+<dialog id="mdpLeave" class="mdp-ask" aria-labelledby="mdpLeaveTitle"><h3 id="mdpLeaveTitle">Close without saving?</h3><p id="mdpLeaveText"></p>
+  <div class="mdp-askfoot"><button id="mdpLeaveStay" type="button" class="ghost">Keep editing</button><button id="mdpLeaveGo" type="button">Throw changes away</button></div></dialog>`;
+const MDPB_WINDOW_IDS = ['mdpBulk', 'mdpReview', 'mdpLeave'];
+function mdpbDrawWindowOnce() {
+  if ($('mdpBulk')) return;
+  document.body.insertAdjacentHTML('beforeend', MDPB_WINDOW);
+  $('mdpBulkReview').onclick = mdpbShowReview;
+  $('mdpBulkNew').onclick = mdpbAddNewSkus;
+  $('mdpBulkClose').onclick = mdpbAskClose;
+  $('mdpReviewBack').onclick = () => mdpbBackToSheet('mdpReview');
+  $('mdpReviewSave').onclick = mdpbSave;
+  $('mdpReviewBody').onclick = e => { const b = e.target.closest('[data-mdpgoto]'); if (b) mdpbShowCell(MDPB.plan.problems[Number(b.dataset.mdpgoto)]); };
+  $('mdpLeaveStay').onclick = () => mdpbBackToSheet('mdpLeave');
+  $('mdpLeaveGo').onclick = () => { $('mdpLeave').close(); mdpbClose(); };
+  for (const id of ['mdpReview', 'mdpLeave']) $(id).addEventListener('cancel', e => { e.preventDefault(); if (!$('mdpReviewBack').disabled) mdpbBackToSheet(id); });     // Esc; not while saving
+}
+/** The page behind is put away, Meera's button with it. The window is not a modal dialog on purpose: the sheet draws its own menus beside
+ *  it, and a modal would hide them. */
+function mdpbShowWindow() {
+  MDPB.behind = [...document.body.children].filter(el => !MDPB_WINDOW_IDS.includes(el.id) && !el.inert);
+  MDPB.behind.forEach(el => { el.inert = true; el.classList.add('mdp-behind'); });
+  document.documentElement.classList.add('mdp-still');
+  $('mdpBulk').open = true;
+  window.addEventListener('beforeunload', mdpbWarnBeforeLeaving);
+}
+function mdpbClose() {
+  clearTimeout(MDPB.timer);
+  if (MDPB.sheet) MDPB.sheet.close();
+  Object.assign(MDPB, { sheet: null, plan: null, rows: [], notes: [], keys: new Map() });
+  $('mdpBulkBox').textContent = '';
+  $('mdpBulk').open = false;
+  window.removeEventListener('beforeunload', mdpbWarnBeforeLeaving);
+  document.documentElement.classList.remove('mdp-still');
+  MDPB.behind.forEach(el => { el.inert = false; el.classList.remove('mdp-behind'); });
+  MDPB.behind = [];
+}
+function mdpbWarnBeforeLeaving(event) {
+  if (MDPB.sheet && (window.BulkEditSheet.hasTyped(MDPB.sheet.review()) || MDPB.sheet.isTyping())) event.preventDefault();
+}
+const mdpbSay = text => { $('mdpBulkSay').textContent = text; };
+const mdpbSetButtons = isOff => ['mdpBulkReview', 'mdpBulkNew', 'mdpBulkClose'].forEach(id => { $(id).disabled = isOff; });
+
+/** One download however often it is clicked, tried again after a failure. */
+function mdpbLoadSheet() {
+  if (!MDPB.code) MDPB.code = mdpbFetchSheet().catch(e => { MDPB.code = null; throw e; });
+  return MDPB.code;
+}
+/* Both files or nothing: without its styles the sheet opens as a heap of loose buttons. */
+async function mdpbFetchSheet() {
+  const files = [Object.assign(document.createElement('link'), { rel: 'stylesheet', href: MDPB_SHEET_CSS }), Object.assign(document.createElement('script'), { src: MDPB_SHEET_JS })];
+  const arrived = Promise.all(files.map(file => new Promise((done, failed) => { file.onload = done; file.onerror = () => failed(new Error('Bulk edit: ' + (file.src || file.href) + ' did not load')); })));
+  document.head.append(...files);
+  try { await arrived; } catch (e) { files.forEach(file => file.remove()); throw e; }
+}
+
+async function mdpOpenBulk() {
+  if (!mdbCanEdit()) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = MDB_NO_EDIT; return; }
+  mdpbDrawWindowOnce();
+  if ($('mdpBulk').open) return;
+  mdpbShowWindow();
+  mdpbSetButtons(true);
+  mdpbSay('Opening the sheet…');
+  try {
+    await mdpbLoadSheet();
+    mdpbOpenSheet();
+    mdpbSay(MDPB.notes.join(' ') || 'No changes yet.');
+  } catch (e) {
+    console.error('Bulk edit could not open.', e);
+    mdpbSay('The sheet could not open, and nothing was changed. Close this window and try again.');
+  }
+  mdpbSetButtons(false);
+  for (const id of ['mdpBulkReview', 'mdpBulkNew']) $(id).disabled = !MDPB.sheet;
+}
+function mdpbOpenSheet() {
+  MDPB.rows = (PT.mdb || []).map(row => Object.assign({}, row));      // as they were when the sheet opened: what somebody else changes later is seen against this
+  const { tables, notes } = window.BulkEditSheet.workableTables(mdpbTables(MDPB.rows));
+  MDPB.notes = notes;
+  MDPB.sheet = window.BulkEditSheet.openSheet({ container: 'mdpBulkBox', tables, onChange: mdpbRecountSoon,
+    onCodeEdit: () => mdpbSay('SKU codes are not typed over here. For a new SKU press Add new SKUs; to change a code, Import > Change SKU.') });
+  MDPB.sheet.takeKeyboard();
+}
+function mdpbRecountSoon() {
+  clearTimeout(MDPB.timer);
+  MDPB.timer = setTimeout(() => { if (MDPB.sheet) mdpbSay(window.BulkEditSheet.countText(MDPB.sheet.review())); }, MDPB_COUNT_MS);
+}
+function mdpbAddNewSkus() {
+  const { isThere } = MDPB.sheet.startNewSku();
+  MDPB.sheet.takeKeyboard();
+  mdpbSay(isThere ? 'One new SKU per row: SKU, Category, Sub category, Colour and Size are needed. The recipe fills what you leave blank.' : 'The New SKUs sheet was removed. Press Ctrl+Z until it is back.');
+}
+
+/* ---- the review, then the save ---- */
+async function mdpbShowReview() {
+  mdpbSetButtons(true);                     // Close too: leaving halfway through a check would open its review over the page
+  try {
+    mdpbSay('Checking…');
+    await MDPB.sheet.settle();
+    const review = MDPB.sheet.review();
+    MDPB.plan = Object.assign(mdpbPlan(review, MDPB.rows), { leftOut: review.leftOut });
+    mdpbSay(window.BulkEditSheet.countText(review));
+    mdpbDrawReview(MDPB.plan);
+  } catch (e) {
+    console.error('Bulk edit could not be checked.', e);
+    mdpbSay('The sheet could not be checked, so nothing was saved. Press Review and save again.');
+    MDPB.sheet.takeKeyboard();
+  }
+  mdpbSetButtons(false);
+}
+function mdpbDrawReview(plan) {
+  const saving = plan.problems.length ? '' : mdpbSavingText(plan);
+  $('mdpReviewBody').innerHTML = plan.problems.length ? mdpbProblemsHtml(plan.problems) : mdpbPlanHtml(plan, saving);
+  $('mdpReviewMsg').textContent = '';
+  $('mdpReviewSave').disabled = !saving;
+  $('mdpReviewSave').textContent = saving ? 'Save ' + saving : 'Save';
+  $('mdpReview').showModal();
+}
+const mdpbMoreHtml = (total, what) => (total > MDPB_LISTED ? `<p class="muted">Showing the first ${nf(MDPB_LISTED)} of ${mdpbCount(total, what)}.</p>` : '');
+function mdpbProblemsHtml(problems) {
+  const line = (p, i) => `<li><span>${esc(p.say)}</span>${p.tableId ? `<button type="button" class="ghost mdp-small" data-mdpgoto="${i}">Show the cell</button>` : ''}</li>`;
+  return `<p class="err">Fix ${mdpbCount(problems.length, 'thing')} first. Nothing is saved until every one is right.</p><ul class="mdp-problems">${problems.slice(0, MDPB_LISTED).map(line).join('')}</ul>` + mdpbMoreHtml(problems.length, 'problem');
+}
+function mdpbPlanHtml(plan, saving) {
+  const notes = MDPB.notes.concat(plan.leftOut).map(text => `<p class="muted">${esc(text)}</p>`).join('');
+  if (!saving) return '<p>Nothing has changed, so there is nothing to save.</p>' + notes;
+  return notes + (plan.added.length ? mdpbNewHtml(plan.added) : '') + (plan.edits.length ? mdpbEditsHtml(plan.edits) : '') + '<p class="muted">A file of what each box was and will be downloads when you save.</p>';
+}
+const mdpbTableHtml = (heads, rows) => `<div class="mdp-wide"><table class="mdp-changes"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(cells => `<tr>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+function mdpbNewHtml(added) {
+  const row = a => [esc(a.code), a.lines.map(l => esc(l.label + ': ' + l.after)).join(' · '), a.recipeLabels.length ? esc(a.recipeLabels.join(', ')) : '<span class="muted">nothing</span>'];
+  return `<p><b>${mdpbCount(added.length, 'new SKU')} will be added.</b></p>` + mdpbTableHtml(['New SKU', 'Will be saved', 'Taken from its recipe'], added.slice(0, MDPB_LISTED).map(row)) + mdpbMoreHtml(added.length, 'new SKU');
+}
+function mdpbEditsHtml(edits) {
+  const lines = edits.flatMap(e => e.lines.map(l => Object.assign({ code: e.code }, l))), cleared = lines.filter(l => l.after === '').length, blank = '<span class="muted">blank</span>';
+  return `<p><b>${mdpbCount(lines.length, 'change')} in ${mdpbCount(edits.length, 'SKU')}.</b> ${window.BulkEditSheet.changesByColumn(lines).map(c => esc(c.label) + ' ' + nf(c.count)).join(', ')}.</p>`
+    + (cleared ? `<p class="err">${mdpbCount(cleared, 'cell')} will become blank.</p>` : '')
+    + mdpbTableHtml(['SKU', 'Column', 'Now', 'Will be'], lines.slice(0, MDPB_LISTED).map(l => [esc(l.code), esc(l.label), esc(l.before) || blank, esc(l.after) || blank])) + mdpbMoreHtml(lines.length, 'change');
+}
+async function mdpbSave() {
+  const saving = mdpbSavingText(MDPB.plan), buttons = [$('mdpReviewSave'), $('mdpReviewBack')];
+  buttons.forEach(b => { b.disabled = true; });
+  $('mdpReviewMsg').className = 'muted';
+  $('mdpReviewMsg').textContent = 'Saving…';
+  try {
+    await mdpbSaveAll(MDPB.plan, (done, total) => { $('mdpReviewMsg').textContent = `Saved ${nf(done)} of ${nf(total)} SKUs…`; });
+    $('mdpReview').close();
+    mdpbClose();
+    renderPmdb();
+    $('ptmMsg').className = 'muted';
+    $('ptmMsg').textContent = `Bulk edit saved ${saving}.`;
+  } catch (e) {
+    console.error('Bulk edit was not fully saved.', e);
+    $('mdpReviewMsg').className = 'err';
+    $('mdpReviewMsg').textContent = e.message || String(e);
+    renderPmdb();                           // what was saved before it stopped shows behind the sheet
+  } finally { buttons.forEach(b => { b.disabled = false; }); }
+}
+function mdpbShowCell(problem) {
+  mdpbBackToSheet('mdpReview');
+  const { isFilterCleared } = MDPB.sheet.goTo(problem);
+  mdpbSay(problem.say + (isFilterCleared ? ' The filter was cleared to show it.' : ''));
+}
+function mdpbBackToSheet(windowId) {
+  $(windowId).close();
+  if (MDPB.sheet) MDPB.sheet.takeKeyboard();
+}
+async function mdpbAskClose() {
+  const sheet = MDPB.sheet;
+  if (!sheet) return mdpbClose();
+  await sheet.endTyping();
+  if (MDPB.sheet !== sheet) return;         // a second click on Close has already closed it
+  const review = sheet.review();
+  if (!window.BulkEditSheet.hasTyped(review)) return mdpbClose();
+  $('mdpLeaveText').textContent = 'Not saved yet: ' + window.BulkEditSheet.countText(review) + '. It will be thrown away, and the master stays as it is.';
+  $('mdpLeave').showModal();
 }
 
 /* ####################################################################################################

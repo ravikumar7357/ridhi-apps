@@ -196,6 +196,8 @@ orders/b2b-printer-stock.js
 orders/printer-stock-lines.js
 masters/cloth-per-piece.js
 masters/fabric-master.js
+masters/master-page.js
+masters/master-page-bulk.js
 reports/day-by-day-target.js
 shopify/shopify-copy.js
 shopify/shopify-orders.js
