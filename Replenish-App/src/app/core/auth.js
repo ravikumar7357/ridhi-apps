@@ -320,6 +320,8 @@ onAuthStateChanged(auth, async user => {
         if (typeof plgSaveFlag === 'function') plgSaveFlag(!(d && d.printerLedger === false));
         /* ...and the FBA On the way strip (inventory/fba-onway.js), also from the next page load: true on, false off, missing = the default (on for the test website, off on live) (Ravi, 14 Dec). */
         if (typeof fboSaveFlag === 'function') fboSaveFlag(d && (d.fbaOnway === true || d.fbaOnway === 1 || d.fbaOnway === '1' || d.fbaOnway === 'on') ? '1' : d && (d.fbaOnway === false || d.fbaOnway === 0 || d.fbaOnway === '0' || d.fbaOnway === 'off') ? '0' : '');
+        /* ...and the new Master Database page (masters/master-page.js), also from the next page load: true on, false off, missing = the default (on for the test website, off on live) (Ravi, 23 Dec). */
+        if (typeof mdpSaveFlag === 'function') mdpSaveFlag(d && d.masterPage === true ? '1' : d && d.masterPage === false ? '0' : '');
         /* ...and the Photoshoot requests switch for everybody (inventory/fg-shoot-requests.js), also from the next page load: true on, false off, missing = the default (on for the test website, off on live) (Ravi, 14 Dec). */
         if (typeof shrSaveFlag === 'function') shrSaveFlag(d && (d.photoshootRequests === true || d.photoshootRequests === 1 || d.photoshootRequests === '1' || d.photoshootRequests === 'on') ? '1' : d && (d.photoshootRequests === false || d.photoshootRequests === 0 || d.photoshootRequests === '0' || d.photoshootRequests === 'off') ? '0' : '');
         if (typeof plcSaveFlag === 'function') plcSaveFlag(!(d && d.printerLedgerCard === false));   // on unless explicitly false (Ravi, 3 Dec)

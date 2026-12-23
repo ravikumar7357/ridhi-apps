@@ -488,7 +488,8 @@ async function mdbImgCacheSave() {
 
 /** The master tab's own list, handed to the shared filler. */
 function mdbImgFill(force) {
-  return ptImgFill((PT._pmdbRows || []).slice(0, PMDB_MAX).map(r => r.sku), force, ptIfTab('pmdb', renderPmdb));
+  const rows = (typeof mdpPictureRows === 'function' && mdpPictureRows()) || (PT._pmdbRows || []).slice(0, PMDB_MAX);
+  return ptImgFill(rows.map(r => r.sku), force, ptIfTab('pmdb', renderPmdb));
 }
 $('ptmImgs').onclick = () => mdbImgFill(true);
 
