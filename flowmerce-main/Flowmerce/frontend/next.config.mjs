@@ -4,8 +4,8 @@ import { REDIRECTS } from './redirects.mjs';
 const API_ORIGIN = process.env.FLOWMERCE_API_ORIGIN || 'http://127.0.0.1:8787';
 
 // The sub-path the app is served under (for example "/flowmerce" on the shared Droplet address), or "" at the root.
-// Same variable the static GitHub Pages demo uses below. Next.js then serves every page, file and the /api forwarding
-// under it; the app's own hand-written addresses go through src/lib/base.js.
+// Next.js then serves every page, file and the /api forwarding under it; the app's own hand-written addresses go
+// through src/lib/base.js.
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
 /** @type {import('next').NextConfig} */
@@ -41,16 +41,4 @@ const nextConfig = {
   },
 };
 
-// GitHub Pages demo (FLOWMERCE_STATIC_EXPORT=1, set only by the CI deploy job): plain static files served under
-// /<repo>, demo data only. Rewrites, redirects and headers need a server, so they are left out of that build.
-const staticExport = process.env.FLOWMERCE_STATIC_EXPORT === '1';
-
-export default staticExport
-  ? {
-      reactStrictMode: true,
-      output: 'export',
-      basePath,
-      trailingSlash: true,
-      images: { unoptimized: true },
-    }
-  : nextConfig;
+export default nextConfig;

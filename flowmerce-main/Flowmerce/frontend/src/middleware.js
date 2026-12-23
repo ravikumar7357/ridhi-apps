@@ -19,8 +19,7 @@
  * And, while INSTAGRAM_GIFT_ADDRESS_LINK is on, a creator's private address link: the page /gift-address and its two
  * calls (lib/giftAddress.mjs), which this gate passes on itself: at most 4 KB, with the visitor's network address
  * for the limit on wrong tries. Switched off, those addresses are treated like any other.
- * The Python API listens only inside the container, so this gate is the one way in. Ignored by the static
- * GitHub Pages demo build.
+ * The Python API listens only inside the container, so this gate is the one way in.
  */
 import { NextResponse } from 'next/server';
 import { LEGACY_NAME_COOKIE, SESSION_COOKIE, createToken, verifyToken } from './lib/session.mjs';

@@ -4,7 +4,7 @@
  * On the shared Droplet address the app is reached at https://erp.ridhiblockprint.info/flowmerce, so it is built with
  * NEXT_PUBLIC_BASE_PATH=/flowmerce. Next.js adds the path to its own links, files and router calls. Everything the app
  * writes by hand (fetch calls, plain <a href>, form actions, redirects, cookie paths) must go through withBase().
- * Left unset (local, Render, GitHub Pages demo) it is "" and nothing changes.
+ * Left unset (local) it is "" and nothing changes.
  *
  * NEXT_PUBLIC_* values are fixed into the pages and the sign-in gate when the app is built, so changing it needs a new build.
  */
