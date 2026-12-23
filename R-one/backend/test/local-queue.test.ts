@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LocalQueue, dailyAt, everyMs, nextDaily, startTimers } from '../src/lib/local-queue.ts';
+import { LocalQueue, dueSoon, everyMs, nextOnClock, onClock, startTimers } from '../src/lib/local-queue.ts';
+import { toCron } from '../src/lib/pg-queue.ts';
+import { SHIPMENTS_SCHEDULE, SNAPSHOT_SCHEDULE, STOCK_SCHEDULE } from '../src/jobs/inv-times.ts';
 import type { Task, TaskResult } from '../src/lib/tasks.ts';
 
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r)); };
@@ -78,18 +80,68 @@ test('timers: each starts on its own interval, runs once at start when asked, an
   assert.match(JSON.stringify(lines[0]), /mondays/);
 });
 
-test('dailyAt reads a plain daily cron and nothing else', () => {
-  assert.equal(dailyAt('30 2 * * *'), 150 * 60_000);
-  assert.equal(dailyAt(' 0 0 * * * '), 0);
-  assert.equal(dailyAt('59 23 * * *'), 1439 * 60_000);
-  for (const s of ['60 2 * * *', '0 24 * * *', '*/10 * * * *', '0 */3 * * *', '30 2 * * 1', '30 2 1 * *', 'every 30 minutes', '']) assert.equal(dailyAt(s), null, s);
+const DAY = 86_400_000, HOUR = 3_600_000;
+
+test('onClock reads "once a day" and "every N hours at minute M", and nothing else', () => {
+  assert.deepEqual(onClock('30 2 * * *'), { at: 150 * 60_000, every: DAY });
+  assert.deepEqual(onClock(' 0 0 * * * '), { at: 0, every: DAY });
+  assert.deepEqual(onClock('59 23 * * *'), { at: 1439 * 60_000, every: DAY });
+  assert.deepEqual(onClock('20 */3 * * *'), { at: 20 * 60_000, every: 3 * HOUR });
+  assert.deepEqual(onClock('0 */24 * * *'), { at: 0, every: DAY });
+  for (const s of ['60 2 * * *', '0 24 * * *', '*/10 * * * *', '60 */3 * * *', '0 */0 * * *', '0 */5 * * *', '0 */48 * * *', '20 */3 * * 1', '30 2 * * 1', '30 2 1 * *', 'every 30 minutes', '']) assert.equal(onClock(s), null, s);
 });
 
-test('nextDaily counts in India time, and is always in the future', () => {
-  const at = dailyAt('30 2 * * *')!;                 // 02:30 India = 21:00 UTC the day before
-  assert.equal(nextDaily(at, Date.parse('2026-12-23T10:00:00Z')), Date.parse('2026-12-23T21:00:00Z'));
-  assert.equal(nextDaily(at, Date.parse('2026-12-23T20:59:59Z')), Date.parse('2026-12-23T21:00:00Z'));
-  assert.equal(nextDaily(at, Date.parse('2026-12-23T21:00:00Z')), Date.parse('2026-12-24T21:00:00Z'));
+test('nextOnClock counts in India time, and is always in the future', () => {
+  const next = (cron: string, now: string) => new Date(nextOnClock(onClock(cron)!, Date.parse(now))).toISOString().slice(0, 16);
+  // 02:30 India = 21:00 UTC the day before
+  assert.equal(next('30 2 * * *', '2026-12-23T10:00:00Z'), '2026-12-23T21:00');
+  assert.equal(next('30 2 * * *', '2026-12-23T20:59:59Z'), '2026-12-23T21:00');
+  assert.equal(next('30 2 * * *', '2026-12-23T21:00:00Z'), '2026-12-24T21:00');
+  // 0:20, 3:20 … 21:20 India = 18:50, 21:50 … 15:50 UTC
+  assert.equal(next('20 */3 * * *', '2026-12-23T07:33:02Z'), '2026-12-23T09:50');   // 13:03 India → 15:20
+  assert.equal(next('20 */3 * * *', '2026-12-23T09:50:00Z'), '2026-12-23T12:50');   // exactly on one → the next
+  assert.equal(next('20 */3 * * *', '2026-12-23T15:51:00Z'), '2026-12-23T18:50');   // 21:21 India → 00:20 the next day
+  assert.equal(next('20 */3 * * *', '2026-12-23T18:40:00Z'), '2026-12-23T18:50');   // 00:10 India, before the first of the day
+});
+
+test('the stock round runs at the same India times whenever the server started: shipments, stock, snapshot', () => {
+  const round = [SHIPMENTS_SCHEDULE, STOCK_SCHEDULE, SNAPSHOT_SCHEDULE];
+  for (const start of ['2026-12-23T07:33:02Z', '2026-12-23T08:59:00Z', '2026-12-23T06:55:00Z']) {
+    const at = round.map(s => new Date(nextOnClock(onClock(s)!, Date.parse(start))).toISOString().slice(11, 16));
+    assert.deepEqual(at, ['09:40', '09:50', '09:51'], start);                        // 15:10, 15:20, 15:21 India
+  }
+  for (const s of round) assert.equal(toCron(s), s);                                 // the durable queue takes them as they are
+});
+
+test('an "every N hours" cron runs at each of its times, and once after a long sleep', () => {
+  const w = { now: Date.parse('2026-12-23T07:33:00Z'), waits: [] as number[], n: 0, fn: () => {} };
+  const started = startTimers([{ name: 'invstock', schedule: '20 */3 * * *', tasks: () => [{ job: 'inv-stock' }] }], () => { w.n++; }, {
+    runAtStart: false, now: () => w.now, setOnce: (fn, ms) => { w.waits.push(ms); w.fn = fn; },
+  });
+  assert.deepEqual(started, ['invstock']);
+  assert.deepEqual(w.waits, [137 * 60_000]);
+  w.now = Date.parse('2026-12-23T09:50:00Z'); w.fn();
+  assert.deepEqual([w.n, w.waits[1]], [1, 3 * HOUR]);
+  w.now = Date.parse('2026-12-23T20:00:00Z'); w.fn();
+  assert.deepEqual([w.n, w.waits[2]], [2, 110 * 60_000]);
+});
+
+test('a start just before a fixed time leaves the run to that time; "every N" timers and far-off times still run at start', () => {
+  const at = (start: string) => {
+    const queued: string[] = [], lines: object[] = []; let fire = () => {};
+    let now = Date.parse(start);
+    startTimers([
+      { name: 'invstock', schedule: STOCK_SCHEDULE, tasks: () => [{ job: 'inv-stock' }] },
+      { name: 'heartbeat', schedule: 'every 30 minutes', tasks: () => [{ job: 'heartbeat' }] },
+    ], t => queued.push(t.job), { runAtStart: true, now: () => now, setOnce: fn => { fire = fn; }, setEvery: () => {}, log: l => lines.push(l) });
+    const first = [...queued];
+    now = Date.parse('2026-12-23T09:50:00Z'); fire();
+    return { first, all: queued.filter(j => j === 'inv-stock').length, lines: lines.length };
+  };
+  assert.deepEqual(at('2026-12-23T09:42:00Z'), { first: ['heartbeat'], all: 1, lines: 1 });               // 15:12 India: only the 15:20 run, and the log says so
+  assert.deepEqual(at('2026-12-23T07:33:00Z'), { first: ['inv-stock', 'heartbeat'], all: 2, lines: 0 });  // 13:03 India: now, and at 15:20
+  assert.equal(dueSoon(STOCK_SCHEDULE, Date.parse('2026-12-23T09:50:00Z')), false);                       // exactly on it: the next is 3 hours away
+  assert.equal(dueSoon('every 5 minutes', Date.parse('2026-12-23T09:49:00Z')), false);
 });
 
 /** a daily timer on a clock the test moves; fire() runs the waiting timeout */

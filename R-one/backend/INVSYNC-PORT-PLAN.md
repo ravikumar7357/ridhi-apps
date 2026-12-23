@@ -31,8 +31,8 @@ data is there. Bridging the old Google Sheets instead would be work thrown away,
 ## Built 12 Dec (all OFF by default; tests with fakes only, nothing live)
 - `src/lib/inventory-store.ts` (+ `sql/inventory_functions.sql` replace_orders, NOT applied) — the one access layer.
 - Jobs: `inv-orders` (ord, hist; INV_ORDERS_JOB), `inv-shipments` (INV_SHIPMENTS_JOB), `inv-catalog` (INV_CATALOG_JOB),
-  `inv-stock` (INV_STOCK_JOB); each off | dry | write. Wired in `standalone.ts` with their own timers (orders 6 h, shipments 3 h,
-  stock 3 h, catalogue every 24 h: not a cron, so a local run starts it too); `hist` has no timer (start by hand).
+  `inv-stock` (INV_STOCK_JOB); each off | dry | write. Wired in `standalone.ts` with their own timers (orders 6 h, catalogue 24 h,
+  both counted from the start of the server; shipments and stock every 3 h at fixed India times, `src/jobs/inv-times.ts`); `hist` every 30 minutes, write mode only.
 - Readers `src/jobs/inventory-inputs.ts` for repl-snap, order-audits, sku-pictures (wired 14 Dec, see below; they have nothing to read until the tables are filled).
 - Settings live in meta key `inv-settings` (air / sea / awd / cutoff, + safety / growth); first-seen dates in `inv-shipseen-<brand>`.
 - 14 Dec: `delete_shipments` (SQL in inventory_functions.sql, NOT applied) + `store.deleteShipments`: inv-shipments in write mode now
@@ -42,7 +42,7 @@ data is there. Bridging the old Google Sheets instead would be work thrown away,
 - 14 Dec: `src/routes/inventory-age.ts` (InventoryAge.gs: ?age=create / ?age=poll), registered in standalone.ts; answers "belongs to
   apps-script" until owner:inventory-age = backend.
 - 14 Dec WIRED in `standalone.ts` through `src/jobs/inventory-wiring.ts` (all OFF by default, tests with fakes only, nothing run live):
-  - job `repl-snap`, `REPL_SNAP_JOB` = off | dry | write (any other word = off); inputs `storeSnapshotInputs(store)`; timer `every 3 hours`
+  - job `repl-snap`, `REPL_SNAP_JOB` = off | dry | write (any other word = off); inputs `storeSnapshotInputs(store)`; timer in `src/jobs/inv-times.ts`
     (InvSync ended each scheduled inventory run, at 0, 3 … 21 India time, with `repl`). `write` uses the one writer (doc-sink) limited to
     the six snapshot collections, plus the engine-inbox mirror for replshop/replshoprows that SbMirror.gs gave them; `dry` gets no writer.
   - job `order-audits`, `ORDER_AUDITS_JOB` = off | dry | write; sources `storeAuditSources(store)` (orders + the `daily`/`weekly` caches);

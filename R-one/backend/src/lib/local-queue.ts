@@ -120,7 +120,7 @@ export class LocalQueue {
   }
 }
 
-/** "every 30 minutes" / "every 2 hours" → milliseconds. Anything else (cron) is null; see dailyAt. */
+/** "every 30 minutes" / "every 2 hours" → milliseconds, counted from the start of the server. Anything else (cron) is null; see onClock. */
 export function everyMs(schedule: string): number | null {
   const m = /^every\s+(\d+)\s+(minutes?|hours?)$/i.exec(String(schedule).trim());
   if (!m) return null;
@@ -129,32 +129,43 @@ export function everyMs(schedule: string): number | null {
   return n * (m[2].toLowerCase().startsWith('hour') ? 3_600_000 : 60_000);
 }
 
-const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS;
 const INDIA_MS = 330 * 60_000;   // UTC+5:30 all year, no summer time
 
-/** A plain daily cron, "M H * * *" → how far into the India day it falls, in milliseconds. Any other cron: null. */
-export function dailyAt(schedule: string): number | null {
-  const m = /^(\d{1,2})\s+(\d{1,2})\s+\*\s+\*\s+\*$/.exec(String(schedule).trim());
+/** Fixed India times: the first one of the day (milliseconds after midnight) and the step to the next. */
+export interface ClockTimes { at: number; every: number }
+
+/** The two crons the in-memory queue runs: once a day, "M H * * *", and every N hours at a fixed minute, "M *\/N * * *" (counted from
+ *  midnight, so N must divide 24). Any other cron: null. */
+export function onClock(schedule: string): ClockTimes | null {
+  const m = /^(\d{1,2})\s+(\*\/)?(\d{1,2})\s+\*\s+\*\s+\*$/.exec(String(schedule).trim());
   if (!m) return null;
-  const minute = Number(m[1]), hour = Number(m[2]);
-  if (minute > 59 || hour > 23) return null;
-  return (hour * 60 + minute) * 60_000;
+  const minute = Number(m[1]), hour = Number(m[3]);
+  if (minute > 59) return null;
+  if (m[2]) return hour >= 1 && 24 % hour === 0 ? { at: minute * 60_000, every: hour * HOUR_MS } : null;
+  return hour <= 23 ? { at: (hour * 60 + minute) * 60_000, every: DAY_MS } : null;
 }
 
-/** The first moment after `now` that is `at` milliseconds into an India day. */
-export function nextDaily(at: number, now: number): number {
-  const midnight = Math.floor((now + INDIA_MS) / DAY_MS) * DAY_MS - INDIA_MS;
-  const today = midnight + at;
-  return today > now ? today : today + DAY_MS;
+/** The first of those times after `now`. */
+export function nextOnClock(c: ClockTimes, now: number): number {
+  const first = Math.floor((now + INDIA_MS) / DAY_MS) * DAY_MS - INDIA_MS + c.at;      // today's first
+  return first > now ? first : first + (Math.floor((now - first) / c.every) + 1) * c.every;
+}
+
+/** A job with a fixed time this close is not also run at start: the two runs would follow each other and ask Amazon for everything twice. */
+const START_SKIP_MS = 30 * 60_000;
+export function dueSoon(schedule: string, now: number): boolean {
+  const c = onClock(schedule);
+  return c !== null && nextOnClock(c, now) - now <= START_SKIP_MS;
 }
 
 export interface TimerLike { name: string; schedule: string; tasks(): Task[] }
 
 export interface TimerOpts {
-  /** Queue each timer's tasks once at start, so a fresh start shows a run straight away. */
+  /** Queue each timer's tasks once at start, so a fresh start shows a run straight away (not when its fixed time is near: dueSoon). */
   runAtStart?: boolean;
   setEvery?: (fn: () => void, ms: number) => unknown;
-  /** Stand-ins for setTimeout and the clock, used by the daily timers. */
+  /** Stand-ins for setTimeout and the clock, used by the timers with fixed times. */
   setOnce?: (fn: () => void, ms: number) => unknown;
   now?: () => number;
   /** Given one function per started timer that stops it (used at shutdown). */
@@ -162,16 +173,16 @@ export interface TimerOpts {
   log?: (line: object) => void;
 }
 
-/** Run `tick` once a day at that India time; answers the function that stops it. */
-function startDaily(at: number, tick: () => void, o: TimerOpts): () => void {
+/** Run `tick` at those India times; answers the function that stops it. */
+function startOnClock(c: ClockTimes, tick: () => void, o: TimerOpts): () => void {
   const now = o.now ?? Date.now;
-  let next = nextDaily(at, now()), handle: unknown, cancelled = false;
+  let next = nextOnClock(c, now()), handle: unknown, cancelled = false;
   const arm = () => {
     handle = (o.setOnce ?? setTimeout)(() => {
       if (cancelled) return;
       if (now() < next - 1000) { arm(); return; }   // woken too early (the clock was set back): wait for the real time
-      // from the planned time, not from now, so waking a few ms early can never run it twice; days slept through are not made up
-      next = nextDaily(at, Math.max(next, now()));
+      // from the planned time, not from now, so waking a few ms early can never run it twice; times slept through are not made up
+      next = nextOnClock(c, Math.max(next, now()));
       arm();
       tick();
     }, Math.max(0, next - now()));
@@ -184,19 +195,22 @@ function startDaily(at: number, tick: () => void, o: TimerOpts): () => void {
 export function startTimers(timers: TimerLike[], enqueue: (t: Task) => void, o: TimerOpts = {}): string[] {
   const started: string[] = [];
   for (const t of timers) {
-    const ms = everyMs(t.schedule), daily = ms === null ? dailyAt(t.schedule) : null;
+    const ms = everyMs(t.schedule), clock = ms === null ? onClock(t.schedule) : null;
     const tick = () => { for (const task of t.tasks()) enqueue(task); };
     if (ms !== null) {
       const handle = (o.setEvery ?? setInterval)(tick, ms);
       o.onStarted?.(() => clearInterval(handle as ReturnType<typeof setInterval>));
-    } else if (daily !== null) {
-      const cancel = startDaily(daily, tick, o);
+    } else if (clock !== null) {
+      const cancel = startOnClock(clock, tick, o);
       o.onStarted?.(cancel);
     } else {
-      o.log?.({ timer: t.name, skipped: `schedule "${t.schedule}" is not "every N minutes/hours" or a daily "M H * * *"` });
+      o.log?.({ timer: t.name, skipped: `schedule "${t.schedule}" is not "every N minutes/hours", a daily "M H * * *" or "M */N * * *"` });
       continue;
     }
-    if (o.runAtStart) tick();
+    if (o.runAtStart) {
+      if (dueSoon(t.schedule, (o.now ?? Date.now)())) o.log?.({ timer: t.name, atStart: 'not run: its fixed time is near', schedule: t.schedule });
+      else tick();
+    }
     started.push(t.name);
   }
   return started;

@@ -13,7 +13,7 @@
 
 import PgBoss from 'pg-boss';
 import type { Task, TaskResult } from './tasks.ts';
-import { everyMs, type TimerLike, type QueueOpts } from './local-queue.ts';
+import { dueSoon, everyMs, type TimerLike, type QueueOpts } from './local-queue.ts';
 
 const QUEUE = 'rone-tasks';
 
@@ -103,7 +103,7 @@ export class PgQueue {
       await this.boss.createQueue(name, { name } as any).catch(() => {});
       await this.boss.schedule(name, cron, {}, { tz: 'Asia/Kolkata' } as any);
       await this.boss.work(name, async () => { for (const task of t.tasks()) this.enqueue(task); });
-      if (o.runAtStart) for (const task of t.tasks()) this.enqueue(task);
+      if (o.runAtStart && !dueSoon(t.schedule, Date.now())) for (const task of t.tasks()) this.enqueue(task);
       started.push(t.name);
     }
     return started;
