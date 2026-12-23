@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 239 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 240 files of src/ joined into one page.
      The real, grouped source: Replenish-App/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, replenishment, masters, production, vendors, orders, shopify, flow, dashboard, people-pay, inventory, reports, shared, meera
@@ -2888,6 +2888,9 @@ button[class*="univer-"]{box-shadow:none}
 .mdpf-say{margin:0 0 10px;font-size:13px;color:var(--muted)}.mdpf-picture{display:flex;align-items:center;gap:12px;margin-bottom:12px}.mdpf-picture .mdpf-say{margin:0}
 .mdpf-uses{display:grid;gap:6px;margin:0 0 10px}.mdpf-uses div{display:flex;justify-content:space-between;gap:16px}.mdpf-uses dt{color:var(--muted)}.mdpf-uses dd{margin:0;font-variant-numeric:tabular-nums}
 @media (max-width:720px){.mdpf{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.mdpf-jumps{flex-direction:row;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line)}.mdpf-jumps button{flex:none}}
+.mdpw-marks{display:flex;gap:4px;flex-wrap:wrap;align-items:center;min-width:200px;max-width:300px}
+.mdpw-mark{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:700;background:var(--chip);color:var(--muted)}
+.mdpw-good{background:var(--accent-bg);color:var(--accent)}.mdpw-blue{background:var(--brand-bg);color:var(--brand-ink)}.mdpw-warn{background:var(--warn-bg);color:var(--warn-ink)}
 /* ================= THE GUIDE CHARACTER (guide.js, 2026-10-21) =================
    Above everything, the scanner included (9999): the dim, the lit box, the arrow, Master ji and his bubble. */
 #gdRoot{position:fixed;inset:0;z-index:10050;pointer-events:none}
@@ -12136,11 +12139,12 @@ const indiaCell = sku => {
 // Total FBA stock for a SKU = Total Stock + AWD Available + AWD Transit (from the Replenishment snapshot).
 // Lets the PO view show whether the ordered goods have actually reached FBA / AWD yet. "—" until the
 // Replenishment snapshot is loaded / if the SKU isn't in it. buildFbaMap() fills FBA_STOCK from REPL.
+const fbaStockOf = r => (Number(r.totalStock) || 0) + (Number(r.awdAvail) || 0) + (Number(r.awdTransit) || 0);
 function buildFbaMap() {
   FBA_STOCK = {};
   ['SP', 'CPC'].forEach(b => ((REPL[b] && REPL[b].rows) || []).forEach(r => {
     const k = String(r.sku || '').toUpperCase(); if (!k) return;
-    FBA_STOCK[k] = (Number(r.totalStock) || 0) + (Number(r.awdAvail) || 0) + (Number(r.awdTransit) || 0);
+    FBA_STOCK[k] = fbaStockOf(r);
   }));
 }
 const fbaNum = sku => { const v = FBA_STOCK[String(sku || '').toUpperCase()]; return typeof v === 'number' ? v : 0; };
@@ -18656,7 +18660,7 @@ async function ensurePmdb() {
 function pmdbFilters() {
   const v = id => ($(id) || {}).value || '';
   return { brand: v('ptmBrand'), art: v('ptmArt'), sub: v('ptmSub'), col: v('ptmCol'),
-    sz: v('ptmSz'), cut: v('ptmCut'), maker: v('ptmMaker'), q: v('ptmQ').trim().toLowerCase() };
+    sz: v('ptmSz'), cut: v('ptmCut'), maker: v('ptmMaker'), bucket: v('ptmBucket'), q: v('ptmQ').trim().toLowerCase() };
 }
 
 function pmdbApply(rows, f, skip) {
@@ -18671,6 +18675,7 @@ function pmdbApply(rows, f, skip) {
     if (skip !== 'cut' && f.cut === 'n' && r.cuttingRequired) return false;
     if (skip !== 'maker' && f.maker === 'ridhi' && mdbIsReady(r)) return false;
     if (skip !== 'maker' && f.maker === 'ready' && !mdbIsReady(r)) return false;
+    if (skip !== 'bucket' && f.bucket && (r.salesBucket || MDP_NO_BUCKET) !== f.bucket) return false;
     if (skip !== 'q' && f.q) {
       const hay = [r.sku, r.articleType, r.subtype, r.color, r.size, r.fabric, r.brand, r.asin, r.parentAsin, r.manufacturer, r.pipingFabric, r.packMaterial, r.embThreadNo].join(' ').toLowerCase();
       if (!hay.includes(f.q)) return false;
@@ -19927,7 +19932,7 @@ function ptDebounce(id, fn) {
 }
 ptDebounce('ptmQ', renderPmdb); ptDebounce('pbQ', renderPbase); ptDebounce('pcQ', renderPcut);
 
-$('ptmClear').onclick = () => { ['ptmBrand', 'ptmArt', 'ptmSub', 'ptmCol', 'ptmSz', 'ptmCut', 'ptmMaker', 'ptmQ'].forEach(id => $(id).value = ''); renderPmdb(); };
+$('ptmClear').onclick = () => { ['ptmBrand', 'ptmArt', 'ptmSub', 'ptmCol', 'ptmSz', 'ptmCut', 'ptmMaker', 'ptmQ'].forEach(id => $(id).value = ''); if ($('ptmBucket')) $('ptmBucket').value = ''; renderPmdb(); };
 if ($('audGo')) {
   $('audGo').onclick = () => audLoad();
   $('audView').onchange = () => { if ($('audView').value === 'bin' ? !AUD.bin : !AUD.rows) audLoad(); else audRender(); };
@@ -20024,7 +20029,7 @@ $('ptmExport').onclick = () => {
   const lines = [['SKU', 'Brand', 'Article', 'Subtype', 'Color', 'Size', 'Fabric', 'Consumption', 'Pack of',
     'Cutting required', 'Zip', 'Zips per piece', 'Zip size', 'Ruffle', 'Ruffle metres', 'Ruffle fabric', 'Piping dori', 'Piping dori metres',
     'Filler fabric', 'Filling qty', 'Valuation price', 'Image', 'ASIN', 'Parent ASIN', 'Manufacturer', 'Piping fabric', 'Packing type', 'Packing material', 'Listing status',
-    'Printing', 'Embroidery thread number'].map(csvCell).join(',')];
+    'Printing', 'Embroidery thread number'].concat(mdpOn() ? ['Bucket', 'Bucket since'] : []).map(csvCell).join(',')];
   const b = v => v ? 'Yes' : 'No';
   const printTxt = r => ({ running: 'Running', cutpiece: 'Cut Piece' }[r.printMode] || '');
   rows.forEach(r => lines.push([r.sku, r.brand, r.articleType, r.subtype, r.color, r.size, r.fabric,
@@ -20035,7 +20040,7 @@ $('ptmExport').onclick = () => {
     b(r.fillerFabricRequired), r.fillerFabricRequired && r.standardFillingQty != null ? r.standardFillingQty : '',
     r.inventoryValuationPrice == null ? '' : r.inventoryValuationPrice, r.imageUrl || MDBIMG.map[obUC(r.sku)] || '',
     r.asin || '', r.parentAsin || '', r.manufacturer || '', r.pipingFabric || '', r.packType || '', r.packMaterial || '', r.listingStatus || '',
-    printTxt(r), r.embThreadNo || '']
+    printTxt(r), r.embThreadNo || ''].concat(mdpOn() ? [r.salesBucket || '', r.salesBucketSince || ''] : [])
     .map(csvCell).join(',')));
   ptDownload('master-database', lines);
 };
@@ -27753,6 +27758,34 @@ const mdbM2 = v => { const n = mdbNum(v); return n == null ? null : Math.round(n
 /** For a table cell: "1.30", or a dash. */
 const mdbM2Txt = v => { const n = mdbM2(v); return n == null ? '' : n.toFixed(2); };
 
+/* THE BUCKET: how a SKU sells, in Ravi's five words (Minutes of Meeting, 11 Dec 2026), looked at again every three months. Stored as
+ * salesBucket, because "bucket" alone already means the production bucket. The day it was put in is kept with it. */
+const MDB_BUCKETS = ['Bestsellers', 'Topseller', 'New launch', 'Season-wise', 'Opportunistic'];
+const MDB_BUCKET_REVIEW_MONTHS = 3;
+const mdbBucket = v => MDB_BUCKETS.find(b => mdbLetters(b) === mdbLetters(v)) || '';
+const mdbLetters = v => String(v == null ? '' : v).toLowerCase().replace(/[^a-z]/g, '');
+/** A day as YYYY-MM-DD, however it was typed or Excel sent it (23/12/2026, or its own day number); '' when it is no real day. */
+function mdbDay(v) {
+  const typed = String(v == null ? '' : v).trim(), isExcelNumber = /^\d{5}(\.0+)?$/.test(typed);
+  const at = isExcelNumber ? new Date((Number(typed) - MDB_EXCEL_1970) * MDB_DAY_MS) : new Date(pdIso(typed) + 'T00:00:00Z');
+  const day = isNaN(at) ? '' : at.toISOString().slice(0, 10);
+  return isExcelNumber || day === pdIso(typed) ? day : '';
+}
+const MDB_EXCEL_1970 = 25569, MDB_DAY_MS = 86400000;        // Excel counts days; 1 Jan 1970 is its day 25,569
+/** The two bucket fields of a record; a form or file that does not carry the bucket says nothing about it, so none. */
+function mdbBucketFields(v) {
+  if (v.salesBucket === undefined) return {};
+  const salesBucket = mdbBucket(v.salesBucket);
+  return { salesBucket, salesBucketSince: salesBucket ? mdbDay(v.salesBucketSince) || dToday() : '' };
+}
+/** Three months or more in the same bucket: the same day of the month three months on, or that month's last day. */
+function mdbBucketReviewDue(r, today) {
+  if (!mdbBucket(r.salesBucket) || !mdbDay(r.salesBucketSince)) return false;
+  const [year, month, day] = mdbDay(r.salesBucketSince).split('-').map(Number), lastDay = new Date(Date.UTC(year, month - 1 + MDB_BUCKET_REVIEW_MONTHS + 1, 0));
+  lastDay.setUTCDate(Math.min(day, lastDay.getUTCDate()));
+  return lastDay.toISOString().slice(0, 10) <= today;
+}
+
 /** The stored shape, built from form values — the same fields and the same nulls as the old tool. */
 /**
  * A SKU as typed. The recipe is NOT applied here — mdbRecord serves both add and edit, and on an
@@ -27794,7 +27827,15 @@ function mdbRecord(v, isCustom) {
     /* EMBROIDERY THREAD NUMBER (Ravi, 10 Dec) — a free code, stored as typed. */
     embThreadNo: String(v.embThreadNo || '').trim(),
     isCustom: !!isCustom,
+    ...mdbBucketFields(v),
   };
+}
+/** A SKU already here, as typed. What the form does not carry (the day it was added, a merge mark) stays: an edit and an import write
+ * the whole record, and used to wipe it. */
+function mdbRecordOver(old, v, isCustom) {
+  const { _key, ...kept } = Object.assign({}, old, mdbRecord(v, isCustom));
+  Object.keys(kept).forEach(k => { if (kept[k] === undefined) delete kept[k]; });
+  return kept;
 }
 
 /** The checks the old tool makes, in the order it makes them. */
@@ -27809,6 +27850,9 @@ function mdbValidate(v, existingSku) {
   if (obUC(v.sku) !== obUC(existingSku || '') && (PTG.mdb || []).some(r => obUC(r.sku) === obUC(v.sku)))
     return `SKU "${obUC(v.sku)}" is already in the master database.`;
   if (String(v.packType || '').trim() && !mdbPackType(v.packType)) return `Packing type "${String(v.packType).trim()}" — pick Polythene or Box.`;
+  if (String(v.salesBucket || '').trim() && !mdbBucket(v.salesBucket)) return `Bucket "${String(v.salesBucket).trim()}": pick one of ${MDB_BUCKETS.join(', ')}.`;
+  if (String(v.salesBucketSince || '').trim() && !mdbDay(v.salesBucketSince)) return `Bucket since "${String(v.salesBucketSince).trim()}" is not a day: type it like 2026-12-23.`;
+  if (mdbDay(v.salesBucketSince) > dToday()) return 'Bucket since cannot be a day that has not come yet.';
   /* A READY PRODUCT needs none of the making details, so none of their checks apply. */
   const ready = mdbIsReady(v);
   if (!ready && v.isZip === 'yes' && !(mdbNum(v.chainLength) > 0)) return 'Zip size (chain length) is required when zip is Yes.';
@@ -27895,7 +27939,10 @@ function mdbFields(r) {
     { key: 'printMode', label: 'Printing', type: 'select', value: mdbPrintMode(m('printMode', '')), options: MDB_PRINTMODE },
     { key: 'embThreadNo', label: 'Embroidery thread number', value: m('embThreadNo', '') },
     { key: 'imageUrl', label: 'Image link', value: m('imageUrl', ''), span: true },
-  ];
+  ].concat(!mdpOn() ? [] : [
+    { key: 'salesBucket', label: 'Bucket', type: 'select', value: mdbBucket(m('salesBucket', '')), options: [''].concat(MDB_BUCKETS) },
+    { key: 'salesBucketSince', label: 'Bucket since', type: 'date', value: m('salesBucketSince', '') },
+  ]);
 }
 
 /** What the recipe for the article, subtype and size in the form would fill in, said before saving. */
@@ -27985,7 +28032,7 @@ function mdbEdit(sku) {
     onSave: async v => {
       const err = mdbValidate(v, r.sku);
       if (err) return err;
-      const rec = mdbRecord(v, r.isCustom === true);
+      const rec = mdbRecordOver(r, v, r.isCustom === true);
       await ptPut('pt_masterDB/' + r._key, rec);
       PTG.mdb = (PTG.mdb || []).map(x => (x._key === r._key ? Object.assign({ _key: r._key }, rec) : x));
       PT.mdb = PTG.mdb;
@@ -28030,9 +28077,7 @@ function mdbEditCustom(sku) {
       v.sku = r.sku;
       const err = mdbValidate(v, r.sku);
       if (err) return err;
-      const old = Object.assign({}, r); delete old._key;
-      const rec = Object.assign(old, mdbRecord(v, true), { isCustom: true, updatedAt: new Date().toISOString(), updatedBy: ME.email || '' });
-      Object.keys(rec).forEach(k => { if (rec[k] === undefined) delete rec[k]; });
+      const rec = Object.assign(mdbRecordOver(r, v, true), { updatedAt: new Date().toISOString(), updatedBy: ME.email || '' });
       try { await ptPut('pt_customSkus/' + r._key, rec); } catch (e) { return 'Not saved: ' + (e.message || e); }
       MDBX.custom = (MDBX.custom || []).map(x => (x && x._key === r._key ? Object.assign({ _key: r._key }, rec) : x));
       if (typeof CUST_IX !== 'undefined') CUST_IX = { src: null, map: null };
@@ -28224,6 +28269,8 @@ const MDB_IMPORT_COLS = ['SKU', 'Brand', 'Article', 'Subtype', 'Color', 'Size', 
   'Pack of', 'Cutting required', 'Zip', 'Zips per piece', 'Zip size', 'Ruffle', 'Ruffle metres',
   'Ruffle fabric', 'Piping dori', 'Piping dori metres', 'Filler fabric', 'Filling qty', 'Valuation price', 'Image', 'ASIN', 'Parent ASIN',
   'Manufacturer', 'Piping fabric', 'Packing type', 'Packing material', 'Listing status', 'Printing', 'Embroidery thread number'];
+/* The bucket is a column of the files only where the page shows it; Import reads it wherever it finds it. */
+const mdbFileCols = () => MDB_IMPORT_COLS.concat(mdpOn() ? ['Bucket', 'Bucket since'] : []);
 
 /** The recipe template: every combination, its recipe so far, and what its SKUs say. */
 function recipeTemplateDownload() {
@@ -28303,10 +28350,11 @@ $('ptmTemplate').onclick = () => {
     'Sheeting 82', 0.28, '2', 'Yes', 'Yes', 1, 18, 'No', '', '', 'Yes', 2.1, 'No', '', '', '', '', '', 'Ridhi', 'Sheeting 82', 'Polythene', '12x16 polythene', '', 'Running', ''];
   /* AN EXCEL SHEET, with Yes/No and the cloth as dropdowns, so a spelling nobody agreed to cannot be
    * typed into it. Import reads .xlsx and .csv alike. */
-  const ix = h => MDB_IMPORT_COLS.indexOf(h);
-  const bytes = recipeXlsx([MDB_IMPORT_COLS, ex], { name: 'SKUs', freeze: 1,
+  const cols = mdbFileCols(), ix = h => cols.indexOf(h);
+  const bytes = recipeXlsx([cols, ex], { name: 'SKUs', freeze: 1,
     cols: { yn: ['Cutting required', 'Zip', 'Ruffle', 'Piping dori', 'Filler fabric'].map(ix), fab: ['Fabric', 'Ruffle fabric', 'Piping fabric'].map(ix) },
-    list: { name: 'Printing', values: ['', 'Running', 'Cut Piece'], cols: ['Printing'].map(ix) } });
+    list: { name: 'Printing', values: ['', 'Running', 'Cut Piece'], cols: ['Printing'].map(ix) },
+    lists: cols.includes('Bucket') ? [{ name: 'Bucket', values: [''].concat(MDB_BUCKETS), cols: [ix('Bucket')] }] : [] });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   a.download = `master-database-template-${dToday()}.xlsx`;
@@ -28536,7 +28584,7 @@ function mdbFromCsv(row, ix) {
     inventoryValuationPrice: g('valprice'), imageUrl: g('image'),
     asin: g('asin'), parentAsin: g('parent'),
     manufacturer: g('maker'), pipingFabric: g('pipingfab'), packType: g('packtype'), packMaterial: g('packmat'),
-    listingStatus: g('listing'), printMode: g('printmode'), embThreadNo: g('embthread'),
+    listingStatus: g('listing'), printMode: g('printmode'), embThreadNo: g('embthread'), salesBucket: g('bucket'), salesBucketSince: g('since'),
   };
 }
 
@@ -28574,13 +28622,26 @@ function mdbFormOf(r) {
     inventoryValuationPrice: s(r.inventoryValuationPrice), imageUrl: s(r.imageUrl),
     asin: s(r.asin), parentAsin: s(r.parentAsin),
     manufacturer: s(r.manufacturer), pipingFabric: s(r.pipingFabric), packType: s(r.packType), packMaterial: s(r.packMaterial),
-    listingStatus: s(r.listingStatus), printMode: s(r.printMode), embThreadNo: s(r.embThreadNo) };
+    listingStatus: s(r.listingStatus), printMode: s(r.printMode), embThreadNo: s(r.embThreadNo),
+    ...(r.salesBucket ? { salesBucket: s(r.salesBucket), salesBucketSince: s(r.salesBucketSince) } : {}) };
 }
 /** What the file says, over what the SKU already says. */
 function mdbMerge(v, existing) {
   const out = existing ? mdbFormOf(existing) : {};
   Object.keys(v).forEach(k => { if (v[k] !== undefined) out[k] = v[k]; });
-  return out;
+  return existing ? mdbWithBucketDay(out, existing) : out;
+}
+/** A new day with no bucket would be dropped without a word, so the row is refused. The SKU's own old day may stand beside a cleared bucket. */
+function mdbDayWithoutBucket(v, merged, existing) {
+  const isNewDay = !!v.salesBucketSince && mdbDay(v.salesBucketSince) !== mdbDay((existing || {}).salesBucketSince);
+  return isNewDay && !merged.salesBucket ? 'Bucket since needs a Bucket.' : '';
+}
+/** A file or the bulk sheet that moves a SKU to another bucket and leaves its day as it was starts the three months today; a blank day
+ * on the same bucket says nothing. (In the form the day is seen and typed, so there it is taken as it stands.) */
+function mdbWithBucketDay(v, existing) {
+  const isMoved = mdbBucket(v.salesBucket) !== mdbBucket(existing.salesBucket), typed = String(v.salesBucketSince || '').trim(), isUntouched = !typed || (!!mdbDay(typed) && mdbDay(typed) === existing.salesBucketSince);
+  if (!v.salesBucket || !isUntouched) return v;
+  return Object.assign({}, v, { salesBucketSince: isMoved ? '' : existing.salesBucketSince });
 }
 
 let MDB_IMP = null;      // the checked file, waiting to be applied
@@ -28624,6 +28685,7 @@ $('ptmFile').onchange = async e => {
       listing: colIdx(head, ['listing status', 'india status', 'status']),
       printmode: colIdx(head, ['printing', 'printing: running / cut piece']),
       embthread: colIdx(head, ['embroidery thread number', 'embroidery thread', 'thread number']),
+      bucket: colIdx(head, ['bucket', 'sales bucket']), since: colIdx(head, ['bucket since']),
     };
     if (ix.sku < 0) {
       $('ptmMsg').className = 'err';
@@ -28644,7 +28706,7 @@ $('ptmFile').onchange = async e => {
       const existing = (PTG.mdb || []).find(r => obUC(r.sku) === key);
       /* Checked as it would be WRITTEN: what the file says, over what the SKU already says. */
       const merged = mdbMerge(v, existing);
-      const err = mdbValidate(merged, existing ? existing.sku : '');
+      const err = mdbValidate(merged, existing ? existing.sku : '') || mdbDayWithoutBucket(v, merged, existing);
       if (err) { bad.push(`row ${i + 1} (${key}): ${err}`); continue; }
       (existing ? upd : add).push({ v: merged, existing });
     }
@@ -28695,7 +28757,7 @@ $('ptmImpGo').onclick = async () => {
       $('ptmImpMsg').textContent = `Saving… ${nf(done)} of ${nf(add.length + upd.length)}`;
     }
     for (const { v, existing } of upd) {
-      const rec = mdbRecord(v, existing.isCustom === true);
+      const rec = mdbRecordOver(existing, v, existing.isCustom === true);
       rec.imageUrl = v.imageUrl || existing.imageUrl || '';
       await ptPut('pt_masterDB/' + existing._key, rec);
       PTG.mdb = PTG.mdb.map(x => (x._key === existing._key ? Object.assign({ _key: existing._key }, rec) : x));
@@ -28810,7 +28872,7 @@ function custNewMasterRec(c) {
   const sib = (PTG.mdb || []).find(m => m && m.sku && !CUST_RE.test(m.sku) && ptNorm(m.articleType) === ptNorm(c.articleType)
     && ptNorm(m.subtype) === ptNorm(c.subtype) && ptNorm(m.size) === ptNorm(c.size));
   const rec = sib ? Object.assign({}, sib) : { cuttingRequired: true };
-  delete rec._key; delete rec.asin; delete rec.parentAsin; delete rec.renamedFrom; delete rec.mergedInto;
+  delete rec._key; delete rec.asin; delete rec.parentAsin; delete rec.renamedFrom; delete rec.mergedInto; delete rec.salesBucket; delete rec.salesBucketSince;
   return Object.assign(rec, { sku: c.to, articleType: c.articleType, subtype: c.subtype, color: c.color, size: c.size,
     brand: c.brand || rec.brand || '', imageUrl: '', isCustom: false, createdFrom: c.from, createdAt: new Date().toISOString(), createdBy: ME.email });
 }
@@ -68292,13 +68354,13 @@ async function fgiStockReread() {
 }
 
 /** Every SKU the ledger has ever touched, and what it adds up to. */
-function fgiStock() {
+function fgiStock(ledger = FGI.rows) {
   const by = new Map();
   const get = sku => {
     if (!by.has(sku)) by.set(sku, { sku, opening: 0, pending: 0, received: 0, issued: 0, fba: 0, moves: 0, last: '' });
     return by.get(sku);
   };
-  (FGI.rows || []).slice()
+  (ledger || []).slice()
     .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
     .forEach(r => {
       const sku = obUC(r.sku); if (!sku) return;
@@ -89826,7 +89888,7 @@ function skcPlanNew(colour, code, brand) {
     if (bad.length) { skip.push({ full, label, why: bad[0] }); return; }
     const sib = skcSibling(r);
     const base = sib ? Object.assign({}, sib) : { brand: '', cuttingRequired: true };
-    delete base._key; delete base.asin; delete base.parentAsin;     // the sibling's listing is not this SKU's
+    delete base._key; delete base.asin; delete base.parentAsin; delete base.salesBucket; delete base.salesBucketSince;     // the sibling's listing and bucket are not this SKU's
     const rec = Object.assign(base, { sku: full, articleType: String(r.article).trim(), subtype: String(r.subtype).trim(),
       color: colT, size: String(r.size).trim(), brand: brd, imageUrl: '', isCustom: false });
     const filled = recipeFill(rec);
@@ -94927,7 +94989,8 @@ if ($('panePmdb') && $('panePmdb').addEventListener) {
  * headings, picture, SKU and Edit stay in view. A blank cell means the SKU has none of it (no zip, no filler).
  * The old controls stay in the page, out of sight, and still hold the filters and do the work: New SKU, Edit, Import, Change SKU,
  * ASIN and Export are the same as before, with the same checks and the same rights. The other views (fabric, cloth per piece,
- * recipes, SKU codes) keep their own toolbar and table. Bulk edit is masters/master-page-bulk.js.
+ * recipes, SKU codes) keep their own toolbar and table. Bulk edit is masters/master-page-bulk.js,
+ * the SKU form masters/master-page-form.js and the Presence figures masters/master-page-presence.js.
  * SWITCH, the first that answers wins:
  *   1 this PC       localStorage masterPage = '1' on, '0' off.
  *   2 everybody     config/flags.masterPage: true on, false off; read once at sign-in (core/auth.js), used from the NEXT page load.
@@ -94939,10 +95002,11 @@ const MDP_PICTURE_PX = 44;
 const MDP_TYPING_MS = 220;
 const MDP_FLAG_KEY = 'masterPageLast', MDP_HIDDEN_KEY = 'mdpHidden';
 const MDP_VIEW_NAMES = { master: 'All SKUs', custom: 'Custom SKUs', fabric: 'Fabric for printing', cons: 'Cloth per piece', recipe: 'Recipes', skucode: 'SKU codes' };
+const MDP_NO_BUCKET = 'No bucket';                 // the filter's word for a SKU in none of them
 const MDP_LIST_VIEWS = ['master', 'custom'];
 /* The old drop-down that holds each filter, its key in pmdbFilters(), and its name on this page. */
 const MDP_DROPS = [['ptmBrand', 'brand', 'Brand'], ['ptmArt', 'art', 'Category'], ['ptmSub', 'sub', 'Sub category'], ['ptmCol', 'col', 'Colour'],
-  ['ptmSz', 'sz', 'Size'], ['ptmCut', 'cut', 'Cutting'], ['ptmMaker', 'maker', 'Made by']];
+  ['ptmSz', 'sz', 'Size'], ['ptmCut', 'cut', 'Cutting'], ['ptmMaker', 'maker', 'Made by'], ['ptmBucket', 'bucket', 'Bucket']];
 const MDP_TICKS = [
   { id: 'zip', label: 'With zip', has: r => !!r.isZip },
   { id: 'ruffle', label: 'With ruffle', has: r => !!r.isRuffle },
@@ -94950,6 +95014,7 @@ const MDP_TICKS = [
   { id: 'piping', label: 'With piping', has: r => !!r.isPiping },
   { id: 'filler', label: 'With filler', has: r => !!r.fillerFabricRequired },
   { id: 'noAsin', label: 'No ASIN', has: r => mdpText(r.asin) === '' },
+  { id: 'bucketReview', label: 'Bucket review due', has: r => mdbBucketReviewDue(r, dToday()) },
 ];
 /* Each line of a menu presses the old button of that id, and is offered only when that button is. */
 const MDP_MENUS = {
@@ -94965,10 +95030,13 @@ const MDP_COLUMNS = [
   { key: 'size', label: 'Size', text: r => mdpText(r.size) },
   { key: 'fabric', label: 'Fabric', text: r => mdpText(r.fabric) },
   { key: 'consumption', label: 'Consumption', text: r => { const metres = mdbM2Txt(r.consumption); return metres && metres + ' m'; } },
+  { key: 'salesBucket', label: 'Bucket', text: r => mdpText(r.salesBucket), html: r => esc(mdpText(r.salesBucket)) + (mdbBucketReviewDue(r, dToday()) ? ' <span class="mdpw-mark mdpw-warn">Review due</span>' : '') },
   { key: 'accessories', label: 'Accessories', text: r => mdpAccessories(r).map(a => a.name + ' ' + a.detail).join(', '), html: r => mdpAccessories(r).map(a => `<div${a.isWrong ? ' class="mdp-short"' : ''}><b>${esc(a.name)}</b> ${esc(a.detail)}</div>`).join('') },
   { key: 'packing', label: 'Packing', text: r => [r.packType, r.packMaterial].map(mdpText).filter(Boolean).join(' · ') },
+  { key: 'presence', label: 'Presence', isUnsorted: true, text: () => '', html: r => mdpwCellHtml(r) },
   { key: 'brand', label: 'Brand', text: r => mdpText(r.brand) },
   { key: 'asin', label: 'ASIN', text: r => mdpText(r.asin) },
+  { key: 'salesBucketSince', label: 'Bucket since', text: r => mdpText(r.salesBucketSince), isExtra: true },
   { key: 'packOf', label: 'Pack of', text: r => mdpText(r.packOf), isExtra: true },
   { key: 'cutting', label: 'Cutting required', text: r => (r.cuttingRequired ? 'Yes' : ''), isExtra: true },
   { key: 'manufacturer', label: 'Made by', text: r => mdpText(r.manufacturer) || 'Ridhi', isExtra: true },
@@ -95080,6 +95148,7 @@ function mdpDrawRows(all) {
   $('mdpPager').innerHTML = mdpPagerHtml(paged, rows.length);
   $('ptmMsg').className = 'muted';
   $('ptmMsg').textContent = MDBIMG.msg || '';
+  if (!mdpHidden().includes('presence')) mdpwAsk();
 }
 function mdpFillDrops(all, filters) {
   [['ptmBrand', 'brand', 'All brands', 'brand'], ['ptmArt', 'art', 'All articles', 'articleType'], ['ptmSub', 'sub', 'All subtypes', 'subtype'], ['ptmCol', 'col', 'All colors', 'color'],
@@ -95101,7 +95170,7 @@ function mdpHeadHtml() {
   const order = key => (MDP.sort.key !== key ? 'none' : MDP.sort.isDown ? 'descending' : 'ascending');
   const arrow = key => ({ none: '', ascending: ' ↑', descending: ' ↓' }[order(key)]);
   const head = (key, label, cls) => `<th class="${cls}" aria-sort="${order(key)}"><button type="button" class="mdp-sort" data-mdpsort="${key}">${esc(label)}${arrow(key)}</button></th>`;
-  return '<thead><tr><th class="mdp-pin1">Picture</th>' + head('sku', 'SKU', 'mdp-pin2') + mdpShownColumns().map(c => head(c.key, c.label, '')).join('') + '<th class="mdp-pinE"><span class="mdp-unseen">Edit</span></th></tr></thead>';
+  return '<thead><tr><th class="mdp-pin1">Picture</th>' + head('sku', 'SKU', 'mdp-pin2') + mdpShownColumns().map(c => (c.isUnsorted ? `<th>${esc(c.label)}</th>` : head(c.key, c.label, ''))).join('') + '<th class="mdp-pinE"><span class="mdp-unseen">Edit</span></th></tr></thead>';
 }
 function mdpRowHtml(r) {
   const cells = mdpShownColumns().map(c => `<td>${c.html ? c.html(r) : esc(c.text(r))}</td>`).join('');
@@ -95143,7 +95212,7 @@ const mdpMenuHtml = (id, label) => `<span class="mdp-menu"><button type="button"
 function mdpWireOnce() {
   if (MDP.isWired) return;
   MDP.isWired = true;
-  $('mdpTop').innerHTML = `<nav id="mdpViews" class="fm-nav" aria-label="Master database views"></nav>
+  $('mdpTop').innerHTML = `<select id="ptmBucket" class="hide" aria-hidden="true">${['', ...MDB_BUCKETS, MDP_NO_BUCKET].map(b => `<option value="${esc(b)}">${esc(b || 'All buckets')}</option>`).join('')}</select><nav id="mdpViews" class="fm-nav" aria-label="Master database views"></nav>
     <div id="mdpBar" class="card mdp-bar"><div class="toolbar">
       <input id="mdpQ" type="search" placeholder="Search SKU, colour, fabric, ASIN…" aria-label="Search the master database">
       ${mdpMenuHtml('mdpFiltersBtn', 'Filters')}${mdpMenuHtml('mdpColumnsBtn', 'Columns')}${mdpMenuHtml('mdpImportBtn', 'Import')}${mdpMenuHtml('mdpAmazonBtn', 'Amazon')}
@@ -95172,7 +95241,7 @@ function mdpShowPage(page) {
 const MDP_CLICKS = {
   mdpview: mdpSwitchView,
   mdpmenu: (name, button) => mdpToggleMenu(name, button),
-  mdpdo: id => { mdpCloseMenus(); if (id === 'bulk') mdpOpenBulk(); else $(id).click(); },
+  mdpdo: id => { mdpCloseMenus(); if (id === 'ptmGo') mdpwForget(); if (id === 'bulk') mdpOpenBulk(); else $(id).click(); },
   mdpoff: id => { mdpFilterOff(id); mdpShowFirstPage(); },
   mdpclear: mdpClearFilters,
   mdpusual: () => { mdpHideColumns(MDP_USUALLY_HIDDEN); renderPmdb(); mdpDrawMenu('Columns'); },
@@ -95189,6 +95258,7 @@ function mdpClick(e) {
 function mdpSwitchView(view) {
   if (view === mdpView()) return;
   MDP.page = 1; MDP.ticks = [];
+  $('ptmBucket').value = '';              // the other views have no bucket box to take it off with
   mdpCloseMenus();
   $('ptmView').value = view;
   $('ptmView').dispatchEvent(new Event('change'));      // the old drop-down's own handler reads the custom SKUs when they are first asked for
@@ -95259,13 +95329,13 @@ const MDPF_PARTS = [
   ['Fabric and printing', ['fabric', 'consumption', 'printMode', 'embThreadNo']],
   ['Accessories', ['isZip', 'chainLength', 'zipQty', 'isRuffle', 'ruffleMeters', 'ruffleFabric', 'isPiping', 'pipingMeters', 'pipingFabric', 'fillerFabricRequired', 'standardFillingQty']],
   ['Packing and making', ['cuttingRequired', 'packType', 'packMaterial']],
-  ['Selling', ['asin', 'parentAsin', 'listingStatus', 'inventoryValuationPrice']],
+  ['Selling', ['salesBucket', 'salesBucketSince', 'asin', 'parentAsin', 'listingStatus', 'inventoryValuationPrice']],
 ];
 const MDPF_REQUIRED = ['sku', 'articleType', 'subtype', 'color', 'size'];
 /* The page's own names for two boxes; the checks still say the old ones, so a refusal is put into the page's words too. */
 const MDPF_NAMES = { articleType: ['Article type', 'Category'], subtype: ['Article subtype', 'Sub category'] };
-/* These boxes are saved only when their Yes is picked, so they are shown only then. */
-const MDPF_NEEDS_YES = { chainLength: 'isZip', zipQty: 'isZip', ruffleMeters: 'isRuffle', ruffleFabric: 'isRuffle', pipingMeters: 'isPiping', standardFillingQty: 'fillerFabricRequired' };
+/* These boxes are saved only when the box they belong to says Yes (or names a bucket), so they are shown only then. */
+const MDPF_BELONGS_TO = { chainLength: 'isZip', zipQty: 'isZip', ruffleMeters: 'isRuffle', ruffleFabric: 'isRuffle', pipingMeters: 'isPiping', standardFillingQty: 'fillerFabricRequired', salesBucketSince: 'salesBucket' };
 const MDPF_PICTURE_PX = 96;
 
 /** The old form's settings, laid out in sections when this page is on. about: { row, usage }, usage only where it has been read. */
@@ -95303,21 +95373,22 @@ function mdpfPartsOf(keys) {
   const placed = MDPF_PARTS.flatMap(([, own]) => own), parts = MDPF_PARTS.map(([name, own]) => [name, own.filter(key => keys.includes(key))]);
   return parts.concat([['Other', keys.filter(key => !placed.includes(key))]]).filter(([, own]) => own.length);
 }
-const mdpfIsNeeded = (key, valueOf) => !MDPF_NEEDS_YES[key] || valueOf(MDPF_NEEDS_YES[key]) === 'yes';
+const mdpfIsNeeded = (key, valueOf) => !MDPF_BELONGS_TO[key] || !['', 'no'].includes(valueOf(MDPF_BELONGS_TO[key]));
 
 /* ---- drawing ---- */
 /** Moves the boxes the pop-up has drawn into their parts. They are the same boxes, so the pop-up still reads and saves them. */
 function mdpfArrange(body, cfg, { row, usage }) {
-  const parts = mdpfPartsOf(cfg.fields.map(f => f.key)), names = (usage ? ['Where it is'] : []).concat(parts.map(([name]) => name));
+  const parts = mdpfPartsOf(cfg.fields.map(f => f.key)), names = (row ? ['Where it is'] : []).concat(parts.map(([name]) => name));
   const frame = document.createElement('div');
   frame.className = 'mdpf';
   frame.innerHTML = `<nav class="mdpf-jumps" aria-label="Parts of the form">${names.map(name => `<button type="button" class="ghost" data-mdpfjump="${esc(name)}">${esc(name)}</button>`).join('')}</nav>`
-    + `<div class="mdpf-parts">${usage ? mdpfPartHtml('Where it is', mdpfUsageHtml(usage)) : ''}${parts.map(([name]) => mdpfPartHtml(name, mdpfExtraHtml(name, row) + '<div class="ptgrid"></div>')).join('')}</div>`;
+    + `<div class="mdpf-parts">${row ? mdpfPartHtml('Where it is', mdpwFormHtml(row) + (usage ? mdpfUsageHtml(usage) : '')) : ''}${parts.map(([name]) => mdpfPartHtml(name, mdpfExtraHtml(name, row) + '<div class="ptgrid"></div>')).join('')}</div>`;
   for (const [name, keys] of parts) mdpfPartIn(frame, name).querySelector('.ptgrid').append(...keys.map(key => $('ptf_' + key).closest('label')));
   body.replaceChildren(frame);
   frame.addEventListener('click', e => { const jump = e.target.closest('[data-mdpfjump]'); if (jump) mdpfJump(frame, jump.dataset.mdpfjump); });
-  frame.addEventListener('input', mdpfShowNeeded);
+  frame.addEventListener('input', e => { if (e.target === $('ptf_salesBucket')) mdpfStartBucket(row || {}); mdpfShowNeeded(); });
   mdpfShowNeeded();
+  if (row) mdpwAsk();
 }
 const mdpfPartHtml = (name, inside) => `<section class="mdpf-part" data-mdpfpart="${esc(name)}"><h3 tabindex="-1">${esc(name)}</h3>${inside}</section>`;
 const mdpfPartIn = (frame, name) => frame.querySelector(`[data-mdpfpart="${name}"]`);
@@ -95327,7 +95398,7 @@ function mdpfExtraHtml(name, row) {
   if (name === 'Basics') return '<p id="mdpfReady" class="mdpf-say hide">Bought finished, not made by Ridhi: cloth, cutting and accessories are not needed.</p>';
   return '';
 }
-/** Where the SKU is used now, counted from the live rows (mdbUsage): never a stock figure. */
+/** The live rows the SKU is used in (mdbUsage), below its figures from masters/master-page-presence.js. */
 function mdpfUsageHtml({ total, breakdown }) {
   if (!total) return '<p class="mdpf-say">Not used in any live row yet.</p>';
   const rows = Object.entries(breakdown).filter(([, count]) => count > 0).map(([place, count]) => `<div><dt>${esc(place)}</dt><dd>${nf(count)} ${count === 1 ? 'row' : 'rows'}</dd></div>`);
@@ -95337,8 +95408,13 @@ function mdpfUsageHtml({ total, breakdown }) {
 /* ---- while it is being filled in ---- */
 const mdpfValueOf = key => { const box = $('ptf_' + key); return box ? box.value : ''; };
 function mdpfShowNeeded() {
-  Object.keys(MDPF_NEEDS_YES).forEach(key => $('ptf_' + key).closest('label').classList.toggle('hide', !mdpfIsNeeded(key, mdpfValueOf)));
+  Object.keys(MDPF_BELONGS_TO).forEach(key => $('ptf_' + key).closest('label').classList.toggle('hide', !mdpfIsNeeded(key, mdpfValueOf)));
   $('mdpfReady').classList.toggle('hide', !mdbIsReady({ manufacturer: mdpfValueOf('manufacturer') }));
+}
+/** A bucket just picked runs from today; the day can still be typed. Going back to the saved bucket brings its own day back. */
+function mdpfStartBucket(row) {
+  const picked = mdpfValueOf('salesBucket');
+  $('ptf_salesBucketSince').value = !picked ? '' : picked === mdbBucket(row.salesBucket) ? row.salesBucketSince || '' : dToday();
 }
 function mdpfJump(frame, name) {
   const part = mdpfPartIn(frame, name);
@@ -95349,6 +95425,137 @@ function mdpfJump(frame, name) {
 function mdpfGoToBlank(values) {
   const blank = MDPF_REQUIRED.find(key => mdpText(values[key]) === '');
   if (blank) $('ptf_' + blank).focus();
+}
+/* ============================== FILE: src/app/masters/master-page-presence.js ============================== */
+/* ================= MASTER DATABASE PAGE: PRESENCE (WHERE A SKU IS NOW) =================
+ * Ravi, 23 Dec 2026 ("Build both"): the Presence column and "Where it is" in the SKU form, from the ERP's own figures, worked out the
+ * way the other screens do, never typed or stored here:
+ *   production   pieces ordered and not yet through QC          the In Production figure of Replenishment (replenishment/in-production.js)
+ *   store        pieces on the shelf, before any hold           the In stock figure of Finished Goods (inventory/finished-goods.js)
+ *   amazon       FBA + AWD stock and the sales class A to D     the Replenishment snapshot (replenishment/replenishment.js)
+ * The table is drawn first; the figures are read once after it, and again on Refresh. With the Presence column hidden they are read only
+ * when a SKU form is opened.
+ * WHEN SOMETHING GOES WRONG: a figure that is not read, refused or failed is never shown as 0. The cell names it with a question mark
+ * and the form says why. Nothing here saves. */
+const MDPW_ACCOUNTS = [['SP', 'Ridhi'], ['CPC', 'CPC']];
+const MDPW_SOURCES = {
+  production: { label: 'production', read: mdpwReadProduction },
+  store: { label: 'FG store', read: mdpwReadStore },
+  amazon: { label: 'Amazon', read: mdpwReadAmazon },
+};
+const MDPW_NO_QC = 'the QC checks did not come';
+const MDPW_NO_ACCESS = 'your account has no access to it';
+/* found: one entry per source once its read has ended, { of(sku) } or { why }. A source not in it is still being read. */
+const MDPW = { round: 0, isAsked: false, isRefresh: false, found: {} };
+
+/* ---- reading ---- */
+/** Reads the three figures once; each shows as soon as it is in. */
+function mdpwAsk() {
+  if (MDPW.isAsked) return;
+  MDPW.isAsked = true;
+  const round = ++MDPW.round, isRefresh = MDPW.isRefresh;       // noted now: Refresh may be pressed while this round is still reading
+  Object.keys(MDPW_SOURCES).forEach(name => mdpwReadOne(name, isRefresh).then(found => {
+    if (round !== MDPW.round) return;       // Refresh was pressed meanwhile: these are the old figures
+    MDPW.found[name] = found;
+    mdpwFill();
+  }));
+}
+/** Refresh: the figures are read again from the database, not from what this page already holds. */
+function mdpwForget() { MDPW.round++; MDPW.isAsked = false; MDPW.isRefresh = true; MDPW.found = {}; }
+async function mdpwReadOne(name, isRefresh) {
+  const source = MDPW_SOURCES[name];
+  try { return { of: await source.read(isRefresh) }; }
+  catch (e) {
+    console.warn('Master Database page: the ' + source.label + ' figures could not be read.', e);
+    const says = String(e.message || e);
+    return { why: /permission|denied|no access/i.test(says) ? MDPW_NO_ACCESS : 'could not be read: ' + says };
+  }
+}
+/** sku => { pieces, orders }. An empty QC list means its read was refused, and the pieces still to make would come out too high. */
+async function mdpwReadProduction(isRefresh) {
+  SOX.rows = ptList(await ptGet('pt_salesOrders'));       // first: an account refused here is spared the big registers below
+  if (isRefresh) await mdpwReadRegistersAgain();
+  await loadInProd();
+  if (INPROD_ERR || !INPROD_AT) throw new Error(INPROD_ERR || 'the orders are still being read');
+  if (!obQcRows().length) throw new Error(MDPW_NO_QC);
+  const making = inProdMap();
+  return sku => { const row = making[obUC(sku)]; return { pieces: row ? row.qty : 0, orders: row ? row.sup.length : 0 }; };
+}
+/** The registers production is worked out from. The QC checks are read here because ptReadReg keeps the old ones, silently, when their
+ * read fails; and the Quality Control screen's own copy, which every screen looks at first, must not stay behind. */
+async function mdpwReadRegistersAgain() {
+  const others = PTG_ALL.filter(register => register !== 'qc' && !PTG_MASTER.includes(register));
+  const [checks] = await Promise.all([ptGet('pt_qcChecks'), ...others.map(ptReadReg)]);
+  const rows = ptList(checks);
+  if (!rows.length) throw new Error(MDPW_NO_QC);        // before anything is replaced: other screens still work from the old checks
+  PTG.qc = rows;
+  if (QC.checks) QC.checks = rows;
+}
+/** sku => pieces. The rows are kept to this read: other screens take a filled FGI.rows to mean the whole store is loaded. */
+async function mdpwReadStore() {
+  const rows = ptList(await ptGet('pt_fgiLedger'));
+  if (!rows.length) throw new Error('the store list came back empty');
+  const stock = fgiStock(rows);
+  return sku => (stock.get(obUC(sku)) || { current: 0 }).current;
+}
+/** sku => { accounts: [{ name, units, salesClass }], missing }. missing names the Amazon accounts whose figures did not come. */
+async function mdpwReadAmazon() {
+  if (!(ME.admin || ME.repl) || ME.shopDataOnly) throw new Error(MDPW_NO_ACCESS);      // a Shopify-only account's copy carries no Amazon stock
+  await loadReplCache(false);
+  const read = MDPW_ACCOUNTS.filter(([id]) => REPL[id]), missing = MDPW_ACCOUNTS.filter(([id]) => !REPL[id]).map(([, name]) => name);
+  if (!read.length) throw new Error(ACCESS_ERR || 'reload the page to try again');
+  const books = read.map(([id, name]) => ({ name, rows: new Map(REPL[id].rows.map(r => [obUC(r.sku), { units: fbaStockOf(r), salesClass: mdpText(r.category) }])) }));
+  return sku => ({ missing, accounts: books.filter(b => b.rows.has(obUC(sku))).map(b => Object.assign({ name: b.name }, b.rows.get(obUC(sku)))) });
+}
+
+/* ---- what is known of one SKU ---- */
+/** { production, store, amazon, unknown }: a figure not known is left out and named in unknown as { label, why } (no why: still being read). */
+function mdpwOf(sku) {
+  const known = { unknown: [] };
+  for (const [name, { label }] of Object.entries(MDPW_SOURCES)) {
+    const found = MDPW.found[name];
+    if (found && found.of) known[name] = found.of(sku); else known.unknown.push({ label, why: found ? found.why : '' });
+  }
+  const missing = known.amazon ? known.amazon.missing : [];
+  if (missing.length) known.unknown.push({ label: 'Amazon ' + missing.join(', '), why: 'could not be read: reload the page to try again' });
+  return known;
+}
+const mdpwUnits = amazon => amazon.accounts.reduce((sum, a) => sum + a.units, 0);
+/** Said only when every place stock can lie in was read. */
+const mdpwHasNoStock = known => !!known.amazon && !known.amazon.missing.length && known.store !== undefined && known.store <= 0 && mdpwUnits(known.amazon) === 0;
+
+/* ---- drawing ---- */
+const mdpwMark = (text, title, cls = '') => `<span class="mdpw-mark ${cls}" title="${esc(title)}">${esc(text)}</span>`;
+function mdpwMarksHtml(sku) {
+  const known = mdpwOf(sku), { production, store, amazon, unknown } = known, accounts = amazon ? amazon.accounts : [];
+  const marks = accounts.filter(a => a.salesClass).map(a => mdpwMark((accounts.length > 1 ? a.name + ' ' : '') + a.salesClass, 'Sales class on Amazon ' + a.name, a.salesClass === 'A' ? 'mdpw-good' : ''));
+  if (production && production.pieces) marks.push(mdpwMark('Making ' + nf(production.pieces), 'Pieces ordered and not yet through QC', 'mdpw-blue'));
+  if (store) marks.push(mdpwMark('Store ' + nf(store), store < 0 ? 'More went out of the FG store than came in: check its entries' : 'Pieces in the FG store, before any hold', store < 0 ? 'mdpw-warn' : ''));
+  if (accounts.length) marks.push(mdpwMark('Amazon ' + nf(mdpwUnits(amazon)), 'Units in FBA and AWD'));
+  if (mdpwHasNoStock(known)) marks.push(mdpwMark('No stock', 'Nothing in the FG store or on Amazon', 'mdpw-warn'));
+  return marks.join('') + mdpwUnknownHtml(unknown);
+}
+function mdpwUnknownHtml(unknown) {
+  if (!unknown.length) return '';
+  const failed = unknown.filter(u => u.why);
+  if (!failed.length) return '<span class="muted">…</span>';
+  return `<span class="muted" title="${esc(failed.map(u => u.label + ': ' + u.why).join('\n'))}">? ${esc(failed.map(u => u.label).join(', '))}</span>`;
+}
+function mdpwLinesHtml(sku) {
+  const { production, store, amazon, unknown } = mdpwOf(sku), lines = [];
+  if (amazon) lines.push(['Sales class on Amazon', amazon.accounts.filter(a => a.salesClass).map(a => a.name + ' ' + a.salesClass).join(' · ') || 'none']);
+  if (production) lines.push(['In production', nf(production.pieces) + ' pieces' + (production.pieces ? ` on ${nf(production.orders)} ${production.orders === 1 ? 'order' : 'orders'}` : '')]);
+  if (store !== undefined) lines.push(['FG store', nf(store) + ' pieces']);
+  if (amazon) lines.push(['Amazon FBA and AWD', amazon.accounts.length ? amazon.accounts.map(a => `${a.name} ${nf(a.units)}`).join(' · ') + ' units' : 'not on Amazon under this SKU']);
+  const notKnown = unknown.map(u => [u.label[0].toUpperCase() + u.label.slice(1), u.why || 'reading…']);
+  return lines.concat(notKnown).map(([name, says]) => `<div><dt>${esc(name)}</dt><dd>${esc(says)}</dd></div>`).join('');
+}
+const mdpwCellHtml = r => `<span class="mdpw-marks" data-mdpwmarks="${esc(r.sku)}">${mdpwMarksHtml(r.sku)}</span>`;
+const mdpwFormHtml = r => `<dl class="mdpf-uses" data-mdpwlines="${esc(r.sku)}">${mdpwLinesHtml(r.sku)}</dl>`;
+/** Puts the figures into the cells and the form already on screen, so nothing is redrawn under the reader's hands. */
+function mdpwFill() {
+  document.querySelectorAll('[data-mdpwmarks]').forEach(el => { el.innerHTML = mdpwMarksHtml(el.dataset.mdpwmarks); });
+  document.querySelectorAll('[data-mdpwlines]').forEach(el => { el.innerHTML = mdpwLinesHtml(el.dataset.mdpwlines); });
 }
 /* ============================== FILE: src/app/masters/master-page-bulk.js ============================== */
 /* ================= MASTER DATABASE PAGE: BULK EDIT =================
@@ -95389,6 +95596,7 @@ const MDPB_COLUMNS = [
   { key: 'packType', label: 'Packing', kind: 'choice', choices: ['Polythene', 'Box'] }, { key: 'packMaterial', label: 'Polythene / box used', kind: 'text', width: 170 },
   { key: 'manufacturer', label: 'Made by', kind: 'text' }, { key: 'asin', label: 'ASIN', kind: 'text' }, { key: 'parentAsin', label: 'Parent ASIN', kind: 'text' },
   { key: 'listingStatus', label: 'Listing status', kind: 'choice', choices: MDB_LISTING.filter(Boolean) },
+  { key: 'salesBucket', label: 'Bucket', kind: 'choice', choices: MDB_BUCKETS }, { key: 'salesBucketSince', label: 'Bucket since', kind: 'text', parent: 'Bucket' },
   { key: 'inventoryValuationPrice', label: 'Valuation price', kind: 'number' },
   { key: 'printMode', label: 'Printing', kind: 'choice', choices: Object.values(MDP_PRINT_WORDS) },
   { key: 'embThreadNo', label: 'Embroidery thread no.', kind: 'text' }, { key: 'imageUrl', label: 'Image link', kind: 'text', width: 220 },
@@ -95408,7 +95616,7 @@ function mdpbWord(value, key, kind) {
   if (key === 'printMode') return MDP_PRINT_WORDS[value] || '';
   return kind === 'yesno' ? (value ? 'Yes' : '') : mdpText(value);
 }
-const mdpbRecordOf = row => mdbRecord(mdbFormOf(row), row.isCustom === true);
+const mdpbRecordOf = row => mdbRecordOver(row, mdbFormOf(row), row.isCustom === true);
 function mdpbTables(rows) {
   const columns = mdpbSheetColumns();
   return [
@@ -95431,8 +95639,8 @@ function mdpbPlan(review, rows) {
   return { problems: review.problems.concat(edits.flatMap(e => e.problems), added.flatMap(a => a.problems)), added, edits: edits.filter(e => Object.keys(e.fields).length) };
 }
 function mdpbEditPlan(row, changes) {
-  const oldForm = mdbFormOf(row), form = Object.assign({}, oldForm, mdpbForm(changes));
-  const was = mdpbRecordOf(row), now = mdbRecord(form, row.isCustom === true);
+  const oldForm = mdbFormOf(row), form = mdbMerge(mdpbForm(changes), row);
+  const was = mdpbRecordOf(row), now = mdbRecordOver(row, form, row.isCustom === true);
   const refusal = mdbValidate(form, row.sku), isOldFault = refusal === mdbValidate(oldForm, row.sku);     // an old gap does not block work on the SKU's other boxes
   const fields = Object.fromEntries(Object.keys(now).filter(key => key !== 'sku' && !mdpbIsSame(was[key], now[key])).map(key => [key, now[key]]));
   return { row, code: row.sku, fields, lines: mdpbLines(was, now), problems: mdpbProblems(row.sku, isOldFault ? '' : refusal, changes, now) };
@@ -95456,7 +95664,7 @@ function mdpbFilledLines(rec) {
 function mdpbProblems(code, refusal, changes, rec) {
   const cells = mdpbCells(rec), columns = new Map(MDPB_COLUMNS.map(c => [c.key, c]));
   const lost = changes.filter(({ key, after }) => after !== '' && (key === 'cuttingRequired' ? cells[key] !== after : cells[key] === ''));
-  return (refusal ? [refusal] : lost.map(({ key, label }) => (key === 'cuttingRequired' ? 'Cutting required cannot be Yes: Made by says it is bought finished.' : `${label} would not be kept. Set ${columns.get(key).parent || label} to Yes first.`)))
+  return (refusal ? [refusal] : lost.map(({ key, label }) => (key === 'cuttingRequired' ? 'Cutting required cannot be Yes: Made by says it is bought finished.' : `${label} would not be kept. ${key === 'salesBucketSince' ? 'Pick a Bucket' : `Set ${columns.get(key).parent || label} to Yes`} first.`)))
     .map(text => ({ say: code + ': ' + text }));
 }
 

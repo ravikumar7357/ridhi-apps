@@ -36,6 +36,7 @@ const MDPB_COLUMNS = [
   { key: 'packType', label: 'Packing', kind: 'choice', choices: ['Polythene', 'Box'] }, { key: 'packMaterial', label: 'Polythene / box used', kind: 'text', width: 170 },
   { key: 'manufacturer', label: 'Made by', kind: 'text' }, { key: 'asin', label: 'ASIN', kind: 'text' }, { key: 'parentAsin', label: 'Parent ASIN', kind: 'text' },
   { key: 'listingStatus', label: 'Listing status', kind: 'choice', choices: MDB_LISTING.filter(Boolean) },
+  { key: 'salesBucket', label: 'Bucket', kind: 'choice', choices: MDB_BUCKETS }, { key: 'salesBucketSince', label: 'Bucket since', kind: 'text', parent: 'Bucket' },
   { key: 'inventoryValuationPrice', label: 'Valuation price', kind: 'number' },
   { key: 'printMode', label: 'Printing', kind: 'choice', choices: Object.values(MDP_PRINT_WORDS) },
   { key: 'embThreadNo', label: 'Embroidery thread no.', kind: 'text' }, { key: 'imageUrl', label: 'Image link', kind: 'text', width: 220 },
@@ -55,7 +56,7 @@ function mdpbWord(value, key, kind) {
   if (key === 'printMode') return MDP_PRINT_WORDS[value] || '';
   return kind === 'yesno' ? (value ? 'Yes' : '') : mdpText(value);
 }
-const mdpbRecordOf = row => mdbRecord(mdbFormOf(row), row.isCustom === true);
+const mdpbRecordOf = row => mdbRecordOver(row, mdbFormOf(row), row.isCustom === true);
 function mdpbTables(rows) {
   const columns = mdpbSheetColumns();
   return [
@@ -78,8 +79,8 @@ function mdpbPlan(review, rows) {
   return { problems: review.problems.concat(edits.flatMap(e => e.problems), added.flatMap(a => a.problems)), added, edits: edits.filter(e => Object.keys(e.fields).length) };
 }
 function mdpbEditPlan(row, changes) {
-  const oldForm = mdbFormOf(row), form = Object.assign({}, oldForm, mdpbForm(changes));
-  const was = mdpbRecordOf(row), now = mdbRecord(form, row.isCustom === true);
+  const oldForm = mdbFormOf(row), form = mdbMerge(mdpbForm(changes), row);
+  const was = mdpbRecordOf(row), now = mdbRecordOver(row, form, row.isCustom === true);
   const refusal = mdbValidate(form, row.sku), isOldFault = refusal === mdbValidate(oldForm, row.sku);     // an old gap does not block work on the SKU's other boxes
   const fields = Object.fromEntries(Object.keys(now).filter(key => key !== 'sku' && !mdpbIsSame(was[key], now[key])).map(key => [key, now[key]]));
   return { row, code: row.sku, fields, lines: mdpbLines(was, now), problems: mdpbProblems(row.sku, isOldFault ? '' : refusal, changes, now) };
@@ -103,7 +104,7 @@ function mdpbFilledLines(rec) {
 function mdpbProblems(code, refusal, changes, rec) {
   const cells = mdpbCells(rec), columns = new Map(MDPB_COLUMNS.map(c => [c.key, c]));
   const lost = changes.filter(({ key, after }) => after !== '' && (key === 'cuttingRequired' ? cells[key] !== after : cells[key] === ''));
-  return (refusal ? [refusal] : lost.map(({ key, label }) => (key === 'cuttingRequired' ? 'Cutting required cannot be Yes: Made by says it is bought finished.' : `${label} would not be kept. Set ${columns.get(key).parent || label} to Yes first.`)))
+  return (refusal ? [refusal] : lost.map(({ key, label }) => (key === 'cuttingRequired' ? 'Cutting required cannot be Yes: Made by says it is bought finished.' : `${label} would not be kept. ${key === 'salesBucketSince' ? 'Pick a Bucket' : `Set ${columns.get(key).parent || label} to Yes`} first.`)))
     .map(text => ({ say: code + ': ' + text }));
 }
 

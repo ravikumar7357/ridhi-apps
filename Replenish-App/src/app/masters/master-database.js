@@ -25,7 +25,7 @@ async function ensurePmdb() {
 function pmdbFilters() {
   const v = id => ($(id) || {}).value || '';
   return { brand: v('ptmBrand'), art: v('ptmArt'), sub: v('ptmSub'), col: v('ptmCol'),
-    sz: v('ptmSz'), cut: v('ptmCut'), maker: v('ptmMaker'), q: v('ptmQ').trim().toLowerCase() };
+    sz: v('ptmSz'), cut: v('ptmCut'), maker: v('ptmMaker'), bucket: v('ptmBucket'), q: v('ptmQ').trim().toLowerCase() };
 }
 
 function pmdbApply(rows, f, skip) {
@@ -40,6 +40,7 @@ function pmdbApply(rows, f, skip) {
     if (skip !== 'cut' && f.cut === 'n' && r.cuttingRequired) return false;
     if (skip !== 'maker' && f.maker === 'ridhi' && mdbIsReady(r)) return false;
     if (skip !== 'maker' && f.maker === 'ready' && !mdbIsReady(r)) return false;
+    if (skip !== 'bucket' && f.bucket && (r.salesBucket || MDP_NO_BUCKET) !== f.bucket) return false;
     if (skip !== 'q' && f.q) {
       const hay = [r.sku, r.articleType, r.subtype, r.color, r.size, r.fabric, r.brand, r.asin, r.parentAsin, r.manufacturer, r.pipingFabric, r.packMaterial, r.embThreadNo].join(' ').toLowerCase();
       if (!hay.includes(f.q)) return false;

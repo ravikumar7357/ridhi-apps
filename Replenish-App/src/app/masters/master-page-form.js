@@ -10,13 +10,13 @@ const MDPF_PARTS = [
   ['Fabric and printing', ['fabric', 'consumption', 'printMode', 'embThreadNo']],
   ['Accessories', ['isZip', 'chainLength', 'zipQty', 'isRuffle', 'ruffleMeters', 'ruffleFabric', 'isPiping', 'pipingMeters', 'pipingFabric', 'fillerFabricRequired', 'standardFillingQty']],
   ['Packing and making', ['cuttingRequired', 'packType', 'packMaterial']],
-  ['Selling', ['asin', 'parentAsin', 'listingStatus', 'inventoryValuationPrice']],
+  ['Selling', ['salesBucket', 'salesBucketSince', 'asin', 'parentAsin', 'listingStatus', 'inventoryValuationPrice']],
 ];
 const MDPF_REQUIRED = ['sku', 'articleType', 'subtype', 'color', 'size'];
 /* The page's own names for two boxes; the checks still say the old ones, so a refusal is put into the page's words too. */
 const MDPF_NAMES = { articleType: ['Article type', 'Category'], subtype: ['Article subtype', 'Sub category'] };
-/* These boxes are saved only when their Yes is picked, so they are shown only then. */
-const MDPF_NEEDS_YES = { chainLength: 'isZip', zipQty: 'isZip', ruffleMeters: 'isRuffle', ruffleFabric: 'isRuffle', pipingMeters: 'isPiping', standardFillingQty: 'fillerFabricRequired' };
+/* These boxes are saved only when the box they belong to says Yes (or names a bucket), so they are shown only then. */
+const MDPF_BELONGS_TO = { chainLength: 'isZip', zipQty: 'isZip', ruffleMeters: 'isRuffle', ruffleFabric: 'isRuffle', pipingMeters: 'isPiping', standardFillingQty: 'fillerFabricRequired', salesBucketSince: 'salesBucket' };
 const MDPF_PICTURE_PX = 96;
 
 /** The old form's settings, laid out in sections when this page is on. about: { row, usage }, usage only where it has been read. */
@@ -54,21 +54,22 @@ function mdpfPartsOf(keys) {
   const placed = MDPF_PARTS.flatMap(([, own]) => own), parts = MDPF_PARTS.map(([name, own]) => [name, own.filter(key => keys.includes(key))]);
   return parts.concat([['Other', keys.filter(key => !placed.includes(key))]]).filter(([, own]) => own.length);
 }
-const mdpfIsNeeded = (key, valueOf) => !MDPF_NEEDS_YES[key] || valueOf(MDPF_NEEDS_YES[key]) === 'yes';
+const mdpfIsNeeded = (key, valueOf) => !MDPF_BELONGS_TO[key] || !['', 'no'].includes(valueOf(MDPF_BELONGS_TO[key]));
 
 /* ---- drawing ---- */
 /** Moves the boxes the pop-up has drawn into their parts. They are the same boxes, so the pop-up still reads and saves them. */
 function mdpfArrange(body, cfg, { row, usage }) {
-  const parts = mdpfPartsOf(cfg.fields.map(f => f.key)), names = (usage ? ['Where it is'] : []).concat(parts.map(([name]) => name));
+  const parts = mdpfPartsOf(cfg.fields.map(f => f.key)), names = (row ? ['Where it is'] : []).concat(parts.map(([name]) => name));
   const frame = document.createElement('div');
   frame.className = 'mdpf';
   frame.innerHTML = `<nav class="mdpf-jumps" aria-label="Parts of the form">${names.map(name => `<button type="button" class="ghost" data-mdpfjump="${esc(name)}">${esc(name)}</button>`).join('')}</nav>`
-    + `<div class="mdpf-parts">${usage ? mdpfPartHtml('Where it is', mdpfUsageHtml(usage)) : ''}${parts.map(([name]) => mdpfPartHtml(name, mdpfExtraHtml(name, row) + '<div class="ptgrid"></div>')).join('')}</div>`;
+    + `<div class="mdpf-parts">${row ? mdpfPartHtml('Where it is', mdpwFormHtml(row) + (usage ? mdpfUsageHtml(usage) : '')) : ''}${parts.map(([name]) => mdpfPartHtml(name, mdpfExtraHtml(name, row) + '<div class="ptgrid"></div>')).join('')}</div>`;
   for (const [name, keys] of parts) mdpfPartIn(frame, name).querySelector('.ptgrid').append(...keys.map(key => $('ptf_' + key).closest('label')));
   body.replaceChildren(frame);
   frame.addEventListener('click', e => { const jump = e.target.closest('[data-mdpfjump]'); if (jump) mdpfJump(frame, jump.dataset.mdpfjump); });
-  frame.addEventListener('input', mdpfShowNeeded);
+  frame.addEventListener('input', e => { if (e.target === $('ptf_salesBucket')) mdpfStartBucket(row || {}); mdpfShowNeeded(); });
   mdpfShowNeeded();
+  if (row) mdpwAsk();
 }
 const mdpfPartHtml = (name, inside) => `<section class="mdpf-part" data-mdpfpart="${esc(name)}"><h3 tabindex="-1">${esc(name)}</h3>${inside}</section>`;
 const mdpfPartIn = (frame, name) => frame.querySelector(`[data-mdpfpart="${name}"]`);
@@ -78,7 +79,7 @@ function mdpfExtraHtml(name, row) {
   if (name === 'Basics') return '<p id="mdpfReady" class="mdpf-say hide">Bought finished, not made by Ridhi: cloth, cutting and accessories are not needed.</p>';
   return '';
 }
-/** Where the SKU is used now, counted from the live rows (mdbUsage): never a stock figure. */
+/** The live rows the SKU is used in (mdbUsage), below its figures from masters/master-page-presence.js. */
 function mdpfUsageHtml({ total, breakdown }) {
   if (!total) return '<p class="mdpf-say">Not used in any live row yet.</p>';
   const rows = Object.entries(breakdown).filter(([, count]) => count > 0).map(([place, count]) => `<div><dt>${esc(place)}</dt><dd>${nf(count)} ${count === 1 ? 'row' : 'rows'}</dd></div>`);
@@ -88,8 +89,13 @@ function mdpfUsageHtml({ total, breakdown }) {
 /* ---- while it is being filled in ---- */
 const mdpfValueOf = key => { const box = $('ptf_' + key); return box ? box.value : ''; };
 function mdpfShowNeeded() {
-  Object.keys(MDPF_NEEDS_YES).forEach(key => $('ptf_' + key).closest('label').classList.toggle('hide', !mdpfIsNeeded(key, mdpfValueOf)));
+  Object.keys(MDPF_BELONGS_TO).forEach(key => $('ptf_' + key).closest('label').classList.toggle('hide', !mdpfIsNeeded(key, mdpfValueOf)));
   $('mdpfReady').classList.toggle('hide', !mdbIsReady({ manufacturer: mdpfValueOf('manufacturer') }));
+}
+/** A bucket just picked runs from today; the day can still be typed. Going back to the saved bucket brings its own day back. */
+function mdpfStartBucket(row) {
+  const picked = mdpfValueOf('salesBucket');
+  $('ptf_salesBucketSince').value = !picked ? '' : picked === mdbBucket(row.salesBucket) ? row.salesBucketSince || '' : dToday();
 }
 function mdpfJump(frame, name) {
   const part = mdpfPartIn(frame, name);

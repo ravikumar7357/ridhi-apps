@@ -51,11 +51,12 @@ const indiaCell = sku => {
 // Total FBA stock for a SKU = Total Stock + AWD Available + AWD Transit (from the Replenishment snapshot).
 // Lets the PO view show whether the ordered goods have actually reached FBA / AWD yet. "—" until the
 // Replenishment snapshot is loaded / if the SKU isn't in it. buildFbaMap() fills FBA_STOCK from REPL.
+const fbaStockOf = r => (Number(r.totalStock) || 0) + (Number(r.awdAvail) || 0) + (Number(r.awdTransit) || 0);
 function buildFbaMap() {
   FBA_STOCK = {};
   ['SP', 'CPC'].forEach(b => ((REPL[b] && REPL[b].rows) || []).forEach(r => {
     const k = String(r.sku || '').toUpperCase(); if (!k) return;
-    FBA_STOCK[k] = (Number(r.totalStock) || 0) + (Number(r.awdAvail) || 0) + (Number(r.awdTransit) || 0);
+    FBA_STOCK[k] = fbaStockOf(r);
   }));
 }
 const fbaNum = sku => { const v = FBA_STOCK[String(sku || '').toUpperCase()]; return typeof v === 'number' ? v : 0; };

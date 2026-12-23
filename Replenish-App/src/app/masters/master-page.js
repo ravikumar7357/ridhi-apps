@@ -4,7 +4,8 @@
  * headings, picture, SKU and Edit stay in view. A blank cell means the SKU has none of it (no zip, no filler).
  * The old controls stay in the page, out of sight, and still hold the filters and do the work: New SKU, Edit, Import, Change SKU,
  * ASIN and Export are the same as before, with the same checks and the same rights. The other views (fabric, cloth per piece,
- * recipes, SKU codes) keep their own toolbar and table. Bulk edit is masters/master-page-bulk.js.
+ * recipes, SKU codes) keep their own toolbar and table. Bulk edit is masters/master-page-bulk.js,
+ * the SKU form masters/master-page-form.js and the Presence figures masters/master-page-presence.js.
  * SWITCH, the first that answers wins:
  *   1 this PC       localStorage masterPage = '1' on, '0' off.
  *   2 everybody     config/flags.masterPage: true on, false off; read once at sign-in (core/auth.js), used from the NEXT page load.
@@ -16,10 +17,11 @@ const MDP_PICTURE_PX = 44;
 const MDP_TYPING_MS = 220;
 const MDP_FLAG_KEY = 'masterPageLast', MDP_HIDDEN_KEY = 'mdpHidden';
 const MDP_VIEW_NAMES = { master: 'All SKUs', custom: 'Custom SKUs', fabric: 'Fabric for printing', cons: 'Cloth per piece', recipe: 'Recipes', skucode: 'SKU codes' };
+const MDP_NO_BUCKET = 'No bucket';                 // the filter's word for a SKU in none of them
 const MDP_LIST_VIEWS = ['master', 'custom'];
 /* The old drop-down that holds each filter, its key in pmdbFilters(), and its name on this page. */
 const MDP_DROPS = [['ptmBrand', 'brand', 'Brand'], ['ptmArt', 'art', 'Category'], ['ptmSub', 'sub', 'Sub category'], ['ptmCol', 'col', 'Colour'],
-  ['ptmSz', 'sz', 'Size'], ['ptmCut', 'cut', 'Cutting'], ['ptmMaker', 'maker', 'Made by']];
+  ['ptmSz', 'sz', 'Size'], ['ptmCut', 'cut', 'Cutting'], ['ptmMaker', 'maker', 'Made by'], ['ptmBucket', 'bucket', 'Bucket']];
 const MDP_TICKS = [
   { id: 'zip', label: 'With zip', has: r => !!r.isZip },
   { id: 'ruffle', label: 'With ruffle', has: r => !!r.isRuffle },
@@ -27,6 +29,7 @@ const MDP_TICKS = [
   { id: 'piping', label: 'With piping', has: r => !!r.isPiping },
   { id: 'filler', label: 'With filler', has: r => !!r.fillerFabricRequired },
   { id: 'noAsin', label: 'No ASIN', has: r => mdpText(r.asin) === '' },
+  { id: 'bucketReview', label: 'Bucket review due', has: r => mdbBucketReviewDue(r, dToday()) },
 ];
 /* Each line of a menu presses the old button of that id, and is offered only when that button is. */
 const MDP_MENUS = {
@@ -42,10 +45,13 @@ const MDP_COLUMNS = [
   { key: 'size', label: 'Size', text: r => mdpText(r.size) },
   { key: 'fabric', label: 'Fabric', text: r => mdpText(r.fabric) },
   { key: 'consumption', label: 'Consumption', text: r => { const metres = mdbM2Txt(r.consumption); return metres && metres + ' m'; } },
+  { key: 'salesBucket', label: 'Bucket', text: r => mdpText(r.salesBucket), html: r => esc(mdpText(r.salesBucket)) + (mdbBucketReviewDue(r, dToday()) ? ' <span class="mdpw-mark mdpw-warn">Review due</span>' : '') },
   { key: 'accessories', label: 'Accessories', text: r => mdpAccessories(r).map(a => a.name + ' ' + a.detail).join(', '), html: r => mdpAccessories(r).map(a => `<div${a.isWrong ? ' class="mdp-short"' : ''}><b>${esc(a.name)}</b> ${esc(a.detail)}</div>`).join('') },
   { key: 'packing', label: 'Packing', text: r => [r.packType, r.packMaterial].map(mdpText).filter(Boolean).join(' · ') },
+  { key: 'presence', label: 'Presence', isUnsorted: true, text: () => '', html: r => mdpwCellHtml(r) },
   { key: 'brand', label: 'Brand', text: r => mdpText(r.brand) },
   { key: 'asin', label: 'ASIN', text: r => mdpText(r.asin) },
+  { key: 'salesBucketSince', label: 'Bucket since', text: r => mdpText(r.salesBucketSince), isExtra: true },
   { key: 'packOf', label: 'Pack of', text: r => mdpText(r.packOf), isExtra: true },
   { key: 'cutting', label: 'Cutting required', text: r => (r.cuttingRequired ? 'Yes' : ''), isExtra: true },
   { key: 'manufacturer', label: 'Made by', text: r => mdpText(r.manufacturer) || 'Ridhi', isExtra: true },
@@ -157,6 +163,7 @@ function mdpDrawRows(all) {
   $('mdpPager').innerHTML = mdpPagerHtml(paged, rows.length);
   $('ptmMsg').className = 'muted';
   $('ptmMsg').textContent = MDBIMG.msg || '';
+  if (!mdpHidden().includes('presence')) mdpwAsk();
 }
 function mdpFillDrops(all, filters) {
   [['ptmBrand', 'brand', 'All brands', 'brand'], ['ptmArt', 'art', 'All articles', 'articleType'], ['ptmSub', 'sub', 'All subtypes', 'subtype'], ['ptmCol', 'col', 'All colors', 'color'],
@@ -178,7 +185,7 @@ function mdpHeadHtml() {
   const order = key => (MDP.sort.key !== key ? 'none' : MDP.sort.isDown ? 'descending' : 'ascending');
   const arrow = key => ({ none: '', ascending: ' ↑', descending: ' ↓' }[order(key)]);
   const head = (key, label, cls) => `<th class="${cls}" aria-sort="${order(key)}"><button type="button" class="mdp-sort" data-mdpsort="${key}">${esc(label)}${arrow(key)}</button></th>`;
-  return '<thead><tr><th class="mdp-pin1">Picture</th>' + head('sku', 'SKU', 'mdp-pin2') + mdpShownColumns().map(c => head(c.key, c.label, '')).join('') + '<th class="mdp-pinE"><span class="mdp-unseen">Edit</span></th></tr></thead>';
+  return '<thead><tr><th class="mdp-pin1">Picture</th>' + head('sku', 'SKU', 'mdp-pin2') + mdpShownColumns().map(c => (c.isUnsorted ? `<th>${esc(c.label)}</th>` : head(c.key, c.label, ''))).join('') + '<th class="mdp-pinE"><span class="mdp-unseen">Edit</span></th></tr></thead>';
 }
 function mdpRowHtml(r) {
   const cells = mdpShownColumns().map(c => `<td>${c.html ? c.html(r) : esc(c.text(r))}</td>`).join('');
@@ -220,7 +227,7 @@ const mdpMenuHtml = (id, label) => `<span class="mdp-menu"><button type="button"
 function mdpWireOnce() {
   if (MDP.isWired) return;
   MDP.isWired = true;
-  $('mdpTop').innerHTML = `<nav id="mdpViews" class="fm-nav" aria-label="Master database views"></nav>
+  $('mdpTop').innerHTML = `<select id="ptmBucket" class="hide" aria-hidden="true">${['', ...MDB_BUCKETS, MDP_NO_BUCKET].map(b => `<option value="${esc(b)}">${esc(b || 'All buckets')}</option>`).join('')}</select><nav id="mdpViews" class="fm-nav" aria-label="Master database views"></nav>
     <div id="mdpBar" class="card mdp-bar"><div class="toolbar">
       <input id="mdpQ" type="search" placeholder="Search SKU, colour, fabric, ASIN…" aria-label="Search the master database">
       ${mdpMenuHtml('mdpFiltersBtn', 'Filters')}${mdpMenuHtml('mdpColumnsBtn', 'Columns')}${mdpMenuHtml('mdpImportBtn', 'Import')}${mdpMenuHtml('mdpAmazonBtn', 'Amazon')}
@@ -249,7 +256,7 @@ function mdpShowPage(page) {
 const MDP_CLICKS = {
   mdpview: mdpSwitchView,
   mdpmenu: (name, button) => mdpToggleMenu(name, button),
-  mdpdo: id => { mdpCloseMenus(); if (id === 'bulk') mdpOpenBulk(); else $(id).click(); },
+  mdpdo: id => { mdpCloseMenus(); if (id === 'ptmGo') mdpwForget(); if (id === 'bulk') mdpOpenBulk(); else $(id).click(); },
   mdpoff: id => { mdpFilterOff(id); mdpShowFirstPage(); },
   mdpclear: mdpClearFilters,
   mdpusual: () => { mdpHideColumns(MDP_USUALLY_HIDDEN); renderPmdb(); mdpDrawMenu('Columns'); },
@@ -266,6 +273,7 @@ function mdpClick(e) {
 function mdpSwitchView(view) {
   if (view === mdpView()) return;
   MDP.page = 1; MDP.ticks = [];
+  $('ptmBucket').value = '';              // the other views have no bucket box to take it off with
   mdpCloseMenus();
   $('ptmView').value = view;
   $('ptmView').dispatchEvent(new Event('change'));      // the old drop-down's own handler reads the custom SKUs when they are first asked for

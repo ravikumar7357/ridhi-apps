@@ -217,7 +217,7 @@ function mdbFromCsv(row, ix) {
     inventoryValuationPrice: g('valprice'), imageUrl: g('image'),
     asin: g('asin'), parentAsin: g('parent'),
     manufacturer: g('maker'), pipingFabric: g('pipingfab'), packType: g('packtype'), packMaterial: g('packmat'),
-    listingStatus: g('listing'), printMode: g('printmode'), embThreadNo: g('embthread'),
+    listingStatus: g('listing'), printMode: g('printmode'), embThreadNo: g('embthread'), salesBucket: g('bucket'), salesBucketSince: g('since'),
   };
 }
 
@@ -255,13 +255,26 @@ function mdbFormOf(r) {
     inventoryValuationPrice: s(r.inventoryValuationPrice), imageUrl: s(r.imageUrl),
     asin: s(r.asin), parentAsin: s(r.parentAsin),
     manufacturer: s(r.manufacturer), pipingFabric: s(r.pipingFabric), packType: s(r.packType), packMaterial: s(r.packMaterial),
-    listingStatus: s(r.listingStatus), printMode: s(r.printMode), embThreadNo: s(r.embThreadNo) };
+    listingStatus: s(r.listingStatus), printMode: s(r.printMode), embThreadNo: s(r.embThreadNo),
+    ...(r.salesBucket ? { salesBucket: s(r.salesBucket), salesBucketSince: s(r.salesBucketSince) } : {}) };
 }
 /** What the file says, over what the SKU already says. */
 function mdbMerge(v, existing) {
   const out = existing ? mdbFormOf(existing) : {};
   Object.keys(v).forEach(k => { if (v[k] !== undefined) out[k] = v[k]; });
-  return out;
+  return existing ? mdbWithBucketDay(out, existing) : out;
+}
+/** A new day with no bucket would be dropped without a word, so the row is refused. The SKU's own old day may stand beside a cleared bucket. */
+function mdbDayWithoutBucket(v, merged, existing) {
+  const isNewDay = !!v.salesBucketSince && mdbDay(v.salesBucketSince) !== mdbDay((existing || {}).salesBucketSince);
+  return isNewDay && !merged.salesBucket ? 'Bucket since needs a Bucket.' : '';
+}
+/** A file or the bulk sheet that moves a SKU to another bucket and leaves its day as it was starts the three months today; a blank day
+ * on the same bucket says nothing. (In the form the day is seen and typed, so there it is taken as it stands.) */
+function mdbWithBucketDay(v, existing) {
+  const isMoved = mdbBucket(v.salesBucket) !== mdbBucket(existing.salesBucket), typed = String(v.salesBucketSince || '').trim(), isUntouched = !typed || (!!mdbDay(typed) && mdbDay(typed) === existing.salesBucketSince);
+  if (!v.salesBucket || !isUntouched) return v;
+  return Object.assign({}, v, { salesBucketSince: isMoved ? '' : existing.salesBucketSince });
 }
 
 let MDB_IMP = null;      // the checked file, waiting to be applied
@@ -305,6 +318,7 @@ $('ptmFile').onchange = async e => {
       listing: colIdx(head, ['listing status', 'india status', 'status']),
       printmode: colIdx(head, ['printing', 'printing: running / cut piece']),
       embthread: colIdx(head, ['embroidery thread number', 'embroidery thread', 'thread number']),
+      bucket: colIdx(head, ['bucket', 'sales bucket']), since: colIdx(head, ['bucket since']),
     };
     if (ix.sku < 0) {
       $('ptmMsg').className = 'err';
@@ -325,7 +339,7 @@ $('ptmFile').onchange = async e => {
       const existing = (PTG.mdb || []).find(r => obUC(r.sku) === key);
       /* Checked as it would be WRITTEN: what the file says, over what the SKU already says. */
       const merged = mdbMerge(v, existing);
-      const err = mdbValidate(merged, existing ? existing.sku : '');
+      const err = mdbValidate(merged, existing ? existing.sku : '') || mdbDayWithoutBucket(v, merged, existing);
       if (err) { bad.push(`row ${i + 1} (${key}): ${err}`); continue; }
       (existing ? upd : add).push({ v: merged, existing });
     }
@@ -376,7 +390,7 @@ $('ptmImpGo').onclick = async () => {
       $('ptmImpMsg').textContent = `Saving… ${nf(done)} of ${nf(add.length + upd.length)}`;
     }
     for (const { v, existing } of upd) {
-      const rec = mdbRecord(v, existing.isCustom === true);
+      const rec = mdbRecordOver(existing, v, existing.isCustom === true);
       rec.imageUrl = v.imageUrl || existing.imageUrl || '';
       await ptPut('pt_masterDB/' + existing._key, rec);
       PTG.mdb = PTG.mdb.map(x => (x._key === existing._key ? Object.assign({ _key: existing._key }, rec) : x));
