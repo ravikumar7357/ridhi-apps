@@ -307,14 +307,42 @@ function replSnapWrite_(b, d) {
   return { full: nFull, slim: nSlim, shop: nShop };
 }
 
-/** Step `repl` of an InvSync job: one brand's snapshot, built and written. */
+/** Step `repl` of an InvSync job: one brand's snapshot, built and written — only while Apps Script owns it (rsOwner_). */
 INV_STEPS.repl = function (b, st, deadline) {
+  var skipped = { done: true, msg: 'skipped: the R-one backend writes the Replenish snapshot now' };
+  if (rsOwner_() === 'backend') return skipped;
   var d = replSnapRows_(b);
+  if (rsOwner_() === 'backend') return skipped;        // the switch may have been turned while the rows were being built
   var w = replSnapWrite_(b, d);
   return { done: true, msg: d.rows.length + ' SKUs to the Replenish app (' + w.full + ' + ' + w.slim + ' + ' + w.shop + ' docs)'
     + (d.histDiag.histCurrent === false ? ' · year history ends ' + String(d.histDiag.histEnd || '?').slice(0, 10) : '') };
 };
 INV_STEP_LABEL.repl = 'Replenish snapshot';
+
+/* ONE WRITER (24 Dec): the R-one backend can write this same snapshot. The switch `owner:fba-inventory` in ERP data
+ * (backend.controls) says whose turn it is; the backend refuses to write unless it says 'backend', and this file stops
+ * when it does. Nothing changes while it says 'apps-script', as today. Turning it back brings this file back at its next run.
+ * When the switch cannot be read, the last answer that WAS read counts (kept in Script property RS_OWNER_LAST); before any
+ * answer it is 'apps-script', so a network fault never stops today's snapshot and never starts a second writer later. */
+function rsOwner_() {
+  var P = PropertiesService.getScriptProperties(), last = P.getProperty('RS_OWNER_LAST') === 'backend' ? 'backend' : 'apps-script', owner = '';
+  try {
+    var key = P.getProperty('SUPABASE_SERVICE_KEY');
+    if (!key) return last;
+    var r = UrlFetchApp.fetch(SBM.url + '/rest/v1/controls?select=value&key=eq.' + encodeURIComponent('owner:fba-inventory'), { method: 'get', muteHttpExceptions: true,
+      headers: { apikey: key, Authorization: 'Bearer ' + key, 'Accept-Profile': 'backend' } });
+    if (r.getResponseCode() !== 200) throw new Error('answer ' + r.getResponseCode());
+    var rows = JSON.parse(r.getContentText());
+    if (!Array.isArray(rows)) throw new Error('not a list');
+    owner = rows.length ? String(rows[0].value) : 'apps-script';      // no such row = Apps Script, as the backend reads it (controls.ts)
+    if (owner !== 'backend' && owner !== 'apps-script') throw new Error('unknown owner');
+  } catch (e) {
+    Logger.log('Replenish snapshot: the owner switch could not be read (' + String(e && e.message || e).slice(0, 120) + '); using the last answer: ' + last);
+    return last;
+  }
+  if (owner !== last) { try { P.setProperty('RS_OWNER_LAST', owner); } catch (e) { /* the answer itself still counts */ } }
+  return owner;
+}
 
 /** Editor helper: build one brand without writing, and log a few rows — to compare with the sheet's figures. */
 function replSnapDryRun() {
