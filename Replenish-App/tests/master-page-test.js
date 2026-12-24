@@ -4,8 +4,10 @@
 const fs = require('fs'), path = require('path');
 const APP = path.join(__dirname, '../src/app');
 const read = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-const PAGE = read(process.env.MDP_SRC || path.join(APP, 'masters/master-page.js')), FORM = read(process.env.MDPF_SRC || path.join(APP, 'masters/master-page-form.js')), PRESENCE = read(process.env.MDPW_SRC || path.join(APP, 'masters/master-page-presence.js')), IMPORT = read(process.env.IMPORT_SRC || path.join(APP, 'masters/asin-from-amazon.js')), BULK = read(process.env.MDPB_SRC || path.join(APP, 'masters/master-page-bulk.js'));
+const PAGE = read(process.env.MDP_SRC || path.join(APP, 'masters/master-page.js')), FORM = read(process.env.MDPF_SRC || path.join(APP, 'masters/master-page-form.js')), PRESENCE = read(process.env.MDPW_SRC || path.join(APP, 'masters/master-page-presence.js')), PLATFORMS = read(process.env.MDPP_SRC || path.join(APP, 'masters/master-page-platforms.js')), IMPORT = read(process.env.IMPORT_SRC || path.join(APP, 'masters/asin-from-amazon.js')), BULK = read(process.env.MDPB_SRC || path.join(APP, 'masters/master-page-bulk.js'));
 const OLD_FORM = read(process.env.EDIT_SRC || path.join(APP, 'masters/master-database-edit.js')), DIALOG = read(process.env.DIALOG_SRC || path.join(APP, 'core/edit-dialog.js'));
+
+const TABLE = read(process.env.TABLE_SRC || path.join(APP, 'masters/master-database.js'));
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; console.log('FAIL: ' + name + (extra !== undefined ? '  → ' + JSON.stringify(extra) : '')); } };
@@ -24,10 +26,10 @@ function part(src, name) {
 function isWholeCode(text) { try { new Function(text); return true; } catch (e) { return false; } }     // an error only means "read on"
 const parts = (file, names) => { const src = read(path.join(APP, file)); return names.map(n => part(src, n)).join('\n'); };
 const FORM_RULES = [
-  parts('core/helpers.js', ['csvCell']), parts('core/gates.js', ['obUC']), parts('core/setup.js', ['nf']),
+  part(TABLE, 'pmdbApply'), parts('core/helpers.js', ['csvCell', 'colIdx']), parts('core/gates.js', ['obUC']), parts('core/setup.js', ['nf']),
   parts('core/helpers.js', ['dToday']), parts('replenishment/purchase-orders.js', ['fbaStockOf']), parts('inventory/finished-goods.js', ['fgiNum', 'fgiStock']),
   parts('orders/production-to-shipping.js', ['pdIso']), parts('core/gates.js', ['PTG_REGS', 'PTG_MASTER', 'PTG_ALL']),
-  ...['MDB_BUCKETS', 'MDB_BUCKET_REVIEW_MONTHS', 'mdbBucket', 'mdbLetters', 'mdbDay', 'MDB_EXCEL_1970', 'mdbBucketFields', 'mdbBucketReviewDue', 'mdbRecordOver', 'mdbRecord', 'mdbValidate', 'mdbFields', 'mdbEdit'].map(name => part(OLD_FORM, name)),
+  ...['MDB_BUCKETS', 'MDB_BUCKET_REVIEW_MONTHS', 'mdbBucket', 'mdbLetters', 'mdbDay', 'MDB_EXCEL_1970', 'mdbBucketFields', 'mdbBucketReviewDue', 'mdbRecordOver', 'mdbRecord', 'mdbValidate', 'mdbFields', 'mdbEdit', 'MDB_IMPORT_COLS', 'mdbFileCols'].map(name => part(OLD_FORM, name)),
   parts('masters/master-database-edit.js', ['mdbNum', 'mdbIsReady', 'mdbPackType', 'MDB_M2', 'mdbM2', 'mdbM2Txt', 'mdbPrintMode', 'YESNO', 'MDB_PRINTMODE', 'fabListOr', 'MDB_LISTING', 'mdbListing']),
   ...['mdbFormOf', 'MDB_ASIN_RE', 'mdbFromCsv', 'mdbMerge', 'mdbWithBucketDay', 'mdbDayWithoutBucket', 'mdbYes'].map(name => part(IMPORT, name)),
   parts('inventory/store.js', ['RECIPE_FIELDS', 'recipeFill']),
@@ -51,8 +53,8 @@ function page(o = {}) {
     document: (o.screen || {}).document || {}, crypto: { randomUUID: () => (++page.ids).toString(16).padStart(8, '0') + '-x' }, console: { warn() {}, error() {}, log() {} },
   };
   Object.assign(ctx, { ME: { admin: true }, REPL: { SP: null, CPC: null }, ACCESS_ERR: '', SOX: { rows: null }, FGI: { rows: null }, QC: { checks: null }, INPROD_ERR: '', INPROD_AT: 1, ptGet: async () => ({}), ptReadReg: async () => {}, loadInProd: async () => {}, loadReplCache: async () => {}, obQcRows: () => [1], inProdMap: () => ({}), mdbUsage: () => ({ total: 0, breakdown: {} }), ...o.figures, ...((o.screen || {}).document ? {} : { document: { querySelectorAll: () => [] } }) });
-  const api = 'mdbDayWithoutBucket, mdbRecordOver, mdbBucketReviewDue, mdbValidate, mdbFromCsv, mdbMerge, mdbEdit, mdpwAsk, mdpwForget, mdpwMarksHtml, mdpwLinesHtml, MDPW, mdpForm, mdpfPartsOf, mdpfIsNeeded, mdpfWords, mdpfUsageHtml, mdbFields, MDP, MDPB, MDP_COLUMNS, MDPB_COLUMNS, mdpOn, mdpSaveFlag, mdpAccessories, mdpTicked, mdpSorted, mdpPageOf, mdpChipsOf, mdpHidden, mdpHideColumns, mdpRowHtml, mdpPagerHtml, mdpbPlan, mdpbTables, mdpbSaveAll, mdpbClashes, mdpbSavingText, mdpbPlanHtml, mdpbBatches, mdpbCells';
-  const made = new Function(...Object.keys(ctx), `${FORM_RULES}\n${PAGE}\n${FORM}\n${PRESENCE}\n${BULK}\nreturn { ${api} };`)(...Object.values(ctx));
+  const api = 'pmdbApply, MDPP_BOXES, MDPP_KEYS, MDPP_LABELS, mdppCodes, mdppWithout, mdppHeadings, mdppRowsHtml, mdbRecord, mdbFileCols, mdbDayWithoutBucket, mdbRecordOver, mdbBucketReviewDue, mdbValidate, mdbFromCsv, mdbMerge, mdbEdit, mdpwAsk, mdpwForget, mdpwMarksHtml, mdpwLinesHtml, MDPW, mdpForm, mdpfPartsOf, mdpfIsNeeded, mdpfWords, mdpfUsageHtml, mdbFields, MDP, MDPB, MDP_COLUMNS, MDPB_COLUMNS, mdpOn, mdpSaveFlag, mdpAccessories, mdpTicked, mdpSorted, mdpPageOf, mdpChipsOf, mdpHidden, mdpHideColumns, mdpRowHtml, mdpPagerHtml, mdpbPlan, mdpbTables, mdpbSaveAll, mdpbClashes, mdpbSavingText, mdpbPlanHtml, mdpbBatches, mdpbCells';
+  const made = new Function(...Object.keys(ctx), `${FORM_RULES}\n${PLATFORMS}\n${PAGE}\n${FORM}\n${PRESENCE}\n${BULK}\nreturn { ${api} };`)(...Object.values(ctx));
   return Object.assign(made, { ctx, store, saves, downloads });
 }
 page.ids = 0;
@@ -60,7 +62,7 @@ page.ids = 0;
 function formScreen(values) {
   const moved = {}, screen = { moved, asked: 0, answer: false, focused: '', hidden: {} };
   const label = key => ({ key, classList: { toggle: (cls, isOn) => { screen.hidden[key] = isOn; } } });
-  const partOf = name => ({ offsetTop: 500, querySelector: () => ({ focus() {}, append: (...labels) => { moved[name] = labels.map(l => l.key); } }) });
+  const partOf = name => ({ offsetTop: 500, querySelector: mark => ({ focus() {}, append: (...labels) => { const place = (mark.match(/data-mdpp="(.*)"/) || [])[1] || name; moved[place] = (moved[place] || []).concat(labels.map(l => l.key)); } }) });
   const scroller = { scrollTop: 0 }, on = {};
   const frame = { innerHTML: '', addEventListener: (what, run) => { on[what] = run; }, querySelector: mark => (mark === '.mdpf-parts' ? scroller : partOf(mark.match(/="(.*)"/)[1])) };
   screen.type = (key, value) => { values[key] = value; if (on.input) on.input({ target: screen.boxes[key] }); };
@@ -262,6 +264,34 @@ async function main() {
   { const row = sku('A'), plan = page({ rows: [row] }).mdpbPlan(review([change('A', 'salesBucketSince', '', '2026-12-01')]), [row]); ok('a day without a bucket stops the bulk save and says what to do', plan.problems.some(x => /Pick a Bucket first/.test(x.say)), plan.problems); }
   { const row = old, plan = page({ rows: [row] }).mdpbPlan(review([change('A', 'salesBucketSince', '2026-09-01', '01/12/2026')]), [row]); same('bulk edit can put the day right', plan.edits[0].fields, { salesBucketSince: '2026-12-01' }); }
   same('the sheet offers the five buckets', page().MDPB_COLUMNS.filter(c => c.key === 'salesBucket').map(c => c.choices), [['Bestsellers', 'Topseller', 'New launch', 'Season-wise', 'Opportunistic']]);
+
+  /* ---- the platform SKUs ---- */
+  const AMZ = 'platformSkuRidhiAmazon', ETSY = 'platformSkuCPCEtsyShop2', listed = sku('A', { [AMZ]: 'RD-1', [ETSY]: 'et 9' });
+  { const p = page();
+    same('eight platforms for three brands, each stored under its own name', [p.MDPP_BOXES.length, new Set(p.MDPP_KEYS).size, new Set(p.MDPP_LABELS).size, p.MDPP_KEYS.every(k => /^platformSku[A-Za-z0-9]+$/.test(k))], [24, 24, 24, true]);
+    ok('the stored names never move', p.MDPP_KEYS.includes(AMZ) && p.MDPP_KEYS.includes(ETSY));
+    same('a SKU sold nowhere stores no empty boxes', Object.keys(p.mdbRecord({ sku: 'A', [AMZ]: ' ', [ETSY]: '' }, false)).filter(k => /^platformSku/.test(k)), []);
+    same('a code is kept as typed, without the spaces round it', p.mdbRecord({ sku: 'A', [AMZ]: ' Rd-1a ' }, false)[AMZ], 'Rd-1a');
+    same('an emptied box is saved empty, the others stay', (r => [r[AMZ], r[ETSY]])(p.mdbRecordOver(listed, { sku: 'A', [AMZ]: '' }, false)), ['', 'et 9']);
+    same('the old form, which has no such boxes, leaves the codes alone', (r => [r[AMZ], r[ETSY]])(p.mdbRecordOver(listed, { sku: 'A' }, false)), ['RD-1', 'et 9']);
+    same('a SKU copied from a sister does not take its codes', [Object.keys(p.mdppCodes(p.mdppWithout(listed))), p.mdppWithout(listed).fabric, listed[AMZ]], [[], 'Voile', 'RD-1']);
+    ok('both screens that copy a SKU ask for that', ['masters/sku-codes.js', 'orders/custom-order-skus.js'].every(f => /sib \? mdppWithout\(sib\) :/.test(read(path.join(APP, f))))); }
+  { const p = page(), file = (head, row) => { const ix = Object.assign({ sku: 0 }, p.mdppHeadings(head.map(h => h.toLowerCase()))); return p.mdbRecordOver(listed, p.mdbMerge(p.mdbFromCsv(row, ix), listed), false); };
+    same('a file fills the box its heading names and leaves the rest', (r => [r[AMZ], r[ETSY], r.platformSkuCPCShopify])(file(['SKU', 'Shopify SKU (CPC)'], ['A', 'SH-7'])), ['RD-1', 'et 9', 'SH-7']);
+    same('a blank cell under its heading empties the box', file(['SKU', 'Amazon SKU (Ridhi)'], ['A', ''])[AMZ], '');
+    ok('Import looks for the headings', IMPORT.includes('...mdppHeadings(head),')); }
+  { const on = page({ site: 'test' }), off = page({ site: 'live' }), given = p => p.mdbFileCols().filter(c => p.MDPP_LABELS.includes(c)).length;
+    same('the template has the columns only where the page is on', [given(on), given(off)], [24, 0]);
+    same('and so has the form', [on.mdbFields(listed).filter(f => on.MDPP_KEYS.includes(f.key)).length, off.mdbFields(listed).filter(f => on.MDPP_KEYS.includes(f.key)).length], [24, 0]);
+    same('the form opens with the saved codes', on.mdbFields(listed).filter(f => f.value && on.MDPP_KEYS.includes(f.key)).map(f => f.value), ['RD-1', 'et 9']); }
+  { const EXPORT = read(path.join(APP, 'vendors/printing/fabric-catalogue.js')); ok('the Excel download carries them, headings and codes in the same order', EXPORT.includes("'Bucket since', ...MDPP_LABELS]") && EXPORT.includes("r.salesBucketSince || '', ...MDPP_KEYS.map(key => r[key] || '')]")); }
+  { const p = page(), found = q => p.pmdbApply([listed, sku('B')], { q }, '').map(r => r.sku);
+    same('search finds a SKU by a platform code, in any letters, and still by its own words', [found('et 9'), found('rd-1'), found('sage'), found('nothing')], [['A'], ['A'], ['A', 'B'], []]); }
+  { const { screen } = openForm(listed); same('every platform box is moved to its line', Object.entries(screen.moved).filter(([name]) => /^(Amazon|Shopify|Etsy|Custom)/.test(name)).map(([name, keys]) => name + ' ' + keys.length), ['Amazon 3', 'Shopify 3', 'Etsy shop 1 3', 'Etsy shop 2 3', 'Etsy shop 3 3', 'Etsy shop 4 3', 'Etsy shop 5 3', 'Custom 3']);
+    ok('Amazon holds the three brands of Amazon', screen.moved.Amazon.join() === 'platformSkuRidhiAmazon,platformSkuCPCAmazon,platformSkuWhimsicalflowAmazon'); }
+  { const row = listed, p = page({ rows: [row] }), plan = p.mdpbPlan(review([change('A', AMZ, 'RD-1', ''), change('A', 'platformSkuCPCShopify', '', 'SH-7')]), [row]);
+    same('bulk edit saves only the boxes that changed', [plan.problems, plan.edits[0].fields], [[], { [AMZ]: '', platformSkuCPCShopify: 'SH-7' }]);
+    same('and lists them in words', plan.edits[0].lines.map(l => l.label).sort(), ['Amazon SKU (Ridhi)', 'Shopify SKU (CPC)']); }
   ok('with the page off, the old form has no bucket box', !page({ site: 'live' }).mdbFields(null).some(f => /salesBucket/.test(f.key)));
 
   /* ---- presence: the ERP's own figures ---- */

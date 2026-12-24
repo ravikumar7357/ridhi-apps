@@ -204,7 +204,7 @@ function skcPlanNew(colour, code, brand) {
     const bad = validateAgainstMasters(r.article, r.subtype, col, r.size).filter(e => !(newColour && /^Colou?r\b/i.test(e)));
     if (bad.length) { skip.push({ full, label, why: bad[0] }); return; }
     const sib = skcSibling(r);
-    const base = sib ? Object.assign({}, sib) : { brand: '', cuttingRequired: true };
+    const base = sib ? mdppWithout(sib) : { brand: '', cuttingRequired: true };
     delete base._key; delete base.asin; delete base.parentAsin; delete base.salesBucket; delete base.salesBucketSince;     // the sibling's listing and bucket are not this SKU's
     const rec = Object.assign(base, { sku: full, articleType: String(r.article).trim(), subtype: String(r.subtype).trim(),
       color: colT, size: String(r.size).trim(), brand: brd, imageUrl: '', isCustom: false });

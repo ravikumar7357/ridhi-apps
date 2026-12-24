@@ -11,6 +11,7 @@ const MDPF_PARTS = [
   ['Accessories', ['isZip', 'chainLength', 'zipQty', 'isRuffle', 'ruffleMeters', 'ruffleFabric', 'isPiping', 'pipingMeters', 'pipingFabric', 'fillerFabricRequired', 'standardFillingQty']],
   ['Packing and making', ['cuttingRequired', 'packType', 'packMaterial']],
   ['Selling', ['salesBucket', 'salesBucketSince', 'asin', 'parentAsin', 'listingStatus', 'inventoryValuationPrice']],
+  [MDPP_PART, MDPP_KEYS],
 ];
 const MDPF_REQUIRED = ['sku', 'articleType', 'subtype', 'color', 'size'];
 /* The page's own names for two boxes; the checks still say the old ones, so a refusal is put into the page's words too. */
@@ -45,7 +46,7 @@ function mdpForm(cfg, about) {
 }
 /** A box under the page's own name, with a star when the SKU cannot be saved without it. */
 function mdpfField(field) {
-  const name = (MDPF_NAMES[field.key] || [])[1] || field.label;
+  const name = (MDPF_NAMES[field.key] || [])[1] || mdppBrandOf(field.key) || field.label;     // a platform box stands on its platform's line, so the brand is enough
   return Object.assign({}, field, { label: name + (MDPF_REQUIRED.includes(field.key) ? ' *' : '') });
 }
 const mdpfWords = text => Object.values(MDPF_NAMES).reduce((said, [old, name]) => said.replace(old, name), String(text || ''));
@@ -63,8 +64,12 @@ function mdpfArrange(body, cfg, { row, usage }) {
   const frame = document.createElement('div');
   frame.className = 'mdpf';
   frame.innerHTML = `<nav class="mdpf-jumps" aria-label="Parts of the form">${names.map(name => `<button type="button" class="ghost" data-mdpfjump="${esc(name)}">${esc(name)}</button>`).join('')}</nav>`
-    + `<div class="mdpf-parts">${row ? mdpfPartHtml('Where it is', mdpwFormHtml(row) + (usage ? mdpfUsageHtml(usage) : '')) : ''}${parts.map(([name]) => mdpfPartHtml(name, mdpfExtraHtml(name, row) + '<div class="ptgrid"></div>')).join('')}</div>`;
-  for (const [name, keys] of parts) mdpfPartIn(frame, name).querySelector('.ptgrid').append(...keys.map(key => $('ptf_' + key).closest('label')));
+    + `<div class="mdpf-parts">${row ? mdpfPartHtml('Where it is', mdpwFormHtml(row) + (usage ? mdpfUsageHtml(usage) : '')) : ''}${parts.map(([name]) => mdpfPartHtml(name, mdpfExtraHtml(name, row) + (name === MDPP_PART ? mdppRowsHtml() : '<div class="ptgrid"></div>'))).join('')}</div>`;
+  const labelOf = key => $('ptf_' + key).closest('label');
+  for (const [name, keys] of parts) {
+    if (name === MDPP_PART) mdppPlace(mdpfPartIn(frame, name), labelOf);
+    else mdpfPartIn(frame, name).querySelector('.ptgrid').append(...keys.map(labelOf));
+  }
   body.replaceChildren(frame);
   frame.addEventListener('click', e => { const jump = e.target.closest('[data-mdpfjump]'); if (jump) mdpfJump(frame, jump.dataset.mdpfjump); });
   frame.addEventListener('input', e => { if (e.target === $('ptf_salesBucket')) mdpfStartBucket(row || {}); mdpfShowNeeded(); });

@@ -113,13 +113,13 @@ function mdbRecord(v, isCustom) {
     /* EMBROIDERY THREAD NUMBER (Ravi, 10 Dec) — a free code, stored as typed. */
     embThreadNo: String(v.embThreadNo || '').trim(),
     isCustom: !!isCustom,
-    ...mdbBucketFields(v),
+    ...mdbBucketFields(v), ...mdppCodes(v),
   };
 }
 /** A SKU already here, as typed. What the form does not carry (the day it was added, a merge mark) stays: an edit and an import write
  * the whole record, and used to wipe it. */
 function mdbRecordOver(old, v, isCustom) {
-  const { _key, ...kept } = Object.assign({}, old, mdbRecord(v, isCustom));
+  const { _key, ...kept } = Object.assign({}, old, mdbRecord(v, isCustom), mdppEmptied(old, v));
   Object.keys(kept).forEach(k => { if (kept[k] === undefined) delete kept[k]; });
   return kept;
 }
@@ -228,7 +228,7 @@ function mdbFields(r) {
   ].concat(!mdpOn() ? [] : [
     { key: 'salesBucket', label: 'Bucket', type: 'select', value: mdbBucket(m('salesBucket', '')), options: [''].concat(MDB_BUCKETS) },
     { key: 'salesBucketSince', label: 'Bucket since', type: 'date', value: m('salesBucketSince', '') },
-  ]);
+  ].concat(mdppFields(r)));
 }
 
 /** What the recipe for the article, subtype and size in the form would fill in, said before saving. */
@@ -555,8 +555,8 @@ const MDB_IMPORT_COLS = ['SKU', 'Brand', 'Article', 'Subtype', 'Color', 'Size', 
   'Pack of', 'Cutting required', 'Zip', 'Zips per piece', 'Zip size', 'Ruffle', 'Ruffle metres',
   'Ruffle fabric', 'Piping dori', 'Piping dori metres', 'Filler fabric', 'Filling qty', 'Valuation price', 'Image', 'ASIN', 'Parent ASIN',
   'Manufacturer', 'Piping fabric', 'Packing type', 'Packing material', 'Listing status', 'Printing', 'Embroidery thread number'];
-/* The bucket is a column of the files only where the page shows it; Import reads it wherever it finds it. */
-const mdbFileCols = () => MDB_IMPORT_COLS.concat(mdpOn() ? ['Bucket', 'Bucket since'] : []);
+/* The bucket and the platform SKUs are columns of the files only where the page shows them; Import reads them wherever it finds them. */
+const mdbFileCols = () => MDB_IMPORT_COLS.concat(mdpOn() ? ['Bucket', 'Bucket since', ...MDPP_LABELS] : []);
 
 /** The recipe template: every combination, its recipe so far, and what its SKUs say. */
 function recipeTemplateDownload() {

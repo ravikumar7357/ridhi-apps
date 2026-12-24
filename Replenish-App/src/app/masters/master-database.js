@@ -43,7 +43,7 @@ function pmdbApply(rows, f, skip) {
     if (skip !== 'bucket' && f.bucket && (r.salesBucket || MDP_NO_BUCKET) !== f.bucket) return false;
     if (skip !== 'q' && f.q) {
       const hay = [r.sku, r.articleType, r.subtype, r.color, r.size, r.fabric, r.brand, r.asin, r.parentAsin, r.manufacturer, r.pipingFabric, r.packMaterial, r.embThreadNo].join(' ').toLowerCase();
-      if (!hay.includes(f.q)) return false;
+      if (!hay.includes(f.q) && !mdppHas(r, f.q)) return false;
     }
     return true;
   });

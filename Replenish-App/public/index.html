@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 240 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 241 files of src/ joined into one page.
      The real, grouped source: Replenish-App/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, replenishment, masters, production, vendors, orders, shopify, flow, dashboard, people-pay, inventory, reports, shared, meera
@@ -2888,6 +2888,9 @@ button[class*="univer-"]{box-shadow:none}
 .mdpf-say{margin:0 0 10px;font-size:13px;color:var(--muted)}.mdpf-picture{display:flex;align-items:center;gap:12px;margin-bottom:12px}.mdpf-picture .mdpf-say{margin:0}
 .mdpf-uses{display:grid;gap:6px;margin:0 0 10px}.mdpf-uses div{display:flex;justify-content:space-between;gap:16px}.mdpf-uses dt{color:var(--muted)}.mdpf-uses dd{margin:0;font-variant-numeric:tabular-nums}
 @media (max-width:720px){.mdpf{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.mdpf-jumps{flex-direction:row;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line)}.mdpf-jumps button{flex:none}}
+.mdpp-row{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:center;padding:8px 0}.mdpp-row+.mdpp-row{border-top:1px solid var(--line)}
+.mdpp-row b{font-size:13px}.mdpp-row .ptgrid{grid-template-columns:repeat(3,minmax(0,1fr));margin:0}
+@media (max-width:720px){.mdpp-row,.mdpp-row .ptgrid{grid-template-columns:minmax(0,1fr)}}
 .mdpw-marks{display:flex;gap:4px;flex-wrap:wrap;align-items:center;min-width:200px;max-width:300px}
 .mdpw-mark{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:700;background:var(--chip);color:var(--muted)}
 .mdpw-good{background:var(--accent-bg);color:var(--accent)}.mdpw-blue{background:var(--brand-bg);color:var(--brand-ink)}.mdpw-warn{background:var(--warn-bg);color:var(--warn-ink)}
@@ -18678,7 +18681,7 @@ function pmdbApply(rows, f, skip) {
     if (skip !== 'bucket' && f.bucket && (r.salesBucket || MDP_NO_BUCKET) !== f.bucket) return false;
     if (skip !== 'q' && f.q) {
       const hay = [r.sku, r.articleType, r.subtype, r.color, r.size, r.fabric, r.brand, r.asin, r.parentAsin, r.manufacturer, r.pipingFabric, r.packMaterial, r.embThreadNo].join(' ').toLowerCase();
-      if (!hay.includes(f.q)) return false;
+      if (!hay.includes(f.q) && !mdppHas(r, f.q)) return false;
     }
     return true;
   });
@@ -20029,7 +20032,7 @@ $('ptmExport').onclick = () => {
   const lines = [['SKU', 'Brand', 'Article', 'Subtype', 'Color', 'Size', 'Fabric', 'Consumption', 'Pack of',
     'Cutting required', 'Zip', 'Zips per piece', 'Zip size', 'Ruffle', 'Ruffle metres', 'Ruffle fabric', 'Piping dori', 'Piping dori metres',
     'Filler fabric', 'Filling qty', 'Valuation price', 'Image', 'ASIN', 'Parent ASIN', 'Manufacturer', 'Piping fabric', 'Packing type', 'Packing material', 'Listing status',
-    'Printing', 'Embroidery thread number'].concat(mdpOn() ? ['Bucket', 'Bucket since'] : []).map(csvCell).join(',')];
+    'Printing', 'Embroidery thread number'].concat(mdpOn() ? ['Bucket', 'Bucket since', ...MDPP_LABELS] : []).map(csvCell).join(',')];
   const b = v => v ? 'Yes' : 'No';
   const printTxt = r => ({ running: 'Running', cutpiece: 'Cut Piece' }[r.printMode] || '');
   rows.forEach(r => lines.push([r.sku, r.brand, r.articleType, r.subtype, r.color, r.size, r.fabric,
@@ -20040,7 +20043,7 @@ $('ptmExport').onclick = () => {
     b(r.fillerFabricRequired), r.fillerFabricRequired && r.standardFillingQty != null ? r.standardFillingQty : '',
     r.inventoryValuationPrice == null ? '' : r.inventoryValuationPrice, r.imageUrl || MDBIMG.map[obUC(r.sku)] || '',
     r.asin || '', r.parentAsin || '', r.manufacturer || '', r.pipingFabric || '', r.packType || '', r.packMaterial || '', r.listingStatus || '',
-    printTxt(r), r.embThreadNo || ''].concat(mdpOn() ? [r.salesBucket || '', r.salesBucketSince || ''] : [])
+    printTxt(r), r.embThreadNo || ''].concat(mdpOn() ? [r.salesBucket || '', r.salesBucketSince || '', ...MDPP_KEYS.map(key => r[key] || '')] : [])
     .map(csvCell).join(',')));
   ptDownload('master-database', lines);
 };
@@ -27827,13 +27830,13 @@ function mdbRecord(v, isCustom) {
     /* EMBROIDERY THREAD NUMBER (Ravi, 10 Dec) — a free code, stored as typed. */
     embThreadNo: String(v.embThreadNo || '').trim(),
     isCustom: !!isCustom,
-    ...mdbBucketFields(v),
+    ...mdbBucketFields(v), ...mdppCodes(v),
   };
 }
 /** A SKU already here, as typed. What the form does not carry (the day it was added, a merge mark) stays: an edit and an import write
  * the whole record, and used to wipe it. */
 function mdbRecordOver(old, v, isCustom) {
-  const { _key, ...kept } = Object.assign({}, old, mdbRecord(v, isCustom));
+  const { _key, ...kept } = Object.assign({}, old, mdbRecord(v, isCustom), mdppEmptied(old, v));
   Object.keys(kept).forEach(k => { if (kept[k] === undefined) delete kept[k]; });
   return kept;
 }
@@ -27942,7 +27945,7 @@ function mdbFields(r) {
   ].concat(!mdpOn() ? [] : [
     { key: 'salesBucket', label: 'Bucket', type: 'select', value: mdbBucket(m('salesBucket', '')), options: [''].concat(MDB_BUCKETS) },
     { key: 'salesBucketSince', label: 'Bucket since', type: 'date', value: m('salesBucketSince', '') },
-  ]);
+  ].concat(mdppFields(r)));
 }
 
 /** What the recipe for the article, subtype and size in the form would fill in, said before saving. */
@@ -28269,8 +28272,8 @@ const MDB_IMPORT_COLS = ['SKU', 'Brand', 'Article', 'Subtype', 'Color', 'Size', 
   'Pack of', 'Cutting required', 'Zip', 'Zips per piece', 'Zip size', 'Ruffle', 'Ruffle metres',
   'Ruffle fabric', 'Piping dori', 'Piping dori metres', 'Filler fabric', 'Filling qty', 'Valuation price', 'Image', 'ASIN', 'Parent ASIN',
   'Manufacturer', 'Piping fabric', 'Packing type', 'Packing material', 'Listing status', 'Printing', 'Embroidery thread number'];
-/* The bucket is a column of the files only where the page shows it; Import reads it wherever it finds it. */
-const mdbFileCols = () => MDB_IMPORT_COLS.concat(mdpOn() ? ['Bucket', 'Bucket since'] : []);
+/* The bucket and the platform SKUs are columns of the files only where the page shows them; Import reads them wherever it finds them. */
+const mdbFileCols = () => MDB_IMPORT_COLS.concat(mdpOn() ? ['Bucket', 'Bucket since', ...MDPP_LABELS] : []);
 
 /** The recipe template: every combination, its recipe so far, and what its SKUs say. */
 function recipeTemplateDownload() {
@@ -28584,7 +28587,7 @@ function mdbFromCsv(row, ix) {
     inventoryValuationPrice: g('valprice'), imageUrl: g('image'),
     asin: g('asin'), parentAsin: g('parent'),
     manufacturer: g('maker'), pipingFabric: g('pipingfab'), packType: g('packtype'), packMaterial: g('packmat'),
-    listingStatus: g('listing'), printMode: g('printmode'), embThreadNo: g('embthread'), salesBucket: g('bucket'), salesBucketSince: g('since'),
+    listingStatus: g('listing'), printMode: g('printmode'), embThreadNo: g('embthread'), salesBucket: g('bucket'), salesBucketSince: g('since'), ...mdppFromFile(g),
   };
 }
 
@@ -28623,7 +28626,7 @@ function mdbFormOf(r) {
     asin: s(r.asin), parentAsin: s(r.parentAsin),
     manufacturer: s(r.manufacturer), pipingFabric: s(r.pipingFabric), packType: s(r.packType), packMaterial: s(r.packMaterial),
     listingStatus: s(r.listingStatus), printMode: s(r.printMode), embThreadNo: s(r.embThreadNo),
-    ...(r.salesBucket ? { salesBucket: s(r.salesBucket), salesBucketSince: s(r.salesBucketSince) } : {}) };
+    ...(r.salesBucket ? { salesBucket: s(r.salesBucket), salesBucketSince: s(r.salesBucketSince) } : {}), ...mdppCodes(r) };
 }
 /** What the file says, over what the SKU already says. */
 function mdbMerge(v, existing) {
@@ -28685,7 +28688,7 @@ $('ptmFile').onchange = async e => {
       listing: colIdx(head, ['listing status', 'india status', 'status']),
       printmode: colIdx(head, ['printing', 'printing: running / cut piece']),
       embthread: colIdx(head, ['embroidery thread number', 'embroidery thread', 'thread number']),
-      bucket: colIdx(head, ['bucket', 'sales bucket']), since: colIdx(head, ['bucket since']),
+      bucket: colIdx(head, ['bucket', 'sales bucket']), since: colIdx(head, ['bucket since']), ...mdppHeadings(head),
     };
     if (ix.sku < 0) {
       $('ptmMsg').className = 'err';
@@ -28867,11 +28870,11 @@ function custMergePaths(from, to, upd) {
   return Object.keys(upd).length - before;
 }
 /** A master row for a new SKU: the other fields from a master SKU of the same article, subtype and size (never its
- * picture or Amazon ids), this product's colour and brand. */
+ * picture, Amazon ids or platform SKUs), this product's colour and brand. */
 function custNewMasterRec(c) {
   const sib = (PTG.mdb || []).find(m => m && m.sku && !CUST_RE.test(m.sku) && ptNorm(m.articleType) === ptNorm(c.articleType)
     && ptNorm(m.subtype) === ptNorm(c.subtype) && ptNorm(m.size) === ptNorm(c.size));
-  const rec = sib ? Object.assign({}, sib) : { cuttingRequired: true };
+  const rec = sib ? mdppWithout(sib) : { cuttingRequired: true };
   delete rec._key; delete rec.asin; delete rec.parentAsin; delete rec.renamedFrom; delete rec.mergedInto; delete rec.salesBucket; delete rec.salesBucketSince;
   return Object.assign(rec, { sku: c.to, articleType: c.articleType, subtype: c.subtype, color: c.color, size: c.size,
     brand: c.brand || rec.brand || '', imageUrl: '', isCustom: false, createdFrom: c.from, createdAt: new Date().toISOString(), createdBy: ME.email });
@@ -89887,7 +89890,7 @@ function skcPlanNew(colour, code, brand) {
     const bad = validateAgainstMasters(r.article, r.subtype, col, r.size).filter(e => !(newColour && /^Colou?r\b/i.test(e)));
     if (bad.length) { skip.push({ full, label, why: bad[0] }); return; }
     const sib = skcSibling(r);
-    const base = sib ? Object.assign({}, sib) : { brand: '', cuttingRequired: true };
+    const base = sib ? mdppWithout(sib) : { brand: '', cuttingRequired: true };
     delete base._key; delete base.asin; delete base.parentAsin; delete base.salesBucket; delete base.salesBucketSince;     // the sibling's listing and bucket are not this SKU's
     const rec = Object.assign(base, { sku: full, articleType: String(r.article).trim(), subtype: String(r.subtype).trim(),
       color: colT, size: String(r.size).trim(), brand: brd, imageUrl: '', isCustom: false });
@@ -94982,6 +94985,44 @@ if ($('panePmdb') && $('panePmdb').addEventListener) {
     clearTimeout(FM.qt); FM.qt = setTimeout(() => { const pos = e.target.selectionStart; fmRender(); const n = $('fmQ'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (er) { /* search inputs */ } } }, 200);
   });
 }
+/* ============================== FILE: src/app/masters/master-page-platforms.js ============================== */
+/* ================= MASTER DATABASE PAGE: PLATFORM SKUS =================
+ * Ravi, 23 Dec 2026 ("Build Platform SKUs"): the code a SKU carries on each platform, one box per brand. Kept for reference: it is shown,
+ * searched and filled in Excel, and no order, stock or listing screen matches on it. The boxes are part of the SKU's own record.
+ * SWITCH: the page's own (mdpOn, masters/master-page.js) for the form and the files; Import reads the columns wherever a file has them.
+ * WHEN SOMETHING GOES WRONG: nothing here reads or saves; the form, Import and Bulk edit say their own failures. */
+const MDPP_PART = 'Platform SKUs';
+const MDPP_BRANDS = ['Ridhi', 'CPC', 'Whimsicalflow'];
+const MDPP_PLATFORMS = ['Amazon', 'Shopify', 'Etsy shop 1', 'Etsy shop 2', 'Etsy shop 3', 'Etsy shop 4', 'Etsy shop 5', 'Custom'];
+/* key is the stored name (platformSkuRidhiEtsyShop1): never change one that has been saved. label is also the heading in Excel. */
+const MDPP_BOXES = MDPP_PLATFORMS.flatMap(platform => MDPP_BRANDS.map(brand => ({ platform, brand, key: 'platformSku' + brand + platform.replace(/\bs/, 'S').replace(/ /g, ''), label: `${platform} SKU (${brand})` })));
+const MDPP_KEYS = MDPP_BOXES.map(box => box.key), MDPP_LABELS = MDPP_BOXES.map(box => box.label);
+
+/* ---- the record ---- */
+const mdppText = value => String(value == null ? '' : value).trim();
+/** The codes a record or a form holds, as { key: code }; an empty box is left out, so a SKU sold nowhere stores nothing. */
+const mdppCodes = r => Object.fromEntries(MDPP_KEYS.map(key => [key, mdppText(r[key])]).filter(([, code]) => code));
+/** Whether any code holds what was searched for (small letters). Runs for every SKU while somebody types, so it stops at the first. */
+const mdppHas = (r, words) => MDPP_KEYS.some(key => r[key] && String(r[key]).toLowerCase().includes(words));
+/** The codes a SKU had and somebody has now emptied, as blanks. A box the form or file does not carry says nothing. */
+const mdppEmptied = (old, v) => Object.fromEntries(MDPP_KEYS.filter(key => mdppText((old || {})[key]) && v[key] !== undefined && !mdppText(v[key])).map(key => [key, '']));
+/** A copy of the record without its platform codes: a SKU made from a sister SKU is not listed under the sister's codes. */
+const mdppWithout = r => Object.fromEntries(Object.entries(r).filter(([key]) => !MDPP_KEYS.includes(key)));
+
+/* ---- the form: a line per platform, a box per brand ---- */
+const mdppFields = row => MDPP_BOXES.map(({ key, label }) => ({ key, label, value: mdppText((row || {})[key]) }));
+const mdppBrandOf = key => (MDPP_BOXES.find(box => box.key === key) || {}).brand;
+const mdppRowsHtml = () => '<p class="mdpf-say">The code this SKU has on each platform. Leave a box blank where it is not sold.</p>'
+  + MDPP_PLATFORMS.map(platform => `<div class="mdpp-row" role="group" aria-label="${esc(platform)}"><b>${esc(platform)}</b><div class="ptgrid" data-mdpp="${esc(platform)}"></div></div>`).join('');
+/** Moves the boxes the pop-up has drawn into their platform's line. */
+function mdppPlace(part, labelOf) {
+  MDPP_BOXES.forEach(({ key, platform }) => part.querySelector(`[data-mdpp="${platform}"]`).append(labelOf(key)));
+}
+
+/* ---- the files ---- */
+/** Where each platform column stands in a file, from its headings in small letters. */
+const mdppHeadings = head => Object.fromEntries(MDPP_BOXES.map(({ key, label }) => [key, colIdx(head, [label.toLowerCase()])]));
+const mdppFromFile = read => Object.fromEntries(MDPP_KEYS.map(key => [key, read(key)]));
 /* ============================== FILE: src/app/masters/master-page.js ============================== */
 /* ================= MASTER DATABASE PAGE: ONE TOOLBAR, FILTERS IN WORDS, 50 SKUs A PAGE =================
  * Ravi, 23 Dec 2026: the page tried out on the safe local copy, put on the dev branch. It is a new face on the Master database
@@ -95010,7 +95051,7 @@ const MDP_DROPS = [['ptmBrand', 'brand', 'Brand'], ['ptmArt', 'art', 'Category']
 const MDP_TICKS = [
   { id: 'zip', label: 'With zip', has: r => !!r.isZip },
   { id: 'ruffle', label: 'With ruffle', has: r => !!r.isRuffle },
-  { id: 'ruffleGap', label: 'Ruffle, no metres', has: r => !!r.isRuffle && !ptRuffleOf(r) },
+  { id: 'ruffleGap', label: 'Ruffle metres missing', has: r => !!r.isRuffle && !ptRuffleOf(r) },
   { id: 'piping', label: 'With piping', has: r => !!r.isPiping },
   { id: 'filler', label: 'With filler', has: r => !!r.fillerFabricRequired },
   { id: 'noAsin', label: 'No ASIN', has: r => mdpText(r.asin) === '' },
@@ -95214,7 +95255,7 @@ function mdpWireOnce() {
   MDP.isWired = true;
   $('mdpTop').innerHTML = `<select id="ptmBucket" class="hide" aria-hidden="true">${['', ...MDB_BUCKETS, MDP_NO_BUCKET].map(b => `<option value="${esc(b)}">${esc(b || 'All buckets')}</option>`).join('')}</select><nav id="mdpViews" class="fm-nav" aria-label="Master database views"></nav>
     <div id="mdpBar" class="card mdp-bar"><div class="toolbar">
-      <input id="mdpQ" type="search" placeholder="Search SKU, colour, fabric, ASIN…" aria-label="Search the master database">
+      <input id="mdpQ" type="search" placeholder="Search SKU, colour, fabric, ASIN, platform SKU…" aria-label="Search the master database">
       ${mdpMenuHtml('mdpFiltersBtn', 'Filters')}${mdpMenuHtml('mdpColumnsBtn', 'Columns')}${mdpMenuHtml('mdpImportBtn', 'Import')}${mdpMenuHtml('mdpAmazonBtn', 'Amazon')}
       <button type="button" class="ghost" data-mdpdo="ptmExport">Download for Excel</button><button type="button" class="ghost" data-mdpdo="ptmGo">Refresh</button>
       <button type="button" id="mdpNew" data-mdpdo="ptmNew">+ New SKU</button></div>
@@ -95330,6 +95371,7 @@ const MDPF_PARTS = [
   ['Accessories', ['isZip', 'chainLength', 'zipQty', 'isRuffle', 'ruffleMeters', 'ruffleFabric', 'isPiping', 'pipingMeters', 'pipingFabric', 'fillerFabricRequired', 'standardFillingQty']],
   ['Packing and making', ['cuttingRequired', 'packType', 'packMaterial']],
   ['Selling', ['salesBucket', 'salesBucketSince', 'asin', 'parentAsin', 'listingStatus', 'inventoryValuationPrice']],
+  [MDPP_PART, MDPP_KEYS],
 ];
 const MDPF_REQUIRED = ['sku', 'articleType', 'subtype', 'color', 'size'];
 /* The page's own names for two boxes; the checks still say the old ones, so a refusal is put into the page's words too. */
@@ -95364,7 +95406,7 @@ function mdpForm(cfg, about) {
 }
 /** A box under the page's own name, with a star when the SKU cannot be saved without it. */
 function mdpfField(field) {
-  const name = (MDPF_NAMES[field.key] || [])[1] || field.label;
+  const name = (MDPF_NAMES[field.key] || [])[1] || mdppBrandOf(field.key) || field.label;     // a platform box stands on its platform's line, so the brand is enough
   return Object.assign({}, field, { label: name + (MDPF_REQUIRED.includes(field.key) ? ' *' : '') });
 }
 const mdpfWords = text => Object.values(MDPF_NAMES).reduce((said, [old, name]) => said.replace(old, name), String(text || ''));
@@ -95382,8 +95424,12 @@ function mdpfArrange(body, cfg, { row, usage }) {
   const frame = document.createElement('div');
   frame.className = 'mdpf';
   frame.innerHTML = `<nav class="mdpf-jumps" aria-label="Parts of the form">${names.map(name => `<button type="button" class="ghost" data-mdpfjump="${esc(name)}">${esc(name)}</button>`).join('')}</nav>`
-    + `<div class="mdpf-parts">${row ? mdpfPartHtml('Where it is', mdpwFormHtml(row) + (usage ? mdpfUsageHtml(usage) : '')) : ''}${parts.map(([name]) => mdpfPartHtml(name, mdpfExtraHtml(name, row) + '<div class="ptgrid"></div>')).join('')}</div>`;
-  for (const [name, keys] of parts) mdpfPartIn(frame, name).querySelector('.ptgrid').append(...keys.map(key => $('ptf_' + key).closest('label')));
+    + `<div class="mdpf-parts">${row ? mdpfPartHtml('Where it is', mdpwFormHtml(row) + (usage ? mdpfUsageHtml(usage) : '')) : ''}${parts.map(([name]) => mdpfPartHtml(name, mdpfExtraHtml(name, row) + (name === MDPP_PART ? mdppRowsHtml() : '<div class="ptgrid"></div>'))).join('')}</div>`;
+  const labelOf = key => $('ptf_' + key).closest('label');
+  for (const [name, keys] of parts) {
+    if (name === MDPP_PART) mdppPlace(mdpfPartIn(frame, name), labelOf);
+    else mdpfPartIn(frame, name).querySelector('.ptgrid').append(...keys.map(labelOf));
+  }
   body.replaceChildren(frame);
   frame.addEventListener('click', e => { const jump = e.target.closest('[data-mdpfjump]'); if (jump) mdpfJump(frame, jump.dataset.mdpfjump); });
   frame.addEventListener('input', e => { if (e.target === $('ptf_salesBucket')) mdpfStartBucket(row || {}); mdpfShowNeeded(); });
@@ -95600,6 +95646,7 @@ const MDPB_COLUMNS = [
   { key: 'inventoryValuationPrice', label: 'Valuation price', kind: 'number' },
   { key: 'printMode', label: 'Printing', kind: 'choice', choices: Object.values(MDP_PRINT_WORDS) },
   { key: 'embThreadNo', label: 'Embroidery thread no.', kind: 'text' }, { key: 'imageUrl', label: 'Image link', kind: 'text', width: 220 },
+  ...MDPP_BOXES.map(({ key, label }) => ({ key, label, kind: 'text', width: 200 })),
 ];
 /** Cloth is picked from the Fabric Type master, as in the form; with that list not read, nothing could be picked, so it is typed. */
 function mdpbSheetColumns() {

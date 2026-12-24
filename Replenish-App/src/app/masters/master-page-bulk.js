@@ -40,6 +40,7 @@ const MDPB_COLUMNS = [
   { key: 'inventoryValuationPrice', label: 'Valuation price', kind: 'number' },
   { key: 'printMode', label: 'Printing', kind: 'choice', choices: Object.values(MDP_PRINT_WORDS) },
   { key: 'embThreadNo', label: 'Embroidery thread no.', kind: 'text' }, { key: 'imageUrl', label: 'Image link', kind: 'text', width: 220 },
+  ...MDPP_BOXES.map(({ key, label }) => ({ key, label, kind: 'text', width: 200 })),
 ];
 /** Cloth is picked from the Fabric Type master, as in the form; with that list not read, nothing could be picked, so it is typed. */
 function mdpbSheetColumns() {

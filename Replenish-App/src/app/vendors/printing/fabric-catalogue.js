@@ -593,7 +593,7 @@ $('ptmExport').onclick = () => {
   const lines = [['SKU', 'Brand', 'Article', 'Subtype', 'Color', 'Size', 'Fabric', 'Consumption', 'Pack of',
     'Cutting required', 'Zip', 'Zips per piece', 'Zip size', 'Ruffle', 'Ruffle metres', 'Ruffle fabric', 'Piping dori', 'Piping dori metres',
     'Filler fabric', 'Filling qty', 'Valuation price', 'Image', 'ASIN', 'Parent ASIN', 'Manufacturer', 'Piping fabric', 'Packing type', 'Packing material', 'Listing status',
-    'Printing', 'Embroidery thread number'].concat(mdpOn() ? ['Bucket', 'Bucket since'] : []).map(csvCell).join(',')];
+    'Printing', 'Embroidery thread number'].concat(mdpOn() ? ['Bucket', 'Bucket since', ...MDPP_LABELS] : []).map(csvCell).join(',')];
   const b = v => v ? 'Yes' : 'No';
   const printTxt = r => ({ running: 'Running', cutpiece: 'Cut Piece' }[r.printMode] || '');
   rows.forEach(r => lines.push([r.sku, r.brand, r.articleType, r.subtype, r.color, r.size, r.fabric,
@@ -604,7 +604,7 @@ $('ptmExport').onclick = () => {
     b(r.fillerFabricRequired), r.fillerFabricRequired && r.standardFillingQty != null ? r.standardFillingQty : '',
     r.inventoryValuationPrice == null ? '' : r.inventoryValuationPrice, r.imageUrl || MDBIMG.map[obUC(r.sku)] || '',
     r.asin || '', r.parentAsin || '', r.manufacturer || '', r.pipingFabric || '', r.packType || '', r.packMaterial || '', r.listingStatus || '',
-    printTxt(r), r.embThreadNo || ''].concat(mdpOn() ? [r.salesBucket || '', r.salesBucketSince || ''] : [])
+    printTxt(r), r.embThreadNo || ''].concat(mdpOn() ? [r.salesBucket || '', r.salesBucketSince || '', ...MDPP_KEYS.map(key => r[key] || '')] : [])
     .map(csvCell).join(',')));
   ptDownload('master-database', lines);
 };
