@@ -289,6 +289,37 @@ test('a save that got its number early and was finished late is not lost', async
   await c.refresh(); assert.equal(asked.at(-1), 5101);      // and the older mark follows, so the question stays small
 });
 
+test('a late save of the WHOLE list is not lost either: read whole once more when it must be finished, and only once', async () => {
+  // number 5100 = the whole list, finished only after the mark has passed it
+  let late = false; const said: string[] = [];
+  const db = { withClient: async (work: any) => work({ query: async (t: string, p: any[] = []) => {
+    if (/rt_value/.test(t)) { said.push('copy'); return { rows: [{ now: 5000, u: 5000, v: { rate: 1 } }] }; }
+    if (/rt_build/.test(t)) { said.push('fresh'); return { rows: [{ u: 5101, v: { rate: 2 } }] }; }
+    if (/rt_changes/.test(t)) return { rows: [{ a: late && p[1] < 5100 ? { full: true } : { upto: 5101, ch: {} } }] };
+    return { rows: [] };
+  } }) };
+  const c = new RegistersCache(db as any, ['pt_rateList'], { settleMs: 1000 });
+  await c.refresh(); await c.refresh(); assert.equal(c.upto.pt_rateList, 5101);
+  late = true; await c.refresh();
+  assert.deepEqual(said, ['copy']);                         // not at once: mostly it is a save we have
+  await wait(1100); await c.refresh();
+  assert.deepEqual([c.data.pt_rateList, said], [{ rate: 2 }, ['copy', 'fresh']]);
+  await c.refresh(); await wait(1100); await c.refresh(); await c.refresh();
+  assert.deepEqual(said, ['copy', 'fresh']);
+});
+
+test('the numbers went back below our mark: the older ready copy does not replace what we hold', async () => {
+  let back = false;
+  const db = { withClient: async (work: any) => work({ query: async (t: string) => {
+    if (/rt_value/.test(t)) return { rows: [back ? { now: 3999, u: 3999, v: { r1: 'old' } } : { now: 5000, u: 5000, v: { r1: 'new' } }] };
+    if (/rt_build/.test(t)) return { rows: [{ u: 3999, v: { r1: 'new' } }] };
+    return { rows: /rt_changes/.test(t) ? [{ a: { full: true } }] : [] };
+  } }) };
+  const c = new RegistersCache(db as any, ['pt_a']);
+  await c.refresh(); back = true;
+  assert.deepEqual(await c.refresh(), []); assert.deepEqual([c.data.pt_a, c.upto.pt_a], [{ r1: 'new' }, 3999]);
+});
+
 test('a save of the whole list just before the mark: asked again from the mark itself, not read whole each time', async () => {
   const said: string[] = [];
   const db = { withClient: async (work: any) => work({ query: async (t: string, p: any[] = []) => {

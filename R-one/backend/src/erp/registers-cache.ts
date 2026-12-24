@@ -50,6 +50,9 @@ export class RegistersCache {
    * hearing of one twice does no harm. */
   private safe: Record<string, number> = {};
   private trail: Record<string, { at: number; upto: number }[]> = {};
+  /* A save of the WHOLE list between `safe` and the mark: the feed can only say "read it whole". Mostly we have that save already, so we go on
+   * from the mark; but it may be a late one that we do not have. So the list is noted here, and read whole ONCE when SETTLE_MS has passed. */
+  private again: Record<string, { at: number; mark: number }> = {};
   private marked(r: string, upto: number): void {
     const now = Date.now(), t = this.trail[r] || (this.trail[r] = []);
     t.push({ at: now, upto });
@@ -102,12 +105,30 @@ export class RegistersCache {
           if (ans.full || ans.upto == null || !Number.isFinite(Number(ans.upto))) return null;
           return { upto: Number(ans.upto), ch: ans.ch && typeof ans.ch === 'object' ? ans.ch : {} };
         };
-        /* what was saved since the older mark; if the feed cannot say that (a whole-list save lies between the two), since the mark; null = neither */
-        const changes = async (safe: number, mark: number) => (await ask(safe)) || (safe < mark ? await ask(mark) : null);
+        /* built by the database from its tables at this moment (it only reads) */
+        const fresh = async (): Promise<{ list: Obj | null; upto: number }> => {
+          const f = (await q('select core.rt_upto() as u, core.rt_build($1) as v', [r]))[0] || {};
+          if (f.u == null || !Number.isFinite(Number(f.u))) throw new Error('the database gave no change mark');
+          return { list: f.v ?? null, upto: Number(f.u) };
+        };
+        /* put the new list in place, all at once. All up to `safe` is known to be in it */
+        const whole = (list: Obj | null, upto: number, safe: number) => {
+          this.data[r] = list; this.trail[r] = []; this.safe[r] = Math.min(safe, upto); delete this.again[r]; this.marked(r, upto);
+          return { mode: 'full' as const, records: count(list), ms: Date.now() - t0 };
+        };
         const count = (v: unknown) => (v && typeof v === 'object' ? Object.keys(v).length : 0);
-        const mark = this.upto[r];
+        const mark = this.upto[r], due = this.again[r];
+        if (due && Date.now() - due.at >= this.limits.settleMs) {
+          const f = await fresh();
+          return whole(f.list, f.upto, due.mark);          // every save up to that mark is finished by now, so it is in the fresh list
+        }
         if (mark != null && this.data[r] !== undefined) {
-          const c = await changes(Math.min(this.safe[r] ?? mark, mark), mark);
+          const safe = Math.min(this.safe[r] ?? mark, mark);
+          let c = await ask(safe);
+          if (!c && safe < mark) {
+            c = await ask(mark);
+            if (c && !due) this.again[r] = { at: Date.now(), mark };
+          }
           if (c) {
             const list = this.data[r] || (this.data[r] = {});
             for (const [k, v] of Object.entries(c.ch)) patchRecord(list, k, v);
@@ -121,20 +142,16 @@ export class RegistersCache {
         const row = (await q('select core.rt_upto() as now, least(core.rt_upto(), core.rt_list_upto($1)) as u, core.rt_value($1) as v', [r]))[0] || {};
         if (row.u == null || !Number.isFinite(Number(row.u))) throw new Error('the database gave no change mark');
         let list: Obj | null = row.v ?? null, upto = Number(row.u);
-        const start = Math.max(0, upto - BACK);
-        if (Number(row.now) > upto) {
-          const c = await changes(start, upto);
-          if (c) {
-            for (const [k, v] of Object.entries(c.ch)) patchRecord(list || (list = {}), k, v);
-            upto = c.upto;
-          } else {   // the whole list was saved after the copy was built: built fresh by the database, once (it only reads)
-            const fresh = (await q('select core.rt_upto() as u, core.rt_build($1) as v', [r]))[0] || {};
-            if (fresh.u == null || !Number.isFinite(Number(fresh.u))) throw new Error('the database gave no change mark');
-            list = fresh.v ?? null; upto = Number(fresh.u);
-          }
+        const now = Number(row.now), start = Math.max(0, upto - BACK);
+        const c = now > upto ? await ask(start) : null;
+        if (c) {
+          for (const [k, v] of Object.entries(c.ch)) patchRecord(list || (list = {}), k, v);
+          upto = c.upto;
+        } else if (now > upto || (this.data[r] !== undefined && mark != null && now < mark)) {
+          // the whole list was saved lately, or the numbers went back below our mark: the copy may be older than what we hold
+          ({ list, upto } = await fresh());
         }
-        this.data[r] = list; this.trail[r] = []; this.safe[r] = start; this.marked(r, upto);
-        return { mode: 'full' as const, records: count(list), ms: Date.now() - t0 };
+        return whole(list, upto, start);
       })]);
     } catch (e: any) {
       if (watch.asked) delete this.upto[r];   // next time this list is read whole. Never asked (no connection): its copy and mark are as good as before
