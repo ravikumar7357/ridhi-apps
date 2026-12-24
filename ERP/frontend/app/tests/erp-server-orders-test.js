@@ -251,6 +251,29 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
     const w = await go({ parts: PLACE, call: 'voPlace()', state: '[VO]', make: () => { const x = m(); x.own.vrqSubmit = async d => { sent.push(d); return ''; }; return x; } }, 'server');
     ok('place-vendor-order, sent as a request: the request goes, the server is not asked', w.ret === '' && sent.length === 1 && w.log.length === 0); }
 
+  console.log('== due-receive: what happens while the server is asked ==');
+  { /* `during` runs in the page while the question is on its way */
+    const during = async (got, o, js, more) => { const m = due(got, o)(); Object.assign(m.own, more); let w = null; w = world(DUE(), 'server', m.own, m.els, async () => { w.run(js); return { ok: true, dryRun: true, changes: [] }; }); m.after(w);
+      const ret = await w.run('flowDueRecvSave("VND9", GOT, {})'); return { w, ret }; };
+    const NO = 'RFD-202612-001', OTHER = '{ no: "RFD-202612-009", date: "2026-12-20", lines: [] }';
+    const a = await during([60], {}, `FLOW.ch = JSON.parse(JSON.stringify(FLOW.ch)); FLOW.ch["${NO}"].receipts = { r_them: { date: "2026-12-23", items: { "AMZ-TEST-1|TC-A": 60 }, by: "z", at: "z" } }`);
+    ok('somebody else received the same cloth and the list was read again: nothing is written, and it says so', /changed while this was being saved/.test(a.ret) && a.w.writes().length === 0, JSON.stringify([a.ret, a.w.writes()]));
+    ok('…and their receipt is still on the screen', !!a.w.run(`FLOW.ch["${NO}"].receipts.r_them`));
+    const b = await during([60], {}, `FLOW.ch = Object.assign(JSON.parse(JSON.stringify(FLOW.ch)), { "RFD-202612-009": ${OTHER} })`);
+    ok('the list was read again and only another challan is new: it is saved', b.ret === '' && b.w.writes().length === 1, JSON.stringify(b.ret));
+    ok('…and both the new challan and this receipt are on the screen', !!b.w.run('FLOW.ch["RFD-202612-009"]') && Object.keys(b.w.run(`FLOW.ch["${NO}"].receipts`)).length === 1);
+    let left = 30; const rowOf = due([0, 0, 30])().own.flowDueOf;
+    const c = await during([0, 0, 30], {}, 'TAKEN()', { flowDueOf: () => rowOf().map(x => (x.notSent ? Object.assign(x, { need: left, notSent: left }) : x)), TAKEN: () => { left = 0; } });
+    ok('cloth with no challan, taken in by somebody else meanwhile: no second record is made', /changed while this was being saved/.test(c.ret) && c.w.writes().length === 0, JSON.stringify([c.ret, c.w.writes()]));
+    for (const mode of ['server', 'off', 'none']) {
+      const m = due([60])(), w = world(DUE(), mode, m.own, m.els, async () => ({ ok: true, dryRun: true, changes: [] })); m.after(w);
+      const two = await w.run('Promise.all([flowDueRecvSave("VND9", GOT, {}), flowDueRecvSave("VND9", GOT, {})])');
+      ok(`pressed twice (${mode}): one receipt, the second is told to wait`, two[0] === '' && /still being saved/.test(two[1]) && w.writes().length === 1, JSON.stringify(two));
+    }
+    const m = due([60], { guard: 'Somebody else is on it.' })(), w = world(DUE(), 'off', m.own, m.els, async () => ({})); m.after(w);
+    const one = await w.run('flowDueRecvSave("VND9", GOT, {})'); w.run('flowGuard = async () => ""'); const next = await w.run('flowDueRecvSave("VND9", GOT, {})');
+    ok('a save that was stopped does not block the next one', /Somebody else/.test(one) && next === '' && w.writes().length === 1, JSON.stringify([one, next])); }
+
   console.log('== Sales orders, the list ==');
   { const orders = [{ _id: 'AMZ-TEST-1-SEA', channel: 'Amazon', status: 'approved', orderDate: '2026-12-01', buyerName: 'Meera', lines: [{ sku: 'TC-BLUE-60', qty: 10 }, { sku: 'NAP-RED-18', qty: 4 }] },
       { _id: 'B2B-TEST-1', channel: 'B2B', status: 'submitted', orderDate: '2026-12-10', lines: [{ sku: 'RUN-OLD-72', qty: 6, brand: 'Acme' }] }];
