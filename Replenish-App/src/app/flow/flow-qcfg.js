@@ -60,10 +60,13 @@ async function flowQcEntry(r) {
 }
 
 /* ---- Finished Goods: what QC passed and India stock does not have yet ----
- *   pt_flowFgSend/<id> = { orderNo, sku, pcs, at, by, status: 'accepted' | 'rejected', fgId?, why?, test? } — the log. */
+ *   pt_flowFgSend/<id> = { orderNo, sku, pcs, at, by, status: 'accepted' | 'rejected' | 'cleared', fgId?, why?, test? } — the log.
+ *   'cleared' = taken off the To accept list without counting into India stock (Ravi, 14 Dec: fresh start from today). */
 const flowFgOf = r => Object.values(FLOW.fg || {}).filter(h => h && obUC(h.orderNo) === obUC(r.orderNo) && obUC(h.sku) === obUC(r.sku));
-/** Passed QC and not in India stock yet. */
-const flowFgToAccept = (r, s) => Math.max(0, (s.made || 0) - (s.india || 0));
+/** Pieces taken off the To accept list without going into stock. */
+const flowFgClearedOf = r => flowFgOf(r).filter(h => h.status === 'cleared').reduce((t, h) => t + (+h.pcs || 0), 0);
+/** Passed QC and not in India stock yet, and not cleared off the list. */
+const flowFgToAccept = (r, s) => Math.max(0, (s.made || 0) - (s.india || 0) - flowFgClearedOf(r));
 /** How many pieces of one line wait for the Finished Goods team: planned lines only. A make-to-order line is handed to
  * shipping on the Order Console instead; an outsourced one is received from its vendor, as before — both answer 0.
  * The PPC page asks the same question (p1FgWaits, 26 Nov), so the two screens cannot disagree about a line. */
