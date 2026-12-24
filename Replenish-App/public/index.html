@@ -29918,11 +29918,13 @@ async function ensureOrd() {
 
 /* ---- THE R-ONE SERVER'S ANSWER BESIDE THE SCREEN'S OWN (23 Dec, core/erp-server.js) ----
  * Compares only: called at the very end of a draw, it changes nothing on the screen and saves nothing. */
-/** What the order book's rows are compared on: the figures of the line, then the columns read from other registers. */
+/** What the order book's rows are compared on: the figures of the line, then the columns read from other registers. Printing is compared on
+ *  what the vendor orders say (ordVendorOf): the screen also counts RFD challans (ordVendorShown), which the server's Order Console does not
+ *  read, so that part would differ on every line PPC planned. */
 const ORD_SRV_FIELDS = ['qty', 'cut', 'issued', 'received', 'rejected', 'pressed', 'pendingCut', 'pendingMake', 'madeToPress', 'overRecv', 'unrecorded',
   'cutReq', 'cutDone', 'printer', 'printed', 'orderDate', 'handedAt', 'shopDoneAt', 'mtoDue',
   ['qc', r => ordQcOf(r.orderNo, r.sku), r => (r.cols || {}).qc], ['store and FBA', r => ordFgAt(r.orderNo, r.sku), r => (r.cols || {}).fg],
-  ...['given', 'back', 'onChallan'].map(k => ['printing ' + k, r => (ordVendorShown(r) || {})[k], r => ((r.cols || {}).vendor || {})[k]]),
+  ...['given', 'back'].map(k => ['printing ' + k, r => (ordVendorOf(r.orderNo, r.sku) || {})[k], r => ((r.cols || {}).vendor || {})[k]]),
   ['quantity changes', r => ordQtyUnseen(r.orderNo, r.sku).length, r => (r.cols || {}).qtyUnseen], ['delete asked', r => !!odrPendingOf(r.orderNo, r.sku), r => !!(r.cols || {}).odrPending]];
 /** v: the view, f: the filters, shown: the lines they let through (the tiles), rows: those of the picked tile (the table), all of them. */
 function ordSrvCheck(v, f, shown, rows, orphan) {
@@ -42452,7 +42454,15 @@ async function flowDueTry(typed, note, per, patch, ch, test) { try {
     { ignore: ['no'], ids: new RegExp('^pt_flowChallans/' + (nos.length ? '(?!(?:' + nos.join('|') + ')$)' : '') + '[^/]+$'),
       before: p => { const k = p.split('/'); return k.length === 2 ? (FLOW.ch || {})[k[1]] : null; } });   // a receipt or a closing is new
 } catch (e) { console.warn('[server check] due-receive was not asked:', e); } }
+/** One receipt at a time (24 Dec): the box can be closed and opened again while a save is still going, and a second press must not take the
+ *  same goods in twice. A save that never comes back stops blocking after two minutes. */
 async function flowDueRecvSave(key, got, o) {
+  const S = flowDueRecvSave;
+  if (S.busy && Date.now() - S.busy.at < 120000) return 'The last receipt is still being saved — wait a moment, then look at the list again.';
+  const mine = S.busy = { at: Date.now() };
+  try { return await flowDueRecvDo(key, got, o); } finally { if (S.busy === mine) S.busy = null; }
+}
+async function flowDueRecvDo(key, got, o) {
   const rows = flowDueOf(key); if (!rows.length) return 'Nothing is owed by that printer any more — press Refresh.';
   const typed = (o && o.date) || dToday(), note = (o && o.note) || '', deduct = !(o && o.deduct === false), now = new Date().toISOString();
   const badDay = flowRecvDateErr(typed, ''); if (badDay) return badDay;
@@ -42484,8 +42494,14 @@ async function flowDueRecvSave(key, got, o) {
    * is on, it is asked first and the guard comes after its answer. */
   const asking = !why && typeof srvOn === 'function' && srvOn('due-receive');   // the server does not know noPrinterEntry yet: comparing would only log a false "differs"
   const guardAll = async () => { for (const no of per.keys()) { const g = await flowGuard('ch_' + no); if (g) return g; } return ''; };
+  /* THE LIST MAY BE READ AGAIN WHILE THE SERVER IS ASKED (24 Dec): the revision is then the new one and flowGuard lets the save through, but
+   * the shares above were worked out on the old figures. So the challans and what these lines still owe must be as they were. */
+  const owed = () => JSON.stringify([[...per.keys()].map(no => (FLOW.ch || {})[no] || null),
+    flowDueOf(key).filter(x => flowR2(+got[x.l.key] || 0) > 0).map(x => [x.l.key, x.need, x.back, x.notSent, flowDueOpenChs(x.l.key).map(y => [y.c.no, y.rem])])]);
+  const was = asking ? owed() : '';
+  const afterAsk = async () => (owed() !== was ? 'These lines changed while this was being saved, so nothing was saved. Look at the list and do it once more if it is still needed.' : guardAll());
   if (!asking) { const g = await guardAll(); if (g) return g; }
-  const patch = {}, made = [], chNew = Object.assign({}, FLOW.ch);
+  const patch = {}, made = [], chNew = {};   // chNew: only the challans this save changes
   per.forEach((items, no) => {
     const c = FLOW.ch[no], recv = flowChRecv(c), id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const rc = Object.assign({ date, items, note, at: now, by: ME.email || '', via: 'printed fabric in' }, noEntry);
@@ -42504,7 +42520,7 @@ async function flowDueRecvSave(key, got, o) {
       recordOnly: true, noChallan: true, deduct, note: 'Printed goods received with no RFD challan — the cloth went without one' + (note ? ' · ' + note : ''),
       lines, receipts: { r0: Object.assign({ date, at: now, by: ME.email || '', items: Object.fromEntries(extra.map(({ x, q }) => [x.l.key, q])), note, via: 'printed fabric in' }, dateAsk ? { dateAsk } : {}, noEntry) },
       closed: { at: now, by: ME.email || '', why: 'received with no RFD challan — record' } };
-    if (asking) { await flowDueTry(typed, note, per, patch, ch, test); const g = await guardAll(); if (g) return g; }   // here the record is the first write
+    if (asking) { await flowDueTry(typed, note, per, patch, ch, test); const g = await afterAsk(); if (g) return g; }   // here the record is the first write
     for (let k = 0, taken = []; ; k++) {
       let er = ''; try { er = await flowClaim('pt_flowChallans/' + no, ch); } catch (e) { return 'Could not save: ' + (e.message || e); }
       if (!er) break;
@@ -42514,9 +42530,9 @@ async function flowDueRecvSave(key, got, o) {
     }
     if (typeof ptCas !== 'function') patch['pt_flowChallans/' + no] = ch;
     chNew[no] = ch; made.push(no);
-  } else if (asking) { await flowDueTry(typed, note, per, patch, null, false); const g = await guardAll(); if (g) return g; }
+  } else if (asking) { await flowDueTry(typed, note, per, patch, null, false); const g = await afterAsk(); if (g) return g; }
   try { if (Object.keys(patch).length) await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
-  FLOW.ch = chNew;
+  FLOW.ch = Object.assign({}, FLOW.ch, chNew);   // onto the list as it is now: it may have been read again meanwhile
   flowDueRecvSave.said = `Received from ${rows[0].printer}${per.size ? ` on ${[...per.keys()].join(', ')}` : ''}${made.length ? `${per.size ? '; ' : ' — '}no RFD challan for some of it, recorded on ${made.join(', ')}` : ''}.`;
   return '';
 }
@@ -44288,10 +44304,13 @@ async function flowQcEntry(r) {
 }
 
 /* ---- Finished Goods: what QC passed and India stock does not have yet ----
- *   pt_flowFgSend/<id> = { orderNo, sku, pcs, at, by, status: 'accepted' | 'rejected', fgId?, why?, test? } — the log. */
+ *   pt_flowFgSend/<id> = { orderNo, sku, pcs, at, by, status: 'accepted' | 'rejected' | 'cleared', fgId?, why?, test? } — the log.
+ *   'cleared' = taken off the To accept list without counting into India stock (Ravi, 14 Dec: fresh start from today). */
 const flowFgOf = r => Object.values(FLOW.fg || {}).filter(h => h && obUC(h.orderNo) === obUC(r.orderNo) && obUC(h.sku) === obUC(r.sku));
-/** Passed QC and not in India stock yet. */
-const flowFgToAccept = (r, s) => Math.max(0, (s.made || 0) - (s.india || 0));
+/** Pieces taken off the To accept list without going into stock. */
+const flowFgClearedOf = r => flowFgOf(r).filter(h => h.status === 'cleared').reduce((t, h) => t + (+h.pcs || 0), 0);
+/** Passed QC and not in India stock yet, and not cleared off the list. */
+const flowFgToAccept = (r, s) => Math.max(0, (s.made || 0) - (s.india || 0) - flowFgClearedOf(r));
 /** How many pieces of one line wait for the Finished Goods team: planned lines only. A make-to-order line is handed to
  * shipping on the Order Console instead; an outsourced one is received from its vendor, as before — both answer 0.
  * The PPC page asks the same question (p1FgWaits, 26 Nov), so the two screens cannot disagree about a line. */

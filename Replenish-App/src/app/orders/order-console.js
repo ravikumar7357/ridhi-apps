@@ -73,11 +73,13 @@ async function ensureOrd() {
 
 /* ---- THE R-ONE SERVER'S ANSWER BESIDE THE SCREEN'S OWN (23 Dec, core/erp-server.js) ----
  * Compares only: called at the very end of a draw, it changes nothing on the screen and saves nothing. */
-/** What the order book's rows are compared on: the figures of the line, then the columns read from other registers. */
+/** What the order book's rows are compared on: the figures of the line, then the columns read from other registers. Printing is compared on
+ *  what the vendor orders say (ordVendorOf): the screen also counts RFD challans (ordVendorShown), which the server's Order Console does not
+ *  read, so that part would differ on every line PPC planned. */
 const ORD_SRV_FIELDS = ['qty', 'cut', 'issued', 'received', 'rejected', 'pressed', 'pendingCut', 'pendingMake', 'madeToPress', 'overRecv', 'unrecorded',
   'cutReq', 'cutDone', 'printer', 'printed', 'orderDate', 'handedAt', 'shopDoneAt', 'mtoDue',
   ['qc', r => ordQcOf(r.orderNo, r.sku), r => (r.cols || {}).qc], ['store and FBA', r => ordFgAt(r.orderNo, r.sku), r => (r.cols || {}).fg],
-  ...['given', 'back', 'onChallan'].map(k => ['printing ' + k, r => (ordVendorShown(r) || {})[k], r => ((r.cols || {}).vendor || {})[k]]),
+  ...['given', 'back'].map(k => ['printing ' + k, r => (ordVendorOf(r.orderNo, r.sku) || {})[k], r => ((r.cols || {}).vendor || {})[k]]),
   ['quantity changes', r => ordQtyUnseen(r.orderNo, r.sku).length, r => (r.cols || {}).qtyUnseen], ['delete asked', r => !!odrPendingOf(r.orderNo, r.sku), r => !!(r.cols || {}).odrPending]];
 /** v: the view, f: the filters, shown: the lines they let through (the tiles), rows: those of the picked tile (the table), all of them. */
 function ordSrvCheck(v, f, shown, rows, orphan) {
