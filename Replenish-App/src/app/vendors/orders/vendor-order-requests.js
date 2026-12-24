@@ -155,10 +155,12 @@ async function vrqApprove(id, opts) {
   if (r.status !== 'pending') return `${r.reqNo || id} is not waiting for approval any more (${r.status}).`;
   /* Switch on: the request is looked at in the database itself before any printer order is made, so a request somebody has
    * already rejected or withdrawn never reaches the printer's portal. */
-  if (lineHoldOn()) {
+  const answered = async () => {
+    if (!lineHoldOn()) return '';
     let f = null; try { f = await ptGetFresh('pt_vendorOrderReqs/' + id); } catch (e) { console.warn('[line hold] could not read the request before approving it:', e); }
-    if (f && typeof f === 'object' && f.status && f.status !== 'pending') return `${f.reqNo || id} was ${f.status} by somebody else a moment ago — press Refresh.`;
-  }
+    return f && typeof f === 'object' && f.status && f.status !== 'pending' ? `${f.reqNo || id} was ${f.status} by somebody else a moment ago — press Refresh.` : '';
+  };
+  { const gone = await answered(); if (gone) return gone; }
   const code = String((opts && opts.vendor) || r.vendorCode || '').trim();
   const vend = voAllVendors().find(v => String(v.code) === code);
   if (!vend) return 'That vendor is not active in the vendor master any more. Pick another one.';
@@ -202,6 +204,28 @@ async function vrqApprove(id, opts) {
   if (!have && order.orderType === 'cut') order.demandSource = 'bulk';
   /* Raised for what is now a flow order: PPC gives a flow order its printer (flowOwnsOrder, test link only). */
   if (!have) { const fo = flowOwnedIn(order.lines); if (fo.length) return 'Not sent — ' + flowOwnsMsg(fo, 'PPC raises its printer order in PPC · Production flow. Reject this request with a note.'); }
+  const moved = String(r.vendorCode || '') !== code;
+  const next = Object.assign({}, r, {
+    status: 'approved', approvedBy: ME.email, approvedAt: now, approveNote: note,
+    sentTo: code, sentToName: vname, vendorOrderId: oid, vendorOrderNo: order.orderNo,
+    log: (Array.isArray(r.log) ? r.log : []).concat([{ at: now, by: ME.email,
+      what: 'Approved and sent to ' + vname + ' as ' + order.orderNo
+        + (moved ? ' (asked for ' + (r.vendorName || voName(r.vendorCode)) + ')' : '') + (note ? ' — ' + note : '') }]),
+  });
+  delete next._key;
+  /* What would the server write for this approval? Compared and logged only (core/erp-server.js); every save below is the page's own, taken
+   * together here. The window's button stays off while it is asked, and the order's id comes from the request, so a second press is the
+   * same order. The order number is each side's own, and the log line carries it. */
+  if (typeof srvOn === 'function' && srvOn('approve-vendor-order')) {
+    await srvTry('approve-vendor-order',
+    () => ({ reqId: id, vendor: code, note, stampedLines: have ? undefined : order.lines }),
+    () => { const up = { ['pt_vendorOrderReqs/' + id]: next };
+      if (!have) { up['pt_vendorOrders/' + code + '/' + oid] = order;
+        if (vend.email && VO.map) up['pt_vendorMap/' + code] = { email: String(vend.email).toLowerCase(), name: vend.name || code }; }
+      return up; },
+    { ignore: ['/orderNo', '/vendorOrderNo', 'approvedAt', '/log'] });
+    const gone = await answered(); if (gone) return gone;   // rejected or withdrawn during the wait: nothing goes to the printer
+  }
   if (!have) {
     const put = Object.assign({}, order); delete put._key;
     /* TWO APPROVERS (Ravi, 26 Nov: "two users, one request" — the printer order was written under a new number each time, so
@@ -220,15 +244,6 @@ async function vrqApprove(id, opts) {
     VO.rows = (VO.rows || []).concat([Object.assign({ vendorCode: code }, put)]);
   }
 
-  const moved = String(r.vendorCode || '') !== code;
-  const next = Object.assign({}, r, {
-    status: 'approved', approvedBy: ME.email, approvedAt: now, approveNote: note,
-    sentTo: code, sentToName: vname, vendorOrderId: oid, vendorOrderNo: order.orderNo,
-    log: (Array.isArray(r.log) ? r.log : []).concat([{ at: now, by: ME.email,
-      what: 'Approved and sent to ' + vname + ' as ' + order.orderNo
-        + (moved ? ' (asked for ' + (r.vendorName || voName(r.vendorCode)) + ')' : '') + (note ? ' — ' + note : '') }]),
-  });
-  delete next._key;
   try { const clash = await vrqWrite(id, next); if (clash) return `${order.orderNo} is with ${vname}, but the request was answered meanwhile: ${clash}`; }
   catch (e) {
     return `${order.orderNo} is with ${vname}, but the request could not be marked approved (${e.message || e}). `

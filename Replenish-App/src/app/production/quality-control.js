@@ -1029,6 +1029,27 @@ function renderQcInbox(view) {
     ? `${nf(rows.length)} entr${rows.length === 1 ? 'y' : 'ies'} finished QC, newest first · every piece passed or rejected, nothing left at spotting, touching or with a karigar`
     : `${nf(rows.length)} entr${rows.length === 1 ? 'y' : 'ies'}, oldest first · QC Accept = QC has received the pieces; then QC pass checks them (passed, alteration, rejected, spotting, touching) · a row stays here until nothing is left waiting, at spotting, at touching or with a karigar, then moves to QC passed`)
     + (rows.length > 600 ? ' · showing the first 600 — narrow the dates or search' : '');
+  /* The server's rows beside these: compares only. typeof: the harnesses load this screen without core/erp-server.js. */
+  if (typeof srvOn === 'function' && srvOn('quality-control')) qcSrvCheck(view, rows);
+}
+/* ---- THE R-ONE SERVER'S ANSWER BESIDE THE SCREEN'S OWN (23 Dec, core/erp-server.js) ----
+ * A cutting entry with no date on it is dated "now" wherever it is worked out (qcInboxEntries), so its day is not compared. */
+const qcSrvLast = x => (x.r.fromCut && Math.abs(Date.now() - x.last) < 5 * 60 * 1000 ? 'now' : x.last);
+const QC_SRV_SUMS = ['since', 'wait', 'passed', 'alteration', 'spotting', 'touching', 'rejected'];
+const QC_SRV_FIELDS = QC_SRV_SUMS.concat(['accepted', 'done', 'by', 'ms', 'received', 'receivedBy', 'receivedMs', ['last received', qcSrvLast, qcSrvLast]],
+  ['sku', 'orderNo', 'empName'].map(k => [k, x => x.r[k], x => x.r[k]]));
+function qcSrvCheck(view, rows) {
+  try {
+    if (QC.busy || QC.err || PTG.busy || PTG.err || !QC.checks || !QC.issue || !QC.ret) return;
+    const [d1, d2] = ptRangeOf('qcD1', 'qcD2'), body = { view, q: $('qcQ').value.trim().toLowerCase(), d1, d2 }, tiles = {};
+    srvRead('quality-control', { body, key: [body, QC.at, srvGen('quality-control', [QC.checks, QC.issue, QC.ret, PT.base, PT.cut])],
+      rows: () => {   // called once, only when the question is really sent: the cards are added up here for the same reason
+        QC_SRV_SUMS.forEach(k => { tiles[k] = rows.reduce((a, x) => a + (Number(x[k]) || 0), 0); });
+        tiles.waitingRows = rows.filter(x => x.wait > 0).length;
+        return rows; },
+      keyOf: x => x.r.id, serverKeyOf: x => x.r.id, fields: QC_SRV_FIELDS,
+      extra: out => srvFigures('total', tiles, out.tiles) });
+  } catch (e) { srvNote('quality-control', 'none', 'the page could not ask: ' + (e.message || e)); }
 }
 /* Ravi, 19 Nov: "when I do qc Accept it should show me qc accept to get grey but qc pass to stay untouched by system and
  * only work when the user clicks on it" — QC Accept, once pressed, is a grey closed button saying when and by whom; QC pass

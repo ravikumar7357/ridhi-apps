@@ -1240,6 +1240,13 @@ async function soApproveRun(id, form = soApproveForm()) {
         itemName: String(l.itemName || ''), label: String(l.label || ''), material: String(l.material || ''), customization: String(l.customization || '') } : {}));
   });
 
+  /* What would the server write for this approval? Compared and logged only (core/erp-server.js); the save below is the page's own, all its
+   * batches taken together. The window's button stays off while it is asked. */
+  if (typeof srvOn === 'function' && srvOn('approve-sales-order')) await srvTry('approve-sales-order',
+    () => ({ orderId: id, mode: whole ? 'complete' : 'lines', date: whole ? form.date : undefined, remarks: form.remarks }),
+    () => Object.assign({ ['pt_salesOrders/' + id]: next }, Object.fromEntries(recs.map(r => ['pt_orderBook/' + r.id, r]))),
+    { ignore: ['approvedAt', 'uploadedAt'] });
+
   await ptPut('pt_salesOrders/' + id, next);
   SOX.rows = (SOX.rows || []).map(s => (s._id === id ? next : s));
 

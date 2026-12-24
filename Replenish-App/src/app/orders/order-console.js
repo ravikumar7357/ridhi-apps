@@ -71,6 +71,32 @@ async function ensureOrd() {
   renderOrd();
 }
 
+/* ---- THE R-ONE SERVER'S ANSWER BESIDE THE SCREEN'S OWN (23 Dec, core/erp-server.js) ----
+ * Compares only: called at the very end of a draw, it changes nothing on the screen and saves nothing. */
+/** What the order book's rows are compared on: the figures of the line, then the columns read from other registers. */
+const ORD_SRV_FIELDS = ['qty', 'cut', 'issued', 'received', 'rejected', 'pressed', 'pendingCut', 'pendingMake', 'madeToPress', 'overRecv', 'unrecorded',
+  'cutReq', 'cutDone', 'printer', 'printed', 'orderDate', 'handedAt', 'shopDoneAt', 'mtoDue',
+  ['qc', r => ordQcOf(r.orderNo, r.sku), r => (r.cols || {}).qc], ['store and FBA', r => ordFgAt(r.orderNo, r.sku), r => (r.cols || {}).fg],
+  ...['given', 'back', 'onChallan'].map(k => ['printing ' + k, r => (ordVendorShown(r) || {})[k], r => ((r.cols || {}).vendor || {})[k]]),
+  ['quantity changes', r => ordQtyUnseen(r.orderNo, r.sku).length, r => (r.cols || {}).qtyUnseen], ['delete asked', r => !!odrPendingOf(r.orderNo, r.sku), r => !!(r.cols || {}).odrPending]];
+/** v: the view, f: the filters, shown: the lines they let through (the tiles), rows: those of the picked tile (the table), all of them. */
+function ordSrvCheck(v, f, shown, rows, orphan) {
+  try {
+    /* A list that could not be read is empty here and full on the server: that is no difference in the work, so it is not asked. */
+    if (ORD.busy || PTG.busy || PTG.err || ORD.adjErr || MDBX.err || FGI.err || VO.err || [QC.checks, FGI.rows, VO.rows, SOX.rows, ODR.rows].some(l => !l)
+      || (!QC.checks.length && (PTG.qc || []).length)) return;
+    const body = { book: true, view: v, filters: f, sort: ($('odSort') || {}).value === 'old' ? 'old' : 'new', kpi: ORD_KPI }, tiles = {};
+    srvRead('order-lines', { body, key: [body, ORD.at, srvGen('order-lines', [ordLines(), QC.checks, FGI.rows, VO.rows, SOX.rows, ODR.rows, FLOW.ppc, FLOW.ch])],
+      rows: () => {   // called once, only when the question is really sent: the tiles are added up here for the same reason
+        const sum = of => shown.reduce((a, r) => a + (Number(of(r)) || 0), 0);
+        Object.assign(tiles, { orders: new Set(shown.map(r => r.orderNo)).size, lines: shown.length, ordered: sum(r => r.qty) });
+        Object.keys(ORD_KPI_FIELDS).forEach(k => { tiles[k] = sum(ORD_KPI_FIELDS[k].of); });
+        return rows; },
+      keyOf: r => r.orderNo + '|' + r.sku, serverKeyOf: r => r.orderNo + '|' + r.sku, fields: ORD_SRV_FIELDS,
+      extra: out => srvFigures('tile', tiles, out.tiles).concat(srvFigures('rows with no order', orphan, out.orphans)) });
+  } catch (e) { srvNote('order-lines', 'none', 'the page could not ask: ' + (e.message || e)); }
+}
+
 /** Does this SKU need cutting: the override first, then the master row, then yes. */
 function ordCutReq(sku) {
   const k = obUC(sku);
