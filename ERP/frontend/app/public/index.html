@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 233 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 234 files of src/ joined into one page.
      The real, grouped source: ERP/frontend/app/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, replenishment, masters, production, vendors, orders, shopify, flow, dashboard, people-pay, inventory, reports, shared, meera
@@ -34077,12 +34077,12 @@ async function shpbFillSave(r, v) {
     rec: Object.assign({}, was.rec || {}, rq > 0 ? { [id + 'r']: { qty: rq, date: day, by, at: now } } : {}) };
   return shpbSetReady(key, { fill: next });
 }
-function shpbCell(a, w, d, act, label, key, title, fmt) {
+function shpbCell(a, w, d, act, label, key, title, fmt, more) {   // more: a second button under the first
   const f = fmt || nf;
   if (!a && !d) return '<td class="num" style="' + SHPB_STAGE_BG + ';' + SHPB_PAD + '"><span class="muted">—</span></td>';
   return '<td class="num" style="' + SHPB_STAGE_BG + ';' + SHPB_PAD + 'white-space:nowrap;line-height:1.25" title="' + esc(title || '') + '">'
     + (w ? '<b style="color:#b45309">' + f(w) + '</b>' : '<b style="color:#166534">0</b>') + '<span class="muted" style="font-size:11px"> − (' + f(d) + ' moved)</span>'
-    + (w && shpbMay(act) ? '<div><button type="button" class="ghost" data-shpb-act="' + act + '" data-key="' + esc(key) + '" style="width:auto;padding:0 7px;font-size:10.5px;line-height:18px">' + esc(label) + '</button></div>' : '') + '</td>';
+    + (w && shpbMay(act) ? '<div><button type="button" class="ghost" data-shpb-act="' + act + '" data-key="' + esc(key) + '" style="width:auto;padding:0 7px;font-size:10.5px;line-height:18px">' + esc(label) + '</button></div>' : '') + (more || '') + '</td>';
 }
 /* RUNNING CLOTH AT THE PRINTER, NOT PIECES (Ravi, 6 Dec: "aise article jinme running me se article bante h uske liye required fabric
  * dikhe n ki orders pcs"): for an article printed on running cloth (same rule the board-report PDF and the Printing demand report
@@ -34172,7 +34172,7 @@ function shpbRow(r) {
     + shpbFabric(r)
     + `<td style="${SHPB_PAD}text-align:left;font-size:11.5px;white-space:nowrap;line-height:1.25">${prn ? '<b>' + esc(prn) + '</b>' : (shpbPlanOf(r) ? '<span class="muted">no printer</span>' : '<b style="color:#b91c1c">not planned</b>')}`
     + (!shpbMay('print') ? '' : `<div><button type="button" class="ghost" data-shpb-act="print" data-key="${esc(k)}" style="width:auto;padding:0 7px;font-size:10.5px;line-height:18px" title="${shpbIsShp() ? 'The plan of this line: printer, fabric, accessories, dates — planned here, not in PPC' : 'The plan of this line — the same plan PPC raises; the line stays in PPC too'}">${shpbPlanOf(r) ? (prn ? 'Change' : 'Plan') : 'Plan'}</button></div>`) + '</td>'
-    + shpbCell(s.prcA, s.prcW, s.prcD, 'prcv', 'Receive', k, tips.prcv, shpbPrcvFmt(r))
+    + shpbCell(s.prcA, s.prcW, s.prcD, 'prcv', 'Receive', k, tips.prcv, shpbPrcvFmt(r), shpbBypassBtn(r, k, s.prcW))
     + (!r.cutReq ? `<td class="num" style="${SHPB_STAGE_BG};${SHPB_PAD}"><span class="muted" style="font-size:11px">not needed</span></td>` : shpbCell(s.cutA, s.cutW, s.cutD, 'cut', 'Cut', k, tips.cut))
     + shpbCell(s.issA, s.issW, s.issD, 'issue', 'Issue', k, tips.issue)
     + shpbCell(s.recA, s.recW, s.recD, 'receive', 'Receive', k, tips.receive)
@@ -34650,6 +34650,7 @@ const shpbDateOf = r => (r && r.openIso && String(r.openIso) >= SHPB_PROD_DATE_F
 const shpbCanMcf = () => typeof ordCanClose === 'function' && ordCanClose() && typeof ordCloseRun === 'function';
 const shpbCanBack = () => typeof flowBackWrite === 'function' && !!(ME.admin || shpbMay('plan') || (typeof flowCanBack === 'function' && flowCanBack()));
 function shpbDialog(act, key) {
+  if (act === 'bypass') return shpbBypassOpen(key);   // orders/board-receive-bypass.js; it checks its own rights
   const r = shpbLineOf(key); if (!r) return;
   if (!shpbMay(act)) { $('odMsg').className = 'err'; $('odMsg').textContent = 'You do not have the right for this step — ask an admin.'; return; }
   const s = shpbStages([r]), who = (r.shopOrderNo || r.orderNo) + ' · ' + r.sku;
@@ -34924,6 +34925,95 @@ if ($('odKpis') && $('odKpis').addEventListener) $('odKpis').addEventListener('c
   const g = e.target.closest && e.target.closest('[data-shpb-stage]');
   if (g) { SHPB.stage = SHPB.stage === g.dataset.shpbStage ? '' : g.dataset.shpbStage; SHPB.tab = SHPB.stage === 'hand' ? 'done' : 'pending'; renderShpBoard(); }
 });
+/* ============================== FILE: src/app/orders/board-receive-bypass.js ============================== */
+/* ==== RECEIVE WITHOUT THE PRINTER'S ENTRY (24 Dec) ====
+ *
+ * Since 15 Dec a line on a print order can be received only once the printer has entered it as sent (flowVsCheck). When the goods were
+ * already here and the printer had not entered them, the order got stuck: not received, so not cut and not issued. The button "Not
+ * entered by printer" on the board's Printer receive cell takes those goods in. Cut and Issue then open by themselves, because they
+ * follow what has come back from the printer.
+ *
+ * WHERE: only on lines that rule holds back. A line it does not cover (a print order from before 15 Dec, or none known), or one the
+ * printer has entered in full, has the ordinary Receive button alone.
+ * WHO: the people who already receive, cut or issue on the boards (shpbMay). No new right. Never a vendor.
+ * WHAT IS SAVED: the ordinary receipt, by the ordinary save (flowDueRecvSave) — on the line's challan, or a record challan when no
+ * RFD challan went. Only the "printer has not said it sent" check is skipped: whole pieces, never more than is still to come, the date
+ * rules and the two-people-at-once guard all hold. The receipt carries noPrinterEntry = { at, by, why }, and its note says it too.
+ * IF THE PRINTER ENTERS IT LATER: what is offered is what it sent less what is already in, so the same goods are not offered twice.
+ * ERRORS: each one is said in the window or on the line above the board, and nothing is saved. */
+
+const SHPB_BYPASS_WHY = [['here', 'Goods are here, the printer has not entered them'], ['portal', 'The printer cannot use the portal'],
+  ['urgent', 'Urgent order, cannot wait for the entry'], ['other', 'Other (write it in the note)']];
+
+const shpbMayBypass = () => !(typeof spIsVendor === 'function' && spIsVendor()) && ['prcv', 'cut', 'issue'].some(shpbMay);
+
+/** Does the 15 Dec rule hold this line back? Read from the line's flow state, which the board already has. If it cannot be read the
+ *  button stays: the window checks again before anything is saved. */
+function shpbHeldByRule(r) {
+  try {
+    const s = shpbFlowState(r); if (!s) return false;
+    const pv = flowVsPending(s.key, false, s.fabUnit || 'm', s.po);
+    return !pv.free && pv.pending < flowR2((+s.fabNeed || 0) - (s.challan ? +s.challan.recv || 0 : 0)) - 0.005;
+  } catch (e) { console.warn('[board] the printer\'s entry was not read:', r && r.sku, (e && e.message) || e); return true; }
+}
+
+/** The second button of a Printer receive cell; '' when nothing waits there, the rule does not hold it, or the person does none of these steps. */
+function shpbBypassBtn(r, key, waiting) {
+  if (!(waiting > 0) || !shpbMayBypass() || !shpbHeldByRule(r)) return '';
+  return '<div><button type="button" class="ghost" data-shpb-act="bypass" data-key="' + esc(key) + '" style="width:auto;padding:0 7px;font-size:10.5px;line-height:18px;color:#b45309"'
+    + ' title="The goods are here but the printer has not entered them as sent. Receive them, so the line can be cut and issued.">Not entered by printer</button></div>';
+}
+
+/** What this line's printer still owes, as the receive screens have it; null when nothing is. */
+function shpbBypassRow(r) {
+  const k = flowKey(r.orderNo, r.sku);
+  return flowDueToTakeIn().find(x => x.l.key === k) || null;
+}
+
+/** Checks what was typed, then saves the receipt. '' when saved, else what is wrong. */
+async function shpbBypassSave(r, v) {
+  if (!shpbMayBypass()) return 'You do not have the right for this step. Ask an admin.';
+  const x = shpbBypassRow(r); if (!x) return 'Nothing is still to come from the printer on this line. Press Refresh.';
+  const q = +v.qty || 0, pick = SHPB_BYPASS_WHY.find(w => w[0] === v.why), note = String(v.note || '').trim();
+  if (!(q > 0)) return 'Type how much came.';
+  if (!pick) return 'Pick why it is received without the printer\'s entry.';
+  if (pick[0] === 'other' && !note) return 'Write the reason in the note.';
+  if (!v.date) return 'Put the day the goods came.';
+  const why = pick[0] === 'other' ? note : pick[1];
+  return flowDueRecvSave(x.code || x.printer, { [x.l.key]: q }, { date: v.date, deduct: v.deduct !== false, bypass: { why },
+    note: 'Received without the printer\'s entry: ' + why + (note && pick[0] !== 'other' ? ' · ' + note : '') });
+}
+
+function shpbBypassOpen(key) {
+  const say = (t, bad) => { $('odMsg').className = bad ? 'err' : 'muted'; $('odMsg').textContent = t; };
+  const r = shpbLineOf(key); if (!r) return;
+  if (!shpbMayBypass()) return say('You do not have the right for this step. Ask an admin.', true);
+  if (typeof FLOW === 'undefined' || !FLOW.ppc) return say('The printers\' orders are still being read. Try again in a moment.', true);
+  const x = shpbBypassRow(r), who = (r.shopOrderNo || r.orderNo) + ' · ' + r.sku;
+  if (!x) return say(who + ' has nothing still to come from a printer.', true);
+  const sent = flowVsPending(x.l.key, false, x.unit, x.po);
+  if (sent.free) return say('This line does not need the printer\'s entry. Use the Receive button, or ask the person who receives.', true);
+  if (sent.pending >= x.left - 0.005) return say('The printer has entered this line as sent. Use the Receive button, or ask the person who receives.', true);
+  ptOpenDialog({
+    title: 'Receive without the printer\'s entry — ' + who,
+    subtitle: `${x.printer} · ${flowQtyTxt(x.left, x.unit)} still to come · `
+      + (sent.pending > 0 ? `the printer has entered only ${flowQtyTxt(sent.pending, x.unit)}` : 'the printer has not entered it as sent'),
+    note: 'Use this only when the goods are in your hands. After saving, this line can be cut and issued.',
+    /* the same question the ordinary receive window asks, only where it matters */
+    html: x.notSent > 0 ? '<label style="display:flex;gap:6px;align-items:center;margin-bottom:8px"><input id="shpbBpDed" type="checkbox" checked style="width:auto"> No RFD challan was made for this cloth: take it off RFD stock</label>' : '',
+    fields: [{ key: 'qty', label: `Received now (${x.unit === 'pcs' ? 'pieces' : 'metres'})`, type: 'number', step: x.unit === 'pcs' ? 1 : 0.01, min: 0, value: x.left },
+      { key: 'date', label: 'Date the goods came', type: 'date', value: dToday() },
+      { key: 'why', label: 'Why without the printer\'s entry', type: 'select', options: [['', '— pick —']].concat(SHPB_BYPASS_WHY), value: '' },
+      { key: 'note', label: 'Note (lot, vehicle, quality…)', value: '' }],
+    saveLabel: 'Receive',
+    onSave: async v => {
+      const box = $('shpbBpDed'), er = await shpbBypassSave(r, Object.assign({}, v, { deduct: !(box && x.notSent > 0 && !box.checked) }));
+      if (er) return er;
+      shpbAfter(); say(flowDueRecvSave.said + ' Marked: printer had not entered it.');
+      return '';
+    },
+  });
+}
 /* ============================== FILE: src/app/orders/board-report.js ============================== */
 /* ================= BOARD REPORT — what is pending at each step, as a PDF to send on WhatsApp =================
  *
@@ -41599,13 +41689,16 @@ async function flowDueRecvDo(key, got, o) {
   const typed = (o && o.date) || dToday(), note = (o && o.note) || '', deduct = !(o && o.deduct === false), now = new Date().toISOString();
   const badDay = flowRecvDateErr(typed, ''); if (badDay) return badDay;
   const date = dToday(), dateAsk = flowDateAsk(typed);   // a changed day is saved as today, with the ask beside it
+  /* RECEIVED WITHOUT THE PRINTER'S ENTRY (24 Dec, orders/board-receive-bypass.js): with a reason, only the "printer said it sent" check is
+   * skipped, and the receipt says who did it and why. Every other check below holds. */
+  const why = String((o && o.bypass && o.bypass.why) || '').trim(), noEntry = why ? { noPrinterEntry: { at: now, by: ME.email || '', why } } : {};
   const per = new Map(), extra = [], bad = [];
   rows.forEach(x => {
     const q = flowR2(+got[x.l.key] || 0); if (!(q > 0)) return;
     if (x.unit === 'pcs' && q !== Math.round(q)) return bad.push(`${x.sku}: pieces are whole`);
     const most = flowMostOf(x.unit, x.need, x.back);
     if (q > most + 1e-9) return bad.push(`${x.orderNo} ${x.sku}: ${flowQtyTxt(q, x.unit)} is more than the ${flowQtyTxt(most, x.unit)} still to come`);
-    if (!x.test && flowVsRuleOn()) { const vb = flowVsCheck(x.l.key, false, x.unit, x.po, q, `${x.orderNo} ${x.sku}`); if (vb) return bad.push(vb); }
+    if (!x.test && !why && flowVsRuleOn()) { const vb = flowVsCheck(x.l.key, false, x.unit, x.po, q, `${x.orderNo} ${x.sku}`); if (vb) return bad.push(vb); }
     let rest = q, last = '';
     flowDueOpenChs(x.l.key).forEach(({ c, rem }) => { last = c.no; if (rest <= 0) return; const t = flowR2(Math.min(rest, rem)); rest = flowR2(rest - t);
       const e = per.get(c.no) || per.set(c.no, {}).get(c.no); e[x.l.key] = flowR2((e[x.l.key] || 0) + t); });
@@ -41621,7 +41714,7 @@ async function flowDueRecvDo(key, got, o) {
   if (!per.size && !extra.length) return 'Type what came back for at least one line.';
   /* flowGuard moves the challan's revision, which tells everybody else "saved": the receipts must follow at once. So while the server check
    * is on, it is asked first and the guard comes after its answer. */
-  const asking = typeof srvOn === 'function' && srvOn('due-receive');
+  const asking = !why && typeof srvOn === 'function' && srvOn('due-receive');   // the server does not know noPrinterEntry yet: comparing would only log a false "differs"
   const guardAll = async () => { for (const no of per.keys()) { const g = await flowGuard('ch_' + no); if (g) return g; } return ''; };
   /* THE LIST MAY BE READ AGAIN WHILE THE SERVER IS ASKED (24 Dec): the revision is then the new one and flowGuard lets the save through, but
    * the shares above were worked out on the old figures. So the challans and what these lines still owe must be as they were. */
@@ -41633,7 +41726,7 @@ async function flowDueRecvDo(key, got, o) {
   const patch = {}, made = [], chNew = {};   // chNew: only the challans this save changes
   per.forEach((items, no) => {
     const c = FLOW.ch[no], recv = flowChRecv(c), id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const rc = { date, items, note, at: now, by: ME.email || '', via: 'printed fabric in' };
+    const rc = Object.assign({ date, items, note, at: now, by: ME.email || '', via: 'printed fabric in' }, noEntry);
     if (dateAsk) rc.dateAsk = dateAsk;
     patch[`pt_flowChallans/${no}/receipts/${id}`] = rc;
     const allBack = (c.lines || []).every(l => flowChMoved(c, l) || (recv[l.key] || 0) + (items[l.key] || 0) >= flowChSent(l) - 0.01);
@@ -41647,7 +41740,7 @@ async function flowDueRecvDo(key, got, o) {
     let no = await flowServerNo(flowChallanNo(date, test));
     const ch = { no, date, orderNo: orders.join(', '), orders, vendor: { code: x0.code, name: x0.printer }, at: now, by: ME.email || '',
       recordOnly: true, noChallan: true, deduct, note: 'Printed goods received with no RFD challan — the cloth went without one' + (note ? ' · ' + note : ''),
-      lines, receipts: { r0: Object.assign({ date, at: now, by: ME.email || '', items: Object.fromEntries(extra.map(({ x, q }) => [x.l.key, q])), note, via: 'printed fabric in' }, dateAsk ? { dateAsk } : {}) },
+      lines, receipts: { r0: Object.assign({ date, at: now, by: ME.email || '', items: Object.fromEntries(extra.map(({ x, q }) => [x.l.key, q])), note, via: 'printed fabric in' }, dateAsk ? { dateAsk } : {}, noEntry) },
       closed: { at: now, by: ME.email || '', why: 'received with no RFD challan — record' } };
     if (asking) { await flowDueTry(typed, note, per, patch, ch, test); const g = await afterAsk(); if (g) return g; }   // here the record is the first write
     for (let k = 0, taken = []; ; k++) {
