@@ -8,7 +8,7 @@ let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')); } };
 const CHECK = "(typeof window !== 'undefined' && !!window.__TEST_ERP && window.__TEST_ERP.mode !== 'live')";
 /* inventory/fba-lists.js left the list on 1 Dec: its switch is the new Finished Goods page's (shpNewPageOn, fg-shop-hold.js). */
-const FILES = ['core/mirror.js', 'core/access-shadow.js', 'core/page-parts.js', 'flow/flow-cutting-desk.js',
+const FILES = ['core/erp-server.js', 'core/mirror.js', 'core/access-shadow.js', 'core/page-parts.js', 'flow/flow-cutting-desk.js',
   'inventory/fg-shop-hold.js', 'inventory/fg-store-alloc.js', 'inventory/fg-tabs.js'];
 /* the check itself, on the four kinds of page */
 const ask = (check, win) => { const c = { window: win }; vm.createContext(c); return vm.runInContext(check, c); };
