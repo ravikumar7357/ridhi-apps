@@ -96,6 +96,8 @@ import { META_COLL, DAYS_COLL } from './jobs/shopify-cache-rules.ts';
 import { wireInventoryPieces } from './jobs/inventory-wiring.ts';
 import { withJobDefaults } from './lib/job-defaults.ts';
 import { withErpDefaults } from './lib/erp-defaults.ts';
+import { Copies } from './lib/copies.ts';
+import { ReadLane } from './lib/read-lane.ts';
 
 /* The job switches default to 'dry' when left empty (stock and repl-snap too, since 21 Dec), and catalog, orders and shipments to 'write'
    (lib/job-defaults.ts); JOBS_DEFAULT=off undoes all of it, JOBS_WRITE_DEFAULT=off only the write defaults. */
@@ -216,7 +218,8 @@ const timerList = timersOff ? [] : [...TIMERS];
 const fsPath = (rel: string) => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 // ONE copy of the registers and ONE live-page source, shared by the alert job and the Order Console read
 const erpCache = pgdb && (alertsMode !== 'off' || linesOn || anyRead || actionPagesOn)
-  ? new RegistersCache(pgdb, [...new Set([...SOURCES.map(s => s.path), 'pt_baseDone', 'pt_orderAlerts',
+  ? new RegistersCache(pgdb, [...new Set([...SOURCES.map(s => s.path), 'pt_baseDone',
+    ...(alertsMode !== 'off' ? ['pt_orderAlerts'] : []),   // only the alert job reads it: not kept in memory for the screens
     ...(linesOn ? CONSOLE_SOURCES.map(s => s.path) : []),
     ...(actionPagesOn ? actionPageSources : []),
     ...Object.values(READS).flatMap(r => (r.on ? r.paths : [])),
@@ -235,7 +238,9 @@ if (typeof erpPage === 'function' && 'ready' in erpPage) {
 const erpPageFn = () => (typeof erpPage === 'string' ? { path: erpPage, sha: '' } : erpPage());
 const erpStorage: Record<string, string> = env('ALERTS_LINE_HOLD') === '1' ? { lineHold: '1' } : {};
 /* ORDER CONSOLE READ (erp/order-lines.ts): POST /erp/read/order-lines answers only when ORDER_LINES=on. Read only. */
-const orderLinesSvc = erpCache && linesOn ? new OrderLinesService({ cache: erpCache, page: erpPageFn, storage: erpStorage }) : undefined;
+const copies = new Copies();   // what the screen reads keep between two questions; let go when the memory is nearly full
+const readLane = new ReadLane({ log, letGo: () => copies.letGo() });
+const orderLinesSvc = erpCache && linesOn ? copies.keep(() => new OrderLinesService({ cache: erpCache, page: erpPageFn, storage: erpStorage })) : undefined;
 const readDeps = erpCache ? { cache: erpCache, page: erpPageFn, storage: erpStorage } : null;
 // the door's page lookups, one shared page + registers copy (erp/job-work-page.ts); none when the switch is off
 const jobWorkPage = readDeps && actionPagesOn ? new JobWorkPage(readDeps) : null;
@@ -257,28 +262,28 @@ const orderLines = orderLinesSvc && guardedRead(orderLinesSvc, [...SOURCES, ...C
 // any screen's lists in one answer, each register behind the access rules (erp/reads/screen-lists.ts); READ_SCREEN_LISTS=on
 if (env('READ_SCREEN_LISTS') === 'on') screenReads['screen-lists'] = new ScreenListsService(erpRulesDeps);
 if (readDeps) {
-  if (READS.flow.on) screenReads.flow = guardedRead(new FlowReadService(readDeps), READS.flow.paths, erpRulesDeps, 'The production flow is not open to you.');
-  if (READS['finished-goods'].on) screenReads['finished-goods'] = guardedRead(new FinishedGoodsService(readDeps), READS['finished-goods'].paths, erpRulesDeps, 'Finished goods is not open to you.');
-  if (READS['quality-control'].on) screenReads['quality-control'] = guardedRead(new QualityControlService(readDeps), READS['quality-control'].paths, erpRulesDeps, 'Quality control is not open to you.');
-  if (READS['sales-orders'].on) screenReads['sales-orders'] = guardedRead(new SalesOrdersService(readDeps), READS['sales-orders'].paths, erpRulesDeps, 'Sales orders are not open to you.');
-  if (READS.reserve.on) screenReads.reserve = guardedRead(new ReserveService(readDeps), READS.reserve.paths, erpRulesDeps, 'Reserved stock is not open to you.');
-  if (READS.ppc.on) screenReads.ppc = guardedRead(new PpcBoardService(readDeps), READS.ppc.paths, erpRulesDeps, 'The PPC board is not open to you.');
+  if (READS.flow.on) screenReads.flow = guardedRead(copies.keep(() => new FlowReadService(readDeps)), READS.flow.paths, erpRulesDeps, 'The production flow is not open to you.');
+  if (READS['finished-goods'].on) screenReads['finished-goods'] = guardedRead(copies.keep(() => new FinishedGoodsService(readDeps)), READS['finished-goods'].paths, erpRulesDeps, 'Finished goods is not open to you.');
+  if (READS['quality-control'].on) screenReads['quality-control'] = guardedRead(copies.keep(() => new QualityControlService(readDeps)), READS['quality-control'].paths, erpRulesDeps, 'Quality control is not open to you.');
+  if (READS['sales-orders'].on) screenReads['sales-orders'] = guardedRead(copies.keep(() => new SalesOrdersService(readDeps)), READS['sales-orders'].paths, erpRulesDeps, 'Sales orders are not open to you.');
+  if (READS.reserve.on) screenReads.reserve = guardedRead(copies.keep(() => new ReserveService(readDeps)), READS.reserve.paths, erpRulesDeps, 'Reserved stock is not open to you.');
+  if (READS.ppc.on) screenReads.ppc = guardedRead(copies.keep(() => new PpcBoardService(readDeps)), READS.ppc.paths, erpRulesDeps, 'The PPC board is not open to you.');
   if (READS['rfd-cover'].on) {
-    const flowForCover = new FlowReadService(readDeps);
-    screenReads['rfd-cover'] = guardedRead(new RfdCoverService({ cache: readDeps.cache, ...rfdCoverProviders(readDeps.cache, { flowLines: () => flowForCover.current() }) }), READS['rfd-cover'].paths, erpRulesDeps, 'RFD fabric cover is not open to you.');
+    const flowForCover = copies.keep(() => new FlowReadService(readDeps));
+    screenReads['rfd-cover'] = guardedRead(copies.keep(() => new RfdCoverService({ cache: readDeps.cache, ...rfdCoverProviders(readDeps.cache, { flowLines: () => flowForCover.current() }) })), READS['rfd-cover'].paths, erpRulesDeps, 'RFD fabric cover is not open to you.');
   }
   if (READS.payouts.on) {
     // payout money: the person must be allowed (by the access rules) to read every register the payout uses, else it is refused
-    screenReads.payouts = guardedRead(new PayoutsService({ cache: readDeps.cache }), payoutsPaths, erpRulesDeps, 'Finance and HR payouts are not open to you.');
-    screenReads['payout-lists'] = guardedRead(new PayoutListsService({ cache: readDeps.cache }), payoutListsPaths, erpRulesDeps, 'Finance and HR payouts are not open to you.');
+    screenReads.payouts = guardedRead(copies.keep(() => new PayoutsService({ cache: readDeps.cache })), payoutsPaths, erpRulesDeps, 'Finance and HR payouts are not open to you.');
+    screenReads['payout-lists'] = guardedRead(copies.keep(() => new PayoutListsService({ cache: readDeps.cache })), payoutListsPaths, erpRulesDeps, 'Finance and HR payouts are not open to you.');
   }
-  const sharedLines = new OrderLinesService(readDeps);   // one copy of the order lines for the reads that need them (India, Replenishment)
+  const sharedLines = copies.keep(() => new OrderLinesService(readDeps));   // one copy of the order lines for the reads that need them (India, Replenishment)
   const more = { fsDoc: erpRulesDeps.fsDoc!, lines: () => sharedLines.current() };
   for (const r of moreOn) {
-    const svc = r.make(readDeps.cache, more);
+    const svc = copies.keep(() => r.make(readDeps.cache, more));
     screenReads[r.name] = !r.guard ? svc : guardedRead(svc, [...r.paths, ...(r.guardExtra || [])], erpRulesDeps, r.guard);
   }
-  if (READS['printer-allocation'].on) screenReads['printer-allocation'] = guardedRead(new PrinterAllocationService({ cache: readDeps.cache, groups: new PrinterGroupsService({ cache: readDeps.cache, page: readDeps.page, storage: readDeps.storage }).provide }), READS['printer-allocation'].paths, erpRulesDeps, 'Printer allocation is not open to you.');
+  if (READS['printer-allocation'].on) screenReads['printer-allocation'] = guardedRead(copies.keep(() => new PrinterAllocationService({ cache: readDeps.cache, groups: new PrinterGroupsService({ cache: readDeps.cache, page: readDeps.page, storage: readDeps.storage }).provide })), READS['printer-allocation'].paths, erpRulesDeps, 'Printer allocation is not open to you.');
 }
 if (alertsMode !== 'off' && pgdb && erpCache) {
   jobs['order-alerts'] = makeOrderAlertsJob({
@@ -458,6 +463,7 @@ stopServer = await startServer({
   saveRoutes: SAVE_ROUTES,
   orderLines,
   screenReads,
+  readLane,
   // all-or-nothing actions (due receive) run as the signed-in person over the direct link; off without DATABASE_URL
   erpTx: pgdb ? (work, email) => pgdb.tx(work, email) : undefined,
   erpPages,
@@ -465,7 +471,7 @@ stopServer = await startServer({
     const queue = queueStats();
     const link = dbWatch?.state();
     const ok = isHealthy({ dbConfigured: !!pgdb, lastOk: !!link?.last.ok, lastOkAt: link?.lastOkAt ?? null, now: Date.now() });
-    return { ok, startedAt, timers, timersSkipped, alerts, queue, database: link ? link.last : { ok: false, configured: false } };
+    return { ok, startedAt, timers, timersSkipped, alerts, queue, reads: readLane.state(), database: link ? link.last : { ok: false, configured: false } };
   },
 }, port, host);
 
