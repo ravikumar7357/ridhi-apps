@@ -19,7 +19,7 @@ function page(o) {
     console: { warn() {}, info() {} }, JSON, Object, Array, Map, Set, String, Number, Math, Date, Promise, Error, RegExp, isFinite, isNaN, AbortController, clearTimeout,
     setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 40)),            // a time limit passes at once
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
-    window: { __TEST_ERP: o.test ? {} : undefined, __UAT: { on: !!o.uat } }, AUDIT: { on: !o.harness }, spIsVendor: () => !!o.vendor,
+    window: { __TEST_ERP: o.live ? { mode: 'live', sbOn: true } : o.preview ? { mode: 'preview' } : o.test ? {} : undefined, __UAT: { on: !!o.uat } }, AUDIT: { on: !o.harness }, spIsVendor: () => !!o.vendor,
     auth: { currentUser: { getIdToken: o.token || (async () => 'tok') } }, auditId: () => 'mj2k4x9a_q7w3zt',esc: s => String(s),
     fetch: async (url, init) => {
       const body = JSON.parse(init.body); sent.push({ url, body });
@@ -29,7 +29,7 @@ function page(o) {
   };
   vm.createContext(ctx);
   vm.runInContext(CODE + '\n;this.T = { srvOn, srvBase, srvTry, srvRead, srvLog, srvSaveDiffs, SRV_SAVES, SRV_READS };', ctx);
-  return { T: ctx.T, store, sent, last: () => ctx.T.srvLog().slice(-1)[0] || {} };
+  return { T: ctx.T, store, sent, flag: ctx.window.__TEST_ERP, last: () => ctx.T.srvLog().slice(-1)[0] || {} };
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const list = o => Object.keys(o).map(p => ({ p, v: o[p] }));
@@ -37,9 +37,12 @@ const list = o => Object.keys(o).map(p => ({ p, v: o[p] }));
 (async () => {
   console.log('== who is asked ==');
   { const on = o => page(o).T.srvOn('due-receive');
-    ok('live ERP: off', !on({}));
-    ok('live ERP, this browser switched on: compared', on({ store: { 'srv:due-receive': 'compare' } }));
-    ok('one connection switched on does not switch on another', !page({ store: { 'srv:due-receive': 'compare' } }).T.srvOn('freeze-payout'));
+    const names = Object.keys(page().T.SRV_SAVES).concat(Object.keys(page().T.SRV_READS));
+    [['live ERP (it carries the test flag too, with mode live)', { live: true }], ['a page with no flag', {}]].forEach(([what, o]) => {
+      ok(what + ': every connection is off', names.length === 22 && !names.some(n => page(o).T.srvOn(n)));
+      ok(what + ': nothing kept in a browser switches one on', !names.some(n => page(Object.assign({ store: { ['srv:' + n]: 'compare', erpBackend: 'https://erp.ridhiblockprint.info' } }, o)).T.srvOn(n))); });
+    ok('teeth: the bare flag would have called the live ERP a test page', !!page({ live: true }).flag && page({ test: true }).T.srvOn('due-receive'));
+    ok('one connection switched off does not switch off another', page({ test: true, store: { 'srv:due-receive': 'off' } }).T.srvOn('freeze-payout'));
     ok('the old key that switched on every save at once switches on nothing', !on({ store: { erpBackend: 'http://127.0.0.1:8080' } }));
     ok('there is no "save through the server" value', !on({ store: { 'srv:due-receive': '1' } }) && !on({ store: { 'srv:due-receive': 'on' } }));
     ok('Test page: on, and can be switched off', on({ test: true }) && !on({ test: true, store: { 'srv:due-receive': 'off' } }));
@@ -47,11 +50,17 @@ const list = o => Object.keys(o).map(p => ({ p, v: o[p] }));
     ok('a name nobody listed is never asked', !page({ test: true, store: { 'srv:save': 'compare' } }).T.srvOn('save') && !page({ test: true }).T.srvOn('constructor'));
     ok('nothing about creators is connected', !Object.keys(page().T.SRV_SAVES).concat(Object.keys(page().T.SRV_READS)).some(n => /creator/.test(n))); }
   { const base = s => page(s).T.srvBase();
-    ok('the live page asks the live server, the Test page the test server', base({}) === 'https://erp.ridhiblockprint.info' && /\/test-backend$/.test(base({ test: true })));
-    ok('an address that is not ours is ignored (a sign-in is sent there)', base({ store: { erpBackend: 'https://example.test' } }) === 'https://erp.ridhiblockprint.info');
-    ok('this PC may be picked', base({ store: { erpBackend: 'http://127.0.0.1:8080/' } }) === 'http://127.0.0.1:8080' && base({ test: true, store: { erpBackend: 'http://127.0.0.1:8080' } }) === 'http://127.0.0.1:8080');
-    ['https://erp.ridhiblockprint.info', 'https://erp.ridhiblockprint.info/', 'https://erp.ridhiblockprint.info/backend'].forEach(u =>
-      ok(`the Test page never asks the live server, whatever this browser kept: ${u}`, /\/test-backend$/.test(base({ test: true, store: { erpBackend: u } })))); }
+    const T = 'https://erp.ridhiblockprint.info/test-backend';
+    [['live', { live: true }], ['preview', { preview: true }], ['test', { test: true }], ['no flag', {}]].forEach(([what, o]) =>
+      ok('never the live server, whatever this browser kept: ' + what, [undefined, 'https://erp.ridhiblockprint.info', 'https://erp.ridhiblockprint.info/', 'https://erp.ridhiblockprint.info/backend', 'https://erp.ridhiblockprint.info/backend/']
+        .every(u => base(Object.assign({ store: u ? { erpBackend: u } : {} }, o)) === T)));
+    ok('an address that is not ours is ignored (a sign-in is sent there)', base({ test: true, store: { erpBackend: 'https://example.test' } }) === T);
+    ok('this PC may be picked', base({ store: { erpBackend: 'http://127.0.0.1:8080/' } }) === 'http://127.0.0.1:8080'); }
+
+  { const p = page({ live: true, store: { 'srv:due-receive': 'compare', 'srv:ppc': 'compare' }, answer: async () => ({ ok: true, total: 0, rows: [], dryRun: true, changes: [] }) });
+    await p.T.srvTry('due-receive', () => ({}), () => ({ 'pt_x/1/qty': 5 }));
+    p.T.srvRead('ppc', { key: [1], body: {}, rows: () => [], keyOf: r => r.id, serverKeyOf: r => r.id, fields: ['id'] }); await wait(60);
+    ok('live ERP: nothing is sent, not for a save and not for a screen', p.sent.length === 0); }
 
   console.log('== a save is tried first, and always goes on ==');
   const save = { 'pt_x/1/qty': 5 };
@@ -142,7 +151,8 @@ const list = o => Object.keys(o).map(p => ({ p, v: o[p] }));
     const stopped = [[H + '/erp/save', 'POST'], [H + '/test-backend/erp/save', 'POST'], [H + '/backend/erp/action/qc-pass', 'POST'], ['http://127.0.0.1:8080/erp/action/due-receive', 'POST'],
       ['https://another-name.example/erp/action/due-receive', 'POST'], ['https://another-name.example/x/erp/save/', 'POST'], [H + '/save', 'POST'], [H + '/api', 'POST'], [H + '/', 'POST'], [H + '/erp/read', 'PUT'], [H + '/erp/dry/x', 'DELETE'],
       [H + '/erp/read/../save', 'POST'], [H + '/erp/%73ave', 'POST'], [H + '/erp/dry/x/../../action/qc-pass', 'POST'], [H + '/api?notify=1', 'GET'],
-      [H + '/erp/read', 'POST'], [H + '/erp/read/ppc', 'POST'], [H + '/backend/erp/read/ppc', 'POST'], [H + '/erp/dry/due-receive', 'POST'], [H + '/test-backend/../erp/read/ppc', 'POST'], [H + '/test-backend/..%2ferp/read/ppc', 'POST']];
+      [H + '/erp/read', 'POST'], [H + '/erp/read/ppc', 'POST'], [H + '/backend/erp/read/ppc', 'POST'], [H + '/erp/dry/due-receive', 'POST'], [H + '/test-backend/../erp/read/ppc', 'POST'], [H + '/test-backend/..%2ferp/read/ppc', 'POST'],
+      [H + '/test-backend/erp/..%2f..%2fbackend/erp/read/ppc', 'POST'], ['https://erp.ridhiblockprint.info./erp/read/ppc', 'POST'], ['https://203.0.113.7/erp/read/ppc', 'POST'], ['https://203.0.113.7/test-backend/erp/dry/due-receive', 'POST']];
     stopped.forEach(([u, m]) => ok(`stopped: ${m} ${u}`, g(u, m) === true));
     [[H + '/test-backend/erp/read', 'POST'], [H + '/test-backend/erp/read/ppc', 'POST'], [H + '/test-backend/erp/dry/due-receive', 'POST'], [H + '/test-backend/erp/action/report-reads', 'POST'], ['http://127.0.0.1:8080/erp/read/ppc', 'POST'], [H + '/health', 'GET'],
       ['https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword', 'POST'], ['https://firestore.googleapis.com/x', 'POST'], ['data.json', 'GET']].forEach(([u, m]) => ok(`goes through: ${m} ${u}`, g(u, m) === false));

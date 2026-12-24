@@ -7834,12 +7834,11 @@ async function prGet(params, opt) {
  * THE PAGE'S OWN WORK IS NEVER CHANGED BY IT. The page draws its own rows and saves its own save, whatever the server says; an error, a
  * slow answer or no answer here is a line in the log. There is no code here that saves through the server.
  *
- * Off for everybody on the live ERP. On the Test page every connection compares (with the test server). One browser can change one
- * connection: Change history → "Server check", or localStorage 'srv:<name>' = 'compare' | 'off'. Never for vendors, in UAT mode (the
- * server cannot see changes kept in this browser) or in the test harnesses. */
+ * NEVER ON THE LIVE ERP, and nothing can switch it on there. On the Test page every connection compares (with the test server); one
+ * browser can switch one off: Change history → "Server check", or localStorage 'srv:<name>' = 'off'. Never for vendors, in UAT mode
+ * (the server cannot see changes kept in this browser) or in the test harnesses.
+ * THE LIVE SERVER'S ADDRESS IS NOT HERE ON PURPOSE (24 Dec): four of these reads left it without an answer and it restarted. */
 const SRV_ADDRESS = Object.freeze({
-  live: 'https://erp.ridhiblockprint.info',                    // where it answers today (checked 23 Dec: /backend is not set up yet)
-  liveBehindPages: 'https://erp.ridhiblockprint.info/backend',  // once ERP/deploy/front-door.conf serves the pages at the root
   test: 'https://erp.ridhiblockprint.info/test-backend',
   pc: 'http://127.0.0.1:8080',
 });
@@ -7863,16 +7862,15 @@ const SRV_IGNORE = ['at', 'by', 'ts', 'createdAt', 'createdBy', 'updatedAt', 'up
 const SRV_QUIET = new Set(['freeze-payout', 'decide-printer-rate', 'approve-all-printer-rates', 'delete-printer-rate']);
 const SRV = { asked: {}, busy: {}, down: 0, downTill: 0 };
 
-const srvIsTest = () => typeof window !== 'undefined' && !!window.__TEST_ERP;
-/** Where the server is for this page; 'erpBackend' may only pick one of the known addresses, never send a sign-in anywhere else.
- *  THE TEST PAGE NEVER ASKS THE LIVE SERVER (24 Dec): a browser with an old 'erpBackend' did, and the live server restarted under it. */
+/* the live site carries window.__TEST_ERP too, with mode 'live' (shared/erp-data/layer.js): the bare flag says nothing */
+const srvIsTest = () => (typeof window !== 'undefined' && !!window.__TEST_ERP && window.__TEST_ERP.mode !== 'live');
+/** Where the server is for this page; 'erpBackend' may only pick one of the known addresses, never send a sign-in anywhere else. */
 function srvBase() {
   try {
     const own = String(localStorage.getItem('erpBackend') || '').trim().replace(/\/+$/, '');
-    const may = srvIsTest() ? [SRV_ADDRESS.test, SRV_ADDRESS.pc] : Object.values(SRV_ADDRESS);
-    if (own && may.includes(own)) return own;
+    if (own && Object.values(SRV_ADDRESS).includes(own)) return own;
   } catch (e) { /* no storage */ }
-  return srvIsTest() ? SRV_ADDRESS.test : SRV_ADDRESS.live;
+  return SRV_ADDRESS.test;
 }
 /** Is this connection compared on this browser? */
 function srvOn(name) {
@@ -7881,8 +7879,7 @@ function srvOn(name) {
     if (typeof AUDIT === 'undefined' || !AUDIT.on) return false;                       // the test harnesses
     if (typeof spIsVendor === 'function' && spIsVendor()) return false;
     if (typeof window !== 'undefined' && window.__UAT && window.__UAT.on) return false;
-    const own = localStorage.getItem('srv:' + name);
-    return own === 'compare' || (own !== 'off' && srvIsTest());
+    return srvIsTest() && localStorage.getItem('srv:' + name) !== 'off';
   } catch (e) { return false; }
 }
 
@@ -8132,7 +8129,7 @@ function srvPanel() {
     }).join('') + '</tbody></table>';
   $('audBody').querySelectorAll('[data-srv]').forEach(s => { s.onchange = () => { try { localStorage.setItem('srv:' + s.getAttribute('data-srv'), s.value); } catch (e) { /* no storage */ } srvPanel(); }; });
   $('audMsg').className = 'muted';
-  $('audMsg').textContent = 'The R-one server\'s answers beside this page\'s own, as seen in this browser (the last ' + SRV_KEEP + '). The page always uses its own. Server: ' + srvBase();
+  $('audMsg').textContent = !srvIsTest() ? 'This check runs on the Test page only. On the live ERP it is off and cannot be switched on.' : 'The R-one server\'s answers beside this page\'s own, as seen in this browser (the last ' + SRV_KEEP + '). The page always uses its own. Server: ' + srvBase();
 }
 /* ============================== FILE: src/app/core/helpers.js ============================== */
 /* ================= CORE HELPERS: DATES AND CSV =================
