@@ -610,7 +610,15 @@ async function flowDueTry(typed, note, per, patch, ch, test) { try {
     { ignore: ['no'], ids: new RegExp('^pt_flowChallans/' + (nos.length ? '(?!(?:' + nos.join('|') + ')$)' : '') + '[^/]+$'),
       before: p => { const k = p.split('/'); return k.length === 2 ? (FLOW.ch || {})[k[1]] : null; } });   // a receipt or a closing is new
 } catch (e) { console.warn('[server check] due-receive was not asked:', e); } }
+/** One receipt at a time (24 Dec): the box can be closed and opened again while a save is still going, and a second press must not take the
+ *  same goods in twice. A save that never comes back stops blocking after two minutes. */
 async function flowDueRecvSave(key, got, o) {
+  const S = flowDueRecvSave;
+  if (S.busy && Date.now() - S.busy.at < 120000) return 'The last receipt is still being saved — wait a moment, then look at the list again.';
+  const mine = S.busy = { at: Date.now() };
+  try { return await flowDueRecvDo(key, got, o); } finally { if (S.busy === mine) S.busy = null; }
+}
+async function flowDueRecvDo(key, got, o) {
   const rows = flowDueOf(key); if (!rows.length) return 'Nothing is owed by that printer any more — press Refresh.';
   const typed = (o && o.date) || dToday(), note = (o && o.note) || '', deduct = !(o && o.deduct === false), now = new Date().toISOString();
   const badDay = flowRecvDateErr(typed, ''); if (badDay) return badDay;
@@ -642,8 +650,14 @@ async function flowDueRecvSave(key, got, o) {
    * is on, it is asked first and the guard comes after its answer. */
   const asking = !why && typeof srvOn === 'function' && srvOn('due-receive');   // the server does not know noPrinterEntry yet: comparing would only log a false "differs"
   const guardAll = async () => { for (const no of per.keys()) { const g = await flowGuard('ch_' + no); if (g) return g; } return ''; };
+  /* THE LIST MAY BE READ AGAIN WHILE THE SERVER IS ASKED (24 Dec): the revision is then the new one and flowGuard lets the save through, but
+   * the shares above were worked out on the old figures. So the challans and what these lines still owe must be as they were. */
+  const owed = () => JSON.stringify([[...per.keys()].map(no => (FLOW.ch || {})[no] || null),
+    flowDueOf(key).filter(x => flowR2(+got[x.l.key] || 0) > 0).map(x => [x.l.key, x.need, x.back, x.notSent, flowDueOpenChs(x.l.key).map(y => [y.c.no, y.rem])])]);
+  const was = asking ? owed() : '';
+  const afterAsk = async () => (owed() !== was ? 'These lines changed while this was being saved, so nothing was saved. Look at the list and do it once more if it is still needed.' : guardAll());
   if (!asking) { const g = await guardAll(); if (g) return g; }
-  const patch = {}, made = [], chNew = Object.assign({}, FLOW.ch);
+  const patch = {}, made = [], chNew = {};   // chNew: only the challans this save changes
   per.forEach((items, no) => {
     const c = FLOW.ch[no], recv = flowChRecv(c), id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const rc = Object.assign({ date, items, note, at: now, by: ME.email || '', via: 'printed fabric in' }, noEntry);
@@ -662,7 +676,7 @@ async function flowDueRecvSave(key, got, o) {
       recordOnly: true, noChallan: true, deduct, note: 'Printed goods received with no RFD challan — the cloth went without one' + (note ? ' · ' + note : ''),
       lines, receipts: { r0: Object.assign({ date, at: now, by: ME.email || '', items: Object.fromEntries(extra.map(({ x, q }) => [x.l.key, q])), note, via: 'printed fabric in' }, dateAsk ? { dateAsk } : {}, noEntry) },
       closed: { at: now, by: ME.email || '', why: 'received with no RFD challan — record' } };
-    if (asking) { await flowDueTry(typed, note, per, patch, ch, test); const g = await guardAll(); if (g) return g; }   // here the record is the first write
+    if (asking) { await flowDueTry(typed, note, per, patch, ch, test); const g = await afterAsk(); if (g) return g; }   // here the record is the first write
     for (let k = 0, taken = []; ; k++) {
       let er = ''; try { er = await flowClaim('pt_flowChallans/' + no, ch); } catch (e) { return 'Could not save: ' + (e.message || e); }
       if (!er) break;
@@ -672,9 +686,9 @@ async function flowDueRecvSave(key, got, o) {
     }
     if (typeof ptCas !== 'function') patch['pt_flowChallans/' + no] = ch;
     chNew[no] = ch; made.push(no);
-  } else if (asking) { await flowDueTry(typed, note, per, patch, null, false); const g = await guardAll(); if (g) return g; }
+  } else if (asking) { await flowDueTry(typed, note, per, patch, null, false); const g = await afterAsk(); if (g) return g; }
   try { if (Object.keys(patch).length) await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
-  FLOW.ch = chNew;
+  FLOW.ch = Object.assign({}, FLOW.ch, chNew);   // onto the list as it is now: it may have been read again meanwhile
   flowDueRecvSave.said = `Received from ${rows[0].printer}${per.size ? ` on ${[...per.keys()].join(', ')}` : ''}${made.length ? `${per.size ? '; ' : ' — '}no RFD challan for some of it, recorded on ${made.join(', ')}` : ''}.`;
   return '';
 }

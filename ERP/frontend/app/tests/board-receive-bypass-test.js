@@ -35,7 +35,7 @@ function load(o) {
   const names = Object.keys(ctx);
   const src = [line(FR, 'const FLOW_CLOTH_OVER ='), line(FR, 'const flowMostOf ='), line(FR, 'const flowDueOf ='), line(FR, 'const FLOW_VS_FROM ='), line(FR, 'let FLOW_VOIX ='),
     cut(FR, 'function flowVoIndex('), cut(FR, 'function flowVsNewOrder('), cut(FR, 'function flowVsOfKey('), cut(FR, 'function flowVsPending('), cut(FR, 'function flowVsCheck('),
-    cut(FR, 'function flowDueOpenChs('), cut(FR, 'function flowRecvDateErr('), cut(FR, 'function flowDateAsk('), cut(FR, 'async function flowDueRecvSave('), BP].join('\n');
+    cut(FR, 'function flowDueOpenChs('), cut(FR, 'function flowRecvDateErr('), cut(FR, 'function flowDateAsk('), cut(FR, 'async function flowDueRecvSave('), cut(FR, 'async function flowDueRecvDo('), BP].join('\n');
   const api = new Function(...names, src + '\nreturn { shpbBypassBtn, shpbBypassOpen, shpbBypassSave, flowDueRecvSave };')(...names.map(k => ctx[k]));
   return Object.assign(api, { ctx, writes, els });
 }
