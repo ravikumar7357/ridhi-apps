@@ -183,6 +183,21 @@ function renderFlow() {
     (FLOW.testOnly != null ? FLOW.testOnly : flowTestOnly()) ? 'Showing test orders only' : '',
     (nFilt || q) && shown.length < all.length ? `Showing ${nf(shown.length)} of ${nf(all.length)} line(s) — ${[q ? `search “${q}”` : '', nFilt ? nFilt + ' filter(s)' : ''].filter(Boolean).join(' + ')}` : '']
     .filter(Boolean).join('\n');
+  /* The server's lines beside these: compares only. typeof: the harnesses load this screen without core/erp-server.js. */
+  if (typeof srvOn === 'function' && srvOn('flow')) flowSrvCheck(q, ff, only, n, rows);
+}
+/* ---- THE R-ONE SERVER'S ANSWER BESIDE THE SCREEN'S OWN (23 Dec, core/erp-server.js) ----
+ * Print orders and printed fabric in are not lists of lines, so the server has no answer for them; nor while a list is missing here. */
+const FLOW_SRV_FIELDS = ['bucket', 'route', 'isNew', 'given', 'back', 'cut', 'issuedNet', 'received', 'made', 'india', 'canCut', 'canIssue', 'needFab', 'needAcc',
+  'fabNeed', 'fabSent', 'needReprint'].map(k => [k, x => x.s[k], x => x.s[k]]).concat([['qty', x => x.r.qty, x => x.r.qty], ['recent', x => !!x.recent, x => !!x.recent]]);
+function flowSrvCheck(q, ff, only, n, rows) {
+  try {
+    if (['pord', 'dhist'].includes(FLOW_VIEW) || FLOW.busy || FLOW.err || !FLOW.readErr || FLOW.readErr.length || PTG.busy || PTG.err || FGI.err || !QC.checks || !FGI.rows) return;
+    const body = { view: FLOW_VIEW, q, filters: ff, testOnly: !!only }, counts = Object.assign({}, n);
+    delete counts.demand;   // the sum of the Demand tabs, added on this screen only
+    srvRead('flow', { body, key: [body, dToday(), FLOW.at, srvGen('flow', [flowRows(), FLOW.ch, FLOW.po])], rows: () => rows,
+      keyOf: x => x.s.key, serverKeyOf: x => x.s.key, fields: FLOW_SRV_FIELDS, extra: out => srvFigures('count', counts, out.counts) });
+  } catch (e) { srvNote('flow', 'none', 'the page could not ask: ' + (e.message || e)); }
 }
 
 /* ---- SEARCH AND FILTERS (Ravi, 15 Oct: "add a search bar and filter all action") ----

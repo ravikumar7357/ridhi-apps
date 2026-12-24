@@ -5,6 +5,7 @@ core/setup.js
 core/auth.js
 core/nav.js
 core/backend.js
+core/erp-server.js
 core/helpers.js
 core/whole-pieces.js
 core/form-memory.js

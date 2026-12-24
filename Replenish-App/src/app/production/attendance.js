@@ -71,8 +71,21 @@ const attState = r => !r ? 'none' : (r.status === 'A' ? 'absent' : (r.outAt ? 'o
  *
  * Everything goes through here — the punch buttons, the typed times, marking somebody absent — so
  * there is one place that decides what a valid day looks like.
+ *
+ * `punch` ('in' | 'out') is only told to the server check (core/erp-server.js). That check is waited for before the write, up to 5 s, so
+ * while it is on the changes to ONE person's day take turns: the out time typed right after the in time would otherwise start from the
+ * row without it and wipe it. With the check off nobody waits for anything.
  */
-async function attSave(day, person, patch) {
+const ATT_TURN = new Map();
+async function attSave(day, person, patch, punch) {
+  if (typeof srvOn !== 'function' || !srvOn('mark-attendance')) return attSaveNow(day, person, patch);
+  const id = attId(day, person && person.name);
+  const mine = (ATT_TURN.get(id) || Promise.resolve()).then(() => attSaveNow(day, person, patch, punch));
+  const turn = mine.then(() => {}, () => {});
+  ATT_TURN.set(id, turn);
+  try { return await mine; } finally { if (ATT_TURN.get(id) === turn) ATT_TURN.delete(id); }
+}
+async function attSaveNow(day, person, patch, punch) {
   if (!attCanMark()) return ATT_NO_MARK;
   const d = String(day || '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return 'Pick the day first.';
@@ -93,6 +106,8 @@ async function attSave(day, person, patch) {
   if (next.inAt && next.outAt && String(next.outAt) <= String(next.inAt))
     return 'The out time has to be after the in time.';
 
+  if (typeof srvOn === 'function' && srvOn('mark-attendance')) await srvTry('mark-attendance', () => Object.assign({ day: d, name: person.name }, punch ? { punch } : {}, patch),
+    () => ({ ['pt_attend/' + id]: next }), { ignore: was && was.markedAt ? [] : ['markedAt'] });
   try { await ptPut('pt_attend/' + id, next); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   ATT.rows = (ATT.rows || []).filter(r => !(r && String(r.id) === id)).concat([Object.assign({ _key: id }, next)]);
@@ -111,7 +126,8 @@ async function attPunch(name, which) {
   if (which === 'in' && row && row.inAt) return attMsg(`${person.name} was already punched in at ${row.inAt}.`, true);
   if (which === 'out' && (!row || !row.inAt)) return attMsg(`${person.name} has not been punched in yet.`, true);
   if (which === 'out' && row && row.outAt) return attMsg(`${person.name} was already punched out at ${row.outAt}.`, true);
-  const err = await attSave(day, person, which === 'in' ? { inAt: attNow(), status: 'P' } : { outAt: attNow() });
+  if (ATT_TURN.has(attId(day, person.name))) return attMsg(`${person.name} is still being saved. Try again in a few seconds.`, true);   // only while a server check waits
+  const err = await attSave(day, person, which === 'in' ? { inAt: attNow(), status: 'P' } : { outAt: attNow() }, which);
   attMsg(err || `${person.name} punched ${which} at ${attNow()}.`, !!err);
 }
 

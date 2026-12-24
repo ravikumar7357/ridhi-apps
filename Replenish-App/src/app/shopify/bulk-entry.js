@@ -1222,6 +1222,8 @@ function renderOrd() {
     : '';
   ordMoreBtn(rows.length);
   ptImgFill(rows.slice(0, ORD_CAP).map(r => r.sku), false, ptIfTab('ord', renderOrd));
+  /* The server's lines beside these (orders/order-console.js): compares only. typeof: the harnesses load this screen without core/erp-server.js. */
+  if (typeof srvOn === 'function' && srvOn('order-lines')) ordSrvCheck(v, f, shown, rows, orphan);
 }
 
 ['odOrd', 'odArt', 'odSub', 'odCol', 'odSz', 'odStatus'].forEach(id => $(id).addEventListener('change', renderOrd));

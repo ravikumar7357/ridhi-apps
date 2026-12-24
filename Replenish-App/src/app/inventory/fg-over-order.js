@@ -45,11 +45,18 @@ function fgiRenderOver() {
 
 async function fgiOverReview(id) {
   if (!fgiCanEdit()) return FGI_NO_EDIT;
-  const r = (FGI.rows || []).find(x => fgiRowId(x) === id); if (!r) return 'That receipt is gone.';
+  let r = (FGI.rows || []).find(x => fgiRowId(x) === id); if (!r) return 'That receipt is gone.';
   if (r.overStatus !== 'open') return 'That one is already reviewed.';
+  if (FGI.overAsking && FGI.overAsking[id]) return 'That one is still being saved.';   // a second press while the server check below waits
   const at = new Date().toISOString();
-  await ptPatch({ ['pt_fgiLedger/' + id + '/overStatus']: 'reviewed', ['pt_fgiLedger/' + id + '/overReviewedBy']: ME.email,
-    ['pt_fgiLedger/' + id + '/overReviewedAt']: at });
+  const upd = { ['pt_fgiLedger/' + id + '/overStatus']: 'reviewed', ['pt_fgiLedger/' + id + '/overReviewedBy']: ME.email,
+    ['pt_fgiLedger/' + id + '/overReviewedAt']: at };
+  if (typeof srvOn === 'function' && srvOn('fg-over-review')) {
+    (FGI.overAsking = FGI.overAsking || {})[id] = true;
+    try { await srvTry('fg-over-review', () => ({ id }), () => upd, { ignore: ['overReviewedAt'] }); } finally { delete FGI.overAsking[id]; }
+    r = (FGI.rows || []).find(x => fgiRowId(x) === id) || r;   // the ledger may have been read again during the wait
+  }
+  await ptPatch(upd);
   Object.assign(r, { overStatus: 'reviewed', overReviewedBy: ME.email, overReviewedAt: at });
   fgiOverBadge();
   renderFgi();
