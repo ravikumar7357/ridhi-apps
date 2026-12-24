@@ -7864,11 +7864,13 @@ const SRV_QUIET = new Set(['freeze-payout', 'decide-printer-rate', 'approve-all-
 const SRV = { asked: {}, busy: {}, down: 0, downTill: 0 };
 
 const srvIsTest = () => typeof window !== 'undefined' && !!window.__TEST_ERP;
-/** Where the server is for this page; 'erpBackend' may only pick one of the known addresses, never send a sign-in anywhere else. */
+/** Where the server is for this page; 'erpBackend' may only pick one of the known addresses, never send a sign-in anywhere else.
+ *  THE TEST PAGE NEVER ASKS THE LIVE SERVER (24 Dec): a browser with an old 'erpBackend' did, and the live server restarted under it. */
 function srvBase() {
   try {
     const own = String(localStorage.getItem('erpBackend') || '').trim().replace(/\/+$/, '');
-    if (own && Object.values(SRV_ADDRESS).includes(own)) return own;
+    const may = srvIsTest() ? [SRV_ADDRESS.test, SRV_ADDRESS.pc] : Object.values(SRV_ADDRESS);
+    if (own && may.includes(own)) return own;
   } catch (e) { /* no storage */ }
   return srvIsTest() ? SRV_ADDRESS.test : SRV_ADDRESS.live;
 }

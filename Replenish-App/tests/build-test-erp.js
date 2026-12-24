@@ -386,6 +386,8 @@ const GUARD = `<script>/* TEST ERP GUARD — added by Replenish-App/tests/build-
     if (u.origin === location.origin && !/\\/erp\\//.test(p)) return false;                 // this page's own files
     if (!R1_HOST.test(u.hostname) && !/\\/erp\\/(save|action|dry|read)(\\/|$)/.test(p)) return false;   // some other service
     if (method === 'GET' || method === 'HEAD') return BACKEND_GET_WRITES.test(url);
+    /* 24 Dec: on our own server only the TEST server may be asked, never the live one: its big reads restarted it */
+    if (/^erp\\.ridhiblockprint\\.info$/i.test(u.hostname) && p.indexOf('/test-backend/erp/') !== 0) return true;
     return !(method === 'POST' && R1_ASK.test(p));
   }
   var SB_READ_RE = new RegExp('/rest/v1/rpc/(' + ${JSON.stringify(SB_READ_DOORS.join('|'))} + ')$');
