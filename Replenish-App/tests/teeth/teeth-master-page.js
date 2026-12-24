@@ -1,7 +1,7 @@
 /* Teeth for master-page.js, master-page-form.js, master-page-presence.js, master-page-bulk.js and the SKU form's rules: each break is a plausible slip; the suite must fail on every one.   node tests/teeth/teeth-master-page.js */
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
 const AT_ONCE = 6;
-const FILES = { MDP_SRC: 'master-page.js', MDPF_SRC: 'master-page-form.js', MDPB_SRC: 'master-page-bulk.js', MDPW_SRC: 'master-page-presence.js', EDIT_SRC: 'master-database-edit.js', IMPORT_SRC: 'asin-from-amazon.js', DIALOG_SRC: '../core/edit-dialog.js' };
+const FILES = { MDP_SRC: 'master-page.js', MDPF_SRC: 'master-page-form.js', MDPB_SRC: 'master-page-bulk.js', MDPW_SRC: 'master-page-presence.js', MDPP_SRC: 'master-page-platforms.js', TABLE_SRC: 'master-database.js', EDIT_SRC: 'master-database-edit.js', IMPORT_SRC: 'asin-from-amazon.js', DIALOG_SRC: '../core/edit-dialog.js' };
 const sourceOf = Object.fromEntries(Object.entries(FILES).map(([key, name]) => [key, fs.readFileSync(path.join(__dirname, '../../src/app/masters', name), 'utf8')]));
 const BREAKS = [
   ['MDP_SRC', 'live defaults to on', "!!window.__TEST_ERP && window.__TEST_ERP.mode !== 'live'", 'true'],
@@ -55,7 +55,7 @@ const BREAKS = [
   ['MDPB_SRC', 'cloth cannot be typed when the list is missing', "cloths.length ? { kind: 'choice', choices: cloths } : { kind: 'text' }", "{ kind: 'choice', choices: cloths }"],
   ['MDPF_SRC', "going back to the saved bucket starts it again", "picked === mdbBucket(row.salesBucket) ? row.salesBucketSince || '' : dToday()", "dToday()"],
   ['EDIT_SRC', 'Edit wipes the day a SKU was added', 'const rec = mdbRecordOver(r, v, r.isCustom === true);', 'const rec = mdbRecord(v, r.isCustom === true);'],
-  ['EDIT_SRC', 'what the form does not show is wiped', 'Object.assign({}, old, mdbRecord(v, isCustom))', 'Object.assign({}, mdbRecord(v, isCustom))'],
+  ['EDIT_SRC', 'what the form does not show is wiped', 'Object.assign({}, old, mdbRecord(v, isCustom),', 'Object.assign({}, mdbRecord(v, isCustom),'],
   ['EDIT_SRC', 'the record id is stored in the record', 'const { _key, ...kept } =', 'const { ...kept } ='],
   ['EDIT_SRC', 'a form without the bucket clears it', "if (v.salesBucket === undefined) return {};", ''],
   ['IMPORT_SRC', 'a moved bucket keeps the old day', "isMoved ? '' : existing.salesBucketSince", 'existing.salesBucketSince'],
@@ -81,6 +81,23 @@ const BREAKS = [
   ['IMPORT_SRC', 'Import starts an unchanged bucket again', ", salesBucketSince: s(r.salesBucketSince)", ''],
   ['IMPORT_SRC', 'Import does not read the bucket', "salesBucket: g('bucket'),", ''],
   ['MDPB_SRC', 'no bucket in bulk edit', "  { key: 'salesBucket', label: 'Bucket', kind: 'choice', choices: MDB_BUCKETS },", ''],
+  ['TABLE_SRC', 'search passes platform codes by', ' && !mdppHas(r, f.q)', ''],
+  ['MDPP_SRC', 'search minds capitals in a platform code', "String(r[key]).toLowerCase().includes(words)", "String(r[key]).includes(words)"],
+  ['MDPP_SRC', 'empty boxes are stored', ".filter(([, code]) => code)", ''],
+  ['MDPP_SRC', 'a stored name moves', "'platformSku' + brand", "'platform' + brand"],
+  ['MDPP_SRC', 'an emptied box is not saved', "=> [key, '']));", "=> [key, old[key]]));"],
+  ['MDPP_SRC', 'a form without the boxes empties them', 'v[key] !== undefined && ', ''],
+  ['MDPP_SRC', 'a copied SKU keeps the codes', '!MDPP_KEYS.includes(key)', 'true'],
+  ['MDPP_SRC', 'headings are not found', 'label.toLowerCase()', 'label'],
+  ['MDPP_SRC', 'boxes land on the wrong line', 'data-mdpp="${platform}"]`).append', 'data-mdpp="Amazon"]`).append'],
+  ['EDIT_SRC', 'the record drops platform codes', ', ...mdppCodes(v),', ','],
+  ['EDIT_SRC', 'emptied codes come back', ', mdppEmptied(old, v));', ');'],
+  ['EDIT_SRC', 'no platform boxes in the form', '].concat(mdppFields(r)));', ']);'],
+  ['EDIT_SRC', 'no platform columns in the template', "'Bucket since', ...MDPP_LABELS] : []", "'Bucket since'] : []"],
+  ['IMPORT_SRC', 'Import does not read platform codes', ', ...mdppFromFile(g),', ','],
+  ['IMPORT_SRC', 'Import does not look for the headings', ', ...mdppHeadings(head),', ','],
+  ['MDPB_SRC', 'no platform columns in bulk edit', "  ...MDPP_BOXES.map(({ key, label }) => ({ key, label, kind: 'text', width: 200 })),", ''],
+  ['MDPF_SRC', 'platform boxes are left out of their lines', 'if (name === MDPP_PART) mdppPlace(mdpfPartIn(frame, name), labelOf);\r\n    else ', 'if (name !== MDPP_PART) '],
   ['MDPW_SRC', 'no stock said while something was not read', '!!known.amazon && !known.amazon.missing.length && known.store !== undefined && known.store <= 0 && mdpwUnits(known.amazon) === 0', '!known.store && !(known.amazon && mdpwUnits(known.amazon))'],
   ['MDPW_SRC', 'a missing Amazon account is not named', 'if (missing.length)', 'if (false)'],
   ['MDPW_SRC', 'an empty store list is believed', "if (!rows.length) throw", 'if (false) throw'],

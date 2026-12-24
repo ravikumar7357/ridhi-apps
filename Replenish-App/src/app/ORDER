@@ -196,6 +196,7 @@ orders/b2b-printer-stock.js
 orders/printer-stock-lines.js
 masters/cloth-per-piece.js
 masters/fabric-master.js
+masters/master-page-platforms.js
 masters/master-page.js
 masters/master-page-form.js
 masters/master-page-presence.js

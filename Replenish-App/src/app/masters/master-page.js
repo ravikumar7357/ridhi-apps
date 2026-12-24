@@ -25,7 +25,7 @@ const MDP_DROPS = [['ptmBrand', 'brand', 'Brand'], ['ptmArt', 'art', 'Category']
 const MDP_TICKS = [
   { id: 'zip', label: 'With zip', has: r => !!r.isZip },
   { id: 'ruffle', label: 'With ruffle', has: r => !!r.isRuffle },
-  { id: 'ruffleGap', label: 'Ruffle, no metres', has: r => !!r.isRuffle && !ptRuffleOf(r) },
+  { id: 'ruffleGap', label: 'Ruffle metres missing', has: r => !!r.isRuffle && !ptRuffleOf(r) },
   { id: 'piping', label: 'With piping', has: r => !!r.isPiping },
   { id: 'filler', label: 'With filler', has: r => !!r.fillerFabricRequired },
   { id: 'noAsin', label: 'No ASIN', has: r => mdpText(r.asin) === '' },
@@ -229,7 +229,7 @@ function mdpWireOnce() {
   MDP.isWired = true;
   $('mdpTop').innerHTML = `<select id="ptmBucket" class="hide" aria-hidden="true">${['', ...MDB_BUCKETS, MDP_NO_BUCKET].map(b => `<option value="${esc(b)}">${esc(b || 'All buckets')}</option>`).join('')}</select><nav id="mdpViews" class="fm-nav" aria-label="Master database views"></nav>
     <div id="mdpBar" class="card mdp-bar"><div class="toolbar">
-      <input id="mdpQ" type="search" placeholder="Search SKU, colour, fabric, ASIN…" aria-label="Search the master database">
+      <input id="mdpQ" type="search" placeholder="Search SKU, colour, fabric, ASIN, platform SKU…" aria-label="Search the master database">
       ${mdpMenuHtml('mdpFiltersBtn', 'Filters')}${mdpMenuHtml('mdpColumnsBtn', 'Columns')}${mdpMenuHtml('mdpImportBtn', 'Import')}${mdpMenuHtml('mdpAmazonBtn', 'Amazon')}
       <button type="button" class="ghost" data-mdpdo="ptmExport">Download for Excel</button><button type="button" class="ghost" data-mdpdo="ptmGo">Refresh</button>
       <button type="button" id="mdpNew" data-mdpdo="ptmNew">+ New SKU</button></div>

@@ -217,7 +217,7 @@ function mdbFromCsv(row, ix) {
     inventoryValuationPrice: g('valprice'), imageUrl: g('image'),
     asin: g('asin'), parentAsin: g('parent'),
     manufacturer: g('maker'), pipingFabric: g('pipingfab'), packType: g('packtype'), packMaterial: g('packmat'),
-    listingStatus: g('listing'), printMode: g('printmode'), embThreadNo: g('embthread'), salesBucket: g('bucket'), salesBucketSince: g('since'),
+    listingStatus: g('listing'), printMode: g('printmode'), embThreadNo: g('embthread'), salesBucket: g('bucket'), salesBucketSince: g('since'), ...mdppFromFile(g),
   };
 }
 
@@ -256,7 +256,7 @@ function mdbFormOf(r) {
     asin: s(r.asin), parentAsin: s(r.parentAsin),
     manufacturer: s(r.manufacturer), pipingFabric: s(r.pipingFabric), packType: s(r.packType), packMaterial: s(r.packMaterial),
     listingStatus: s(r.listingStatus), printMode: s(r.printMode), embThreadNo: s(r.embThreadNo),
-    ...(r.salesBucket ? { salesBucket: s(r.salesBucket), salesBucketSince: s(r.salesBucketSince) } : {}) };
+    ...(r.salesBucket ? { salesBucket: s(r.salesBucket), salesBucketSince: s(r.salesBucketSince) } : {}), ...mdppCodes(r) };
 }
 /** What the file says, over what the SKU already says. */
 function mdbMerge(v, existing) {
@@ -318,7 +318,7 @@ $('ptmFile').onchange = async e => {
       listing: colIdx(head, ['listing status', 'india status', 'status']),
       printmode: colIdx(head, ['printing', 'printing: running / cut piece']),
       embthread: colIdx(head, ['embroidery thread number', 'embroidery thread', 'thread number']),
-      bucket: colIdx(head, ['bucket', 'sales bucket']), since: colIdx(head, ['bucket since']),
+      bucket: colIdx(head, ['bucket', 'sales bucket']), since: colIdx(head, ['bucket since']), ...mdppHeadings(head),
     };
     if (ix.sku < 0) {
       $('ptmMsg').className = 'err';
