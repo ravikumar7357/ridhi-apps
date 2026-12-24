@@ -600,13 +600,16 @@ async function flowDueRecvSave(key, got, o) {
   const typed = (o && o.date) || dToday(), note = (o && o.note) || '', deduct = !(o && o.deduct === false), now = new Date().toISOString();
   const badDay = flowRecvDateErr(typed, ''); if (badDay) return badDay;
   const date = dToday(), dateAsk = flowDateAsk(typed);   // a changed day is saved as today, with the ask beside it
+  /* RECEIVED WITHOUT THE PRINTER'S ENTRY (24 Dec, orders/board-receive-bypass.js): with a reason, only the "printer said it sent" check is
+   * skipped, and the receipt says who did it and why. Every other check below holds. */
+  const why = String((o && o.bypass && o.bypass.why) || '').trim(), noEntry = why ? { noPrinterEntry: { at: now, by: ME.email || '', why } } : {};
   const per = new Map(), extra = [], bad = [];
   rows.forEach(x => {
     const q = flowR2(+got[x.l.key] || 0); if (!(q > 0)) return;
     if (x.unit === 'pcs' && q !== Math.round(q)) return bad.push(`${x.sku}: pieces are whole`);
     const most = flowMostOf(x.unit, x.need, x.back);
     if (q > most + 1e-9) return bad.push(`${x.orderNo} ${x.sku}: ${flowQtyTxt(q, x.unit)} is more than the ${flowQtyTxt(most, x.unit)} still to come`);
-    if (!x.test && flowVsRuleOn()) { const vb = flowVsCheck(x.l.key, false, x.unit, x.po, q, `${x.orderNo} ${x.sku}`); if (vb) return bad.push(vb); }
+    if (!x.test && !why && flowVsRuleOn()) { const vb = flowVsCheck(x.l.key, false, x.unit, x.po, q, `${x.orderNo} ${x.sku}`); if (vb) return bad.push(vb); }
     let rest = q, last = '';
     flowDueOpenChs(x.l.key).forEach(({ c, rem }) => { last = c.no; if (rest <= 0) return; const t = flowR2(Math.min(rest, rem)); rest = flowR2(rest - t);
       const e = per.get(c.no) || per.set(c.no, {}).get(c.no); e[x.l.key] = flowR2((e[x.l.key] || 0) + t); });
@@ -622,13 +625,13 @@ async function flowDueRecvSave(key, got, o) {
   if (!per.size && !extra.length) return 'Type what came back for at least one line.';
   /* flowGuard moves the challan's revision, which tells everybody else "saved": the receipts must follow at once. So while the server check
    * is on, it is asked first and the guard comes after its answer. */
-  const asking = typeof srvOn === 'function' && srvOn('due-receive');
+  const asking = !why && typeof srvOn === 'function' && srvOn('due-receive');   // the server does not know noPrinterEntry yet: comparing would only log a false "differs"
   const guardAll = async () => { for (const no of per.keys()) { const g = await flowGuard('ch_' + no); if (g) return g; } return ''; };
   if (!asking) { const g = await guardAll(); if (g) return g; }
   const patch = {}, made = [], chNew = Object.assign({}, FLOW.ch);
   per.forEach((items, no) => {
     const c = FLOW.ch[no], recv = flowChRecv(c), id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const rc = { date, items, note, at: now, by: ME.email || '', via: 'printed fabric in' };
+    const rc = Object.assign({ date, items, note, at: now, by: ME.email || '', via: 'printed fabric in' }, noEntry);
     if (dateAsk) rc.dateAsk = dateAsk;
     patch[`pt_flowChallans/${no}/receipts/${id}`] = rc;
     const allBack = (c.lines || []).every(l => flowChMoved(c, l) || (recv[l.key] || 0) + (items[l.key] || 0) >= flowChSent(l) - 0.01);
@@ -642,7 +645,7 @@ async function flowDueRecvSave(key, got, o) {
     let no = await flowServerNo(flowChallanNo(date, test));
     const ch = { no, date, orderNo: orders.join(', '), orders, vendor: { code: x0.code, name: x0.printer }, at: now, by: ME.email || '',
       recordOnly: true, noChallan: true, deduct, note: 'Printed goods received with no RFD challan — the cloth went without one' + (note ? ' · ' + note : ''),
-      lines, receipts: { r0: Object.assign({ date, at: now, by: ME.email || '', items: Object.fromEntries(extra.map(({ x, q }) => [x.l.key, q])), note, via: 'printed fabric in' }, dateAsk ? { dateAsk } : {}) },
+      lines, receipts: { r0: Object.assign({ date, at: now, by: ME.email || '', items: Object.fromEntries(extra.map(({ x, q }) => [x.l.key, q])), note, via: 'printed fabric in' }, dateAsk ? { dateAsk } : {}, noEntry) },
       closed: { at: now, by: ME.email || '', why: 'received with no RFD challan — record' } };
     if (asking) { await flowDueTry(typed, note, per, patch, ch, test); const g = await guardAll(); if (g) return g; }   // here the record is the first write
     for (let k = 0, taken = []; ; k++) {
