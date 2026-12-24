@@ -17,6 +17,7 @@ import { RepeatGuard } from '../erp/actions/rfd-challan.ts';
 import { readFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { allowedOrigin, RateLimiter, callerAddress, publicError } from './guard.ts';
+import { LaneBusy, ReadLane, memMb } from './read-lane.ts';
 
 export interface ServerDeps extends Omit<Deps, 'routes'> {
   apiRoutes: Route[];
@@ -44,6 +45,26 @@ export interface ServerDeps extends Omit<Deps, 'routes'> {
   orderLines?: { query(raw: unknown, who?: string): Promise<{ ok: boolean; [k: string]: unknown }>; book?(raw: unknown, who?: string): Promise<{ ok: boolean; [k: string]: unknown }> };
   /** The fast screen reads (erp/reads/*), by screen name; a screen not in here says it is switched off. */
   screenReads?: Record<string, { query(raw: unknown, who?: string): Promise<{ ok: boolean; [k: string]: unknown }> }>;
+  /** The one line all screen reads stand in (lib/read-lane.ts). Not given: the server makes its own. */
+  readLane?: ReadLane;
+}
+
+/** The line, and whether the caller is still there. Without it (a direct call in a test) the read is done at once. */
+export interface Turn { lane: ReadLane; gone?: () => boolean }
+type ReadAnswer = { ok: boolean; [k: string]: unknown };
+/** One read in its turn: worked out, logged, and any failure said in plain words. Never throws. */
+async function takeTurn(d: ServerDeps, name: string, who: string, work: () => Promise<ReadAnswer>, turn?: Turn): Promise<ReadAnswer> {
+  const t0 = Date.now();
+  try {
+    const out = turn ? await turn.lane.run(name, who, work, turn.gone) : await work();
+    d.log?.({ read: name, who, ok: out.ok, total: (out as any).total, ms: Date.now() - t0, memMb: memMb() });
+    return out;
+  } catch (e) {
+    if (e instanceof LaneBusy) return { ok: false, code: 'busy', error: e.message };   // the lane has logged why
+    const full = String((e as Error)?.message || e).slice(0, 500), shown = publicError(full, 'read');
+    d.log?.({ read: name, who, ok: false, error: full, ref: shown.ref });
+    return { ok: false, error: shown.error };
+  }
 }
 
 // 3 Dec (security review): no '*' any more — each answer names the ERP site that asked, or no site at all (guard.ts)
@@ -95,7 +116,7 @@ function readBody(req: IncomingMessage, max = MAX_BODY): Promise<string> {
 
 /** POST /erp/read/order-lines  { idToken, filters?, sort?, offset?, limit? }  →  { ok, release, at, total, offset, rows }
  *  A signed-in ERP person only; never a vendor (the Order Console is the office's screen). Never throws. */
-export async function orderLinesRead(d: ServerDeps, method: string, raw: string): Promise<object> {
+export async function orderLinesRead(d: ServerDeps, method: string, raw: string, turn?: Turn): Promise<object> {
   if (method !== 'POST') return { ok: false, error: 'Order lines take POST only.' };
   if (!d.orderLines || !d.verifyIdToken) return { ok: false, error: 'Order lines are not switched on on this server.' };
   let p: any;
@@ -106,22 +127,14 @@ export async function orderLinesRead(d: ServerDeps, method: string, raw: string)
   try {
     if (d.erpRules?.isVendor && await d.erpRules.isVendor(email)) return { ok: false, error: 'The Order Console is not open to vendor logins.' };
   } catch { return { ok: false, error: 'Could not check your access — try again.' }; }
-  const t0 = Date.now();
-  try {
-    // { book: true } = the whole book view (columns, dropdowns, tiles); otherwise plain lines
-    const out = p && p.book === true && d.orderLines.book ? await d.orderLines.book(p, email) : await d.orderLines.query(p, email);
-    d.log?.({ read: 'order-lines', who: email, ok: out.ok, total: (out as any).total, ms: Date.now() - t0 });
-    return out;
-  } catch (e) {
-    const full = String((e as Error)?.message || e).slice(0, 500), shown = publicError(full, 'read');
-    d.log?.({ read: 'order-lines', who: email, ok: false, error: full, ref: shown.ref });
-    return { ok: false, error: shown.error };
-  }
+  const svc = d.orderLines;
+  // { book: true } = the whole book view (columns, dropdowns, tiles); otherwise plain lines
+  return takeTurn(d, 'order-lines', email, () => (p && p.book === true && svc.book ? svc.book(p, email) : svc.query(p, email)), turn);
 }
 
 /** POST /erp/read/<screen>  { idToken, ...the screen's query }  →  the screen's rows worked out on the server (erp/reads/*).
  *  The same door as the Order Console read: a signed-in ERP person only, never a vendor; never throws. */
-export async function screenRead(d: ServerDeps, name: string, method: string, raw: string): Promise<object> {
+export async function screenRead(d: ServerDeps, name: string, method: string, raw: string, turn?: Turn): Promise<object> {
   if (method !== 'POST') return { ok: false, error: 'This read takes POST only.' };
   const svc = d.screenReads?.[name];
   if (!svc || !d.verifyIdToken) return { ok: false, error: `The ${name} read is not switched on on this server.` };
@@ -133,17 +146,8 @@ export async function screenRead(d: ServerDeps, name: string, method: string, ra
   try {
     if (d.erpRules?.isVendor && await d.erpRules.isVendor(email)) return { ok: false, error: 'This screen is not open to vendor logins.' };
   } catch { return { ok: false, error: 'Could not check your access — try again.' }; }
-  const t0 = Date.now();
-  try {
-    delete p.idToken;
-    const out = await svc.query(p, email);
-    d.log?.({ read: name, who: email, ok: out.ok, total: (out as any).total, ms: Date.now() - t0 });
-    return out;
-  } catch (e) {
-    const full = String((e as Error)?.message || e).slice(0, 500), shown = publicError(full, 'read');
-    d.log?.({ read: name, who: email, ok: false, error: full, ref: shown.ref });
-    return { ok: false, error: shown.error };
-  }
+  delete p.idToken;
+  return takeTurn(d, name, email, () => svc.query(p, email), turn);
 }
 
 /** Send a read's answer as JSON, gzipped when the browser takes it and it is worth it. */
@@ -162,7 +166,9 @@ export function requestHandler(d: ServerDeps) {
   // is the real one. 0 = off.
   const perIp = new RateLimiter(Number(setting('RATE_PER_MIN_IP') || 1200));
   const perPerson = new RateLimiter(Number(setting('RATE_PER_MIN_PERSON') || 300));
+  const lane = d.readLane || new ReadLane({ log: d.log });   // every screen read of this server, one at a time
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const turn: Turn = { lane, gone: () => res.destroyed || req.socket.destroyed };
     try {
       const url = new URL(req.url || '/', 'http://localhost');
       const path = url.pathname.replace(/\/+$/, '') || '/';
@@ -191,7 +197,7 @@ export function requestHandler(d: ServerDeps) {
       }
       if (path === '/erp/read/order-lines') {
         if (req.method === 'OPTIONS') { preflight('POST'); return; }
-        const out = await orderLinesRead(d, req.method || 'GET', req.method === 'POST' ? await readBody(req) : '');
+        const out = await orderLinesRead(d, req.method || 'GET', req.method === 'POST' ? await readBody(req) : '', turn);
         const body = JSON.stringify(out);
         // ~500 KB of JSON per 600 lines shrinks to a fraction gzipped; every browser asks for it
         if (/\bgzip\b/.test(String(req.headers['accept-encoding'] || '')) && body.length > 2048) {
@@ -206,7 +212,7 @@ export function requestHandler(d: ServerDeps) {
         || (() => { const m = path.match(/^\/erp\/read\/([a-z][a-z0-9-]{0,40})$/); return m && d.screenReads && Object.prototype.hasOwnProperty.call(d.screenReads, m[1]) ? m : null; })();
       if (read) {
         if (req.method === 'OPTIONS') { preflight('POST'); return; }
-        sendJson(req, res, await screenRead(d, read[1], req.method || 'GET', req.method === 'POST' ? await readBody(req) : ''));
+        sendJson(req, res, await screenRead(d, read[1], req.method || 'GET', req.method === 'POST' ? await readBody(req) : '', turn));
         return;
       }
       const door = path.match(/^\/erp\/(save|read|action\/rfd-challan|action\/receive-challan|action\/approve-sales-order|action\/approve-vendor-order|action\/due-receive|action\/ppc-plan|action\/place-vendor-order|action\/accept-printer-delivery|action\/qc-pass|action\/job-work-correction|action\/freeze-payout)$/)
