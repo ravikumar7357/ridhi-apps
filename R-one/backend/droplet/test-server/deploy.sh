@@ -2,11 +2,18 @@
 # Usage: deploy.sh <image-tag>. Updates the R-one TEST server, waits until it says healthy, and goes back to the last good
 # version if it isn't healthy within 2 minutes. The same steps as /opt/rone/deploy.sh, for /opt/rone-test only.
 # Refuses any tag that is not a test- tag, so this script can never put a live image here by mistake, and refuses to
-# start at all if the .env does not say TIMERS=off (only the live server may run the timers).
+# start at all if the .env does not say TIMERS=off (only the live server may run the timers), or if it switches ERP saves on:
+# this server reads the live ERP data, and the test ERP never writes it (owner's rule, 24 Nov). Saves are off by default here.
 set -euo pipefail
 [[ "${1:-}" =~ ^test-[a-zA-Z0-9._-]+$ ]] || { echo "bad tag (must start with test-)"; exit 1; }
 cd /opt/rone-test
 grep -qx 'TIMERS=off' .env || { echo "refused: /opt/rone-test/.env must contain the line TIMERS=off"; exit 1; }
+if grep -E '^[[:space:]]*(export[[:space:]]+)?TIMERS[[:space:]]*=' .env | grep -vx 'TIMERS=off' >/dev/null; then
+  echo "refused: another TIMERS line in /opt/rone-test/.env says something else than off (the last line wins)"; exit 1
+fi
+if grep -E '^[[:space:]]*(export[[:space:]]+)?ERP_SAVES[[:space:]]*=' .env | grep -vx 'ERP_SAVES=off' >/dev/null; then
+  echo "refused: /opt/rone-test/.env may only say ERP_SAVES=off (the test ERP never writes ERP data)"; exit 1
+fi
 
 NEW="$1"
 OLD="$(cat .last_good 2>/dev/null || true)"

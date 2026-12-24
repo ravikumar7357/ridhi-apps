@@ -442,6 +442,15 @@ function ehStamp(row, on) {
   return next;
 }
 
+/* THE SERVER CHECK of an extra-hours save (core/erp-server.js) is waited for before the save, up to 5 s. The entries it is about are
+ * held meanwhile: a second press would start from the old row and undo the first. With the check off nothing is ever held. */
+const EH_ASKING = new Set(), EH_WAIT = 'That entry is still being saved. Try again in a few seconds.';
+const ehHeld = id => EH_ASKING.has(id);
+async function ehTry(name, ids, body, updates, o) {
+  ids.forEach(id => EH_ASKING.add(id));
+  try { await srvTry(name, body, updates, o); } finally { ids.forEach(id => EH_ASKING.delete(id)); }
+}
+
 async function ehSetOne(id, on) {
   const r = (HR.eh || []).find(x => x.id === id); if (!r) return;
   if (!ME.admin) { $('hrMsg').className = 'err'; $('hrMsg').textContent = 'Only an admin can authorise extra hours.'; return; }
@@ -450,8 +459,11 @@ async function ehSetOne(id, on) {
     $('hrMsg').textContent = `${ehMonthKey(r.date)} is frozen — extra hours for that month are locked.`;
     return;
   }
+  if (ehHeld(r.id)) { $('hrMsg').className = 'err'; $('hrMsg').textContent = EH_WAIT; return; }
   const next = ehStamp(r, on);
   try {
+    if (typeof srvOn === 'function' && srvOn('authorise-extra-hours')) await ehTry('authorise-extra-hours', [r.id], () => ({ ids: [r.id], on }),
+      () => ({ ['pt_extraHours/' + r.id]: next }), { ignore: on ? ['authorizedAt'] : [] });
     await ptPut('pt_extraHours/' + r.id, next);
     HR.eh = (HR.eh || []).map(x => (x.id === r.id ? Object.assign({ _key: r.id }, next) : x));
     renderHr();
@@ -473,6 +485,7 @@ $('hrAuthAll').onclick = async () => {
     $('hrMsg').textContent = shown.length ? `All ${nf(shown.length)} of those are in a frozen month.` : 'Nothing pending in this view.';
     return;
   }
+  if (open.some(r => ehHeld(r.id))) { $('hrMsg').className = 'err'; $('hrMsg').textContent = 'Some of those entries are still being saved. Try again in a few seconds.'; return; }
   const hours = open.reduce((s, r) => s + ptNum(r.hours), 0);
   const people = new Set(open.map(r => r.empName)).size;
   /* Named, not "are you sure?" — this is the step that lets these hours reach a payout. */
@@ -487,6 +500,11 @@ $('hrAuthAll').onclick = async () => {
   $('hrMsg').className = 'muted';
   $('hrMsg').textContent = `Authorising ${nf(open.length)}…`;
   try {
+    if (typeof srvOn === 'function' && srvOn('authorise-extra-hours')) {
+      await ehTry('authorise-extra-hours', open.map(r => r.id), () => ({ ids: open.map(r => r.id), on: true }), () => upd,
+        { ignore: ['authorizedAt'], before: p => open.find(r => 'pt_extraHours/' + r.id === p) });
+      $('hrAuthAll').disabled = true;                      // a redraw during the wait may have opened it again
+    }
     await ptPatch(upd);
     const byId = {}; stamped.forEach((n, i) => { byId[open[i].id] = n; });
     HR.eh = (HR.eh || []).map(x => (byId[x.id] ? Object.assign({ _key: x.id }, byId[x.id]) : x));
@@ -620,6 +638,16 @@ function payFreezeRec(empType, yr, mo) {
   return r ? JSON.parse(JSON.stringify(r)) : { frozen: {}, periods: {}, meta: {} };
 }
 
+/** The server check of a freeze (core/erp-server.js), for both kinds. A redraw during the wait can open the button again, and a second
+ *  freeze would start from the record before this one: HR.frzAsking keeps the button silent, and it is shut again for the save. */
+async function payTryFreeze(kind, yr, mo, per, on, key, rec) {
+  HR.frzAsking = true;
+  try {
+    await srvTry('freeze-payout', () => Object.assign({ kind, yr, mo, per, on }, on ? { rows: rec.periods[per] } : {}),
+      () => ({ ['pt_payoutFreezes/' + key]: Object.keys(rec.frozen).length ? rec : null }));
+  } finally { HR.frzAsking = false; $('hrFreeze').disabled = true; }
+}
+
 async function paySetFreeze(on) {
   const kind = $('hrView').value;
   if (kind === 'vpay') return vpaySetFreeze(on);
@@ -661,6 +689,7 @@ async function paySetFreeze(on) {
   $('hrFreeze').disabled = true;
   try {
     const empty = !Object.keys(rec.frozen).length;
+    if (typeof srvOn === 'function' && srvOn('freeze-payout')) await payTryFreeze(kind, yr, mo, per, on, key, rec);
     await ptPut('pt_payoutFreezes/' + key, empty ? null : rec);
     const next = Object.assign({}, HR.freezes || {});
     if (empty) delete next[key]; else next[key] = rec;
@@ -677,6 +706,7 @@ async function paySetFreeze(on) {
 };
 
 $('hrFreeze').onclick = () => {
+  if (HR.frzAsking) return;                                // a freeze is waiting for its server check (payTryFreeze)
   const kind = $('hrView').value;
   const { yr, mo } = payParts();
   paySetFreeze(!payFrozen(kind === 'vpay' ? VPAY_TYPE : PAY_TYPES[kind], yr, mo, payPeriod()));
@@ -720,6 +750,7 @@ async function vpaySetFreeze(on) {
   $('hrFreeze').disabled = true;
   try {
     const empty = !Object.keys(rec.frozen).length;
+    if (typeof srvOn === 'function' && srvOn('freeze-payout')) await payTryFreeze('vpay', yr, mo, per, on, key, rec);
     await ptPut('pt_payoutFreezes/' + key, empty ? null : rec);
     const next = Object.assign({}, HR.freezes || {});
     if (empty) delete next[key]; else next[key] = rec;

@@ -238,6 +238,30 @@ function renderSox() {
     + (missing ? ` · ${nf(missing)} approved SKU(s) not in the order book` : '');
   $('sxMsg').title = 'Cut and made are counted against this order only, so work booked to another order cannot finish it.'
     + (missing ? ` ${nf(missing)} approved SKU(s) never reached the order book, so nothing can be cut or pressed against them.` : '');
+
+  /* THE SERVER'S ROWS BESIDE THESE (core/erp-server.js): compared and logged, never drawn. Not while a register is missing or failed: the
+   * figures above are then not the real ones. */
+  if (typeof srvOn === 'function' && srvOn('sales-orders') && ptHas(PTG_ALL) && !PTG.err && !PTG.busy) {
+    const count = all.length;   // as drawn now; the answer lands later
+    srvRead('sales-orders', {
+      key: [ch, st, q, md, smo, sxD1, sxD2, SOX.at, PTG.at].concat([SOX.rows, PTG.ob, PTG.press, PTG.qc, PT.cut, PT.base].map(soGenOf)),
+      body: { filters: { ch, st, md, smo, d1: sxD1, d2: sxD2, q } },
+      rows: () => rows, keyOf: x => x.o._id, serverKeyOf: r => r.o._id,
+      fields: ['skus', 'lines', 'qty', 'cut', 'press', 'missing', 'cutPct', 'mfgPct'].map(k => [k, x => x.s[k], r => r.s[k]])
+        .concat([['status', x => soStatus(x.o), r => soStatus(r.o)], ['channel', x => x.o.channel, r => r.o.channel], ['orderDate', x => x.o.orderDate, r => r.o.orderDate]]),
+      extra: out => { const t = out.tiles || {}, pieces = rows.reduce((s, x) => s + x.s.qty, 0);
+        return [['all orders', count, out.all], ['pieces ordered', pieces, t.pieces], ['missing from the order book', missing, t.missing]]
+          .filter(([, a, b]) => a !== b).map(([what, a, b]) => `${what}: page ${a} / server ${b}`); },
+    });
+  }
+}
+/* Which copy of a list a figure was worked out from: a list read again or replaced by a save gets a new number, one that was added to a
+ * new length. Only the server check asks (here and in Reserve), so that it asks the server again after a Refresh or a save. */
+const SO_GEN = { ids: new WeakMap(), n: 0 };
+function soGenOf(list) {
+  if (!list || typeof list !== 'object') return '';
+  if (!SO_GEN.ids.has(list)) SO_GEN.ids.set(list, ++SO_GEN.n);
+  return SO_GEN.ids.get(list) + ':' + (Array.isArray(list) ? list.length : '');
 }
 
 /* ---- B2B: SIZE, COLOUR, QUALITY AND DELIVERY ON A LINE (Ravi, 27 Oct) ----

@@ -174,6 +174,15 @@ $('ptDlgDelete').onclick = async () => {
 };
 
 /* ---- Press Inventory: edit ---- */
+/* The server check (core/erp-server.js) is waited for before the save, up to 5 s. No other press entry is saved or deleted meanwhile:
+ * Save stays live while Delete waits, and an order's cap is counted from rows that do not carry this change yet. With the check off
+ * PRESS_ASKING is never set. */
+let PRESS_ASKING = false;
+const PRESS_WAIT = 'A press entry is still being saved. Try again in a few seconds.';
+async function pressTry(body, updates, o) {
+  PRESS_ASKING = true;
+  try { await srvTry('press-edit', body, updates, o); } finally { PRESS_ASKING = false; }
+}
 function pressEdit(id) {
   const r = (PTG.press || []).find(x => x.id === id);
   if (!r) return;
@@ -207,6 +216,10 @@ function pressEdit(id) {
         editedBy: ME.email, editedAt: new Date().toISOString(),
       });
       delete next._key;
+      if (PRESS_ASKING) return PRESS_WAIT;
+      const changed = pcs !== ptNum(r.pieces) || next.remarks !== String(r.remarks || '').trim() || next.entryDate !== r.entryDate;   // else the server writes nothing
+      if (changed && typeof srvOn === 'function' && srvOn('press-edit')) await pressTry(() => ({ op: 'edit', id: String(r.id), values: { pieces: v.pieces, remarks: v.remarks, entryDate: v.entryDate } }),
+        () => ({ ['pt_pressInventory/' + r.id]: next }), { ignore: ['editedAt'] });
       await ptPut('pt_pressInventory/' + r.id, next);
       PTG.press = (PTG.press || []).map(x => (x.id === r.id ? Object.assign({ _key: r.id }, next) : x));
       renderPpress();
@@ -215,6 +228,8 @@ function pressEdit(id) {
       return '';
     },
     onDelete: async () => {
+      if (PRESS_ASKING) return PRESS_WAIT;
+      if (typeof srvOn === 'function' && srvOn('press-edit')) await pressTry(() => ({ op: 'delete', id: String(r.id) }), () => ({ ['pt_pressInventory/' + r.id]: null }));
       await ptDelete('pt_pressInventory/' + r.id);
       PTG.press = (PTG.press || []).filter(x => x.id !== r.id);
       renderPpress();

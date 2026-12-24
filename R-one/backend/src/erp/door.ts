@@ -2,6 +2,10 @@
  *
  *   POST /erp/save   body (JSON as text): { idToken, changes: [{k,p,v,t}...], screen? }   →  { ok, saved }
  *   POST /erp/read   body (JSON as text): { idToken, path, orderBy?, equalTo?, limitLast? } →  { ok, value }
+ *   POST /erp/dry/<name>  the same body as /erp/action/<name>  →  { ok, dryRun, answer, changes }: tried, never saved (dry-run.ts)
+ *
+ * A refusal is { ok: false, error, code }. The code is for the page: sign_in, busy, saves_off, not_allowed, refused, unavailable
+ * all mean NOTHING WAS SAVED; only 'unknown' means it may have been, and the same request (same requestId) must be sent again.
  *
  * Step 1 (now): the server checks the Firebase sign-in itself, then asks the database AS THAT PERSON (their token is
  * passed on), so the database's own rights checks and the "who saved" email keep working exactly as today.
@@ -74,6 +78,7 @@ import { greigeStore } from './actions/greige-store.ts';
 import { greigeCut } from './actions/greige-cut.ts';
 import { greigeLedger } from './actions/greige-ledger.ts';
 import { accessoryMovement, saveAccessoryItem, importAccessories } from './actions/accessories.ts';
+import { DryRun } from './dry-run.ts';
 import type { JobWorkPage } from './job-work-page.ts';
 type JwDepsPage = Pick<JobWorkPage, 'skuOf' | 'orderCapErr' | 'materials'>;
 
@@ -212,9 +217,25 @@ export interface DoorDeps {
   };
   log?: (line: object) => void;
   now?: () => number;
+  /** ERP_SAVES=off (the test server's built-in default): every save and action is refused before anything else; reads and dry runs answer. */
+  savesOff?: boolean;
+  /** the site the request came from (its Origin header); the test site may never save, whatever this server's switches say */
+  origin?: string;
 }
 
-type Out = { ok: true; [k: string]: unknown } | { ok: false; error: string };
+export type RefusalCode = 'sign_in' | 'busy' | 'saves_off' | 'not_allowed' | 'refused' | 'unavailable' | 'unknown';
+type Out = { ok: true; [k: string]: unknown } | { ok: false; error: string; code?: RefusalCode };
+
+/** The test ERP (GitHub Pages). Owner's rule, 24 Nov: it never writes ERP data. The page stops its own saves; this is the second lock. */
+export const TEST_SITE = 'https://ravikumar7357.github.io';
+/** actions that only read, so the two locks above leave them open */
+const READ_ACTIONS = new Set(['action/report-reads']);
+/** Actions with no dry run: they write outside the one transaction (receive-challan, vendor-master's login steps), read only, or are not ours to connect. */
+const NO_DRY = new Set(['receive-challan', 'report-reads', 'creator-orders']);
+const NO_DRY_OPS: Record<string, Set<string>> = { 'vendor-master': new Set(['link', 'grant', 'pin']) };
+/** dry runs hold a database connection and the action's locks, so only one runs at a time: a trial must never slow a real save */
+const MAX_DRY = 1;
+let dryNow = 0;
 
 /** the request never left: no address, or nobody took the connection */
 const NEVER_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
@@ -260,16 +281,24 @@ async function asPerson(d: DoorDeps, token: string, fn: string, args: object): P
 export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Promise<Out> {
   const now = d.now || Date.now;
   const t0 = now();
+  const dryName = action.startsWith('dry/') ? action.slice(4) : '';
+  if ((action === 'save' || action.startsWith('action/')) && !READ_ACTIONS.has(action)) {
+    const test = String(d.origin || '').trim().toLowerCase().replace(/\/+$/, '') === TEST_SITE;
+    if (d.savesOff || test) {
+      d.log?.({ door: action, ok: false, error: test ? 'a save from the test site' : 'saves are off on this server' });
+      return { ok: false, code: 'saves_off', error: (test ? 'The test page never saves.' : 'Saving is switched off on this server.') + ' Nothing was saved.' };
+    }
+  }
   let p: any;
   try { p = JSON.parse(rawBody || '{}'); } catch { return { ok: false, error: 'Body was not JSON.' }; }
   if (!p || typeof p !== 'object' || Array.isArray(p)) return { ok: false, error: 'Body was not JSON.' };
 
   const token = String(p.idToken || '');
   const email = token ? await d.verifyIdToken(token).catch(() => null) : null;
-  if (!email) return { ok: false, error: 'Sign in again — the server could not confirm who you are.' };
+  if (!email) return { ok: false, code: 'sign_in', error: 'Sign in again — the server could not confirm who you are.' };
   if (d.perPerson && !d.perPerson.take(email.toLowerCase())) {
     d.log?.({ door: action, who: email, ok: false, error: 'speed limit' });
-    return { ok: false, error: 'Too many requests from your account in the last minute — wait a moment and try again.' };
+    return { ok: false, code: 'busy', error: 'Too many requests from your account in the last minute — wait a moment and try again.' };
   }
 
   // RULES: look before saving (the old record is needed). Notes mode (default): at most 2 s, logged, never stops the save.
@@ -310,18 +339,22 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
 
   try {
     let out: Out;
-    if (action.startsWith('action/')) {
-      const name = action.slice(7);
+    if (action.startsWith('action/') || dryName) {
+      const name = dryName || action.slice(7);
+      // DRY: the same action, but its transaction is always undone (dry-run.ts). No repeat guard: nothing is written, so nothing repeats.
+      const dry = dryName && d.tx ? new DryRun(d.tx) : null;
+      const tx = dry ? dry.tx : d.tx;
+      if (dryName && (!dry || NO_DRY.has(name) || NO_DRY_OPS[name]?.has(String(p.op || '')))) return { ok: false, code: 'refused', error: `"${name}" cannot be tried without saving on this server.` };
       const deps = { asPerson: (fn: string, args: object) => asPerson(d, token, fn, args), now, beforeSave: (ch: any[]) => noteRules(ch, 'server · ' + name) };
       const off = () => Promise.reject(new Error(`"${name}" is not switched on on this server.`));
-      const txDeps = d.tx ? { tx: d.tx, now, beforeSave: deps.beforeSave, perms: (e: string) => permsOf(d, e) } : null;
+      const txDeps = tx ? { tx, now, beforeSave: deps.beforeSave, perms: (e: string) => permsOf(d, e) } : null;
       const go = name === 'rfd-challan' ? (txDeps ? () => makeRfdChallan(email, p, txDeps).then(r => ({ ok: true as const, no: r.no, lines: r.lines, repeat: r.repeat })) : off)
         : name === 'receive-challan' ? () => receiveOnChallan(email, p, deps)
         : name === 'approve-sales-order' ? (txDeps ? () => approveSalesOrder(email, p, txDeps) : off)
         : name === 'approve-vendor-order' ? (txDeps ? () => approveVendorOrder(email, p, txDeps) : off)
         // one database transaction as this person (the direct link); without it the action says it is off
-        : name === 'due-receive' ? (d.tx ? () => dueReceive(email, p, { tx: d.tx!, now }) : () => Promise.reject(new Error('Due receive is not switched on on this server.')))
-        : TX_ACTIONS[name] ? (d.tx ? () => TX_ACTIONS[name](email, p, { tx: d.tx!, now, perms: (e: string) => permsOf(d, e),
+        : name === 'due-receive' ? (tx ? () => dueReceive(email, p, { tx, now }) : () => Promise.reject(new Error('Due receive is not switched on on this server.')))
+        : TX_ACTIONS[name] ? (tx ? () => TX_ACTIONS[name](email, p, { tx, now, perms: (e: string) => permsOf(d, e),
             // job-work-correction only: the page lookups it reads through its own transaction (skuOf / orderCapErr not ported)
             ...(JOB_WORK_DEPS.has(name) ? { ...jobWorkDeps(email, now), ...(d.jobWorkPage || {}) } : {}),
             ...(SHOP_FLOOR_DEPS.has(name) ? { ...(d.jobWorkPage || {}), ...(name === 'shopify-bulk' && d.jobWorkPage?.cutGuardExtra ? { cutGuard: d.jobWorkPage.cutGuardExtra } : {}) } : {}),
@@ -336,6 +369,14 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
           : () => Promise.reject(new Error(`"${name}" is not switched on on this server.`)))
         : null;
       if (!go) return { ok: false, error: `The door has no "${action}".` };
+      if (dry) {
+        if (dryNow >= MAX_DRY) return { ok: false, code: 'busy', error: 'Too many trials are running — try again in a moment.' };
+        dryNow++;
+        let answer: unknown = null;
+        try { answer = await go(); } finally { dryNow--; }
+        d.log?.({ door: action, who: email, ok: true, ms: now() - t0, n: dry.changes.length });
+        return { ok: true, dryRun: true, answer, changes: dry.changes };
+      }
       const id = `${email}|${name}|${String(p.requestId || '')}`;
       const first = d.repeat?.get(id, now());
       if (first) { d.log?.({ door: action, who: email, repeat: true }); return (await first) as Out; }
@@ -372,8 +413,11 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
     // the full text stays in the log; the browser gets a plain sentence (and, for an inside error, only a reference)
     const full = String((e as Error)?.message || e).slice(0, 500);
     const unknown = e instanceof OutcomeUnknown;
-    const shown = publicError(full, action === 'read' || action === 'action/report-reads' ? 'read' : unknown ? 'unknown' : 'save');
+    // a dry run never saves, so its error says nothing about saving and is never "unknown"
+    const reads = action === 'read' || !!dryName || READ_ACTIONS.has(action);
+    const shown = publicError(full, reads ? 'read' : unknown ? 'unknown' : 'save');
+    const code: RefusalCode = !reads && unknown ? 'unknown' : !shown.internal ? 'refused' : /^You are not allowed/.test(shown.error) ? 'not_allowed' : 'unavailable';
     d.log?.({ door: action, who: email, ok: false, ms: now() - t0, error: full, ref: shown.ref, ...(unknown ? { outcomeUnknown: true } : {}) });
-    return { ok: false, error: shown.error };
+    return { ok: false, code, error: shown.error };
   }
 }

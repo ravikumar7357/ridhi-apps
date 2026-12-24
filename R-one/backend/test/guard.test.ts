@@ -30,6 +30,8 @@ test('the caller\'s address: the forwarded one only when our own front door (a l
 test('errors: an action\'s own sentence is shown; a database message is hidden behind a reference', () => {
   assert.equal(publicError('Challan RFD-202611-001 was not found — press Refresh.').error, 'Challan RFD-202611-001 was not found — press Refresh.');
   assert.equal(publicError('Approving a sales order needs permission. Ask an admin.').internal, false);
+  assert.equal(publicError('3 line(s) have no delivery date.').error, '3 line(s) have no delivery date.');   // a bracket alone is not a database call
+  for (const m of ['COALESCE(x) is not known', 'my_check(text) failed']) assert.equal(publicError(m).internal, true, m);
   const db = publicError('rt_save: permission denied — a@x.com may not change pt_salesOrders/1 (the same rule as Firebase)');
   assert.match(db.error, /^You are not allowed to do this\. Ref [0-9A-F]{6}$/);
   assert.doesNotMatch(db.error, /pt_salesOrders|rt_save/);

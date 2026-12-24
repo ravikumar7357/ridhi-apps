@@ -125,6 +125,75 @@ function vlCancelledStop(orders) {
   const o = (orders || []).find(x => x && String(x.status || '') === 'Cancelled');
   return o ? `Not accepted — ${o.orderNo || o.id} is Cancelled, so it takes no more goods. Ask whoever cancelled it, or press "Didn't arrive" if the goods never came. Nothing was saved.` : '';
 }
+/** One order with these of its deliveries accepted, worked out and not saved: { found, next }, next null when none of them could be
+ *  accepted; null when the delivery is gone. `items` (the server check's) is filled with what was asked, row by row. */
+function vlAcceptPlan(list, now, qtyFor, note, rejFor, ordersFor, items) {
+  const found = vlFind(list[0]);
+  if (!found) return null;
+  const lines = found.lines.map(l => Object.assign({}, l));
+  let touched = 0;
+  list.forEach(r => {
+    const l = lines[r.li]; if (!l) return;
+    const dels = voDels(l).map(x => Object.assign({}, x));
+    const d = dels[r.di]; if (!d) return;
+    const asked = qtyFor(r, d);
+    if (!(asked >= 0)) return;
+    /* NEVER MORE THAN THE ORDER (Ravi, 2026-09-28: "accept sirf order ke equal hi ho"). What the other deliveries on
+     * the line are worth comes off first; anything past the order stays on this delivery as `beyond` — seen by
+     * everybody, credited to nobody. Bulk accepts are capped the same way, row after row on the same line. */
+    const lineOrd = voQty(found.o, l);
+    /* Earlier deliveries fill the order first: they count at what they are worth; a LATER one counts only once it is
+     * accepted, so of two challans past the order it is the later one that is cut, whatever order they are ticked in. */
+    const others = dels.reduce((a, x, i) => a + (i === r.di ? 0 : i < r.di ? vlQtyOf(x) : (vlOk(x) ? vlQtyOf(x) : 0)), 0);
+    const q = lineOrd > 0 ? Math.min(asked, Math.max(0, lineOrd - others)) : asked;
+    const beyond = Math.max(0, asked - q);
+    /* WHAT WAS SAID BEFORE IS KEPT. This figure decides what a printer is owed and paid for, so a
+     * correction has to leave a trail — otherwise there is nothing to settle an argument with.
+     * Capped at ten, oldest dropped: a trail, not an archive. */
+    const prev = vlOk(d);
+    const was = (prev && Array.isArray(prev.was) ? prev.was.slice() : []);
+    if (prev) {
+      was.push({ qty: parseFloat(prev.qty) || 0, rej: parseFloat(prev.rej) || 0,
+        by: prev.by || '', at: prev.at || '' });
+      while (was.length > 10) was.shift();
+    }
+    d.ok = { qty: q, by: ME.email, at: now };
+    if (beyond > 0) d.ok.beyond = Math.round(beyond * 100) / 100;
+    if (was.length) d.ok.was = was;
+    /* Pieces looked at and sent back. Stored beside the good figure, never inside it — the printer
+     * is credited with ok.qty alone, so a returned piece stays owed and has to be made again. */
+    const rj = rejFor ? rejFor(r, d) : 0;
+    if (rj > 0) d.ok.rej = rj;
+    /* MORE THAN THE CHALLAN SAID. Worked out here rather than passed in, so it cannot disagree
+     * with the figures it is the difference between. It is stored because it is the one direction
+     * that costs money — the printer is credited with what was kept — and a row that quietly
+     * credits two extra pieces is a row nobody can question a month later. */
+    const over = (q + rj) - (parseFloat(d.qty) || 0);
+    if (over > 0) d.ok.over = over;
+    if (note) d.ok.note = String(note).slice(0, 200);
+    /* FOR WHICH ORDERS (2026-10-03). Typed in the dialog, or worked out the way the Order Console shares it. Never
+     * more than was kept. */
+    if (voKind(l) === 'cut') {
+      let ords = ordersFor ? ordersFor(r, d, q) : null;
+      if (!Array.isArray(ords)) ords = vlOrderPlan(found.o, found.l, q).filter(o2 => o2.qty > 0).map(o2 => ({ orderNo: o2.orderNo, qty: o2.qty }));
+      let room = q;
+      ords = ords.map(o2 => { const t = Math.min(room, parseFloat(o2.qty) || 0); room -= t; return { orderNo: obUC(o2.orderNo), qty: t }; }).filter(o2 => o2.orderNo && o2.qty > 0);
+      if (ords.length) d.ok.orders = ords;
+    }
+    l.deliveries = dels;
+    /* The two cached totals the staff screens read are rewritten from the deliveries, never added
+     * to — the same rule the portal follows when it records one. */
+    l.vendorQty = dels.reduce((s, x) => s + vlQtyOf(x), 0);
+    l.dispatchedQty = l.vendorQty;
+    lines[r.li] = l;
+    touched++;
+    if (items) items.push({ vendorCode: r.vendorCode, orderId: r.id, li: r.li, di: r.di, kept: asked, returned: rj, orders: d.ok.orders });
+  });
+  if (!touched) return { found, next: null };
+  const next = Object.assign({}, found.o, { lines, staffUpdatedAt: now, staffUpdatedBy: ME.email });
+  delete next.vendorCode;
+  return { found, next };
+}
 async function vlAcceptWrite(rows, qtyFor, note, rejFor, ordersFor) {
   if (!vlCanAccept()) return VLOG_NO_ACCEPT;
   /* Page registers on: the list opens on the master alone, but accepting puts the pieces against the sales orders they were for, which
@@ -142,70 +211,25 @@ async function vlAcceptWrite(rows, qtyFor, note, rejFor, ordersFor) {
    * before the first write, so a bulk accept never half-saves. "Didn't arrive" (vlNoWrite) still answers such a delivery. */
   const stop = vlCancelledStop([...byOrder.values()].map(list => (vlFind(list[0]) || {}).o).filter(Boolean));
   if (stop) return stop;
+  /* What would the server write for this acceptance? Compared and logged only (core/erp-server.js); the loop below works every order out again
+   * and saves as before. One question for all the orders, because the server saves them together. A single accept is held by its window's
+   * button; "Accept ticked" has no such hold, so its button is off while the server is asked. */
+  if (typeof srvOn === 'function' && srvOn('accept-printer-delivery')) {
+    const b = $('vlAccept'), off = !!(b && b.disabled), up = {};
+    if (b) b.disabled = true;
+    await srvTry('accept-printer-delivery', () => {
+      const items = [];
+      for (const [key, list] of byOrder) { const p = vlAcceptPlan(list, now, qtyFor, note, rejFor, ordersFor, items); if (!p) break; if (p.next) up['pt_vendorOrders/' + key] = p.next; }
+      if (!items.length) throw new Error('There is nothing in it to save.');
+      return { note: String(note || ''), items };
+    }, () => up, { ignore: ['staffUpdatedAt'] });
+    if (b) b.disabled = off;
+  }
   for (const [key, list] of byOrder) {
-    const found = vlFind(list[0]);
-    if (!found) return 'That delivery is no longer there — press Refresh.';
-    const lines = found.lines.map(l => Object.assign({}, l));
-    let touched = 0;
-    list.forEach(r => {
-      const l = lines[r.li]; if (!l) return;
-      const dels = voDels(l).map(x => Object.assign({}, x));
-      const d = dels[r.di]; if (!d) return;
-      const asked = qtyFor(r, d);
-      if (!(asked >= 0)) return;
-      /* NEVER MORE THAN THE ORDER (Ravi, 2026-09-28: "accept sirf order ke equal hi ho"). What the other deliveries on
-       * the line are worth comes off first; anything past the order stays on this delivery as `beyond` — seen by
-       * everybody, credited to nobody. Bulk accepts are capped the same way, row after row on the same line. */
-      const lineOrd = voQty(found.o, l);
-      /* Earlier deliveries fill the order first: they count at what they are worth; a LATER one counts only once it is
-       * accepted, so of two challans past the order it is the later one that is cut, whatever order they are ticked in. */
-      const others = dels.reduce((a, x, i) => a + (i === r.di ? 0 : i < r.di ? vlQtyOf(x) : (vlOk(x) ? vlQtyOf(x) : 0)), 0);
-      const q = lineOrd > 0 ? Math.min(asked, Math.max(0, lineOrd - others)) : asked;
-      const beyond = Math.max(0, asked - q);
-      /* WHAT WAS SAID BEFORE IS KEPT. This figure decides what a printer is owed and paid for, so a
-       * correction has to leave a trail — otherwise there is nothing to settle an argument with.
-       * Capped at ten, oldest dropped: a trail, not an archive. */
-      const prev = vlOk(d);
-      const was = (prev && Array.isArray(prev.was) ? prev.was.slice() : []);
-      if (prev) {
-        was.push({ qty: parseFloat(prev.qty) || 0, rej: parseFloat(prev.rej) || 0,
-          by: prev.by || '', at: prev.at || '' });
-        while (was.length > 10) was.shift();
-      }
-      d.ok = { qty: q, by: ME.email, at: now };
-      if (beyond > 0) d.ok.beyond = Math.round(beyond * 100) / 100;
-      if (was.length) d.ok.was = was;
-      /* Pieces looked at and sent back. Stored beside the good figure, never inside it — the printer
-       * is credited with ok.qty alone, so a returned piece stays owed and has to be made again. */
-      const rj = rejFor ? rejFor(r, d) : 0;
-      if (rj > 0) d.ok.rej = rj;
-      /* MORE THAN THE CHALLAN SAID. Worked out here rather than passed in, so it cannot disagree
-       * with the figures it is the difference between. It is stored because it is the one direction
-       * that costs money — the printer is credited with what was kept — and a row that quietly
-       * credits two extra pieces is a row nobody can question a month later. */
-      const over = (q + rj) - (parseFloat(d.qty) || 0);
-      if (over > 0) d.ok.over = over;
-      if (note) d.ok.note = String(note).slice(0, 200);
-      /* FOR WHICH ORDERS (2026-10-03). Typed in the dialog, or worked out the way the Order Console shares it. Never
-       * more than was kept. */
-      if (voKind(l) === 'cut') {
-        let ords = ordersFor ? ordersFor(r, d, q) : null;
-        if (!Array.isArray(ords)) ords = vlOrderPlan(found.o, found.l, q).filter(o2 => o2.qty > 0).map(o2 => ({ orderNo: o2.orderNo, qty: o2.qty }));
-        let room = q;
-        ords = ords.map(o2 => { const t = Math.min(room, parseFloat(o2.qty) || 0); room -= t; return { orderNo: obUC(o2.orderNo), qty: t }; }).filter(o2 => o2.orderNo && o2.qty > 0);
-        if (ords.length) d.ok.orders = ords;
-      }
-      l.deliveries = dels;
-      /* The two cached totals the staff screens read are rewritten from the deliveries, never added
-       * to — the same rule the portal follows when it records one. */
-      l.vendorQty = dels.reduce((s, x) => s + vlQtyOf(x), 0);
-      l.dispatchedQty = l.vendorQty;
-      lines[r.li] = l;
-      touched++;
-    });
-    if (!touched) continue;
-    const next = Object.assign({}, found.o, { lines, staffUpdatedAt: now, staffUpdatedBy: ME.email });
-    delete next.vendorCode;
+    const plan = vlAcceptPlan(list, now, qtyFor, note, rejFor, ordersFor);
+    if (!plan) return 'That delivery is no longer there — press Refresh.';
+    const { found, next } = plan;
+    if (!next) continue;
     const cut = key.indexOf('/');
     await ptPut('pt_vendorOrders/' + key.slice(0, cut) + '/' + key.slice(cut + 1), next);
     VO.rows = (VO.rows || []).map(x => (x.id === found.o.id && x.vendorCode === found.o.vendorCode
@@ -391,7 +415,9 @@ function vlNoOne(rowKey) {
 }
 
 /** Everything ticked, accepted at exactly what the printer said. */
+let VL_ACCEPTING = false;   // ticking a box opens the button again, so the button alone does not stop a second press while the first is saving
 async function vlAcceptPicked() {
+  if (VL_ACCEPTING) { $('vlMsg').className = 'err'; $('vlMsg').textContent = 'The deliveries accepted a moment ago are still being saved. Try again in a few seconds.'; return; }
   if (!vlCanAccept()) { $('vlMsg').className = 'err'; $('vlMsg').textContent = 'You do not have access to accept deliveries.'; return; }
   /* A row somebody has said never arrived must not be swept into a bulk accept. */
   const rows = (VLOG.rows || []).filter(r => VL_PICKED.has(r.key2) && !vlOk(r.del) && !vlNo(r.del));
@@ -405,7 +431,9 @@ async function vlAcceptPicked() {
     + '\n\nUse this when the challan matches — nothing returned, nothing short. Anything with a return '
     + 'or a shortfall should be accepted on its own row, where both counts can be typed.')) return;
   $('vlMsg').className = 'muted'; $('vlMsg').textContent = 'Accepting…';
-  const err = await vlAcceptWrite(rows, (r, d) => parseFloat(d.qty) || 0, '');
+  let err = '';
+  VL_ACCEPTING = true;
+  try { err = await vlAcceptWrite(rows, (r, d) => parseFloat(d.qty) || 0, ''); } finally { VL_ACCEPTING = false; }
   VL_PICKED = new Set();
   renderVlog();
   if (err) { $('vlMsg').className = 'err'; $('vlMsg').textContent = err; return; }

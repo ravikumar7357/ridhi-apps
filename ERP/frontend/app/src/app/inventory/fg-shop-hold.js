@@ -322,8 +322,16 @@ async function fgiReleaseCreate(v) {
   if (!sku) return 'Pick the SKU to release.';
   if (!Number.isInteger(pieces) || pieces < 1) return 'Type how many pieces of ' + sku + ' to release, as a whole number.';
   if (!reason) return 'Say why these pieces of ' + sku + ' can go to FBA.';
+  if (FGI.relAsking) return 'Another release is still being saved. Try again in a few seconds.';   // this form closed and filled in again while the check below waits
   const rec = { sku, pcs: pieces, left: pieces, reason, by: ME.email, at: new Date().toISOString() };
   try {
+    if (typeof srvOn === 'function' && srvOn('fg-release')) {
+      FGI.relAsking = true;
+      try {
+        await srvTry('fg-release', () => ({ sku, pieces, reason }), () => ({ [SHP_HOLD_PATH + '/releases/' + v.id]: rec }),
+          { ids: /pt_fgiSettings\/_shopHold\/releases\/[^/]+/ });
+      } finally { FGI.relAsking = false; }
+    }
     const answer = await ptCas(SHP_HOLD_PATH + '/releases/' + v.id, null, rec);
     if (answer) return 'This release of ' + sku + ' is already saved — press Refresh to see it.';
   } catch (e) { return 'The release of ' + sku + ' was not saved: ' + (e.message || e) + ' — try again.'; }

@@ -60,3 +60,7 @@ jobs:
           node tests/pack-scan-test.js
           node tests/pack-verify-test.js
           node tests/sent-back-bulk-test.js
+          node tests/erp-server-test.js
+          node tests/erp-server-reads-test.js
+          node tests/erp-server-orders-test.js
+          node tests/erp-server-people-test.js
