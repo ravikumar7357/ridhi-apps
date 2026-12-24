@@ -49,7 +49,9 @@ const list = o => Object.keys(o).map(p => ({ p, v: o[p] }));
   { const base = s => page(s).T.srvBase();
     ok('the live page asks the live server, the Test page the test server', base({}) === 'https://erp.ridhiblockprint.info' && /\/test-backend$/.test(base({ test: true })));
     ok('an address that is not ours is ignored (a sign-in is sent there)', base({ store: { erpBackend: 'https://example.test' } }) === 'https://erp.ridhiblockprint.info');
-    ok('this PC may be picked', base({ store: { erpBackend: 'http://127.0.0.1:8080/' } }) === 'http://127.0.0.1:8080'); }
+    ok('this PC may be picked', base({ store: { erpBackend: 'http://127.0.0.1:8080/' } }) === 'http://127.0.0.1:8080' && base({ test: true, store: { erpBackend: 'http://127.0.0.1:8080' } }) === 'http://127.0.0.1:8080');
+    ['https://erp.ridhiblockprint.info', 'https://erp.ridhiblockprint.info/', 'https://erp.ridhiblockprint.info/backend'].forEach(u =>
+      ok(`the Test page never asks the live server, whatever this browser kept: ${u}`, /\/test-backend$/.test(base({ test: true, store: { erpBackend: u } })))); }
 
   console.log('== a save is tried first, and always goes on ==');
   const save = { 'pt_x/1/qty': 5 };
@@ -139,9 +141,10 @@ const list = o => Object.keys(o).map(p => ({ p, v: o[p] }));
     const H = 'https://erp.ridhiblockprint.info';
     const stopped = [[H + '/erp/save', 'POST'], [H + '/test-backend/erp/save', 'POST'], [H + '/backend/erp/action/qc-pass', 'POST'], ['http://127.0.0.1:8080/erp/action/due-receive', 'POST'],
       ['https://another-name.example/erp/action/due-receive', 'POST'], ['https://another-name.example/x/erp/save/', 'POST'], [H + '/save', 'POST'], [H + '/api', 'POST'], [H + '/', 'POST'], [H + '/erp/read', 'PUT'], [H + '/erp/dry/x', 'DELETE'],
-      [H + '/erp/read/../save', 'POST'], [H + '/erp/%73ave', 'POST'], [H + '/erp/dry/x/../../action/qc-pass', 'POST'], [H + '/api?notify=1', 'GET']];
+      [H + '/erp/read/../save', 'POST'], [H + '/erp/%73ave', 'POST'], [H + '/erp/dry/x/../../action/qc-pass', 'POST'], [H + '/api?notify=1', 'GET'],
+      [H + '/erp/read', 'POST'], [H + '/erp/read/ppc', 'POST'], [H + '/backend/erp/read/ppc', 'POST'], [H + '/erp/dry/due-receive', 'POST'], [H + '/test-backend/../erp/read/ppc', 'POST'], [H + '/test-backend/..%2ferp/read/ppc', 'POST']];
     stopped.forEach(([u, m]) => ok(`stopped: ${m} ${u}`, g(u, m) === true));
-    [[H + '/erp/read', 'POST'], [H + '/test-backend/erp/read/ppc', 'POST'], [H + '/erp/dry/due-receive', 'POST'], [H + '/erp/action/report-reads', 'POST'], [H + '/health', 'GET'],
+    [[H + '/test-backend/erp/read', 'POST'], [H + '/test-backend/erp/read/ppc', 'POST'], [H + '/test-backend/erp/dry/due-receive', 'POST'], [H + '/test-backend/erp/action/report-reads', 'POST'], ['http://127.0.0.1:8080/erp/read/ppc', 'POST'], [H + '/health', 'GET'],
       ['https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword', 'POST'], ['https://firestore.googleapis.com/x', 'POST'], ['data.json', 'GET']].forEach(([u, m]) => ok(`goes through: ${m} ${u}`, g(u, m) === false));
     ok('the fetch wrapper asks it before anything is sent', src.indexOf('else if (r1Write(url, method)) { write = true;') > src.indexOf('window.fetch = function')); }
 
