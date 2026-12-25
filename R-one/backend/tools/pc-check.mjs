@@ -73,12 +73,15 @@ export function settingsOf(fileText, shell = {}) {
   return all;
 }
 
+/** No direct database link: the lists are then read with the server key (src/lib/lists-by-key.ts), which can only read. */
+export const noPassword = s => !val(s.DATABASE_URL) && !val(s.SUPABASE_DB_URL);
+
 /** Why it will not start. Each line names a setting and never shows its value. */
-export function refusals(s, nodeVersion = process.versions.node) {
+export function refusals(s, nodeVersion = process.versions.node, saves = false) {
   const out = [];
   if (Number(String(nodeVersion).split('.')[0]) < 24) out.push('Node.js 24 or newer is needed. Install it from nodejs.org.');
   if (!val(s.SUPABASE_SERVICE_KEY)) out.push('SUPABASE_SERVICE_KEY is missing in the .env file.');
-  if (!val(s.DATABASE_URL) && !val(s.SUPABASE_DB_URL)) out.push('DATABASE_URL is missing in the .env file (without it no screen can be answered).');
+  if (saves && noPassword(s)) out.push('DATABASE_URL is missing in the .env file. Screens can be checked without it; trying saves cannot.');
   const bad = (name, why) => out.push(`The setting ${name} ${why}. Remove that line from the .env file, or leave it empty.`);
   if (val(s.TIMERS) && val(s.TIMERS) !== 'off') bad('TIMERS', 'would let timed jobs run');
   if (val(s.ERP_SAVES) && val(s.ERP_SAVES) !== 'off') bad('ERP_SAVES', 'would let this PC save');
@@ -97,7 +100,7 @@ export function childEnv(s, shell = process.env, saves = false, first = false) {
   const env = {};
   for (const [k, v] of Object.entries(shell)) if (SYSTEM.includes(k.toUpperCase())) env[k] = v;
   for (const n of TAKEN) if (val(s[n])) env[n] = val(s[n]);
-  return Object.assign(env, FORCED, saves ? WITH_SAVES : {}, first ? Object.fromEntries(READ_SWITCHES.filter(n => !FIRST.includes(n)).map(n => [n, 'off'])) : {});
+  return Object.assign(env, FORCED, noPassword(s) ? { LISTS_BY_KEY: 'on' } : {}, saves ? WITH_SAVES : {}, first ? Object.fromEntries(READ_SWITCHES.filter(n => !FIRST.includes(n)).map(n => [n, 'off'])) : {});
 }
 
 /** How many settings are not handed to the server. Only the number: on a line that is no setting (a pasted address) the "name" can hold a password. */
@@ -216,7 +219,7 @@ export const portFree = port => new Promise(done => {
 export async function run(o) {
   const say = o.say || console.log, s = o.settings, fetchFn = o.fetch || fetch, base = `http://127.0.0.1:${PORT}`;
   const stops = o.signals || process, wait = o.waitMs ?? 1000, look = o.lookMs ?? 15_000;   // each look at /health makes the server ask the database one small question
-  const no = [...refusals(s, o.nodeVersion),
+  const no = [...refusals(s, o.nodeVersion, !!o.saves),
     ...((o.missing ?? missingPackages()).length ? ["The server's packages are missing. Type  npm.cmd ci  in this window once (it downloads them), then try again."] : []),
     ...(await (o.portFree || portFree)(PORT) ? [] : [`Port ${PORT} is already in use: another server is running. Close its window first.`])];
   if (no.length) { say('NOT STARTED:'); for (const n of no) say(' - ' + n); return { code: 1 }; }
@@ -268,7 +271,7 @@ export async function run(o) {
         f.noRoom = Math.max(f.noRoom, Number(h.reads?.noRoom) || 0);
         if (h.oldWay?.on) note(h.oldWay.why === 'switched on' ? 'the go-back switch (old way) is on, so every screen is refused. See GO-BACK.md.'
           : 'the go-back switch could not be read, so every screen is refused. Check the internet and SUPABASE_SERVICE_KEY.');
-        if (h.database && h.database.ok === false) note('the database does not answer. Check the internet and DATABASE_URL.');
+        if (h.database && h.database.ok === false) note('the database does not answer. Check the internet and ' + (noPassword(s) ? 'SUPABASE_SERVICE_KEY.' : 'DATABASE_URL.'));
       } catch { /* busy or ending: the next look will tell */ }
       await nap(look);
     }
@@ -316,7 +319,7 @@ async function main() {
     return;
   }
   const envFile = join(BACKEND, '.env');
-  if (!existsSync(envFile)) { console.log('NOT STARTED: there is no .env file in ' + BACKEND + '\nCopy .env.example to .env and fill in SUPABASE_SERVICE_KEY and DATABASE_URL.'); process.exit(1); }
+  if (!existsSync(envFile)) { console.log('NOT STARTED: there is no .env file in ' + BACKEND + '\nMake a text file .env there with one line: SUPABASE_SERVICE_KEY=<the key>'); process.exit(1); }
   const res = await run({ settings: settingsOf(readFileSync(envFile, 'utf8'), process.env), saves: args[0] === '--saves', first: args[0] === '--first' });
   if (res.figures) {
     mkdirSync(keep, { recursive: true });

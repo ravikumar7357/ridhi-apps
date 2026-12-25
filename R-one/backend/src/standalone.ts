@@ -20,6 +20,7 @@ process.env.TZ = process.env.TZ || 'Asia/Kolkata';
 import { processEnv, SUPABASE_URL } from './lib/env.ts';
 import { Db } from './lib/db.ts';
 import { pgFromEnv } from './lib/pg.ts';
+import { ListsByKey } from './lib/lists-by-key.ts';
 import { AmazonGateway } from './lib/gateway.ts';
 import { DbLimiter } from './lib/limiter.ts';
 import { loadControls } from './lib/controls.ts';
@@ -116,6 +117,8 @@ if (!env('SUPABASE_SERVICE_KEY')) {
 const db = new Db(SUPABASE_URL, env('SUPABASE_SERVICE_KEY'), 'backend');
 const unverifiedSeen = new Map<string, number>();   // sign-ins with an unverified email, last reported (EMAIL_VERIFIED)
 const pgdb = pgFromEnv(env);   // direct database link for all-or-nothing saves (DATABASE_URL in .env)
+// what the screens read the lists through: the direct link, or on the owner's PC (tools/pc-check.mjs) the server key, which cannot save here
+const listsLink = pgdb || (env('LISTS_BY_KEY') === 'on' ? new ListsByKey(SUPABASE_URL, env('SUPABASE_SERVICE_KEY')) : null);
 // optional TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID: alerts go to Telegram; without them they are only logged
 const sendAlert = makeAlerter({ env, log });
 const alerts = alertsOn(env);
@@ -141,7 +144,7 @@ onStopSignals(() => { startGate.close(); return shutdown({
 }); }, { on: (signal, fn) => process.on(signal, fn), exit, log });
 
 // public health shows only ok + ms; the error text goes to the log
-const dbWatch = pgdb ? makeDbWatch({ ping: () => pgdb.ping(), alert: text => sendAlert(text), log }) : null;
+const dbWatch = listsLink ? makeDbWatch({ ping: () => listsLink.ping(), alert: text => sendAlert(text), log }) : null;
 if (dbWatch) {
   await dbWatch.check();
   const dbTimer = setInterval(() => { void dbWatch.check(); }, 60_000);
@@ -231,8 +234,8 @@ const jobs = { ...JOBS };
 const timerList = timersOff ? [] : [...TIMERS];
 const fsPath = (rel: string) => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 // ONE copy of the registers and ONE live-page source, shared by the alert job and the Order Console read
-const erpCache = pgdb && (alertsMode !== 'off' || linesOn || anyRead || actionPagesOn)
-  ? new RegistersCache(pgdb, [...new Set([...SOURCES.map(s => s.path), 'pt_baseDone',
+const erpCache = listsLink && (alertsMode !== 'off' || linesOn || anyRead || actionPagesOn)
+  ? new RegistersCache(listsLink,[...new Set([...SOURCES.map(s => s.path), 'pt_baseDone',
     ...(alertsMode !== 'off' ? ['pt_orderAlerts'] : []),   // only the alert job reads it: not kept in memory for the screens
     ...(linesOn ? CONSOLE_SOURCES.map(s => s.path) : []),
     ...(actionPagesOn ? actionPageSources : []),
@@ -487,7 +490,7 @@ stopServer = await startServer({
     const queue = queueStats();
     const link = dbWatch?.state();
     void oldWay.state();   // looked at again for the next caller: /health itself never waits for the database
-    const ok = isHealthy({ dbConfigured: !!pgdb, lastOk: !!link?.last.ok, lastOkAt: link?.lastOkAt ?? null, now: Date.now() });
+    const ok = isHealthy({ dbConfigured: !!listsLink, lastOk: !!link?.last.ok, lastOkAt: link?.lastOkAt ?? null, now: Date.now() });
     return { ok, startedAt, oldWay: oldWay.lastKnown(), timers, timersSkipped, alerts, queue, reads: readLane.state(), database: link ? link.last : { ok: false, configured: false } };
   },
 }, port, host);

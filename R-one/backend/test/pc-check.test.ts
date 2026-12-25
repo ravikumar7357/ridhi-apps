@@ -16,7 +16,11 @@ const ALL = GOOD + 'API_KEY=made-up-api\nTELEGRAM_BOT_TOKEN=made-up-bot\nTELEGRA
 
 test('a plain .env is let through; a missing key is named, its value never', () => {
   assert.deepEqual(refusals(settingsOf(GOOD), '24.1.0'), []);
-  const no = refusals(settingsOf('SUPABASE_SERVICE_KEY=none\n'), '24.1.0').join(' ');
+  const keyOnly = settingsOf('SUPABASE_SERVICE_KEY=made-up-key-123\nDATABASE_URL=\n');
+  assert.deepEqual(refusals(keyOnly, '24.1.0'), [], 'screens need no database password');
+  assert.equal(childEnv(keyOnly, {}).LISTS_BY_KEY, 'on');
+  assert.equal(childEnv(settingsOf(GOOD), {}).LISTS_BY_KEY, undefined);
+  const no = refusals(settingsOf('SUPABASE_SERVICE_KEY=none\n'), '24.1.0', true).join(' ');
   assert.match(no, /SUPABASE_SERVICE_KEY is missing/);
   assert.match(no, /DATABASE_URL is missing/);
   assert.match(refusals(settingsOf(GOOD), '22.0.0').join(' '), /24 or newer/);

@@ -7,7 +7,7 @@ The first time, check **screens only**, as below. Do it at a quiet hour: it read
 **Before the first time**
 
 - Node.js 24 must be installed.
-- The file `.env` must be in the folder of step 1, with `SUPABASE_SERVICE_KEY` and `DATABASE_URL` filled in. Never send that file to anyone.
+- The file `.env` must be in the folder of step 1, with `SUPABASE_SERVICE_KEY` filled in. The database password is **not** needed to check screens; `DATABASE_URL` is needed only for `--saves`. Never send that file to anyone.
 - If the check says the server's packages are missing, type `npm.cmd ci` in the black window once. It downloads them.
 
 **Steps**
