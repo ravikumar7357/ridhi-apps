@@ -7,14 +7,32 @@ Branch `erp-screens-2`. Not merged to main. Nothing here switches a save of the 
 - The server has its own version of most ERP saves and screens. On the **Test page** the ERP saves as before and, beside that, asks the
   server "what would you write / show?" and notes *same* or *differs* (Change history → Server check). The live page never asks.
 - **Go-back switch**: one row in the database sends everything back to the old way. See `GO-BACK.md`.
-- **Check on one PC** with real data, reading only: `tools/pc-check.mjs`, see `PC-CHECK.md`. Built; not yet run on real data.
+- **Check on one PC** with real data, reading only: `tools/pc-check.mjs`, see `PC-CHECK.md`. First run 25 Dec, result below.
 - **Order Console from the server**: prepared, switched off. See `ORDER-CONSOLE-LIVE.md`.
 
 Type check and all backend tests pass. Of the 199 page test files 8 do not pass: `live-test`, `meera-circle-search`, `page-registers` and
 `ppc-production-page` failed before this branch too; `prod-test`, `tabs-test`, `fabric-master-test` and `shop-test` need files or Python that
 this PC does not have.
 
-All tests use made-up data. No screen or save of this branch has been tried in a browser or on the real database.
+All tests use made-up data. No save of this branch has been tried on the real database.
+
+### First check on real data (25 Dec, 16:18 to 16:34 IST, this branch's server on one PC, the published Test page of dev `60b71bd`)
+
+| Screen | Rows | Last result |
+|---|---|---|
+| Order Console | 2,927 | same |
+| Sales orders | 3,244 | same |
+| PPC | 3,235 | same |
+| Production flow | 903 | same |
+| Quality control | 689 | same |
+| Reserved stock | 126 | same |
+
+- Flow, QC and PPC first showed differences (PPC three times, each time on other orders). People were working: the page still held lists from a few
+  minutes before. After a reload with nothing saved in between, all were the same. Default filters only; one run.
+- The first answer of a screen took 4 to 24 seconds, the next ones about 0.1 second.
+- **Memory: up to 551 MB**, with more room allowed than the live server has (384 MB). Node uses more when it may, so this is not yet proof that it does
+  not fit; it must be measured at the live limit before any of these screens is switched on there.
+- This PC's connection to the database dropped a few times; those questions counted as "not compared".
 
 ## How much is connected
 

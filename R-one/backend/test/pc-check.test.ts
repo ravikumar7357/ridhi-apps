@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BACKEND, FIRST, FIRST_HEAP_MB, FORCED, HEAP_MB, LIVE_MB, PEAK, READ_SWITCHES,childEnv, count, hide, leftOut, missingPackages, newFigures, pageCounts, pageFromClipboard, powerText, refusals, report, run, settingsOf, unsafe } from '../tools/pc-check.mjs';
+import { BACKEND, FIRST, FIRST_HEAP_MB, FORCED, HEAP_MB, LIVE_MB, PEAK, READ_SWITCHES,childEnv, count, hide, leftOut, missingPackages, newFigures, pageCounts, pageFromClipboard, powerText, refusals, report, run, settingsOf, unsafe, whyNot } from '../tools/pc-check.mjs';
 import { withErpDefaults } from '../src/lib/erp-defaults.ts';
 import { withJobDefaults, DRY_BY_DEFAULT, WRITE_BY_DEFAULT } from '../src/lib/job-defaults.ts';
 import { alertsOn } from '../src/lib/alerts.ts';
@@ -124,6 +124,13 @@ test('keys and emails are taken out of an error that is shown', () => {
 
 const answers = (health: object, save: object) => async (url: string) => ({ json: async () => (url.endsWith('/health') ? health : save) });
 const SAFE = { timers: [], queue: { durable: false }, reads: { memMb: 200, noRoom: 0 } };
+
+test('why a question failed is shown in the window, without keys or emails', () => {
+  const s = settingsOf(GOOD);
+  assert.equal(whyNot(JSON.stringify({ read: 'flow', ok: true }), s), '');
+  assert.equal(whyNot('not json', s), '');
+  assert.equal(whyNot(JSON.stringify({ read: 'flow', ok: false, error: 'fetch failed for a@made-up.test made-up-key-123' }), s), ' (fetch failed for [email] [hidden])');
+});
 
 test('a server with a timer, the database queue or an open save is not accepted', async () => {
   assert.equal(await unsafe('x', answers(SAFE, { code: 'saves_off' }) as any), '');

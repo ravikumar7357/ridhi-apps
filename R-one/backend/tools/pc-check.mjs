@@ -199,6 +199,13 @@ export function hide(text, s) {
   return t.replace(/postgres(ql)?:\/\/\S+/gi, '[hidden]').replace(/eyJ[\w.-]{20,}|sb_secret_\w+/g, '[hidden]').replace(/[\w.+-]+@[\w.-]+\.\w+/g, '[email]');
 }
 
+/** Why a question failed, for this window only (never in the report): keys and emails taken out. '' when it did not fail. */
+export function whyNot(line, s) {
+  let l;
+  try { l = JSON.parse(line); } catch { return ''; }
+  return l?.ok === false && typeof l.error === 'string' ? ' (' + hide(l.error, s).slice(0, 300) + ')' : '';
+}
+
 /** Is the server that came up the safe one? '' = yes. Asked of the server itself, not assumed from what it was given. */
 export async function unsafe(base, fetchFn = fetch) {
   const h = await (await fetchFn(base + '/health')).json();
@@ -236,7 +243,7 @@ export async function run(o) {
     child.once('exit', code => { exited = code ?? -1; done(); });
     child.once('error', e => { errors.push(String(e.message)); exited = -1; done(); });
   });
-  createInterface({ input: child.stdout }).on('line', line => { const words = count(f, line); if (words) say('  ' + words); });
+  createInterface({ input: child.stdout }).on('line', line => { const words = count(f, line); if (words) say('  ' + words + whyNot(line, s)); });
   createInterface({ input: child.stderr }).on('line', line => { errors.push(line); if (errors.length > 200) errors.shift(); });
 
   let killer;
