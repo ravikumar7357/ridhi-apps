@@ -1,6 +1,9 @@
 # What is done and what is left (25 Dec 2026)
 
-Branch `erp-screens-2`. Not merged to main. Nothing here switches a save of the live ERP over to the server.
+All backend code is meant to be in `main` (folder `R-one/backend`). The matching ERP page changes are only on branch `erp-screens-2`: on `main` the page
+is published to staff by itself. Nothing here switches a save of the live ERP over to the server.
+
+**Being in main is not being live.** Do not press "Run workflow" on the backend deploy before the memory is measured (below) and the owner says yes.
 
 ## What works now
 

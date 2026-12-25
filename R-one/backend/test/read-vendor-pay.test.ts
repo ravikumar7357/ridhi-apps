@@ -68,6 +68,7 @@ function pageOf(raw: Raw) {
   const els: any = new Proxy({}, { get: (t: any, k: string) => (t[k] ??= mk()) }), VO = 'vendors/orders/vendor-orders.js';
   const ctx: any = vm.createContext({ console, __els: els, __raw: raw, document: { addEventListener() {}, querySelectorAll: () => [], querySelector: () => null }, window: {} });
   const run = (code: string) => vm.runInContext(code, ctx);
+  run(`globalThis.hrTxt = v => (v == null ? '' : String(v));`);      // a page from before 25 Dec has none; a newer page's own hides this one
   run(`function $(id) { return __els[id]; } function ptEmpty() {} var ME = { admin: true }, QC = {}, PT = { base: [] }; function spIsVendor() { return false; } const ptDebounce = f => f, dToday = () => '2026-11-18';`
     + cut('core/setup.js', 'const nf = ', '\n') + 'const esc = s => String(s == null ? "" : s);' + cut('core/database-read.js', 'function ptList(', '\n}\n') + cut('core/gates.js', 'const obUC = ', '\n')
     + cut('core/lookups.js', 'let MDB_IX = ', '\n') + cut('core/lookups.js', 'function mdbIndex(', '\n}\n') + cut('core/lookups.js', 'const mdbOf = ', '\n')

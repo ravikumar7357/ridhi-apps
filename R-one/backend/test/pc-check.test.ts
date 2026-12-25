@@ -108,7 +108,7 @@ test('every screen the Test page compares is switched on here, by a switch the s
   const page = readFileSync(new URL('../../../ERP/frontend/app/src/app/core/erp-server.js', import.meta.url), 'utf8');
   const server = readFileSync(new URL('../src/standalone.ts', import.meta.url), 'utf8');
   const names = [...page.split('const SRV_READS = Object.freeze({')[1].split('});')[0].matchAll(/(?:'([a-z-]+)'|\b([a-z]+)): '/g)].map(m => m[1] || m[2]);
-  assert.ok(names.length >= 22, String(names));
+  assert.ok(names.length >= FIRST.length, String(names));      // the page on main compares six, the newer Test page more: every one it has must be on
   for (const n of names) {
     const sw = n === 'order-lines' ? 'ORDER_LINES' : n === 'payout-lists' ? 'READ_PAYOUTS' : 'READ_' + n.toUpperCase().replaceAll('-', '_');
     assert.equal((FORCED as Record<string, string>)[sw], 'on', n);
