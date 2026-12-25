@@ -93,6 +93,46 @@ test('a trial that takes too long stops by itself', async () => {
   assert.deepEqual(d.changes, []);
 });
 
+test('a trial that waits without asking the database is ended by its timer, and may send nothing afterwards', async () => {
+  const w = world(), d = new DryRun(w.tx, Date.now, 30);
+  let go = () => {}, after: Promise<unknown> = Promise.resolve();
+  const wait = new Promise<void>(r => { go = r; });
+  await assert.rejects(d.tx(sql => {
+    const work = (async () => { await save(sql, [{ k: 'put', p: 'pt_x/1', v: 1 }]); await wait; await sql.query('select core.rt_get($1, null, null, null) as v', ['pt_z']); })();
+    after = work.catch(e => e);
+    return work;
+  }, 'a@x.com'), /timeout/);
+  assert.equal(w.rollbacks, 1);
+  assert.deepEqual(d.changes, []);
+  const sent = w.statements.length;
+  go();
+  assert.match(String(await after), /timeout/);
+  assert.equal(w.statements.length, sent);
+});
+
+test('the page lookups are read before a trial begins its transaction, and only for an action that uses them', async () => {
+  const steps: string[] = [], w = world(order());
+  const more = { jobWorkPage: { ready: async () => { steps.push('ready'); } }, tx: (work: any) => { steps.push('tx'); return w.tx(work); } };
+  await door(w, 'dry/approve-sales-order', more);
+  assert.ok(!steps.includes('ready'), steps.join());
+  steps.length = 0;
+  const down = { ...more, jobWorkPage: { ready: async () => { throw new Error('registers not read'); } } };
+  const j = await door(w, 'dry/issue-job-work', down);
+  assert.equal(j.ok, false);
+  assert.deepEqual(steps, []);                                       // no transaction, so no lock was taken
+  await door(w, 'dry/issue-job-work', more);
+  assert.equal(steps[0], 'ready');
+});
+
+test('page lookups that are slow: the trial is told to try again, no transaction begins and the one trial place stays free', async () => {
+  const w = world(order());
+  const j = await door(w, 'dry/flow-fg', { jobWorkPage: { ready: () => new Promise(() => {}) } });
+  assert.equal(j.code, 'busy');
+  assert.match(j.error, /still being read/);
+  assert.equal(w.statements.length, 0);
+  assert.notEqual((await door(w, 'dry/approve-sales-order')).code, 'busy');
+});
+
 test('a statement the dry run does not know is refused, never run', async () => {
   for (const text of ['insert into core.x values (1)', 'delete from core.x', 'select core.fs_docs_put($1)', 'commit', 'select core.rt_get(1); delete from core.x']) {
     const w = world(), d = new DryRun(w.tx);

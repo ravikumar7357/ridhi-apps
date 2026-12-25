@@ -50,7 +50,7 @@ function world(o, mode, answer) {
       const a = mode === 'refuses' ? { ok: false, code: 'refused', error: 'The server says no.' } : await answer(body, url);
       return { status: 200, json: async () => copy(a) };
     },
-    $: el, document: { querySelector: q => box[q] || null, querySelectorAll: q => (/^\[data-fp\]/.test(q) && ctx.FP ? ctx.FP : []) },
+    $: el, CLICKS: [], document: { addEventListener: (what, f) => { if (what === 'click') ctx.CLICKS.push(f); }, querySelector: q => box[q] || null, querySelectorAll: q => (/^\[data-fp\]/.test(q) && ctx.FP ? ctx.FP : []) },
     ME: { email: WHO, admin: true, tabs: [] }, obUC, esc: s => String(s == null ? '' : s), nf: v => String(v), confirm: () => true,
     lineHoldOn: () => false, ptClothOver: () => '', wpRefuse: t => t, dToday: () => TODAY, ptIsoDate: v => String(v || '').slice(0, 10), ptNow: () => '2026-10-13T06:00:00Z',
     ordLines: () => o.lines || [], ordVendorOf: () => null, ordQcOf: () => null, ordFgAt: () => null, ordWaitingAt: () => '', ordIsMto: () => false, ordJourney() {},
@@ -86,7 +86,7 @@ async function serverCode() {
 const dbOf = o => ({ pt_ppc: o.ppc || {}, pt_flowDemand: o.dem || {}, pt_accReserve: o.res || {}, pt_flowChallans: Object.assign({}, o.ch, o.emb), pt_flowPrintOrders: o.po || {}, pt_vendorChallans: o.cloth || {},
   pt_vendorOrders: (o.vo || []).reduce((a, x) => { (a[x.vendorCode] = a[x.vendorCode] || {})[x.id] = x; return a; }, {}) });
 function trial(action, db) {
-  let last = 76;
+  let last = 0;   // as in the database: the page's own print orders never moved this counter
   return async sent => {
     const input = Object.assign({}, sent); delete input.idToken;
     const get = (p, by, eq) => { const v = p.split('/').reduce((x, k) => (x == null ? undefined : x[k]), db); return copy(by && v ? Object.fromEntries(Object.entries(v).filter(([, r]) => r && r[by] === eq)) : v == null ? null : v); };
@@ -112,7 +112,8 @@ const BASE = { lines: [L(), L({ sku: B, qty: 20 }), L({ sku: N, qty: 30, cutReq:
 const SAVE = 'DLG.onSave()';
 const form = (o, sku, fp) => () => ({ o, open: w => { w.run(`flowPpcOpen("AMZ-1", ${JSON.stringify(sku)})`); w.el('flpUndo').checked = false; w.fp(fp); } });
 const FIRST = form(BASE, '', [[0, 'printer.code', 'P1'], [1, 'printer.code', 'P1'], [2, 'printer.code', 'P1']]);
-let READY = null;                                     // the lists after that first save, the start of the other cases
+const OLD40 = Object.fromEntries(Array.from({ length: 40 }, (_, i) => 'PRN-202610-' + String(i + 1).padStart(3, '0')).map(no => [no, { no, date: '2026-10-02', orderNo: 'AMZ-OLD', printer: P1, items: {} }]));
+let READY = null;                                    // the lists after that first save, the start of the other cases
 const ready = (more, change) => { const o = Object.assign(copy(READY), more); if (change) change(o); return o; };
 const chal = (no, x) => ({ [no]: Object.assign({ no, date: '2026-10-12', orderNo: 'AMZ-1', orders: ['AMZ-1'], vendor: P1, note: 'van 1', at: '2026-10-12T07:00:00.000Z', by: 'ravi@example.test',
   lines: [{ key: K(A), sku: A, item: 'Cushion', print: CLOTH, extras: [], fabric: 'Canvas', pcs: 0, metres: 5.3 }, { key: K(B), sku: B, item: 'Cushion', print: CLOTH, extras: [], fabric: 'Canvas', pcs: 0, metres: 12 }, { key: K(N), sku: N, item: 'Napkin', print: { kind: 'sku' }, extras: [], fabric: 'Canvas', pcs: 30, metres: 7.5 }] }, x) });
@@ -144,6 +145,7 @@ const SAVES = [
   { name: 'ppc-plan', what: 'more cloth for one line: the Vendor Order is changed', call: SAVE, act: PPC, make: () => form(ready(), A, [[0, 'fabric.perPc', '0.7', 'number']])(), shape: b => !b.printNew.length && vo(b).running.length > 0 },
   { name: 'ppc-plan', what: 'one line goes to another printer', call: SAVE, act: PPC, make: () => form(ready(), A, [[0, 'printer.code', 'P2']])(), shape: b => b.printNew.length === 1 && b.printNew[0].printer.code === 'P2' && vo(b).running.length > 0 },
   { name: 'ppc-plan', what: 'the printer has started delivering: its Vendor Order is left alone', call: SAVE, act: PPC, make: () => form(ready({}, started), A, [[0, 'fabric.perPc', '0.7', 'number']])(), shape: b => vo(b).running === null && vo(b).cut === null },
+  { name: 'ppc-plan', what: 'a new order when the month has 40 print orders the counter does not know', call: SAVE, act: PPC, make: () => form(Object.assign({}, BASE, { po: OLD40 }), '', [[0, 'printer.code', 'P1'], [1, 'printer.code', 'P1'], [2, 'printer.code', 'P1']])(), shape: b => b.printNew.length === 1 && b.printNew[0].reservedNo === 'PRN-202610-041' },
   { name: 'plan-undo', what: 'one line of three', call: `flowUnplan(${LINE(A)})`, act: UNDO, make: () => ({ o: ready({ dem: { [K(A)]: { fabricReady: { at: 'x' } } }, res: { [K(A)]: { items: { Z: 1 } } } }), open() {} }), shape: b => b.key === K(A) && b.printEdit[0].remove.join() === K(A) && !!b.expectAt },
   { name: 'plan-undo', what: 'the cut pieces: that Vendor Order is cancelled', call: `flowUnplan(${LINE(N)})`, act: UNDO, make: () => ({ o: ready(), open() {} }), shape: b => vo(b).cut.length === 0 && vo(b).running.length > 0 },
   { name: 'plan-change-printer', what: 'the cloth is on a challan with other lines', call: `flowChangePrinterSave("${K(A)}", "P2", "no capacity")`, act: CHP, make: () => ({ o: ready({ ch: chal(NO), dem: DEM(NO) }), open() {} }), shape: b => b.from === 'P1' && b.to.code === 'P2' && b.why === 'no capacity' && b.printNew.length === 1 },
@@ -241,8 +243,28 @@ const saved = (c, w) => (c.quiet ? w.ret === undefined : w.ret === '') && w.writ
     ok(`${c.name}, ${c.what}: the window was closed: nothing is written, and it says so`, /window was closed/.test(String(w.ret)) && !w.writes().length && /window was closed/.test(w.E.flMsg.textContent), JSON.stringify([w.ret, w.writes()]).slice(0, 600)); }
   { const c = of('ppc-plan', 1), w = await go(c, 'server', null, x => x.run('VO.rows = JSON.parse(JSON.stringify(VO.rows)); VO.rows.forEach(v => { v.lines[0].deliveries = [{ qty: 1 }]; })'));
     ok('ppc-plan: the printer delivered while the server was asked: nothing is written', /changed while/.test(String(w.ret)) && !w.writes().length, JSON.stringify(w.ret)); }
+  /* a save stopped after the wait takes back its own unsaved Vendor Orders, and only those: a list read again meanwhile stays */
+  const OTHER = '{ id: "v9", vendorCode: "P9", orderNo: "VPO-9", lines: [{ deliveries: [{ qty: 1 }] }] }', ids = w => w.run('JSON.stringify(VO.rows.map(v => v.id))');
+  for (const [say, c, list, want] of [['read again', of('ppc-plan'), `[${OTHER}]`, () => ['v9']], ['added to', of('ppc-plan'), `VO.rows.concat([${OTHER}])`, () => ['v9']],
+    ['read again', of('plan-change-printer'), `JSON.parse(JSON.stringify(START_VO)).concat([${OTHER}])`, () => READY.vo.map(v => v.id).concat('v9')]]) {
+    const w = await go(c, 'server', null, x => { x.ctx.START_VO = copy(READY.vo); x.run(`VO.rows = ${list}; ${touch[c.name]}`); });
+    ok(`${c.name}: stopped after the wait, the Vendor Orders ${say} meanwhile: the newer list stays, without the unsaved orders`, /changed while/.test(String(w.ret)) && !w.writes().length && ids(w) === JSON.stringify(want()), JSON.stringify([w.ret, ids(w)])); }
+  for (const mode of ['none', 'off']) {
+    const w = await go(Object.assign({}, of('ppc-plan', 1), { twice: true }), mode), was = ids(w);
+    w.ctx.ptPatch = async () => { w.run(`VO.rows = [${OTHER}]`); throw new Error('offline'); };
+    const ret = await w.press(); ok(`ppc-plan (${mode}): a refused write puts the list back as it always did`, /Could not save: offline/.test(ret) && ids(w) === was, JSON.stringify([ret, ids(w)])); }
+  { const w = await go(Object.assign({}, of('plan-emb-challan', 4), { twice: true }), 'server'), click = w.ctx.CLICKS.find(f => String(f).includes('flembx'));
+    w.run('FLOW_SRV_BUSY["plan-emb-challan"] = { at: Date.now() }');
+    await click({ preventDefault() {}, target: { closest: q => (q === '[data-flembx]' ? { dataset: { flembx: 'EMB-202610-001' } } : null) } });
+    ok('plan-emb-challan: Cancel pressed while another one is being saved: nothing is written, and it says so', !w.writes().length && !w.asks().length && /still being saved/.test(w.el('flMsg').textContent), JSON.stringify(w.el('flMsg').textContent)); }
   { const c = of('plan-emb-challan', 4), w = await go(c, 'server', null, x => x.run('FLOW.emb = JSON.parse(JSON.stringify(FLOW.emb)); FLOW.emb["EMB-202610-001"].receipts = { r: { items: {} } }'));
     ok('plan-emb-challan: pieces came in while a cancelling was asked about: not cancelled, and it says so', !w.writes().length && /changed while/.test(w.E.flMsg.textContent), JSON.stringify([w.writes(), w.E.flMsg.textContent])); }
+  /* the page's own order, check off or on: the marks are looked at after its first writes, so one that went to another challan meanwhile stays */
+  for (const mode of ['none', 'off', 'server']) {
+    const w = await go(Object.assign({}, of('plan-challan-correct', 1), { twice: true }), mode), cas = w.ctx.ptCas;
+    w.ctx.ptCas = async (...a) => { w.run(`FLOW.dem = JSON.parse(JSON.stringify(FLOW.dem)); FLOW.dem["${K(A)}"].fabricReady.challan = "RFD-202610-009"`); return cas(...a); };
+    const ret = await w.press(), up = (w.writes().find(x => x.patch) || {}).patch || {};
+    ok(`cancelling (${mode}): a mark that went to another challan during the page's own wait is left alone`, ret === '' && !(`pt_flowDemand/${K(A)}/fabricReady` in up) && up[`pt_flowDemand/${K(N)}/fabricReady`] === null, JSON.stringify([ret, up])); }
 
   console.log(`\n${pass} passed, ${fail} failed${left ? `, ${left} not checked (this Node cannot read the server's .ts files)` : ''}`);
   process.exit(fail ? 1 : 0);

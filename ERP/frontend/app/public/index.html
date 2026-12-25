@@ -7608,6 +7608,7 @@ const SRV_READS = Object.freeze({
   'vendor-orders': 'Vendor orders', 'vendor-order-requests': 'Vendor order requests', 'vendor-deliveries': 'Vendor deliveries',
   'printer-allocation': 'Printer allocation', 'rfd-cover': 'RFD fabric cover', 'masters-usage': 'Masters: where used', 'cloth-per-piece': 'Cloth per piece',
   'acc-desk': 'Accessories', 'cutting-issue': 'Cutting', 'fba-dispatch': 'FBA dispatch', 'reports-weekly': 'Weekly reports',
+  'customer-orders': 'Customer orders', 'finished-goods': 'Finished goods', 'store-shelf': 'Store shelf (typed part)', 'vendor-pay': 'Vendor rates and payout',
 });
 const SRV_SAVES = Object.freeze({
   'accept-printer-delivery': 'Accept a printer delivery', 'due-receive': 'Receive what is due', 'approve-sales-order': 'Approve a sales order',
@@ -7628,14 +7629,29 @@ const SRV_SAVES = Object.freeze({
   'qc-pass': 'QC pass', 'qc-alteration': 'QC alteration', cutting: 'Cutting entry', 'job-work-correction': 'Job work correction', 'issue-job-work': 'Issue job work',
   'issue-custom-job-work': 'Issue custom job work', 'receive-job-work': 'Receive job work', 'edit-job-work': 'Edit job work', 'delete-job-work': 'Delete job work',
   'rfd-challan': 'RFD challan', 'receive-challan': 'Receive a challan', 'ppc-plan': 'PPC plan',
+  /* 25 Dec */
+  'plan-undo': 'Undo a plan', 'plan-change-printer': 'Change the printer of a planned line', 'plan-challan-correct': 'Correct an RFD challan', 'plan-emb-challan': 'Embroidery challan',
+  'challan-record-earlier': 'Record cloth given earlier', 'challan-close-short': 'Close a challan short', 'challan-date-decide': 'Decide a receive date',
+  'challan-standing': 'Settle standing cloth', 'challan-printer-move': 'Ask for / refuse a change of printer',
+  'flow-fabric-ready': 'Fabric ready', 'flow-acc-reserve': 'Accessories reserved', 'flow-send-back': 'Back to sales', 'flow-cut-done': 'Cut to size: cut done',
+  'flow-fg': 'Finished goods from QC', 'printer-reject': 'Printed goods rejected',
+  'qc-receive': 'QC accept', 'qc-correct': 'QC correction', 'qc-checked-by': 'QC checked by', 'qc-dept-back': 'QC back from spotting',
+  'greige-cut-pieces': 'Greige: cut pieces', 'greige-opening': 'Opening cut stock',
+  'close-lines': 'Close or reopen lines', 'delete-requests': 'Deletion requests', 'quantity-changes': 'Quantity changes',
+  'vendor-order-edit': 'Change a vendor order', 'vendor-order-request': 'Vendor order request',
+  'store-book': 'Store book', 'fg-shoot': 'Photoshoot demand and requests',
+  'replen-notes': 'Replenishment: status and hidden SKUs',
+  'replen-projection': 'Replenishment: typed projections',
+  'replen-po': 'New purchase order',
 });
 const SRV_READ_MS = 30000, SRV_TRY_MS = 5000, SRV_LOOK_MS = 31000, SRV_PAGE_ROWS = 600, SRV_MAX_PAGES = 10, SRV_KEEP = 200, SRV_REST_MS = 5 * 60 * 1000;
 /** Written by whichever side saves, so never the same: not compared. */
 const SRV_IGNORE = ['at', 'by', 'ts', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'requestKey', 'requestId', '_key'];
 /** Pay, printer rates and vendors' phone and email: the log keeps which field differs, never the figure (it stays in this browser after a sign-out). */
 const SRV_QUIET = new Set(['freeze-payout', 'decide-printer-rate', 'approve-all-printer-rates', 'delete-printer-rate',
-  'save-employee', 'save-pay-rate', 'set-advance', 'printer-rate-edit', 'payouts', 'payout-lists', 'production-analysis', 'karigar-analysis', 'vendor-master']);
-const SRV = { asked: {}, busy: {}, down: 0, downTill: 0 };
+  'save-employee', 'save-pay-rate', 'set-advance', 'printer-rate-edit', 'payouts', 'payout-lists', 'production-analysis', 'karigar-analysis', 'vendor-master',
+  'vendor-pay', 'fabric-master', 'job-work-correction']);
+const SRV = { asked: {}, busy: {}, moved: {}, down: 0, downTill: 0 };
 
 /* the live site carries window.__TEST_ERP too, with mode 'live' (shared/erp-data/layer.js): the bare flag says nothing */
 const srvIsTest = () => (typeof window !== 'undefined' && !!window.__TEST_ERP && window.__TEST_ERP.mode !== 'live');
@@ -7681,7 +7697,7 @@ async function srvPost(path, body, ms) {
   if (!out || out.ok !== true) {
     const text = String((out && out.error) || 'The server gave no reason.').slice(0, 300), code = out && out.code;
     /* only the server's own plain no counts as a refusal: an error inside it, or a figure it was not given, says nothing about its rules */
-    if (status !== 200 || (code !== 'refused' && code !== 'not_allowed') || /not switched on|cannot be tried|pieces per pack are not known/.test(text)) throw none(text);
+    if (status !== 200 || (code !== 'refused' && code !== 'not_allowed') || /not switched on|cannot be tried|pieces per pack are not known/.test(text)) throw Object.assign(none(text), { code });
     throw Object.assign(new Error(text), { kind: 'refused' });
   }
   return out;
@@ -7822,8 +7838,9 @@ function srvRead(name, o) {
   if (!srvOn(name)) return;
   try {
     const key = JSON.stringify(o.key);
-    if (SRV.asked[name] === key || SRV.busy[name]) return;
-    SRV.asked[name] = key; SRV.busy[name] = true;
+    if (SRV.busy[name]) { SRV.moved[name] = SRV.asked[name] !== key; return; }      // the screen moved on while it is asked: the older question is not judged a second time
+    if (SRV.asked[name] === key) return;
+    SRV.asked[name] = key; SRV.busy[name] = true; SRV.moved[name] = false;
     const mine = JSON.parse(JSON.stringify(o.rows().map(r => ({ k: String(o.keyOf(r)), v: o.fields.map(f => { const y = srvPlain(Array.isArray(f) ? f[1](r) : r[f]); return y === undefined ? null : y; }) }))));
     const total = o.total == null ? mine.length : o.total;
     (async () => {
@@ -7844,7 +7861,7 @@ function srvRead(name, o) {
         if (diffs.length) {
           SRV.busy[name] = false;                                          // the screen may ask something else meanwhile
           await new Promise(res => setTimeout(res, SRV_LOOK_MS));
-          if (SRV.asked[name] !== key || !srvOn(name)) throw new Error('something differed, but the screen changed before a second look');
+          if (SRV.asked[name] !== key || SRV.moved[name] || !srvOn(name)) throw new Error('something differed, but the screen changed before a second look');
           SRV.busy[name] = true;
           const again = await look(), both = new Set(again.diffs);
           diffs = diffs.filter(d => both.has(d)); what = again.what + (diffs.length ? ', seen twice' : ', at the second look');
@@ -7885,8 +7902,10 @@ async function srvTry(name, body, updates, o) {
     const left = d.unsure ? ` (${d.unsure} repeated value(s) not judged)` : '';
     srvNote(name, d.diffs.length ? 'differs' : d.unsure ? 'unsure' : 'same', (d.diffs.length ? `${d.diffs.length} difference(s)` : `the same, ${page.length} place(s) written`) + left, d.diffs);
   } catch (e) {
-    if (e && e.kind === 'refused') srvNote(name, 'differs', 'the page saves it, the server refuses: ' + e.message, ['server: ' + e.message]);
-    else srvNote(name, 'none', (e && e.message) || String(e));
+    let text = (e && e.message) || String(e);
+    if (SRV_QUIET.has(name)) text = text.replace(/\d[\d,.]*/g, '#');                  // a refusal may name a figure too
+    if (e && e.kind === 'refused') srvNote(name, 'differs', 'the page saves it, the server refuses: ' + text, ['server: ' + text]);
+    else srvNote(name, 'none', text);
   }
 }
 
@@ -7901,8 +7920,15 @@ function srvPanel() {
       return `<tr><td>${esc(label)}</td><td>${kind}</td><td><select data-srv="${esc(name)}" aria-label="Check ${esc(label)}"><option value="off">Off</option><option value="compare"${srvOn(name) ? ' selected' : ''}>Compare</option></select></td>`
         + `<td>${mine.filter(x => x.kind === 'same').length}</td><td>${mine.filter(x => x.kind === 'differs').length}</td>`
         + `<td style="text-align:left;white-space:normal">${last ? `<b>${say[last.kind] || ''}</b> ${esc(last.text)}${(last.first || []).map(d => '<br>' + esc(d)).join('')}` : '<span class="muted">Not compared yet</span>'}</td><td style="white-space:nowrap">${last ? esc(when(last.at)) : ''}</td></tr>`;
-    }).join('') + '</tbody></table>';
+    }).join('') + '</tbody></table>'
+    + (srvIsTest() ? `<p><button type="button" class="ghost" id="srvCopy">Copy the results</button> <button type="button" class="ghost" id="srvWhere">${srvBase() === SRV_ADDRESS.pc ? 'Use the test server' : 'Use the server on this PC'}</button></p>` : '');
   $('audBody').querySelectorAll('[data-srv]').forEach(s => { s.onchange = () => { try { localStorage.setItem('srv:' + s.getAttribute('data-srv'), s.value); } catch (e) { /* no storage */ } srvPanel(); }; });
+  if ($('srvCopy')) $('srvCopy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify(srvLog())); $('srvCopy').textContent = 'Copied'; } catch (e) { $('srvCopy').textContent = 'Could not copy'; } };
+  /* between the two known addresses only (srvBase); everything is asked again, from the other server */
+  if ($('srvWhere')) $('srvWhere').onclick = () => {
+    try { if (srvBase() === SRV_ADDRESS.pc) localStorage.removeItem('erpBackend'); else localStorage.setItem('erpBackend', SRV_ADDRESS.pc); } catch (e) { /* no storage */ }
+    SRV.asked = {}; SRV.down = 0; SRV.downTill = 0; srvPanel();
+  };
   $('audMsg').className = 'muted';
   $('audMsg').textContent = !srvIsTest() ? 'This check runs on the Test page only. On the live ERP it is off and cannot be switched on.' : 'The R-one server\'s answers beside this page\'s own, as seen in this browser (the last ' + SRV_KEEP + '). The page always uses its own. Server: ' + srvBase();
 }
@@ -23753,11 +23779,12 @@ function bdStockLines(entry) {
 }
 /** '' = go on and save, else the sentence to show. */
 async function bdTry(entry) {
-  const q = BD_ASK.get(entry), t = /^(\d{2})\/(\d{2})\/(\d{4}), (\d{2}:\d{2})/.exec(entry.issueDate) || [];
+  const q = BD_ASK.get(entry), t = /^(\d{2})\/(\d{2})\/(\d{4}), (\d{2}:\d{2})/.exec(entry.issueDate) || [], shut = jwWindow('bwMsg', 'odMsg');   // the Order Console issues from a window
   BD_ASK.delete(entry);
   await srvTry(q.name, () => Object.assign({ id: entry.id, empType: entry.empType, empName: entry.empName, sku: entry.sku, orderNo: entry.orderNo, pieces: entry.issuePieces, date: `${t[3]}-${t[2]}-${t[1]}`, time: t[4],
     remarks: entry.remarks, zipsIssued: entry.zipsIssued, ruffleMetres: entry.ruffleMetres, ruffleFabricUsed: entry.ruffleFabricUsed }, q.body),
     () => { const rec = entry.custOrder ? bdCustomRec(entry) : null; return Object.assign({ ['pt_baseData/' + entry.id]: entry }, bdStockLines(entry), rec ? { ['pt_customSkus/' + entry.sku]: rec } : {}); }, { ignore: ['addedAt'] });
+  const gone = shut(); if (gone) return gone;
   const full = entry.orderNo ? bdGuard(entry.orderNo, entry.sku, entry.issuePieces, undefined, !!entry.extraReason) : '';
   return full ? 'Not saved — ' + full : '';
 }
@@ -23895,7 +23922,7 @@ This would be a SECOND, identical issue — and a second payment. OK saves it an
     custom ? { custOrder, articleType: at, subtype: sub, color: col, size: sz, bigOk: true, sku: $('bwSku').dataset.typed ? entry.sku : undefined } : {}) });
   try {
     const why = await bdWrite(entry);
-    if (why) { waPreClose(waWin); bdFormMsg(why, true); $('bwSave').disabled = false; return; }
+    if (why) { if (why !== BD_WAIT) waPreClose(waWin); bdFormMsg(why, true); $('bwSave').disabled = false; return; }
     frmRemember('jobWorkIssue', $('bwBox'));
     const waNote = await waAfterIssue(waWin, entry);
     // A zip SKU spends zippers. Posting it here keeps the accessory ledger honest without a second step.
@@ -24223,7 +24250,9 @@ function bdRecvAsk(was, next) {
   return Object.assign({ id: String(next.id), op: 'both', pieces: add }, rej !== ptNum(was.rejectionPieces) ? { rejected: rej, rejWhy: line.why || '', rejNote: line.note || '' } : {}, id,
     t ? { date: `${t[3]}-${t[2]}-${t[1]}`, time: t[4] } : {});
 }
-async function bdSaveRow(next) {
+/** `from`: the row `next` was worked out from. Only the server check looks at it: after a clash the box stays open on the old row, and a second
+ *  Save would write its old total over the other receipt. */
+async function bdSaveRow(next, from) {
   if (typeof srvOn === 'function' && JW_ASKING.has(next.id)) throw new Error(JW_WAIT);   // the server is being asked about this very entry (job-work-corrections.js)
   const clean = Object.assign({}, next); delete clean._key;
   /* THE ROW IS READ AGAIN JUST BEFORE IT IS WRITTEN. If somebody else's save changed its pieces since this screen
@@ -24246,7 +24275,7 @@ async function bdSaveRow(next) {
   const real = !!(now && typeof now === 'object' && Object.keys(now).length);
   if (was && real && BD_COUNTED.some(k => String(now[k] == null ? '' : now[k]) !== String(was[k] == null ? '' : was[k]))) takeTheirs(now);
   if (typeof srvOn === 'function' && srvOn('receive-job-work') && was && real) {
-    const no = await jwTry('receive-job-work', next.id, null, () => bdRecvAsk(was, next), () => ({ [path]: clean }), {});
+    const no = await jwTry('receive-job-work', next.id, null, () => bdRecvAsk(was, next), () => ({ [path]: clean }), { from });
     if (no) throw new Error(no);
     /* The answer can take 5 seconds. A guarded row is compared at the write itself; any other is looked at once more. */
     if (!guarded) {
@@ -24416,18 +24445,19 @@ function jwBulkPlan() {
 }
 async function jwBulkReceive() {
   const plan = jwBulkPlan();
-  let done = 0; const bad = [];
+  let done = 0, shut = ''; const bad = [];
   SP_QUIET = true;
   try {
     for (const r of plan.open) {
       const a = bdApplyRecv(r, String(ptNum(r.pendingPieces)));
       if (a.err) { bad.push(r.sku + ': ' + a.err); continue; }
-      try { await bdSaveRow(a.row); done++; } catch (e) { bad.push(r.sku + ': ' + (e.message || e)); }
+      try { await bdSaveRow(a.row, r); done++; }
+      catch (e) { bad.push(r.sku + ': ' + (e.message || e)); if (typeof srvOn === 'function' && e.message === JW_SHUT) { shut = JW_SHUT; break; } }   // closed during the server check: the rest is not saved either
     }
   } finally { SP_QUIET = false; }
   JW_PICK.clear();
   renderPbase();
-  return { done, bad };
+  return { done, bad, shut };
 }
 function jwBulk(kind) {
   if (kind === 'clear') { JW_PICK.clear(); renderPbase(); return; }
@@ -24449,7 +24479,7 @@ function jwBulk(kind) {
       const res = await jwBulkReceive();
       $('pbMsg').className = res.bad.length ? 'err' : 'muted';
       $('pbMsg').textContent = `Received on ${nf(res.done)} row(s).` + (res.bad.length ? ' Not done: ' + res.bad.slice(0, 3).join(' · ') : '');
-      return '';
+      return res.shut;   // '' unless this window was closed during the server check: another one may be open by now, and stays open
     },
   });
 }
@@ -24526,7 +24556,7 @@ function jwRecvOpen(id) {
       /* Only pieces coming back tell the karigar anything — a changed reject count alone does not open WhatsApp. */
       const told = addRecv ? waReceiptRow(next, addRecv) : null;
       const waWin = told ? waPreOpen(told, 'receive') : null;
-      try { await bdSaveRow(next); } catch (e) { waPreClose(waWin); return 'Not saved: ' + (e.message || e); }
+      try { await bdSaveRow(next, row); } catch (e) { if (!jwIsWait(e)) waPreClose(waWin); return 'Not saved: ' + (e.message || e); }
       const waNote = told ? await waAfterSave(waWin, told, 'receive') : '';
       $('pbMsg').className = 'muted';
       $('pbMsg').textContent = (next.frozen ? `${obUC(row.sku)} · ${row.empName}: complete, nothing pending.`
@@ -24561,7 +24591,7 @@ $('pbTable').addEventListener('change', async e => {
   }
   el.disabled = true;
   try {
-    await bdSaveRow(res.row);
+    await bdSaveRow(res.row, row);
     $('pbMsg').className = 'muted';
     $('pbMsg').textContent = res.row.frozen
       ? `${obUC(row.sku)} · ${row.empName}: complete, nothing pending.`
@@ -24793,7 +24823,18 @@ function jwCorrDiff(r, change) {
  * entry starts from here, and when the entry, its request or QC's pieces changed in that time (a receipt, a Refresh), nothing is saved. */
 const JW_ASKING = new Set();   // ids of the entries being asked about
 const JW_WAIT = 'This entry is still being saved. Try again in a few seconds.';
-const JW_MOVED = 'the entry changed, or the list was read again, in the meantime. Look at it again and save once more.';
+/** A second press told to wait: the WhatsApp window is the first press's (one window by name), so it is not closed. Never true with the check off. */
+const jwIsWait = e => !!e && e.message === JW_WAIT;
+const JW_MOVED = 'the entry changed in the meantime. Close this window, open the entry again and do it once more.';
+const JW_SHUT = 'The window was closed while the entry was being saved, so nothing was saved. Open it and do it once more if it is still needed.';
+/** The windows open before the wait (a dialog, the Edit box). The answer, asked after it: '' while they are still the ones open, else why nothing
+ *  is saved, also said on the screens behind (at): going on would save what was cancelled, or close the next entry's window. */
+function jwWindow(...at) {
+  const now = () => [typeof PTD === 'undefined' ? null : PTD, typeof BD_M === 'undefined' ? null : BD_M], was = now();
+  return () => { const is = now(); if (was.every((w, i) => !w || w === is[i])) return '';
+    at.map(id => $(id)).filter(Boolean).forEach(m => { m.className = 'err'; m.textContent = JW_SHUT; });
+    return JW_SHUT; };
+}
 /** Newly rejected pieces are logged under an id made here: the server is given it, or the two could never agree. */
 const jwRejId = (r, next) => { const id = Object.keys(next.rejections || {}).find(k => !(r.rejections || {})[k]); return id ? { rejId: id } : {}; };
 /** A receiving date stamped by this very save carries the minute, which can turn between the page and the server. */
@@ -24806,12 +24847,15 @@ async function jwStock(rowId) {
     return Object.fromEntries(at.filter((p, i) => had[i] !== null && had[i] !== undefined).map(p => [p, null]));
   } catch (e) { return null; }
 }
-/** '' = go on and save, else why not. reqId: the request being answered, '' when one is being asked, null when there is none. o.stock: the entry's stock lines go too. */
+/** '' = go on and save, else why not. reqId: the request being answered, '' when one is being asked, null when there is none. o.stock: the entry's stock lines go too.
+ *  o.from: the entry as the window was opened on it: when the list holds another by now, a second press must not write the old one back.
+ *  o.room: the page's own order check, asked once more after the wait, '' = fine. */
 async function jwTry(name, rowId, reqId, body, updates, o) {
   if (JW_ASKING.has(rowId)) return JW_WAIT;   // pressed twice while a new SKU was still looked up
   const rt = typeof baseRoutePath === 'function' ? baseRoutePath('pt_baseData/' + rowId) : null, day = rt ? rt.day : '';   // a completed entry lives under its day
   const held = () => JSON.parse(JSON.stringify([(PT.base || []).find(x => x && x.id === rowId) || null, reqId === null ? null : (reqId ? (JWC.rows || {})[reqId] : jwCorrOfRow(rowId)) || null, qcTookOf(rowId)]));
-  const was = held();
+  const was = held(), shut = jwWindow('pbMsg', 'odMsg');
+  if (o.from && !ptSame(o.from, was[0])) return JW_MOVED;
   JW_ASKING.add(rowId);
   try {
     const stock = o.stock ? await jwStock(rowId) : {};
@@ -24820,10 +24864,11 @@ async function jwTry(name, rowId, reqId, body, updates, o) {
       { ids: o.ids, ignore: ['editedAt', 'answeredAt', 'closedAt', 'rk'].concat(o.ignore || [], day ? [day] : []) });
     else srvNote(name, 'none', 'The stock lines of the entry could not be read.');
   } finally { JW_ASKING.delete(rowId); }
-  return ptSame(was, held()) ? '' : JW_MOVED;
+  return shut() || (ptSame(was, held()) ? (o.room ? o.room() : '') : JW_MOVED);
 }
 
-async function jwCorrAsk(rowId, change, why, kind) {
+/** `from`: the entry as the form was opened on it (only the server check looks at it). */
+async function jwCorrAsk(rowId, change, why, kind, from) {
   if (!(ME.tabs || []).includes('pbase')) return 'This screen is not open to your account.';
   const r = (PT.base || []).find(x => x && x.id === rowId);
   if (!r) return 'That entry is gone — press Refresh.';
@@ -24850,7 +24895,7 @@ async function jwCorrAsk(rowId, change, why, kind) {
   delete rec.snapshot._key;
   if (typeof srvOn === 'function' && srvOn('job-work-correction')) {
     const no = await jwTry('job-work-correction', rowId, '', () => ({ op: 'ask', rowId, change: del ? {} : change, why: String(why), kind: del ? 'delete' : '', lineHold: lineHoldOn() }),
-      () => ({ ['pt_jwCorrReqs/' + id]: rec }), { ids: /^pt_jwCorrReqs\/jwc_[^/]+$/, ignore: ['/id'] });
+      () => ({ ['pt_jwCorrReqs/' + id]: rec }), { ids: /^pt_jwCorrReqs\/jwc_[^/]+$/, ignore: ['/id'], from });
     if (no) return 'Not saved: ' + no;
   }
   try { await ptPut('pt_jwCorrReqs/' + id, rec); }
@@ -24912,7 +24957,8 @@ async function jwCorrApprove(id) {
   const done = Object.assign({}, q, { status: 'approved', answeredBy: ME.email, answeredAt: now });
   if (typeof srvOn === 'function' && srvOn('job-work-correction')) {
     const no = await jwTry('job-work-correction', r.id, id, () => Object.assign({ op: 'approve', id, lineHold: lineHoldOn() }, jwRejId(r, next)),
-      () => ({ ['pt_baseData/' + r.id]: next, ['pt_jwCorrReqs/' + id]: done }), { ignore: jwStamped(r, next) });
+      () => ({ ['pt_baseData/' + r.id]: next, ['pt_jwCorrReqs/' + id]: done }),
+      { ignore: jwStamped(r, next), room: () => jwCorrPlan(r, q.change, q.by).err || '' });   // another request on the same order may have been approved meanwhile
     if (no) return 'Not saved: ' + no;
   }
   try { await ptPatch({ ['pt_baseData/' + r.id]: next, ['pt_jwCorrReqs/' + id]: done }); }
@@ -25025,7 +25071,7 @@ function jwCorrAskOpen(rowId) {
     saveLabel: 'Send for approval',
     onSave: async v => {
       const change = { rejWhy: v.rejWhy, rejNote: v.rejNote }; JWC_FIELDS.forEach(([k]) => { if (v[k] !== undefined) change[k] = v[k]; });
-      const err = await jwCorrAsk(rowId, change, v.why, v.act === 'delete' ? 'delete' : '');
+      const err = await jwCorrAsk(rowId, change, v.why, v.act === 'delete' ? 'delete' : '', r);
       if (!err) { renderPbase(); $('pbMsg').className = 'muted'; $('pbMsg').textContent = 'Sent for approval. The entry changes once it is approved.'; }
       return err;
     },
@@ -25073,7 +25119,7 @@ async function jwCorrListOpen() {
     const tot = mine.reduce((s, q) => { const live = (PT.base || []).find(x => x && x.id === q.rowId); const m = live && L ? jwCorrMoney(q, live, L) : null; return s + (m ? m.amount : 0); }, 0);
     if (!confirm(`Close ${nf(mine.length)} request(s)?\n\nNo entry is changed. Pay difference on the next bills: ${tot < 0 ? 'debit' : 'credit'} ${rs(Math.abs(tot))}.`)) return;
     let bad = [];
-    for (const q of mine) { const err = await jwCorrClose(q.id); if (err) bad.push(q.empName + ' ' + q.sku + ': ' + err); }
+    for (const q of mine) { const err = await jwCorrClose(q.id); if (err) bad.push(q.empName + ' ' + q.sku + ': ' + err); if (err.endsWith(JW_SHUT)) break; }
     if (bad.length) return ptDlgMsg(bad.join(' · '), true);
     ptDlgClose(); renderPbase(); jwCorrListOpen();
   };
@@ -25199,7 +25245,9 @@ $('bdmSave').onclick = async () => {
     if (typeof srvOn === 'function' && srvOn('edit-job-work')) {
       const change = Object.assign({ empName: name, empType: type, issuePieces: issued, receivedPieces: recv, rejectionPieces: rej, remarks: next.remarks, rejWhy: reason.why, rejNote: reason.note },
         admin ? { sku, issueDate: $('bdmIssueDate').value, receivingDate: $('bdmRecvDate').value } : {});   // read now: the window may show another entry before the server is asked
-      const no = await jwTry('edit-job-work', r.id, null, () => Object.assign({ id: String(r.id), change }, jwRejId(r, next)), () => ({ ['pt_baseData/' + next.id]: next }), { ignore: jwStamped(r, next) });
+      const no = await jwTry('edit-job-work', r.id, null, () => Object.assign({ id: String(r.id), change }, jwRejId(r, next)), () => ({ ['pt_baseData/' + next.id]: next }),
+        { ignore: jwStamped(r, next), from: r, room: () => (r.orderNo && issued !== ptNum(r.issuePieces) ? bdGuard(r.orderNo, sku, issued, r.id) : '') });
+      if (no === JW_SHUT) { $('bdmSave').disabled = false; return; }   // said on the screen: the box may show another entry by now
       if (no) throw new Error(no);
     }
     await ptPut('pt_baseData/' + next.id, next);
@@ -25347,7 +25395,8 @@ $('bdmDelete').onclick = async () => {
   bdModalMsg('Deleting…');
   try {
     if (typeof srvOn === 'function' && srvOn('delete-job-work')) {
-      const no = await jwTry('delete-job-work', r.id, null, () => ({ id: String(r.id) }), () => ({ ['pt_baseData/' + r.id]: null }), { stock: true });
+      const no = await jwTry('delete-job-work', r.id, null, () => ({ id: String(r.id) }), () => ({ ['pt_baseData/' + r.id]: null }), { stock: true, from: r });
+      if (no === JW_SHUT) { $('bdmDelete').disabled = false; return; }
       if (no) throw new Error(no);
     }
     await ptDelete('pt_baseData/' + r.id);
@@ -25736,6 +25785,8 @@ function ptOpenDialog(cfg) {
   $('ptDlgSave').classList.toggle('hide', !cfg.onSave);
   $('ptDlgSave').textContent = cfg.saveLabel || 'Save';
   $('ptDlgSave').disabled = false;          // a screen that disabled it (the bucket, nothing ticked) must not leave it so
+  // nor a save of an earlier dialog that is still running (Test page only, see ptDlgStill)
+  if (typeof srvIsTest === 'function' && srvIsTest()) { $('ptDlgAlt').disabled = false; $('ptDlgDelete').disabled = false; }
   /* Some screens have two ways forward, not one — save a draft or place it, approve it or send it
    * back. The second button behaves exactly like Save: a returned string refuses and is shown. */
   $('ptDlgAlt').classList.toggle('hide', !cfg.alt);
@@ -25783,35 +25834,52 @@ $('ptDlgClose').onclick = ptDlgCancel;
 $('ptDlgCancel').onclick = ptDlgCancel;
 $('ptDlg').addEventListener('click', e => { if (e.target === $('ptDlg')) ptDlgCancel(); });
 
+/* A SAVE ENDS IN THE DIALOG IT BEGAN IN (25 Dec). When that one was closed and another opened meanwhile, the end of the save must not close
+ * the new one or write into it: a refusal is then said at the bottom of the screen instead. True = the dialog is still the same.
+ * ON THE TEST PAGE ONLY until the owner decides: the live page goes on exactly as before. */
+function ptDlgStill(dlg, err) {
+  if (PTD === dlg || typeof srvIsTest !== 'function' || !srvIsTest()) return true;
+  if (err && typeof toast === 'function') toast(err);
+  return false;
+}
 $('ptDlgSave').onclick = async () => {
   if (!PTD) return;
+  const dlg = PTD;
   $('ptDlgSave').disabled = true;
   ptDlgMsg('Saving…');
   try {
-    const err = await PTD.onSave(ptDlgValues());
+    const err = await dlg.onSave(ptDlgValues());
+    if (!ptDlgStill(dlg, err)) return;
     if (err) ptDlgMsg(err, true);
     else { if (PTD.memory) frmRemember(PTD.memory, $('ptDlgBody')); ptDlgClose(); }
   } catch (e) {
-    ptDlgMsg('Not saved: ' + (e.message || e), true);
+    const said = 'Not saved: ' + (e.message || e);
+    if (!ptDlgStill(dlg, said)) return;
+    ptDlgMsg(said, true);
   }
   $('ptDlgSave').disabled = false;
 };
 
 $('ptDlgAlt').onclick = async () => {
   if (!PTD || !PTD.alt) return;
+  const dlg = PTD;
   $('ptDlgAlt').disabled = true; $('ptDlgSave').disabled = true;
   ptDlgMsg('Working…');
   try {
-    const err = await PTD.alt.run(ptDlgValues());
+    const err = await dlg.alt.run(ptDlgValues());
+    if (!ptDlgStill(dlg, err)) return;
     if (err) ptDlgMsg(err, true); else ptDlgClose();
   } catch (e) {
-    ptDlgMsg('Not done: ' + (e.message || e), true);
+    const said = 'Not done: ' + (e.message || e);
+    if (!ptDlgStill(dlg, said)) return;
+    ptDlgMsg(said, true);
   }
   $('ptDlgAlt').disabled = false; $('ptDlgSave').disabled = false;
 };
 
 $('ptDlgDelete').onclick = async () => {
   if (!PTD || !PTD.onDelete || !(ME.admin || PTD.deleteAllowed)) return;
+  const dlg = PTD;
   /* The confirmation says what is going, not "are you sure?" — every count built on this row moves
    * with it, payroll included. */
   if (!confirm(`Delete this entry?\n\n${PTD.deleteWhat || ''}\n\nThis cannot be undone, and every `
@@ -25819,10 +25887,13 @@ $('ptDlgDelete').onclick = async () => {
   $('ptDlgDelete').disabled = true;
   ptDlgMsg('Deleting…');
   try {
-    const err = await PTD.onDelete();
+    const err = await dlg.onDelete();
+    if (!ptDlgStill(dlg, err)) return;
     if (err) ptDlgMsg(err, true); else ptDlgClose();
   } catch (e) {
-    ptDlgMsg('Not deleted: ' + (e.message || e), true);
+    const said = 'Not deleted: ' + (e.message || e);
+    if (!ptDlgStill(dlg, said)) return;
+    ptDlgMsg(said, true);
   }
   $('ptDlgDelete').disabled = false;
 };
@@ -25833,9 +25904,14 @@ $('ptDlgDelete').onclick = async () => {
  * PRESS_ASKING is never set. */
 let PRESS_ASKING = false;
 const PRESS_WAIT = 'A press entry is still being saved. Try again in a few seconds.';
-async function pressTry(body, updates, o) {
+const PRESS_MOVED = 'Nothing was saved — the window was closed or the entry changed in the meantime. Open the entry again and do it once more.';
+/** Answers '' to go on, else why nothing may be saved: the window and the entry must still be as they were, and `room` (the page's own checks) too. */
+async function pressTry(r, body, updates, o, room) {
+  const dlg = PTD, held = () => JSON.parse(JSON.stringify((PTG.press || []).find(x => x && x.id === r.id) || null)), was = held();
+  if (!ptSame(r, was)) return PRESS_MOVED;
   PRESS_ASKING = true;
   try { await srvTry('press-edit', body, updates, o); } finally { PRESS_ASKING = false; }
+  return PTD !== dlg || !ptSame(was, held()) ? PRESS_MOVED : (room ? room() : '');
 }
 function pressEdit(id) {
   const r = (PTG.press || []).find(x => x.id === id);
@@ -25872,8 +25948,12 @@ function pressEdit(id) {
       delete next._key;
       if (PRESS_ASKING) return PRESS_WAIT;
       const changed = pcs !== ptNum(r.pieces) || next.remarks !== String(r.remarks || '').trim() || next.entryDate !== r.entryDate;   // else the server writes nothing
-      if (changed && typeof srvOn === 'function' && srvOn('press-edit')) await pressTry(() => ({ op: 'edit', id: String(r.id), values: { pieces: v.pieces, remarks: v.remarks, entryDate: v.entryDate } }),
-        () => ({ ['pt_pressInventory/' + r.id]: next }), { ignore: ['editedAt'] });
+      if (changed && typeof srvOn === 'function' && srvOn('press-edit')) {
+        const no = await pressTry(r, () => ({ op: 'edit', id: String(r.id), values: { pieces: v.pieces, remarks: v.remarks, entryDate: v.entryDate } }),
+          () => ({ ['pt_pressInventory/' + r.id]: next }), { ignore: ['editedAt'] },
+          () => (r.orderNo ? pressGuard(r.orderNo, r.sku, pcs, r.id) : '') || (pressMonthFrozen(date) ? `${ptMonthKey(date)} is frozen — press entries for that month are locked.` : ''));
+        if (no) return no;
+      }
       await ptPut('pt_pressInventory/' + r.id, next);
       PTG.press = (PTG.press || []).map(x => (x.id === r.id ? Object.assign({ _key: r.id }, next) : x));
       renderPpress();
@@ -25883,7 +25963,10 @@ function pressEdit(id) {
     },
     onDelete: async () => {
       if (PRESS_ASKING) return PRESS_WAIT;
-      if (typeof srvOn === 'function' && srvOn('press-edit')) await pressTry(() => ({ op: 'delete', id: String(r.id) }), () => ({ ['pt_pressInventory/' + r.id]: null }));
+      if (typeof srvOn === 'function' && srvOn('press-edit')) {
+        const no = await pressTry(r, () => ({ op: 'delete', id: String(r.id) }), () => ({ ['pt_pressInventory/' + r.id]: null }));
+        if (no) return no;
+      }
       await ptDelete('pt_pressInventory/' + r.id);
       PTG.press = (PTG.press || []).filter(x => x.id !== r.id);
       renderPpress();
@@ -25925,14 +26008,17 @@ function cutBelowIssued(orderNo, sku, exclId, pcs) {
 const cutGoodOf = (r, pcs) => Math.max(0, pcs - (r.rejected === true ? (parseInt(r.rejPieces, 10) || 0) : 0));
 /* THE SERVER CHECK OF A CUTTING EDIT OR DELETE (core/erp-server.js; the Test page only): the server is asked what it would write, just
  * before the page writes. That can take 5 seconds, so another change of the same entry waits, and when the entry or its order's room
- * changed meanwhile nothing is saved. `room`: the page's own order checks, '' = fine. Answers '' to go on, else why not. */
+ * changed meanwhile, or the window was closed, nothing is saved. `r`: the entry as the window was opened on it, so a second press does not write
+ * an old one back. `room`: the page's own order checks, '' = fine. Answers '' to go on, else why not. */
 const CUT_ASKING = new Set();
 const CUT_WAIT = 'This cutting entry is still being saved. Try again in a few seconds.';
-async function cutTry(id, body, next, room) {
-  const held = () => JSON.parse(JSON.stringify((PT.cut || []).find(x => x && x.id === id) || null)), was = held();
+const CUT_MOVED = 'Nothing was saved — the entry changed in the meantime. Close this window, open the entry again and do it once more.';
+async function cutTry(r, body, next, room) {
+  const id = r.id, held = () => JSON.parse(JSON.stringify((PT.cut || []).find(x => x && x.id === id) || null)), was = held(), shut = jwWindow('pcMsg');
+  if (!ptSame(r, was)) return CUT_MOVED;
   CUT_ASKING.add(id);
   try { await srvTry('cutting', body, () => ({ ['pt_cuttingData/' + id]: next }), { ignore: ['editedAt', 'orderSetAt'] }); } finally { CUT_ASKING.delete(id); }
-  return ptSame(was, held()) ? room() : 'Nothing was saved — the entry changed, or the list was read again, in the meantime. Look at it again and save once more.';
+  return shut() || (ptSame(was, held()) ? room() : CUT_MOVED);
 }
 function cutEdit(id) {
   const r = (PT.cut || []).find(x => x.id === id);
@@ -25993,7 +26079,7 @@ function cutEdit(id) {
       });
       delete next._key;
       if (typeof srvOn === 'function' && srvOn('cutting')) {
-        const no = await cutTry(r.id, () => ({ op: 'edit', id: String(r.id), orderNo: ord, pieces: pcs, fabric: String(v.fabricWidth), fabricUsed: v.fabricUsed, fabricWaste: v.fabricWaste,
+        const no = await cutTry(r, () => ({ op: 'edit', id: String(r.id), orderNo: ord, pieces: pcs, fabric: String(v.fabricWidth), fabricUsed: v.fabricUsed, fabricWaste: v.fabricWaste,
           fabricWasteWidth: v.fabricWasteWidth, remarks: String(v.remarks || ''), cutDate: v.cutDate ? String(v.cutDate) : '' }), next,
         () => (ord ? cutGuard(ord, r.sku, pcs, ord === r.orderNo ? r.id : undefined) : '') || cutBelowIssued(r.orderNo, r.sku, r.id, ord === r.orderNo ? cutGoodOf(r, pcs) : 0));
         if (no) return no;
@@ -26010,7 +26096,7 @@ function cutEdit(id) {
       if (below) return 'Not deleted — ' + below;
       if (typeof srvOn === 'function' && CUT_ASKING.has(r.id)) return CUT_WAIT;
       if (typeof srvOn === 'function' && srvOn('cutting')) {
-        const no = await cutTry(r.id, () => ({ op: 'delete', id: String(r.id) }), null, () => cutBelowIssued(r.orderNo, r.sku, r.id, 0));
+        const no = await cutTry(r, () => ({ op: 'delete', id: String(r.id) }), null, () => cutBelowIssued(r.orderNo, r.sku, r.id, 0));
         if (no) return 'Not deleted — ' + no;
       }
       await ptDelete('pt_cuttingData/' + r.id);
@@ -29790,6 +29876,7 @@ const spIsVendor = () => !!(!ME.admin && VP && VP.code && !VP.viewAs);
  * is not saved by a second press, and a line that somebody else changed meanwhile is not written over. With the check off nothing here runs:
  * SP_ASKING stays empty and every save goes out as it always did. */
 const SP_ASKING = new Set(), SP_WAIT = 'This line is still being saved. Try again in a few seconds.';
+const SP_WAIT_VPO = 'Another line of this printer is still being saved. Try again in a few seconds.';
 const SP_MOVED = 'This line was changed in the meantime. Nothing was saved. Look at it again and repeat it.';
 /* A sheet of 300 lines saves them one by one: the first 30 in a minute are compared, the rest are saved without asking. */
 const SP_ASK_MAX = 30, SP_ASKED = { at: [], told: 0 };
@@ -30021,23 +30108,30 @@ async function spAssign(orderNo, sku, code, opts) {
   }
   const rec = Object.assign({}, was, { orderNo: obUC(orderNo), sku: obUC(sku), printer: want,
     assignedAt: want ? new Date().toISOString() : '', assignedBy: want ? ME.email : '' });
-  if (typeof srvOn === 'function' && srvOn('shopify-production')) {
-    const no = await spAsk([key], { op: 'assign', printer: want, lines: [{ orderNo: rec.orderNo, sku: rec.sku }] },
-      () => spAssignWrites(orderNo, sku, String(was.printer || '').trim(), want, rec));
-    if (no) return no;
-  }
-  try { await ptPut('pt_shopProd/' + key, rec); }
-  catch (e) { return 'Not saved: ' + (e.message || e); }
-  PTG.shopProd = PTG.shopProd || {};
-  PTG.shopProd[key] = rec;
-
-  /* AND THE PRINTER HAS TO BE ABLE TO SEE IT. The tag above only says who may type a figure here;
-   * the line itself goes on their own order, which is the one thing their sign-in can read. A
-   * printer taken off the line loses it from their portal at the same moment. */
   const wasCode = String(was.printer || '').trim();
+  /* Many lines share one printer's order, and spMirror reads it and writes it whole. Two lines waiting for the server together would save at
+   * the same moment and one would be lost, so while the check is on each printer's order is held until this save is through. */
+  const checked = typeof srvOn === 'function' && srvOn('shopify-production'), hold = checked ? [...new Set([wasCode, want])].filter(Boolean).map(c => 'vpo:' + c) : [];
+  if (hold.some(k => SP_ASKING.has(k))) return SP_WAIT_VPO;
+  hold.forEach(k => SP_ASKING.add(k));
   let msg = '';
-  if (wasCode && wasCode !== want) msg = await spMirror(orderNo, sku, wasCode, false) || msg;
-  if (want) msg = await spMirror(orderNo, sku, want, true) || msg;
+  try {
+    if (checked) {
+      const no = await spAsk([key], { op: 'assign', printer: want, lines: [{ orderNo: rec.orderNo, sku: rec.sku }] },
+        () => spAssignWrites(orderNo, sku, wasCode, want, rec));
+      if (no) return no;
+    }
+    try { await ptPut('pt_shopProd/' + key, rec); }
+    catch (e) { return 'Not saved: ' + (e.message || e); }
+    PTG.shopProd = PTG.shopProd || {};
+    PTG.shopProd[key] = rec;
+
+    /* AND THE PRINTER HAS TO BE ABLE TO SEE IT. The tag above only says who may type a figure here;
+     * the line itself goes on their own order, which is the one thing their sign-in can read. A
+     * printer taken off the line loses it from their portal at the same moment. */
+    if (wasCode && wasCode !== want) msg = await spMirror(orderNo, sku, wasCode, false) || msg;
+    if (want) msg = await spMirror(orderNo, sku, want, true) || msg;
+  } finally { hold.forEach(k => SP_ASKING.delete(k)); }
 
   ORD_IX = {};
   if (!(opts && opts.noRender)) renderOrd();
@@ -30578,16 +30672,21 @@ const ordQtyUnseenAll = () => {
 };
 
 /* What would the server write? Compared and logged only (core/erp-server.js), the page's save goes on as before. It can take 5 s, so a second
- * press waits, and an order that changed on the screen meanwhile is not written over. Returns why nothing may be saved, or ''. Never called with
- * the check off (the live ERP). Used by the approvals here and by the sheet of changes (orders/quantity-sheet.js). */
+ * press waits, and an order that changed on the screen meanwhile is not written over. `basis`: what else the save was worked out from (the plan,
+ * the printers' papers), worked out once more after the wait. The window must still be the one Save was pressed in: the dialog closes whichever
+ * is open. Returns why nothing may be saved, or ''. Never called with the check off (the live ERP). Used by the approvals here and by the sheet
+ * of changes (orders/quantity-sheet.js). */
 let QTY_ASKING = false;
-async function ordQtyTry(body, patch, orders, opt) {
+async function ordQtyTry(body, patch, orders, opt, basis) {
   if (QTY_ASKING) return 'Another quantity change is still being saved. Try again in a few seconds.';
-  const held = () => JSON.stringify(orders.map(id => (SOX.rows || []).find(x => x && x._id === id) || null)), was = held();
+  const held = () => JSON.stringify([orders.map(id => (SOX.rows || []).find(x => x && x._id === id) || null), basis ? basis() : null]), was = held(), shut = ordQtyWindow();
   QTY_ASKING = true;
   try { await srvTry('quantity-changes', body, () => patch, opt); } finally { QTY_ASKING = false; }
-  return held() === was ? '' : 'Nothing was saved: the order was changed in the meantime. Look at it again and try once more.';
+  return shut() || (held() === was ? '' : 'Nothing was saved: the order, the work on it or the printers\' papers changed in the meantime. Look at it again and try once more.');
 }
+const ordQtyWindow = () => (typeof jwWindow === 'function' ? jwWindow('odMsg', 'sxMsg') : () => '');
+/** What a plan writes, worked out from what is true now, to compare. How much was made is left out: only what it does to the plan counts. */
+const ordQtyPlanNow = (id, sku, to, logId) => { const { done, ...p } = soQtyPlan((SOX.rows || []).find(x => x && x._id === id), sku, to, logId); return p; };
 
 /** Who answers a quantity change: the people doing the work, and the admins. */
 const ordQtyCanApprove = () => !spIsVendor() && !!(ME.admin || (ME.tabs || []).includes('ord'));
@@ -30629,17 +30728,20 @@ async function ordQtyApprove(orderNo, logId) {
   if (plan.book != null) patch['pt_orderBook/' + soBookId(o._id, a.sku) + '/qty'] = plan.to;
   /* GOING DOWN: THE PRINTERS' PAPERS FOLLOW (orders/quantity-trim-papers.js) — in the same write. A failure to read them never stops the change. */
   let trimmed = false;
+  const papers = at => ordQtyTrimPatch({ orderNo: o._id, sku: obUC(a.sku), to: plan.to, ppc: FLOW.ppc, po: FLOW.po, vo: VO.rows, chIndex: typeof flowChIndex === 'function' ? flowChIndex() : {}, by: ME.email, now: at });
   if (plan.to < plan.from && typeof ordQtyTrimPatch === 'function') {
     try {
       if (typeof flowLoad === 'function') await flowLoad();
       if (typeof ensureVo === 'function' && VO.rows == null) await ensureVo();
-      const t = ordQtyTrimPatch({ orderNo: o._id, sku: obUC(a.sku), to: plan.to, ppc: FLOW.ppc, po: FLOW.po, vo: VO.rows, chIndex: typeof flowChIndex === 'function' ? flowChIndex() : {}, by: ME.email });
+      const t = papers();
       Object.assign(patch, t.patch); trimmed = Object.keys(t.patch).length > 0;
       if (t.said.length) console.info('[quantity change] ' + o._id + ' ' + a.sku + ': ' + t.said.join(' · '));
     } catch (e) { console.warn('[quantity change] the printers\' papers could not be trimmed:', e); }
   }
   if (typeof srvOn === 'function' && srvOn('quantity-changes')) {
-    const err = await ordQtyTry(() => ({ op: 'approve', orderNo: o._id, logId }), patch, [o._id], { ignore: ['decidedAt', 'editedAt'] });
+    /* the papers with one fixed time, so only a figure can differ; papers that cannot be read stop nothing, as above */
+    const basis = () => { let t = null; if (plan.to < plan.from) try { t = papers('then').patch; } catch (e) { /* as above */ } return [ordQtyPlanNow(o._id, a.sku, a.to, logId), t]; };
+    const err = await ordQtyTry(() => ({ op: 'approve', orderNo: o._id, logId }), patch, [o._id], { ignore: ['decidedAt', 'editedAt', 'answerKey'] }, basis);
     if (err) return err;
   }
   try { await ptPatch(patch); }
@@ -30679,7 +30781,7 @@ async function ordQtyReject(orderNo, logId, why) {
   const patch = { [base + 'stage']: 'rejected', [base + 'decidedBy']: ME.email,
     [base + 'decidedAt']: now, [base + 'decidedWhy']: note };
   if (typeof srvOn === 'function' && srvOn('quantity-changes')) {
-    const err = await ordQtyTry(() => ({ op: 'reject', orderNo: o._id, logId, why: note }), patch, [o._id], { ignore: ['decidedAt'] });
+    const err = await ordQtyTry(() => ({ op: 'reject', orderNo: o._id, logId, why: note }), patch, [o._id], { ignore: ['decidedAt', 'answerKey'] });
     if (err) return err;
   }
   try { await ptPatch(patch); }
@@ -30698,7 +30800,10 @@ async function ordQtyAnswerRun(ids, reject, why) {
   if (!list.length) return 'Tick the ones you are answering first.';
   const bad = [];
   let done = 0;
+  /* the server check (Test page) makes each one wait: once the window is closed or another is open, the rest are not answered either */
+  const shut = typeof srvOn === 'function' && srvOn('quantity-changes') ? ordQtyWindow() : () => '';
   for (const x of list) {
+    if (shut()) break;
     const err = reject ? await ordQtyReject(x.orderNo, x.logId, why) : await ordQtyApprove(x.orderNo, x.logId);
     if (err) bad.push(x.orderNo + ': ' + err); else done++;
   }
@@ -32069,7 +32174,7 @@ async function spIssueReal(orderNo, sku, type, name, pcs, date, remarks, extraRe
   const entry = Object.assign({ id: lineHoldDraftId(BD_DRAFTS, 'bd_', fields) }, fields);
   /* the server check (bdTry in production/job-work-entry.js); an identical issue is not asked about here, so again: true */
   if (typeof srvOn === 'function' && srvOn('issue-job-work')) BD_ASK.set(entry, { name: 'issue-job-work', body: { src: 'SHP', extraReason: extra, remarks: String(remarks || '').trim(), again: true } });
-  try { const why = await bdWrite(entry); if (why) { waPreClose(waWin); return why; } }
+  try { const why = await bdWrite(entry); if (why) { if (why !== BD_WAIT) waPreClose(waWin); return why; } }   // told to wait: the window is the first press's
   catch (e) { waPreClose(waWin); return 'Not saved: ' + (e.message || e); }
   if (!SP_QUIET) SP_WA_NOTE = await waAfterIssue(waWin, entry);
   /* WHAT GOES WITH THE PIECES, as the form does it: the zippers, and a ruffle's fabric. Both are keyed
@@ -32122,7 +32227,7 @@ async function spReceiveReal(orderNo, sku, pcs, date, fromName) {
     /* Only a row closing for the FIRST time takes the day that was picked; one that already carries
      * a receiving date keeps it, admin's override apart. */
     if (res.row.frozen && !row.receivingDate) res.row.receivingDate = ptStampDate(d);
-    try { await bdSaveRow(res.row); } catch (e) { waPreClose(waWin); return 'Not saved: ' + (e.message || e); }
+    try { await bdSaveRow(res.row, row); } catch (e) { if (!jwIsWait(e)) waPreClose(waWin); return 'Not saved: ' + (e.message || e); }
     if (waOne && row.id === waOne.id) SP_WA_NOTE = await waAfterSave(waWin, waReceiptRow(res.row, take, ptStampDate(d)), 'receive');
     left -= take;
   }
@@ -32222,17 +32327,18 @@ const ordCloseLineIx = () => { const m = new Map(); ordLines().forEach(l => m.se
 const ordHandedOf = l => l.handedAt ? l.qty : Math.min(l.qty, Number(((typeof spOf === 'function' ? spOf(l.orderNo, l.sku) : null) || {}).handedQty) || 0);
 
 /* What would the server write? Compared and logged only (core/erp-server.js), the page's save goes on as before. It can take 5 s, so while
- * it is asked a second press waits, and if one of these lines changed meanwhile nothing is saved: the log would be written over. With the
- * check off (the live ERP) ORD_CLOSE_ASKING is never set. */
+ * it is asked a second press waits, and if one of these lines changed meanwhile nothing is saved: the log would be written over. Nor when the
+ * window Save was pressed in is no longer the one open: the dialog would close the other one. With the check off (the live ERP) ORD_CLOSE_ASKING
+ * is never set. */
 let ORD_CLOSE_ASKING = false;
 const ORD_CLOSE_WAIT = 'Closing lines is still being saved. Try again in a few seconds.';
 async function ordCloseTry(body, patch, lines) {
   const held = () => JSON.stringify(lines.map(l => [l, ordCloseRows(l.orderNo, l.sku).map(r => [r.id || r._key, r.shopDoneAt || '', r.shopSays || '', r.shopDoneLog || null]),
     (x => [x.handedAt || '', x.handedQty || 0])((typeof spOf === 'function' ? spOf(l.orderNo, l.sku) : null) || {})]));
-  const was = held();
+  const was = held(), shut = typeof jwWindow === 'function' ? jwWindow('odMsg') : () => '';
   ORD_CLOSE_ASKING = true;
   try { await srvTry('close-lines', body, () => patch, { ignore: ['shopDoneAt'] }); } finally { ORD_CLOSE_ASKING = false; }
-  return held() === was ? '' : 'Nothing was saved: one of these lines changed in the meantime. Look at them again and save once more.';
+  return shut() || (held() === was ? '' : 'Nothing was saved: one of these lines changed in the meantime. Look at them again and save once more.');
 }
 
 /**
@@ -33253,11 +33359,16 @@ async function spQuiltHand(orderNo, sku, on) {
   if (!spIsQuilt(line)) return 'Only a quilt goes to the quilt team.';
   const key = spKey(orderNo, sku);
   if (!spKeySafe(key)) return 'That order and SKU cannot be made into a database key.';
+  if (typeof srvOn === 'function' && SP_ASKING.has(key)) return SP_WAIT;
   const was = spOf(orderNo, sku) || {};
   if (on && was.quiltAt) return 'It is already with the quilt team.';
   if (!on && !was.quiltAt) return 'It was never handed to the quilt team.';
   const rec = Object.assign({}, was, { orderNo: obUC(orderNo), sku: obUC(sku),
     quiltAt: on ? new Date().toISOString() : '', quiltBy: on ? ME.email : '' });
+  if (typeof srvOn === 'function' && srvOn('shopify-production')) {
+    const no = await spAsk([key], { op: 'quilt', orderNo: rec.orderNo, sku: rec.sku, on: !!on }, () => ({ ['pt_shopProd/' + key]: rec }));
+    if (no) return no;
+  }
   try { await ptPut('pt_shopProd/' + key, rec); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   PTG.shopProd = PTG.shopProd || {};
@@ -38637,6 +38748,7 @@ function flowPpcOpen(orderNo, onlySku, keys) {
       const vop = await flowVoPrepare(pos.local, patch, key => patch['pt_ppc/' + key]);
       if (vop.ask && !confirm(vop.ask)) { vop.undo(); return 'Not saved — no Vendor Order was placed or changed.'; }
       if (typeof srvOn === 'function' && srvOn('ppc-plan')) {   // the server check: before the reservation mark and the first print order
+        vop.waited = true;
         const stop = await flowSrvOnce('ppc-plan', () => flowPpcTry(rows, plans, pick, patch, { locked, cover, mneed, placed: vop.placed, local: pos.local, prints: printsAt, needDir: i => flowPrintWhat(rows[i].r, plans[i]).needDir }));
         if (stop) { vop.undo(); return stop; } }
       /* Reservations made here take from the shared shelf: only if nobody else reserved since this screen read it. */
@@ -40518,12 +40630,20 @@ function flowShBack(S) {
 /** One look at the window for a whole press of Yes. '' while it is still the one Yes was pressed in; else what to say of the printers not
  *  begun yet (`left`). Asked between printers, so nothing of a printer is half done. */
 function flowShStop() {
-  if (!flowShAsking()) return () => '';
-  const now = () => (typeof PTD === 'undefined' ? null : PTD), was = now();
-  return left => { if (now() === was) return '';
+  if (!flowShAsking()) return Object.assign(() => '', { gone: () => false });
+  const now = () => (typeof PTD === 'undefined' ? null : PTD), was = now(), gone = () => now() !== was;
+  return Object.assign(left => { if (!gone()) return '';
     const say = `The window was closed while this was being saved, so nothing more was begun: no challan for ${left.map(g => g.name).join(', ')}. Open the card again if it is still needed.`;
     try { $('flMsg').className = 'err'; $('flMsg').textContent = say; } catch (e) { /* no such line on this screen */ }
-    return say; };
+    return say; }, { gone });
+}
+/** After the last printer: the card is done with, and what was made is said. '' closes the window; if that is another one by now, it and its
+ *  card are left alone and the words are shown instead. */
+function flowShEnd(S, stop, made, rest) {
+  if (!stop.gone() || FLOW_SH === S) FLOW_SH = null;
+  flowShCommit.said = made.map(m => `Challan ${m.no} to ${m.to}.`).concat(rest ? [rest] : []).join(' ');
+  if (typeof S.after === 'function') setTimeout(() => S.after(made.map(m => m.no).join(', '), rest), 0);
+  return stop.gone() ? flowShCommit.said : '';
 }
 /** Yes: printer by printer -- the changes first (an approver moves the plan; anyone else asks), then one challan for what goes.
  *  One printer failing does not stop the others; everything done and not done is said (flowShCommit.said). */
@@ -40562,11 +40682,7 @@ async function flowShCommitAll(S) {
     const pe = flowChallanPrint(r.no); if (pe) errs.push(pe);
   }
   if (!made.length && !asked.length) return errs.join(' ') || 'Nothing was saved.';
-  FLOW_SH = null;
-  const rest = asked.concat(errs).join(' ');
-  flowShCommit.said = made.map(m => `Challan ${m.no} to ${m.to}.`).concat(rest ? [rest] : []).join(' ');
-  if (typeof S.after === 'function') setTimeout(() => S.after(made.map(m => m.no).join(', '), rest), 0);
-  return '';
+  return flowShEnd(S, stop, made, asked.concat(errs).join(' '));
 }
 /** One waiting request for a line that changes printer; a line that already waits is left as it is. Returns what to say. */
 function flowShAsk(l, v, printerOnly) { return flowSrvSave('challan-printer-move', asking => flowShAskDo(l, v, printerOnly, asking)); }
@@ -41051,7 +41167,7 @@ function flowVoReviewOpen() {
       + `<tr><td colspan="2" style="${cell}"><b>Total</b></td><td class="num"><b>${nf(Math.round(g.rows.reduce((a, r) => a + flowVoQty(S, r), 0) * 10) / 10)}</b></td></tr></tbody></table></div>`).join('')
       + '<div class="muted" style="font-size:12px">The cloth leaves RFD on the shelf and shows as in transit until the printer presses "Cloth received" in their portal. Each order records what was sent.</div>',
     saveLabel: groups.length === 1 ? 'Yes, make the challan' : `Yes, make ${groups.length} challans`, onSave: flowVoCommit,
-    alt: { label: 'Go back', run: async () => { setTimeout(() => flowShelfChallanShow(S.fabric, S.after, S), 0); return ''; } },
+    alt: { label: 'Go back', run: async () => flowShBack(S) },
   });
 }
 /** The metres of one order's row shared over its lines, first line first, never more than a line asked for (the last takes any rest). */
@@ -41075,8 +41191,9 @@ async function flowVoCommit() {
   if (S.saving) return 'Saving — wait a moment.';
   S.saving = true;
   try {
-    const made = [], errs = [];
-    for (const g of flowVoByPrinter(S)) {
+    const made = [], errs = [], stop = flowShStop(), groups = flowVoByPrinter(S);
+    for (const [i, g] of groups.entries()) {
+      const gone = stop(groups.slice(i)); if (gone) { errs.push(gone); break; }
       const v = flowShVen(g.code); if (!v) { errs.push(`${g.name}: not a printer in the vendor master any more.`); continue; }
       const lines = flowVoChallanLines(S, g), orders = [...new Set(lines.map(l => l.orderNo))];
       const ch = { no: '', date: dToday(), orderNo: orders.join(', '), orders, vendor: { code: v.code, name: v.desc || v.name || v.code }, note: S.review.note, at: new Date().toISOString(),
@@ -41093,11 +41210,7 @@ async function flowVoCommit() {
       const pe = flowChallanPrint(ch.no); if (pe) errs.push(pe);
     }
     if (!made.length) return errs.join(' ') || 'Nothing was saved.';
-    FLOW_SH = null;
-    const rest = errs.join(' ');
-    flowShCommit.said = made.map(m => `Challan ${m.no} to ${m.to}.`).concat(rest ? [rest] : []).join(' ');
-    if (typeof S.after === 'function') setTimeout(() => S.after(made.map(m => m.no).join(', '), rest), 0);
-    return '';
+    return flowShEnd(S, stop, made, errs.join(' '));
   } finally { S.saving = false; }
 }
 /* the vendor-order rows' own boxes: a tick, the metres, ten more / less */
@@ -42584,7 +42697,7 @@ async function flowDueRecvDo(key, got, o) {
    * the shares above were worked out on the old figures. So the challans and what these lines still owe must be as they were. */
   const owed = () => JSON.stringify([[...per.keys()].map(no => (FLOW.ch || {})[no] || null),
     flowDueOf(key).filter(x => flowR2(+got[x.l.key] || 0) > 0).map(x => [x.l.key, x.need, x.back, x.notSent, flowDueOpenChs(x.l.key).map(y => [y.c.no, y.rem])])]);
-  const was = asking ? owed() : '', shut = asking ? flowSrvWindow() : null;   // saving after its window was closed would close whatever window is open then
+  const was = asking ? owed() : '', shut = asking && typeof PTD !== 'undefined' && PTD ? flowSrvWindow() : () => '';   // a save whose window was closed would close the one open then; the printer's view has none
   const afterAsk = async () => shut() || (owed() !== was ? 'These lines changed while this was being saved, so nothing was saved. Look at the list and do it once more if it is still needed.' : guardAll());
   if (!asking) { const g = await guardAll(); if (g) return g; }
   const patch = {}, made = [], chNew = {};   // chNew: only the challans this save changes
@@ -43410,14 +43523,18 @@ function flowVoRelease(keys, patch) {
 /**
  * Everything the Vendor Order side of a save needs: the writes, the question to ask before a printer is told, and
  * how to put VO.rows back if the answer is no or the write is refused.
+ * waited: set by a save that waits for the server check (Test page only). The list may have been read again in those seconds, and then a refused
+ * save takes only its own unsaved orders out: the older list would hide what a printer has delivered meanwhile. Without the check, as before.
  */
 async function flowVoPrepare(local, patch, planOf) {
   if (VO.rows == null && typeof ensureVo === 'function') { try { await ensureVo(); } catch (e) { /* placed fresh; a re-plan cannot find the old one */ } }
-  const before = VO.rows, vs = flowVoSync(local, flowPoNosIn(patch), patch, planOf);
+  const before = VO.rows, vs = flowVoSync(local, flowPoNosIn(patch), patch, planOf), mine = VO.rows;
+  const isNew = o => !!o && !!patch[`pt_vendorOrders/${o.vendorCode}/${o.id}`];   // placed by this save: the only ones written whole
   const live = vs.placed.filter(o => o.status !== 'Cancelled');
   const ask = vs.placed.length ? `This ${live.length ? 'places / changes' : 'cancels'} Vendor Order(s) the printer sees in the Vendor Portal now:\n`
     + vs.placed.map(o => `• ${o.orderNo} — ${o.vendorName} — ${o.status === 'Cancelled' ? 'cancelled' : voLines(o).length + ' line(s)'}`).join('\n') + '\n\nGo ahead?' : '';
-  return { said: vs.said, placed: vs.placed, ask, undo: () => { VO.rows = before; } };
+  return { said: vs.said, placed: vs.placed, ask, waited: false,
+    undo() { VO.rows = this.waited && VO.rows !== mine ? VO.rows && VO.rows.filter(o => !isNew(o)) : before; } };
 }
 /** The flow print orders a patch touches. */
 const flowPoNosIn = patch => [...new Set(Object.keys(patch).filter(k => k.startsWith('pt_flowPrintOrders/')).map(k => k.split('/')[1]))];
@@ -43443,19 +43560,19 @@ function flowPapersAsk(patch, placed, local) {
       if (hit && hit.channel) vo.channel = hit.channel;
     });
     const side = o.test ? {} : { vo }, n = patch['pt_flowPrintOrders/' + no];
-    if (!po[no]) { out.printNew.push(Object.assign({ orderNo: n.orderNo, printer: n.printer, items: n.items }, side)); return; }
+    if (!po[no]) { out.printNew.push(Object.assign({ reservedNo: no, orderNo: n.orderNo,printer: n.printer, items: n.items }, side)); return; }
     const pre = `pt_flowPrintOrders/${no}/items/`, ks = Object.keys(patch).filter(k => k.startsWith(pre));
     out.printEdit.push(Object.assign({ no, put: Object.fromEntries(ks.filter(k => patch[k]).map(k => [k.slice(pre.length), patch[k]])), remove: ks.filter(k => !patch[k]).map(k => k.slice(pre.length)) }, side));
   });
   return out;
 }
-/** How the two are laid beside each other (srvTry's options). A new print order or Vendor Order gets another number and id on the server, so it is
- *  compared by what is on it; a new print order's number also stands in the notes of its Vendor Order. A print order already there the server
- *  writes whole, the page field by field. */
+/** How the two are laid beside each other (srvTry's options). A new Vendor Order gets another number and id on the server, so it is compared by what
+ *  is on it, and so is a new print order, which holds them (its own number is the page's: reservedNo). A print order already there the server writes
+ *  whole, the page field by field. */
 function flowPapersBeside(patch) {
   const po = FLOW.po || {}, nos = flowPoNosIn(patch), old = nos.filter(no => po[no]), placed = Object.keys(patch).some(k => /^pt_vendorOrders\/[^/]+\/[^/]+$/.test(k));
   return { ids: new RegExp(`(?<=^(?:pt_flowPrintOrders|pt_vendorOrders/[^/]+)/)${old.length ? `(?!(?:${old.join('|')})$)` : ''}[^/]+$`),
-    ignore: ['/no', 'staffUpdatedAt'].concat(placed ? ['/id', '/orderNo'] : [], old.length < nos.length ? ['/vo', 'notes', 'flowPrintOrder'] : []),
+    ignore: ['staffUpdatedAt'].concat(placed ? ['/id', '/orderNo'] : [], old.length < nos.length ? ['/vo'] : []),
     before: p => {
       const [node, no, ...k] = p.split('/'); if (node !== 'pt_flowPrintOrders') return undefined;
       if (!po[no]) return null;
@@ -43884,6 +44001,7 @@ async function flowChangePrinterDo(key, code, why, inWindow, asking) {   // aski
   const vop = await flowVoPrepare(pos.local, patch, k => (k === key ? nu : (FLOW.ppc || {})[k]));
   if (vop.ask && !confirm(vop.ask)) { vop.undo(); return 'Not changed — the Vendor Order was left as it is.'; }
   if (asking) {   // before the first print order is claimed
+    vop.waited = true;
     const papers = flowPapersBeside(patch), chOf = flowChBefore(patch, FLOW.ch);
     const held = () => [(FLOW.ppc || {})[key] || null, ((FLOW.dem || {})[key] || {}).fabricReady || null, Object.values(FLOW.ch || {}).filter(c => c && (c.lines || []).some(l => l.key === key)), flowPapersHeld(patch)];
     const stop = await flowSrvBeside('plan-change-printer', held,
@@ -43932,6 +44050,7 @@ async function flowUnplanDo(s, asking) {   // asking: the server check is on
   const vop = await flowVoPrepare(pos.local, patch, () => null);
   if (vop.ask && !confirm(vop.ask)) { vop.undo(); return 'Not undone — the Vendor Order was left as it is.'; }
   if (asking) {
+    vop.waited = true;
     const held = () => [['ppc', 'dem', 'res'].map(k => (FLOW[k] || {})[s.key] || null), flowChIndex()[s.key] || null, flowPapersHeld(patch)];
     const stop = await flowSrvBeside('plan-undo', held, () => Object.assign({ key: s.key, expectAt: (s.plan && s.plan.at) || null, test: !!(row && row.r.__t) }, flowPapersAsk(patch, vop.placed, pos.local)),
       () => patch, Object.assign(flowPapersBeside(patch), { window: true }));
@@ -45031,7 +45150,8 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
   e.preventDefault();
   if (s) return flowEmbSendOpen(s.dataset.flembs);
   if (rx) return flowEmbRecvOpen(rx.dataset.flembrx);
-  if (cx) return flowEmbCancel(cx.dataset.flembx);
+  /* only the server check's "still being saved" comes back as text; the cancelling itself says what it has to on the screen */
+  if (cx) return Promise.resolve(flowEmbCancel(cx.dataset.flembx)).then(wait => { if (wait) flowSay(wait, true); });
   const er = flowEmbPrint(pr.dataset.flembp); if (er) flowSay(er, true);
 });
 /* ============================== FILE: src/app/flow/flow-view.js ============================== */
@@ -60154,7 +60274,8 @@ async function soQtyBulkRun(plan) {
   /* The whole sheet is one question (the server saves it as one). Above 300 rows it is not asked: the server takes no longer list. */
   if (typeof srvOn === 'function' && srvOn('quantity-changes') && all.length <= 300) {
     const err = await ordQtyTry(() => ({ op: 'ask', via: 'sheet', items: rows.map(r => ({ orderNo: r.o._id, sku: r.sku, to: r.to, why: r.why })) }),
-      Object.assign({}, ...all.map(x => x.patch)), [...new Set(rows.map(r => r.o._id))], { ids: /(?<=\/qtyAdjustments\/)[^/]+$/, ignore: ['/id'] });
+      Object.assign({}, ...all.map(x => x.patch)), [...new Set(rows.map(r => r.o._id))], { ids: /(?<=\/qtyAdjustments\/)[^/]+$/, ignore: ['/id'] },
+      () => rows.map(r => ordQtyPlanNow(r.o._id, r.sku, r.to)));
     if (err) return { err };
   }
   let done = 0, stopped = null;
@@ -60806,16 +60927,22 @@ function voWhyNoCancel(l) {
  * request. Called only while the check is on for that name, right before the page's own write. The answer can take up to 5 seconds and the
  * screen is alive meanwhile, so it says what the page must do next: '' = write as always; else the words to show, and nothing is written:
  *   - another such save is still waiting: a second press would write twice, or from a copy that is about to change;
- *   - held() = the record the change was worked out from: another save or a Refresh replaced it meanwhile, and writing now would undo that. */
+ *   - held() = the record the change was worked out from: another save or a Refresh replaced it meanwhile, and writing now would undo that;
+ *   - the window it was pressed in was closed or another one opened: whoever closed it may mean "no", and a save that goes through closes
+ *     whatever window is open then (core/edit-dialog.js). */
 let VO_ASKING = false;
+const VO_SHUT = 'The window was closed while this was being saved, so nothing was written. Open it again and look before you save.';
+/** Call it before the wait; call what it gives after: '' = the same window is still open (or there was none), else the words to show. */
+const voWindow = () => { const cur = () => (typeof PTD === 'undefined' ? null : PTD), was = cur();
+  return () => { if (!was || cur() === was) return ''; if (typeof toast === 'function') toast(VO_SHUT); return VO_SHUT; }; };     // its own window is gone, so it is said at the bottom too
 const VO_WAIT = 'Another change to the vendor orders is still being saved. Try again in a few seconds.';
 const VO_MOVED = 'This was loaded again while it was being saved, so nothing was written. Please do it once more.';
 async function voAsk(name, body, updates, o, held) {
   if (VO_ASKING) return VO_WAIT;
-  const was = held ? held() : null;
+  const was = held ? held() : null, shut = voWindow();
   VO_ASKING = true;
   try { await srvTry(name, body, updates, o); } finally { VO_ASKING = false; }
-  return held && held() !== was ? VO_MOVED : '';
+  return held && held() !== was ? VO_MOVED : shut();
 }
 /** The question for one change of one order: `act` = { op, … } as the action vendor-order-edit takes it, `next` = the order as the page writes it. */
 const voAskOrder = (code, id, act, next) => voAsk('vendor-order-edit', () => Object.assign({ vendorCode: code, orderId: id }, act()), () => ({ ['pt_vendorOrders/' + code + '/' + id]: next }),
@@ -61427,13 +61554,14 @@ async function vlAcceptWrite(rows, qtyFor, note, rejFor, ordersFor) {
 
   /* A CANCELLED ORDER TAKES NO MORE GOODS (test cycle 1 Dec, F17: 10 pcs were accepted against a cancelled VPO). Checked for every order
    * before the first write, so a bulk accept never half-saves. "Didn't arrive" (vlNoWrite) still answers such a delivery. */
-  const stop = vlCancelledStop([...byOrder.values()].map(list => (vlFind(list[0]) || {}).o).filter(Boolean));
+  const cancelled = () => vlCancelledStop([...byOrder.values()].map(list => (vlFind(list[0]) || {}).o).filter(Boolean));
+  const stop = cancelled();
   if (stop) return stop;
   /* What would the server write for this acceptance? Compared and logged only (core/erp-server.js); the loop below works every order out again
    * and saves as before. One question for all the orders, because the server saves them together. A single accept is held by its window's
    * button; "Accept ticked" has no such hold, so its button is off while the server is asked. */
   if (typeof srvOn === 'function' && srvOn('accept-printer-delivery')) {
-    const b = $('vlAccept'), off = !!(b && b.disabled), up = {};
+    const b = $('vlAccept'), off = !!(b && b.disabled), up = {}, shut = voWindow();
     if (b) b.disabled = true;
     await srvTry('accept-printer-delivery', () => {
       const items = [];
@@ -61442,6 +61570,7 @@ async function vlAcceptWrite(rows, qtyFor, note, rejFor, ordersFor) {
       return { note: String(note || ''), items };
     }, () => up, { ignore: ['staffUpdatedAt'] });
     if (b) b.disabled = off;
+    const now2 = shut() || cancelled(); if (now2) return now2;   // the window was closed, or an order was cancelled, during the wait: nothing is accepted
   }
   for (const [key, list] of byOrder) {
     const plan = vlAcceptPlan(list, now, qtyFor, note, rejFor, ordersFor);
@@ -61596,7 +61725,8 @@ async function vlNoWrite(r, note, undo) {
   const next = Object.assign({}, found.o, { lines, staffUpdatedAt: new Date().toISOString(), staffUpdatedBy: ME.email });
   delete next.vendorCode;
   if (typeof voAskOn === 'function' && voAskOn(found.o)) {
-    const stop = await voAskOrder(r.vendorCode, r.id, () => ({ op: undo ? 'arrived' : 'never', li: r.li, di: r.di, id: l.lineId, note: undo ? '' : String(note || '') }), next);
+    /* qty and date say which delivery was meant: the server refuses when another one stands in that place now. */
+    const stop = await voAskOrder(r.vendorCode, r.id, () => ({ op: undo ? 'arrived' : 'never', li: r.li, di: r.di, id: l.lineId, qty: parseFloat(d.qty) || 0, date: String(d.date == null ? '' : d.date), note: undo ? '' : String(note || '') }), next);
     if (stop) return stop;
   }
   await ptPut('pt_vendorOrders/' + r.vendorCode + '/' + r.id, next);
@@ -62567,6 +62697,11 @@ async function soQtyRun(o, sku, want, why) {
     by: ME.email, at: now, stage: 'pending' };
   const base = 'pt_salesOrders/' + o._id + '/';
   const patch = { [base + 'qtyAdjustments/' + logId]: log, [base + 'updatedAt']: now };
+  /* the same ask as one row of the sheet (orders/quantity-sheet.js), compared on the Test page only */
+  if (typeof srvOn === 'function' && srvOn('quantity-changes')) {
+    const err = await ordQtyTry(() => ({ op: 'ask', items: [{ orderNo: o._id, sku: plan.sku, to: plan.to, why: reason }] }), patch, [o._id], { ids: /(?<=\/qtyAdjustments\/)[^/]+$/, ignore: ['/id'] });
+    if (err) return err;
+  }
   try { await ptPatch(patch); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   const adj = Object.assign({}, o.qtyAdjustments || {});
@@ -64211,7 +64346,7 @@ async function fsManualSave(recs, ask) {
     patch['pt_masters/fabricSku/' + k] = row; keep[k] = row;
   });
   if (ask && typeof srvOn === 'function' && srvOn('fabric-master')) {
-    const stop = await mstAsk('fabric-master', ask, () => patch, { ignore: ['req', 'addedAt', 'addedBy', 'editedAt', 'editedBy'] });
+    const shut = voWindow(), stop = await mstAsk('fabric-master', ask, () => patch, { ignore: ['req', 'addedAt', 'addedBy', 'editedAt', 'editedBy'] }) || shut();
     if (stop) return stop;
   }
   try { await ptPatch(patch); } catch (e) { return 'Not saved: ' + (e.message || e); }
@@ -65210,13 +65345,18 @@ async function voPlace(given) {
    * The vendor's login row is listed only when it changes, as the server does. The quick Give from the Demand totals says no channel, and
    * the server takes no order without one: that is noted, not asked, until it is decided whose channel such an order has. */
   if (typeof srvOn === 'function' && srvOn('place-vendor-order') && !channel) srvNote('place-vendor-order', 'none', 'an order with no channel (given from the Demand totals): the server takes none without one');
-  else if (typeof srvOn === 'function' && srvOn('place-vendor-order')) await srvTry('place-vendor-order',
+  else if (typeof srvOn === 'function' && srvOn('place-vendor-order')) {
+    const shut = voWindow(), form = VOF;
+    await srvTry('place-vendor-order',
     () => ({ vendorCode: code, channel, service: order.service, fillService: !!(svcRec && svcRec.fill), filler, kind: order.orderType, notes: order.notes,
       confirmDuplicate: order.orderType === 'running', lines: order.lines }),
     () => Object.assign({ ['pt_vendorOrders/' + code + '/' + order.id]: order },
       vend.email && (m => !m || Object.keys(m).some(k => k !== 'email' && k !== 'name') || m.email !== String(vend.email).toLowerCase() || m.name !== (vend.name || code))((VO.map || {})[code])
         ? { ['pt_vendorMap/' + code]: { email: String(vend.email).toLowerCase(), name: vend.name || code } } : {}),
     { ids: /vpo_[^/]+$/, ignore: ['/id', '/orderNo', '/placeRequestId'] });   // the id and the number are made on the spot by each side
+    const gone = shut() || (VOF !== form ? VO_SHUT : '');                      // the form this order came from was closed or replaced while the server was asked
+    if (gone) return gone;
+  }
 
   await ptPut('pt_vendorOrders/' + code + '/' + order.id, order);
   /* The vendor list the portal reads is a separate node, and it only gets written when the master
@@ -69479,9 +69619,11 @@ async function vmSave() {
     updates['pt_masters/vendor/' + k + '/modifiedBy'] = ME.email;
   });
   if (typeof srvOn === 'function' && srvOn('vendor-master')) {
+    const shut = voWindow();
     VM_ASKING = true;
     try { await srvTry('vendor-master', () => ({ op: 'save', rows: vmTryRows(updates) }), () => updates, { ignore: ['modifiedAt', 'modifiedBy'] }); }
     finally { VM_ASKING = false; }
+    const gone = shut(); if (gone) return gone;           // the window was closed meanwhile (change-remove.js)
   }
   await ptPatch(updates);
   /* The cached master is what every other screen reads, so it moves with the write — EVERY field of
@@ -69813,10 +69955,12 @@ async function vmAddPrinter() {
    * can take 5 seconds: a second press meanwhile is told so, and if the list got this code or this key by then, nothing is written over it. */
   if (typeof srvOn === 'function' && srvOn('vendor-master')) {
     if (VM_ASKING) return VM_WAIT;
+    const shut = voWindow();
     VM_ASKING = true;
     try { await srvTry('vendor-master', () => ({ op: 'add', code, name, category: cat, email, phone }), () => ({ ['pt_masters/vendor/' + key]: row }), { ids: /v_[^/]+$/, ignore: ['modifiedAt', 'modifiedBy'] }); }
     finally { VM_ASKING = false; }
-    const all = (PTG.masters || {}).vendor || {};
+    const gone = shut(); if (gone) return gone;           // the window was closed meanwhile (change-remove.js)
+    const all =(PTG.masters || {}).vendor || {};
     if (all[key] || ptList(all).some(v => String(v.code || '').toUpperCase() === code)) return 'The vendor list was changed while this was being saved, so nothing was written. Press Refresh and look at it again.';
   }
   await ptPut('pt_masters/vendor/' + key, row);
@@ -77644,10 +77788,12 @@ function odrWork(r) {
 
 /* What would the server write? Compared and logged only (core/erp-server.js), the page's save goes on as before. It can take 5 s, so a
  * second press waits, and what this save was worked out from is read once more: `ids` still waiting for an answer, `sos` (order number → the
- * sales order as it was read) unchanged. Returns why nothing may be saved, or ''. Never called with the check off (the live ERP). */
+ * sales order as it was read) unchanged. The window must still be the one Save was pressed in: the dialog closes whichever is open. Returns why
+ * nothing may be saved, or ''. Never called with the check off (the live ERP). */
 let ODR_ASKING = false;
 const ODR_WAIT = 'Another answer on order lines is still being saved. Try again in a few seconds.';
 async function odrTry(body, updates, ids, sos) {
+  const shut = typeof jwWindow === 'function' ? jwWindow('odMsg', 'sxMsg') : () => '';
   ODR_ASKING = true;
   try {
     await srvTry('delete-requests', body, () => updates, { ignore: ['answeredAt', 'answerKey'] });
@@ -77655,7 +77801,7 @@ async function odrTry(body, updates, ids, sos) {
     if (reqs.some(r => !r || r.status !== 'pending')) return 'Those requests are no longer waiting — somebody has answered them. Nothing was saved.';
     const nos = Object.keys(sos || {}), now = await Promise.all(nos.map(no => ptGet('pt_salesOrders/' + no)));
     const moved = nos.filter((no, i) => JSON.stringify(now[i] || null) !== sos[no]);
-    return moved.length ? `Nothing was saved: ${moved.join(', ')} was changed by someone else in the meantime. Open the requests again.` : '';
+    return shut() || (moved.length ? `Nothing was saved: ${moved.join(', ')} was changed by someone else in the meantime. Open the requests again.` : '');
   } finally { ODR_ASKING = false; }
 }
 
@@ -78956,7 +79102,10 @@ async function fgiScanAsk(h, rows, recs, updates) {
   } finally { batch.asking = false; }
 }
 async function fnSave(lines, src) {
-  if (typeof srvOn === 'function' && srvOn('fg-scan')) await fnAsk(lines, src);
+  if (typeof srvOn === 'function' && srvOn('fg-scan')) {
+    while (FN_ASKING) await new Promise(r => setTimeout(r, 200));   // a list pasted while this file was read is saved first, as without the check
+    await fnAsk(lines, src);
+  }
   const at = new Date().toISOString();
   await ptPut('pt_fnskuMap', { at, by: ME.email, n: lines.length, src, list: lines.join('\n') });
   FN = { map: fnParse({ list: lines.join('\n') }), at, n: lines.length, src };
@@ -87827,16 +87976,17 @@ async function vrqApprove(id, opts) {
   });
   delete next._key;
   /* What would the server write for this approval? Compared and logged only (core/erp-server.js); every save below is the page's own, taken
-   * together here. The window's button stays off while it is asked, and the order's id comes from the request, so a second press is the
-   * same order. The order number is each side's own, and the log line carries it. */
+   * together here. The order number is each side's own, and the log line carries it. The window's Reject button is alive while the server is
+   * asked: a request that was answered or loaded again meanwhile, or a closed window, sends nothing to the printer (voAsk, change-remove.js). */
   if (typeof srvOn === 'function' && srvOn('approve-vendor-order')) {
-    await srvTry('approve-vendor-order',
+    const stop = await voAsk('approve-vendor-order',
     () => ({ reqId: id, vendor: code, note, stampedLines: have ? undefined : order.lines }),
     () => { const up = { ['pt_vendorOrderReqs/' + id]: next };
       if (!have) { up['pt_vendorOrders/' + code + '/' + oid] = order;
         if (vend.email && VO.map) up['pt_vendorMap/' + code] = { email: String(vend.email).toLowerCase(), name: vend.name || code }; }
       return up; },
-    { ignore: ['/orderNo', '/vendorOrderNo', 'approvedAt', '/log'] });
+    { ignore: ['/orderNo', '/vendorOrderNo', 'approvedAt', '/log'] }, () => vrqOf(id));
+    if (stop) return stop;
     const gone = await answered(); if (gone) return gone;   // rejected or withdrawn during the wait: nothing goes to the printer
   }
   if (!have) {
@@ -90329,6 +90479,10 @@ async function paTeamSave(name, n, from) {
     .concat([{ n: people, from, by: ME.email, at: new Date().toISOString() }])
     .sort((a, b) => (a.from < b.from ? -1 : 1));
   const rec = { name: String(name).trim(), sizes };
+  if (typeof srvOn === 'function' && srvOn('report-saves-a')) {
+    const wait = await repTry('report-saves-a', () => ({ op: 'team-size', name: rec.name, n: people, from }), () => ({ ['pt_teamSize/' + key]: rec }));
+    if (wait) return wait;
+  }
   try { await ptPut('pt_teamSize/' + key, rec); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   PA.team = Object.assign({}, PA.team || {}, { [key]: rec });
@@ -92068,7 +92222,7 @@ function stIssuedForLine(orderNo, sku) {
 async function stIssueDone(id, info) {
   /* The R-one server's own version, for comparing only (Test page). Asked first, so the row below is looked up after the wait. The cutting itself is
    * saved already, so this never stops the issue from being closed: while another store save waits, it is simply not asked. */
-  if (typeof srvOn === 'function' && srvOn('store-book') && !ST_ASKING) {
+  if (typeof srvOn === 'function' && srvOn('store-book') && !stBusy()) {
     const r = (STORE.rows || []).find(x => x && (x.id || x._key) === id), put = Object.assign({}, r, info); delete put._key;
     if (r) await stTry(() => ({ op: 'cut-done', id, info: { cutPcs: info.cutPcs, cutUsed: info.cutUsed, wasteM: info.wasteM, wasteSend: info.wasteSend } }),
       () => ({ ['pt_storeLedger/' + (r.id || r._key)]: put }), { ignore: ['cutAt', 'cutBy'] });
@@ -92256,13 +92410,17 @@ const ST_KINDS = [['OPENING', 'Opening stock — what is on the shelf today'], [
  * entry is started from this page, and what the save was worked out on must still hold afterwards. Used only behind srvOn('store-book'): on the live
  * ERP none of this runs. The server does not check a Fabric issue against the shelf or the order's need; the page does (soIssueWhy). */
 let ST_ASKING = false;
+/* One press that writes several entries (a Fabric issue for several orders) keeps the store's turn from its first entry to its last, or another save could
+ * start between two of them and the rest would be refused half way. The press hands its own mark (`run`) along; null = no such press is going on. */
+let ST_RUN = null;
+const stBusy = run => ST_ASKING || (!!ST_RUN && ST_RUN !== run);
 const ST_WAIT = 'The last store entry is still being saved. Try again in a few seconds.';
 const ST_MOVED = 'Nothing was saved: this store entry changed while the server was asked. Look at it again, then save.';
 const ST_NEW_ID = /^pt_storeLedger\/st_[^/]+$/;          // the id of a new entry is made on each side
 /** '' = go on and save; else the sentence to show, and nothing may be saved. o = srvTry's { ids, ignore } and { id: the entry changed or deleted,
- *  still: () => '' or why the save may no longer be made }. */
+ *  still: () => '' or why the save may no longer be made, run: the mark of the press this entry belongs to }. */
 async function stTry(body, updates, o) {
-  if (ST_ASKING) return ST_WAIT;
+  if (stBusy(o.run)) return ST_WAIT;
   ST_ASKING = true;
   const held = () => (o.id ? JSON.stringify(srvPlain((STORE.rows || []).find(x => x && (x.id === o.id || x._key === o.id)), new Set(['_key']))) : '');
   try {
@@ -92274,8 +92432,8 @@ async function stTry(body, updates, o) {
 /** Does the changed entry still say what it said? Then the server writes nothing, and it is not asked. */
 const stSameEntry = (a, b) => ['kind', 'unit', 'qty', 'sku', 'fabric', 'colour', 'date', 'remark'].every(k => String(a[k] == null ? '' : a[k]).trim() === String(b[k] == null ? '' : b[k]).trim());
 
-/** `still` (a Fabric issue): asked once more after the server was waited for — '' or why it may no longer go. Not used while the check is off. */
-async function stSave(rec, still) {
+/** `still` (a Fabric issue): asked once more after the server was waited for — '' or why it may no longer go. `run`: the press it belongs to (ST_RUN). Neither is used while the check is off. */
+async function stSave(rec, still, run) {
   if (!ptCanEdit()) return PT_NO_EDIT;
   const kind = String(rec.kind || '').trim();
   if (!ST_KINDS.some(k => k[0] === kind)) return 'Pick what this entry is.';
@@ -92307,9 +92465,9 @@ async function stSave(rec, still) {
     const entry = { kind, unit, qty, sku: row.sku, fabric: row.fabric, colour: String(rec.colour || '').trim(), date: row.date, remark: row.remark };
     if (row.orderNo) Object.assign(entry, { orderNo: row.orderNo, forSku: row.forSku, article: row.article, issuedTo: row.issuedTo });
     const why = await stTry(() => (old ? { op: 'edit', id: row.id, entry } : { op: 'add', entry }), () => ({ ['pt_storeLedger/' + row.id]: row }),
-      old ? { id: row.id, ignore: ['editedBy', 'editedAt'], still } : { ids: ST_NEW_ID, still });
+      old ? { id: row.id, ignore: ['editedBy', 'editedAt'], still, run } : { ids: ST_NEW_ID, still, run });
     if (why) return why;
-  } else if (typeof srvOn === 'function' && srvOn('store-book') && ST_ASKING) return ST_WAIT;
+  } else if (typeof srvOn === 'function' && srvOn('store-book') && stBusy(run)) return ST_WAIT;
   try { await ptPut('pt_storeLedger/' + row.id, row); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   STORE.rows = (STORE.rows || []).concat([Object.assign({ _key: row.id }, row)]);
@@ -92409,7 +92567,7 @@ async function stSheetRun(list) {
   });
   if (!added.length) return 'Nothing to write.';
   if (typeof srvOn === 'function' && srvOn('store-book')) {
-    if (ST_ASKING) return ST_WAIT;
+    if (stBusy()) return ST_WAIT;
     /* a very long sheet is not compared: the server's trial has 4 seconds */
     if (added.length <= 1000) {
       const why = await stTry(() => ({ op: 'sheet', date: added[0].date, rows: list.map(e => ({ line: e.line, unit: e.unit, sku: e.sku, fabric: e.fabric, colour: e.colour, qty: e.qty, remark: e.remark })) }), () => patch, { ids: ST_NEW_ID });
@@ -93789,10 +93947,11 @@ async function soAcceptSave(r, rec0, f) {
   if (!err) lineHoldDraftDone(SO_DRAFTS, form);
   return err;
 }
-/** Saves a Fabric issue of cloth `z`: the cloth is held, the book read again, the shelf and the order checked on it, the entry written once. */
-async function soIssueSave(z, f) {
+/** Saves a Fabric issue of cloth `z`: the cloth is held, the book read again, the shelf and the order checked on it, the entry written once.
+ *  `run`: the press it belongs to (inventory/store.js ST_RUN); not part of `f`, which the entry's id is made from. */
+async function soIssueSave(z, f, run) {
   const form = lineHoldDraftId(SO_DRAFTS, 'st_', { cloth: z.key, qty: f.qty, to: f.to, art: f.art, ordSku: f.ordSku, note: f.note });
-  const err = await stHeldSave('storeCloth', z.key, form, held => soIssueWrite(z, f, held ? form : ''));
+  const err = await stHeldSave('storeCloth', z.key, form, held => soIssueWrite(z, f, held ? form : '', run));
   if (!err) lineHoldDraftDone(SO_DRAFTS, form);
   return err;
 }
@@ -94034,14 +94193,17 @@ function soFabricIssue(pre) {
        * own cap. The last share takes whatever rounding left over, so the shares always add up to exactly the total typed. */
       const note = String(v.note || '').trim();
       let remaining = qty, errs = [];
-      for (let i = 0; i < withLeft.length; i++) {
+      /* The R-one server's check (Test page only): the whole press is one turn of the store, or another save could start between two of its orders (ST_RUN). */
+      const run = typeof srvOn === 'function' && srvOn('store-book') ? {} : null;
+      if (run) { if (stBusy()) return ST_WAIT; ST_RUN = run; }
+      try { for (let i = 0; i < withLeft.length; i++) {
         const { l, left } = withLeft[i], isLast = i === withLeft.length - 1;
         const share = isLast ? remaining : Math.min(left, Math.round((qty * left / totalLeft) * 100) / 100);
         remaining = Math.round((remaining - share) * 100) / 100;
         if (share <= 0.001) continue;
-        const err = await soIssueSave(z, { qty: share, to, art: l.art, ordSku: l.orderNo + '|' + l.sku, arts: { [l.art]: [l.sku] }, note });
+        const err = await soIssueSave(z, { qty: share, to, art: l.art, ordSku: l.orderNo + '|' + l.sku, arts: { [l.art]: [l.sku] }, note }, run);
         if (err) errs.push(l.orderNo + ': ' + err);
-      }
+      } } finally { if (run) ST_RUN = null; }
       if (errs.length) return errs.join(' · ');
       renderFab();
       return '';
@@ -94088,7 +94250,7 @@ function soIssueWhy(z, f) {
 }
 /** Writes the store's OUT entry of a Fabric issue. With an `id` (the hold is on): the store book is read again first and the checks are made on it, so what another PC
  *  issued a moment ago is counted; the entry is written under `id`, so a second press of Save never writes a second one. '' when saved, else the sentence to show. */
-async function soIssueWrite(z, f, id) {
+async function soIssueWrite(z, f, id, run) {
   if (id) {
     const fresh = await stHeldBook(id);
     if (fresh === 'saved') return '';
@@ -94097,7 +94259,7 @@ async function soIssueWrite(z, f, id) {
   const why = soIssueWhy(z, f);
   if (why) { if (id) renderFab(); return why; }
   const ord = f.ordSku.split('|')[0], remark = ['Fabric issue', f.art ? 'for ' + f.art : '', ord, 'to ' + f.to, f.note].filter(Boolean).join(' · ');
-  return stSave({ id: id || undefined, kind: 'OUT', unit: 'm', fabric: z.fabric, colour: z.colour || '', qty: f.qty, date: attToday(), remark, orderNo: ord, forSku: f.ordSku.split('|')[1] || '', article: f.art, issuedTo: f.to }, () => soIssueWhy(z, f));
+  return stSave({ id: id || undefined, kind: 'OUT', unit: 'm', fabric: z.fabric, colour: z.colour || '', qty: f.qty, date: attToday(), remark, orderNo: ord, forSku: f.ordSku.split('|')[1] || '', article: f.art, issuedTo: f.to }, () => soIssueWhy(z, f), run);
 }
 async function soAct(kind, key, act) {
   const r = soFind(kind, key); if (!r) return soSay('That row is not on the list any more - press Refresh.');
@@ -96492,6 +96654,13 @@ function fmEditStart(td) {
       const er = await fmSave(list, id, k, inp.value);
       if (er) { done = false; inp.setAttribute('aria-invalid', 'true'); td.querySelector('.fm-cerr').textContent = er; inp.focus(); return; }
     }
+    /* While the server is asked (Test page only, up to 5 s) another cell can be opened: a full redraw would wipe what is being typed in it, so
+     * only this cell is closed, and the last open one redraws the page. */
+    if (typeof srvOn === 'function' && srvOn('fabric-master') && [...$('fmRoot').querySelectorAll('.fm-cin')].some(x => x !== inp)) {
+      const v = ((((PTG.masters || {})[list]) || {})[id] || {})[k];
+      td.classList.remove('on'); td.innerHTML = v === '' || v == null ? '<span class="fm-add">add</span>' : esc(v);
+      return;
+    }
     fmRender();
   };
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false); });
@@ -96499,6 +96668,17 @@ function fmEditStart(td) {
 }
 
 /* ---- adding: a fabric or a vendor, in the app's own dialog ---- */
+/** The server's try of a new row (mstAsk, masters.js), called only while the check is on. '' = write as always, else the words to show. The key is
+ *  each side's own. A window closed or replaced during the wait: nothing is written, and the save must not close the one that is open now. */
+async function fmAskNew(list, id, rec, op, values) {
+  const cur = () => (typeof PTD === 'undefined' ? null : PTD), win = cur();
+  const stop = await mstAsk('fabric-master', () => ({ op, values }), () => ({ [`pt_masters/${list}/${id}`]: rec }),
+    { ids: mstNewIds('pt_masters/' + list, Object.keys((PTG.masters || {})[list] || {})), ignore: ['addedAt', 'addedBy', 'req'] });
+  if (stop || !win || cur() === win) return stop;
+  const shut = 'The window was closed while this was being saved, so nothing was written. Open it again and look before you save.';
+  if (typeof toast === 'function') toast(shut);            // its own window is gone, so it is said at the bottom too
+  return shut;
+}
 function fmNextId(list, p) { const n = Object.keys(((PTG.masters || {})[list]) || {}).map(k => +(String(k).match(new RegExp('^' + p + '(\\d+)$')) || [])[1] || 0);
   return p + String(Math.max(0, ...n) + 1).padStart(2, '0'); }
 function fmAddFabric() {
@@ -96523,7 +96703,7 @@ function fmAddFabric() {
       /* written only where no fabric is yet (28 Nov): two people adding at once no longer overwrite each other's g<NN> */
       let id = fmNextId('greigeRfd', 'g');
       if (typeof srvOn === 'function' && srvOn('fabric-master')) {
-        const stop = await mstAsk('fabric-master', () => ({ op: 'addFabric', values: v }), () => ({ [`pt_masters/greigeRfd/${id}`]: rec }), { ignore: ['addedAt', 'addedBy', 'req'] });
+        const stop = await fmAskNew('greigeRfd', id, rec, 'addFabric', v);
         if (stop) return stop;
       }
       try {
@@ -96561,7 +96741,7 @@ function fmAddVendor() {
       Object.assign(rec, { order: have.length + 1, note: '', addedBy: ME.email || '', addedAt: new Date().toISOString() });
       const id = fmNextId('vendorBook', 'v');
       if (typeof srvOn === 'function' && srvOn('fabric-master')) {
-        const stop = await mstAsk('fabric-master', () => ({ op: 'addVendor', values: v }), () => ({ [`pt_masters/vendorBook/${id}`]: rec }), { ignore: ['addedAt', 'addedBy', 'req'] });
+        const stop = await fmAskNew('vendorBook', id, rec, 'addVendor', v);
         if (stop) return stop;
       }
       try { await ptPatch({ [`pt_masters/vendorBook/${id}`]: rec }); } catch (e) { return 'Not saved: ' + (e.message || e); }
@@ -96751,10 +96931,12 @@ async function kaTargetsSave(perPerson, by) {
     clean[k] = Math.round(+t);
   }
   const rec = { perPerson: per ? Math.round(+per) : 0, by: clean, at: new Date().toISOString(), setBy: ME.email };
-  /* The R-one server's own version, for comparing only (Test page). Not asked when nothing changed: the server then writes nothing. */
-  if (typeof srvOn === 'function' && srvOn('report-saves-a')) {
-    const held = KA.targets || {}, says = (p, own) => JSON.stringify(srvPlain({ p: +p || 0, own }));
-    if (!KA.targets || says(held.perPerson, held.by) !== says(rec.perPerson, clean)) {
+  /* The R-one server's own version, for comparing only (Test page), and only of THE PER-PERSON FIGURE: asked when that changed and no name's own target
+   * did. The names' own targets sit under `by`, a word the comparison leaves out everywhere (it is "who did it"), so a wrong one would be called the
+   * same. Until core/erp-server.js can compare them, a save that changes one is not asked about at all. Nothing changed: not asked either. */
+  if (typeof srvOn === 'function' && srvOn('report-saves-a') && KA.targets) {
+    const own = by => JSON.stringify(Object.entries(by || {}).map(([k, v]) => [k, +v]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+    if ((+KA.targets.perPerson || 0) !== rec.perPerson && own(KA.targets.by) === own(clean)) {
       const wait = await repTry('report-saves-a', () => ({ op: 'ka-targets', perPerson: per, by: by || {} }), () => ({ pt_kaTargets: rec }));
       if (wait) return wait;
     }

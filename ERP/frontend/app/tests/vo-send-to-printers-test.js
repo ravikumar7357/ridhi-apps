@@ -18,7 +18,10 @@ const ctx = { console, Math, Object, Array, String, Number, Set, Map, parseFloat
   rfdOfficeSend: async (o, k, q) => { sends.push([o.id, k, q]); return ''; }, ptIsoDate: s => s.slice(0, 10), flowChallanPrint: () => '', flowShelfChallanShow() {}, ptOpenDialog() {}, flowShCommit: function () {},
   flowChStock: () => ({ free: 500, short: 0 }), flowChPill: () => '', $: () => ({ value: '' }), flowShDraw() {}, ptDlgMsg() {}, setTimeout: f => 0, document: undefined };
 vm.createContext(ctx);
-vm.runInContext(src.slice(i) + '\nthis.T={flowVoShRows,flowVoSplit,flowVoQty,flowVoGoing,flowVoCommit,flowVoChallanLines,flowVoByPrinter,setSH:s=>{FLOW_SH=s}};', ctx);
+/* the window's own beginning and end of a save, from the same file */
+const from = src.indexOf('const flowShAsking = '), to = src.indexOf('/** Yes: printer by printer', from);
+if (from < 0 || to < 0) throw new Error('flowShAsking … flowShEnd not found');
+vm.runInContext(src.slice(from, to) + src.slice(i) +'\nthis.T={flowVoShRows,flowVoSplit,flowVoQty,flowVoGoing,flowVoCommit,flowVoChallanLines,flowVoByPrinter,setSH:s=>{FLOW_SH=s}};', ctx);
 const T = ctx.T;
 const rows = T.flowVoShRows('Sheeting 112');
 ok('one row for the order and fabric', rows.length === 1 && rows[0].toSend === 300 && rows[0].lines.length === 2);

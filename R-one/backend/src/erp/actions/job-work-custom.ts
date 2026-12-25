@@ -5,7 +5,7 @@
  * separate write that can fail. Here, as the signed-in person, in ONE transaction:
  *   - the right: admin or the Job Work screen (pbase); never a vendor; the employee must be on the list for the type
  *   - the item: article / subtype taken in the master's own spelling; colour and size typed. An existing product with exactly these four is
- *     REUSED (master first, then an earlier custom issue, as the page does, then the Custom SKUs list); only if there is none is a code
+ *     REUSED (master first, then an earlier custom issue, as the page does); only if there is none is a code
  *     minted: <prefix>-CUST-<yymmdd India, the day it is entered>-<nn>, the next free number read from the master, the Custom SKUs list and the registers UNDER A LOCK, so
  *     two people issuing at once cannot get the same code
  *   - the Order ID is typed or ETSY / SHOPIFY / B2B / ONLINE and kept as custOrder (never orderNo); the channel is worked out as on the page
@@ -17,14 +17,14 @@
  *     request makes one entry
  * LOOKUPS (deps, refused in words when not given): reusing a MASTER SKU needs skuOf (zip / ruffle flags) and printerSku (the page refuses a
  * printer's SKU without an order, and a custom issue has none); a zip or ruffle item needs materials, as in an ordinary issue.
- * Said plainly: the next number reads the master, the Custom SKUs list and the Job Work registers (open and completed); the page also reads the
- * cutting and press registers, which are not read here. */
+ * Said plainly: the next number reads the master, the Job Work registers (open and completed), cutting and press, as the page does, and also the
+ * Custom SKUs list, which the page does not: a number taken there belongs to another item. */
 
 import type { Sql } from '../../lib/pg.ts';
 import { requestKey } from './tx-kit.ts';
 import { ptNum, obUC } from './job-work-correction.ts';
 import { mergeBase } from '../order-alerts.ts';
-import { rw, mayUse, reqErr, dayErr, formErr, draftErr, stampOf, sameIssue, NO_SCREEN } from './job-work.ts';
+import { rw, mayUse, reqErr, dayErr, formErr, draftErr, stampOf, sameIssue, sameName, lockZips, NO_SCREEN } from './job-work.ts';
 import type { JwDeps } from './job-work.ts';
 
 export const BIG_PCS = 1500;
@@ -118,11 +118,11 @@ export async function issueCustomJobWork(email: string, x: CustomInput, d: Custo
     const sub = spell([...new Set(master.filter((r: any) => norm(r.articleType) === norm(at)).map((r: any) => s(r.subtype)).filter(Boolean))], s(x.subtype));
     const col = s(x.color), sz = s(x.size);
 
-    // a SKU typed by hand is the one; else reuse before minting: master, then an earlier custom issue, then the Custom SKUs list
+    // a SKU typed by hand is the one; else reuse before minting: master, then an earlier custom issue. An item known only from the Custom SKUs
+    // list gets a new code, because the page (ptFindExistingSku) does not look there
     const typed = obUC(x.sku), bySku = (r: any) => obUC(r.sku) === typed;
     const inMaster = master.find(typed ? bySku : (r: any) => sameItem(r, at, sub, col, sz));
     const inBase = typed ? null : base.find((r: any) => /-CUST-/i.test(s(r.sku)) && sameItem(r, at, sub, col, sz));
-    const inList = customs.find(typed ? bySku : (r: any) => sameItem(r, at, sub, col, sz));
     let sku = '', isNew = false, m: any = null;
     if (inMaster) {
       sku = obUC(inMaster.sku);
@@ -131,8 +131,8 @@ export async function issueCustomJobWork(email: string, x: CustomInput, d: Custo
       if (await d.printerSku(sql, sku)) throw new Error(`${sku} comes from a printer — issue it against its Order ID, not as a custom order.`);
       m = await d.skuOf(sql, sku);
       if (!m) throw new Error(`SKU ${sku} is not in the master database, nor on the Custom SKUs list.`);
-    } else if (typed || inList || inBase) {
-      sku = typed || obUC((inBase || inList).sku);
+    } else if (typed || inBase) {
+      sku = typed || obUC(inBase.sku);
       if (typed && d.printerSku && await d.printerSku(sql, sku)) throw new Error(`${sku} comes from a printer — issue it against its Order ID, not as a custom order.`);
       // the list's own record says whether it takes a zipper or a ruffle; without the lookup only what was typed is known
       m = (d.skuOf && await d.skuOf(sql, sku)) || { articleType: at, subtype: sub, color: col, size: sz, _custom: true };
@@ -140,18 +140,20 @@ export async function issueCustomJobWork(email: string, x: CustomInput, d: Custo
       const dateStr = today.slice(2, 4) + today.slice(5, 7) + today.slice(8, 10);   // the day it is entered, whatever day the issue is dated
       const p = custPrefix(at), re = new RegExp('^' + p + '-CUST-' + dateStr + '-(\\d+)$', 'i');
       let max = 0;
-      for (const r of [...master, ...customs, ...base]) { const k = re.exec(s(r.sku)); if (k) max = Math.max(max, parseInt(k[1], 10)); }
+      // a code can be left on a cutting or press entry alone (its issue deleted, or cut first): read only here, both registers are long
+      const cuts = await t.list('pt_cuttingData'), press = await t.list('pt_pressInventory');
+      for (const r of [...master, ...customs, ...base, ...cuts, ...press]) { const k = re.exec(s(r.sku)); if (k) max = Math.max(max, parseInt(k[1], 10)); }
       sku = `${p}-CUST-${dateStr}-${String(max + 1).padStart(2, '0')}`;
       isNew = true;
       m = { articleType: at, subtype: sub, color: col, size: sz, _custom: true };
     }
 
     if (!x.again) {
-      const twin = base.find((r: any) => r.empName === emp[1] && obUC(r.sku) === sku && s(r.custOrder) === custOrder && ptNum(r.issuePieces) === pcs && nowMs - (Date.parse(r.addedAt || '') || 0) < 120_000);
+      const twin = base.find((r: any) => sameName(r.empName, emp[1]) && obUC(r.sku) === sku && s(r.custOrder) === custOrder && ptNum(r.issuePieces) === pcs && nowMs - (Date.parse(r.addedAt || '') || 0) < 120_000);
       if (twin) throw new Error(`${nf(pcs)} piece(s) of ${sku} were issued to ${emp[1]} (custom order ${custOrder}) a moment ago. This would be a SECOND, identical issue — and a second payment. Send it again with "again" if it is real.`);
     }
     const entry: any = {
-      id, empType: type, empName: s(emp[1]), sku, articleType: at, articleSubtype: sub, color: col, size: sz,
+      id, empType: type, empName: String(emp[1]), sku, articleType: at, articleSubtype: sub, color: col, size: sz,
       orderNo: '', issuePieces: pcs, issueDate: stampOf(day, x.time, nowMs),
       receivedPieces: 0, rejectionPieces: 0, receivingDate: '', pendingPieces: pcs, remarks: s(x.remarks),
       ...(x.zipsIssued != null && x.zipsIssued !== '' ? { zipsIssued: Number(x.zipsIssued) } : {}),
@@ -169,6 +171,7 @@ export async function issueCustomJobWork(email: string, x: CustomInput, d: Custo
     let note = '';
     if (m.isZip === true || m.isRuffle === true || /ruffle/i.test(sub)) {
       if (!d.materials) throw new Error('The zipper and ruffle stock cannot be checked on this server yet, so this item cannot be issued here — nothing was saved.');
+      await lockZips(t, m);
       const mat = await d.materials(sql, entry, m);
       if (mat.error) throw new Error(mat.error);
       writes.push(...mat.writes);

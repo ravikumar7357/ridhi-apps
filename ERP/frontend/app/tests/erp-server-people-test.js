@@ -40,7 +40,7 @@ const CODE = [src('core/erp-server.js') + '\n',
   cut(AT, 'const attNow = ', 'async function ensureAtt'), cut(AT, 'const attPeople = ', '/** What is already'), cut(AT, 'const attOfDay = ', '/** Hours on a'),
   line(AT, 'const ATT_TURN = '), fn(AT, 'attSave'), fn(AT, 'attSaveNow'), line(AT, 'const attMsg = '), fn(AT, 'attPunch'), fn(AT, 'attAbsent'),
   line('inventory/fg-change-remove.js', 'const fgiRowId = '), fn(OV, 'fgiOverReview'), line(SH, 'const SHP_HOLD_PATH = '), fn(SH, 'fgiReleaseCreate'),
-  line(ED, 'let PRESS_ASKING = '), line(ED, 'const PRESS_WAIT = '), fn(ED, 'pressTry'), fn(ED, 'pressEdit'),
+  fn('core/history.js', 'ptSame'), line(ED, 'const PRESS_MOVED = '), line(ED, 'let PRESS_ASKING = '), line(ED, 'const PRESS_WAIT = '), fn(ED, 'pressTry'), fn(ED, 'pressEdit'),
   ';this.T = { srvLog, paySetFreeze, ehSetOne, prSnapTake, prSetOk, prEdit, hrEditEh, attSave, attPunch, attAbsent, ATT, fgiOverReview, fgiReleaseCreate, pressEdit };',
 ].join('\n');
 
@@ -123,7 +123,7 @@ function page(o) {
       else a = await trial(name, body, db);
       return { status: 200, json: async () => copy(a) };
     },
-    $: box, esc: String, confirm: () => true, dToday: () => '2026-12-22',
+    PTD: null, $: box, esc: String, confirm: () => true, dToday: () => '2026-12-22',
     ME: { email: ME, admin: true }, HR: Object.assign({ emp: [], eh: [], prate: [], freeze: {}, freezes: {}, rows: [] }, copy(o.HR)),
     PTG: Object.assign({ press: [] }, copy(o.PTG)), FGI: Object.assign({ rows: [] }, copy(o.FGI)), PTE: { emp: copy(o.emp) || [] },
     ptGet: async p => { events.push({ w: 'get', p }); return copy(at(db, p)); },
@@ -293,6 +293,15 @@ function gate() { let open; const wait = new Promise(r => { open = r; }); return
   { const S = slow(press);
     S.T.pressEdit('pp1'); const a = S.dlg.onDelete(); await tick(); const b = await S.dlg.onSave({ pieces: '9', remarks: '', entryDate: '' }); S.open(); await a;
     ok('press: Save while Delete waits does not bring the entry back', /still being saved/.test(b) && !S.db.pt_pressInventory.pp1 && S.writes().length === 1, b); }
+  for (const [what, during, words] of [
+    ['the window was closed', S => { S.ctx.PTD = null; }, /window was closed or the entry changed/],
+    ['another window was opened', S => { S.ctx.PTD = {}; }, /window was closed or the entry changed/],
+    ['the entry was changed by somebody else', S => { S.ctx.PTG.press = listed(PRESS).map(x => (x.id === 'pp1' ? Object.assign(x, { pieces: 6 }) : x)); }, /window was closed or the entry changed/],
+    ['the order has no room any more', S => { S.ctx.pressGuard = () => 'Only 2 left.'; }, /Only 2 left/]]) {
+    const S = slow(press); S.ctx.PTD = {}; S.T.pressEdit('pp1');
+    const a = S.dlg.onSave({ sku: 'TESTSKU1', pieces: '7', remarks: '', entryDate: '2026-12-15' }); await tick(); during(S); S.open(); const r = await a;
+    ok(`press: ${what} during the wait: nothing is written, it says so`, words.test(r) && !S.writes().length && S.sent.length === 1, JSON.stringify([r, S.writes()]));
+  }
   { const S = slow({ db: { pt_fgiLedger: LEDGER }, FGI: { rows: Object.values(LEDGER) } });
     const a = S.T.fgiReleaseCreate({ id: 'REL-1', sku: 'TESTSKU1', pieces: 3, reason: 'urgent' }); await tick();
     const b = await S.T.fgiReleaseCreate({ id: 'REL-2', sku: 'TESTSKU1', pieces: 3, reason: 'urgent' }); S.open(); const r = await a;

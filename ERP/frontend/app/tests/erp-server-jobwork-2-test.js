@@ -131,8 +131,8 @@ function page(o) {
       return { status: 200, json: async () => copy(a) };
     },
     $: box, esc: String, confirm: () => true, ME: copy(me), PT_NO_EDIT: 'no right', ptCanEdit: () => !!(me.admin || me.prodEdit), PT_NONE: [], JWC: { rows: null },
-    PT: { base: listed(db.pt_baseData).concat(...Object.keys(db.pt_baseDone || {}).filter(d => d !== '_ver').map(d => listed(db.pt_baseDone[d]))), cut: [] },
-    PTG: { mdb: listed(db.pt_masterDB), masters: copy(db.pt_masters), press: [], qc: [] }, PTE: { emp: copy(db.pt_empList), acc: null, accLedger: listed(db.pt_accLedger) }, ACC: { items: null, ledger: null }, MDBX: { custom: listed(db.pt_customSkus) },
+    PT: { base: listed(db.pt_baseData).concat(...Object.keys(db.pt_baseDone || {}).filter(d => d !== '_ver').map(d => listed(db.pt_baseDone[d]))), cut: listed(db.pt_cuttingData) },
+    PTG: { mdb: listed(db.pt_masterDB), masters: copy(db.pt_masters), press: listed(db.pt_pressInventory), qc: [] }, PTE: { emp: copy(db.pt_empList), acc: null, accLedger: listed(db.pt_accLedger) }, ACC: { items: null, ledger: null }, MDBX: { custom: listed(db.pt_customSkus) },
     mdbOf: sku => ctx.PTG.mdb.find(m => m.sku === up(sku)) || null, mdbYnFix: r => r, qcTookOf: () => 0,
     /* the order's limits have tests of their own; here only that they are asked again after the wait */
     bdGuard: () => S.full, stPrinterSku: () => false, validateAgainstMasters: () => [],
@@ -140,7 +140,7 @@ function page(o) {
     ptGet: async p => { events.push({ w: 'get', p }); return copy(at(db, p)); }, ptGetFresh: async p => copy(at(db, p)), ptGetFreshWhere: async (p, by, eq) => copy(where(at(db, p), by, eq)),
     ptPut: async (p, v) => { write('put', p, v); put(db, p, v); },
     ptCas: async (p, expect, next) => { if (canon(copy(at(db, p))) !== canon(expect)) return 'changed'; if (/^pt_lineHold\//.test(p)) { events.push({ w: 'hold', p }); put(db, p, next && Object.assign({}, next, { at: NOW })); return ''; } write('cas', p, next); put(db, p, next); return ''; },
-    ptOpenDialog: c => { S.dlg = c; }, renderPbase: nothing, renderOrd: nothing, bdClearForm: nothing, frmRemember: nothing,
+    PTD: null, ptOpenDialog: c => { S.dlg = ctx.PTD = c; }, renderPbase: nothing, renderOrd: nothing, bdClearForm: nothing, frmRemember: nothing,
     waPreOpen: () => null, waPreClose: nothing, waAfterIssue: async () => '', waAfterSave: async () => '', waReceiptRow: r => r,      // WhatsApp's mark is a later write of its own, not compared
   };
   vm.createContext(ctx);
@@ -181,7 +181,8 @@ const SAVES = [
   ['the Order Console: two issues, the day the goods came in, without the Job Work screen', 'receive-job-work', { me: EDITOR }, S => S.T.spReceiveReal('ORD-1', 'TESTSKU1', 9, '2026-12-19'), 2, 2],
   ['with the switch lineHold off', 'receive-job-work', { hold: false }, receive({ recv: '4' })],
   ['the form', 'issue-job-work', {}, issue('TESTSKU1', 7)],
-  ['the form, with the switch lineHold off', 'issue-job-work', { hold: false }, issue('TESTSKU1', 7)],
+  ['a karigar with a space after the name on the employee list', 'issue-job-work', { db: world({ pt_empList: [['Company Contractor', 'Asha Rao ', 'Stitching', '']] }) }, issue('TESTSKU1', 7)],
+  ['the form, with the switch lineHold off','issue-job-work', { hold: false }, issue('TESTSKU1', 7)],
   ['a zip SKU: its zippers go with it', 'issue-job-work', {}, issue('TESTZIP', 6), 2],
   ['a zip SKU, another count typed', 'issue-job-work', {}, issue('TESTZIP', 6, {}, { bwZip: '11' }), 2],
   ['a ruffle SKU by its recipe', 'issue-job-work', {}, issue('TESTRUF', 7), 2],
@@ -190,6 +191,8 @@ const SAVES = [
   ['the Order Console', 'issue-job-work', { me: EDITOR }, consoleIssue('TESTSKU1', 3)],
   ['the Order Console: more than ordered, with the reason; a zip SKU', 'issue-job-work', { me: EDITOR }, consoleIssue('TESTZIP', 7, 'one torn'), 2],
   ['a new item: its code is made and it goes on the list', 'issue-custom-job-work', {}, custom(), 2],
+  ['a new item, the first numbers of the day taken by a cutting and a press entry', 'issue-custom-job-work', { db: world({ pt_cuttingData: { c1: { id: 'c1', sku: 'QT-CUST-261222-01', pieces: 2 } }, pt_pressInventory: { p1: { id: 'p1', sku: 'QT-CUST-261222-02', pieces: 2 } } }) }, custom(), 2],
+  ['an item that is only on the Custom SKUs list gets a new code', 'issue-custom-job-work', {}, custom({ bwColTxt: 'Green', bwSzTxt: '40*40 cm' }), 2],
   ['the same item as a completed entry: its code is used again', 'issue-custom-job-work', {}, custom({ bwColTxt: 'Pink', bwSzTxt: '50*60 in' }), 2],
   ['the item is in the master', 'issue-custom-job-work', {}, custom({ bwSubTxt: 'AC', bwColTxt: 'red', bwSzTxt: 'Queen' })],
   ['a SKU typed by hand that nobody knows', 'issue-custom-job-work', {}, custom({}, 'my-own 1'), 2],
@@ -208,9 +211,8 @@ function gate() { let open; const wait = new Promise(r => { open = r; }); return
       const r = cp.spawnSync(process.execPath, ['--experimental-strip-types', __filename], { stdio: 'inherit', env: Object.assign({}, process.env, { ERP_TS_ASKED: '1' }) });
       process.exit(r.status === null ? 1 : r.status);
     }
-    /* A Node that should read them and cannot is a failure, not something to pass over. */
-    if (major > 22 || (major === 22 && minor >= 6)) ok('the server\'s actions can be loaded', false, e.message);
-    else console.log(`  NOT CHECKED: this Node (${process.version}) cannot read the server's .ts files.`);
+    /* most of this test is the server's side: without it nothing may look passed (Node 22.6 or newer reads the .ts files) */
+    ok(`the server's actions can be loaded (Node ${process.version})`, false, e.message);
   }
 
   for (const [what, name, o, act, n, q] of SAVES) {
@@ -268,7 +270,7 @@ function gate() { let open; const wait = new Promise(r => { open = r; }); return
   console.log('== pressed again, or changed by somebody, while the server is waited for ==');
   const slow = o => { const g = gate(), S = page(Object.assign({}, o, { on: true, server: g.server, wait: 5000 })); S.open = g.open; return S; };
   const WAIT = /still being saved/;
-  { const S = slow(), a = receive({ recv: '2' })(S); await tick(); const b = await receive({ recv: '2' })(S); S.open(); const r = await a;
+  { const S = slow(), a = receive({ recv: '2' })(S); await tick(); const b = await S.dlg.onSave({ recv: '2', rej: '', rejWhy: '', rejNote: '' }); S.open(); const r = await a;
     ok('Receive: a second press is told to wait, one receipt', r === '' && WAIT.test(b) && S.writes().length === 1 && S.db.pt_baseData.bd_open.receivedPieces === 8 && !S.held(), JSON.stringify([r, b])); }
   for (const hold of [true, false]) { const S = slow({ hold }), a = receive({ recv: '2' })(S); await tick(); S.db.pt_baseData.bd_open = row('bd_open', { receivedPieces: 7, pendingPieces: 3 }); S.open(); const r = await a;
     ok(`Receive, lineHold ${hold ? 'on' : 'off'}: another PC received meanwhile: it is not overwritten, and the screen takes it`, /somebody else saved this row/.test(r) && !S.writes().length && S.ctx.PT.base.find(x => x.id === 'bd_open').receivedPieces === 7 && !S.held(), r); }
@@ -284,6 +286,24 @@ function gate() { let open; const wait = new Promise(r => { open = r; }); return
     ok(`Issue, lineHold ${hold ? 'on' : 'off'}: the order's room went meanwhile: nothing is saved, the button is free`, S.said()[0] === 'Not saved — no room left' && !S.writes().length && !S.held() && !S.box('bwSave').disabled, S.said()[0]); }
   { const S = slow(), a = issue('TESTSKU1', 7)(S); await tick(); fill(S, { bwSku: 'TESTZIP', bwPcs: '1' }); S.open(); await a;
     ok('Issue: the form filled in anew meanwhile does not change what is saved', S.writes().length === 1 && S.writes()[0].v.sku === 'TESTSKU1' && S.writes()[0].v.issuePieces === 7, JSON.stringify(S.writes())); }
+
+  console.log('== a box still open on an old entry, a window closed while the server is waited for ==');
+  const SHUT = /window was closed/, MOVED = /in the meantime. Close this window/, V = { recv: '5', rej: '', rejWhy: '', rejNote: '' };
+  { const S = page({ on: true, server: 'other' }); S.T.jwRecvOpen('bd_open'); S.db.pt_baseData.bd_open = row('bd_open', { issuePieces: 30, receivedPieces: 22, pendingPieces: 8 });
+    const a = await S.dlg.onSave({ ...V, recv: '2' }), b = await S.dlg.onSave({ ...V, recv: '2' });
+    ok('Receive: after a clash a second Save of the same box does not write the old total over the other receipt', /somebody else saved this row/.test(a) && MOVED.test(b) && !S.writes().length && S.db.pt_baseData.bd_open.receivedPieces === 22 && !S.held(), JSON.stringify([a, b]));
+    S.T.jwRecvOpen('bd_open'); const c = await S.dlg.onSave({ ...V, recv: '2' });
+    ok('…and opened again it saves on top of it', c === '' && S.db.pt_baseData.bd_open.receivedPieces === 24, c); }
+  for (const next of [null, { title: 'another entry' }]) { const S = slow(), a = receive({ recv: '2' })(S); await tick(); S.ctx.PTD = next; S.open(); const r = await a;
+    ok(`Receive: the window was closed${next ? ' and another opened' : ''} meanwhile: nothing is saved, and the screen says so`, SHUT.test(r) && !S.writes().length && SHUT.test(S.said()[1]) && !S.held(), r); }
+  { const S = slow(); S.ctx.PTD = { title: 'Receive selected' }; S.T.JW_PICK.add('bd_open'); S.T.JW_PICK.add('bd_two'); const a = S.T.jwBulkReceive(); await tick(); S.ctx.PTD = null; S.open(); const r = await a;
+    ok('Receive selected: closed at the first entry: neither is saved', SHUT.test(r.shut) && r.done === 0 && r.bad.length === 1 && !S.writes().length, JSON.stringify(r)); }
+  { const S = slow({ me: EDITOR }); S.ctx.PTD = { title: 'Production' }; const a = consoleIssue('TESTSKU1', 3)(S); await tick(); S.ctx.PTD = null; S.open(); const r = await a;
+    ok('Order Console: the window was closed meanwhile: nothing is issued', SHUT.test(r) && !S.writes().length && !S.held(), r); }
+  for (const [what, act] of [['issue', consoleIssue('TESTSKU1', 3)], ['receive', S => S.T.spReceiveReal('ORD-1', 'TESTSKU1', 2, '2026-12-19')]]) {
+    const S = slow({ me: EDITOR }), wa = { closed: 0 }; S.ctx.waPreOpen = () => wa; S.ctx.waPreClose = w => { if (w) w.closed++; };
+    const a = act(S); await tick(); const b = await act(S), open = wa.closed === 0; S.open(); const r = await a;
+    ok(`Order Console, ${what}: the second press leaves the WhatsApp window of the first open`, WAIT.test(b) && open && r === '' && wa.closed === 0, JSON.stringify([r, b, wa.closed])); }
 
   console.log('== a save that fails still says so, and frees the entry ==');
   for (const [what, o, act] of [['Receive', {}, receive({ recv: '2' })], ['Issue', {}, issue('TESTSKU1', 7)], ['Custom order', {}, custom()], ['Order Console', { me: EDITOR }, consoleIssue('TESTSKU1', 3)]]) {

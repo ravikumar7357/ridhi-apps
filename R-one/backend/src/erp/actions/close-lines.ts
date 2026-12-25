@@ -13,12 +13,12 @@
 
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey } from './tx-kit.ts';
-import { s, uc, spKey, spKeySafe, masterOf, piecesOf } from './shopify-production.ts';
+import { s, uc, spKey, spKeySafe, masterOf, piecesOf, type Tx } from './shopify-production.ts';
 
 export const ORD_CLOSE_NO = 'Closing lines needs the Order Console or the Shopify Orders tab.';
 export const CLOSE_WHY = ['shopify', 'stock', 'mcf', 'partial', 'cancelled', 'refunded', 'outside', 'duplicate', 'other'];
 export const CLOSE_MAX_LINES = 2000;
-/** Above this many orders the two registers are read once, whole: a read per order would take too long. */
+/** Above this many orders the hand-over records are read once, whole: a read per line would take too long. */
 export const CLOSE_READ_WHOLE = 25;
 
 export interface ClosePerms { admin?: boolean; vendor?: boolean; tabs?: string[]; replTabs?: string[] }
@@ -26,6 +26,8 @@ export interface CloseDeps {
   tx: <T>(work: (sql: Sql) => Promise<T>, asEmail: string) => Promise<T>;
   perms: (email: string) => Promise<ClosePerms | null>;
   now: () => number;
+  /** the order line as the page's ordLines() has it (the server's order-lines service, at most 30 s old): only for the pieces of a pack nobody wrote down */
+  lineOf?: (orderNo: string, sku: string) => Promise<any>;
 }
 export interface CloseInput { requestId: string; op: 'close' | 'reopen'; items: { orderNo: string; sku: string; why?: string; note?: string }[]; note?: string }
 
@@ -34,6 +36,19 @@ const arr = (v: any): any[] => (Array.isArray(v) ? v : []);
 /** The rows of a register with the key they are stored under. */
 const rowsOf = (v: any): [string, any][] => Object.entries(v && typeof v === 'object' ? v : {}).filter(([, r]) => r && typeof r === 'object') as [string, any][];
 const packOf = (m: any) => parseInt(String((m && m.packOf) || '').replace(/[^0-9]/g, ''), 10) || 0;
+
+/** The pieces a line owes, as far as the cap on `handed` needs them. A row says its pieces, or its packs times the master's pieces per pack. Where
+ *  neither says, the page reads the pack from the SKU itself (…-12) or its other colours: its own line has the total, believed only while it counts
+ *  the same packs. Never a guess of 1 piece a pack: 5 handed over of a set of 12 would be written as 1. */
+async function linePieces(t: Tx, d: CloseDeps, it: { no: string; sku: string }, rows: any[], handed: number): Promise<number> {
+  const pack = packOf(await masterOf(t, it.sku)), total = rows.reduce((a, r) => a + piecesOf(r, pack), 0);
+  /* piecesOf without a pack is the least the line can owe: with that covering what was handed over, the pack changes nothing */
+  if (pack || total >= handed || !rows.some(r => piecesOf(r, 2) !== piecesOf(r, 1))) return total;
+  const page = d.lineOf ? await d.lineOf(it.no, it.sku) : null;
+  const packs = rows.reduce((a, r) => a + (parseInt(r.shopQty, 10) > 0 ? parseInt(r.shopQty, 10) : parseInt(r.qty, 10) || 0), 0);
+  if (page && Number(page.packs) === packs && Number(page.qty) >= total) return Number(page.qty);
+  throw new Error(`${it.sku} on ${it.no}: the pieces per pack are not known here yet. Try again in a minute.`);
+}
 
 export function checkClose(x: any): string {
   if (!x || typeof x !== 'object') return 'Nothing was sent.';
@@ -68,8 +83,9 @@ export async function closeLines(email: string, x: CloseInput, d: CloseDeps): Pr
     const orders = [...new Set(items.map(it => it.no))], whole = orders.length > CLOSE_READ_WHOLE;
     const book = new Map<string, [string, any][]>();                  // ORDER__SKU → its rows
     const add = (v: any) => rowsOf(v).forEach(([k, r]) => { const at = spKey(r.orderNo, r.sku); if (!book.has(at)) book.set(at, []); book.get(at)!.push([s(r.id) || k, r]); });
-    if (whole) add(await t.get('pt_orderBook'));
-    else for (const no of orders) add(await t.get('pt_orderBook', 'orderNo', no));
+    /* always whole: the database's own filter is exact and would miss a row typed as "shp-1" (the page compares trimmed, in capitals), and it reads
+     * the whole register to filter it anyway */
+    add(await t.get('pt_orderBook'));
     const prodAll: any = whole ? (await t.get('pt_shopProd')) || {} : null;
     const changes: object[] = [], skipped: string[] = [];
     let lines = 0, repeated = 0;
@@ -95,10 +111,7 @@ export async function closeLines(email: string, x: CloseInput, d: CloseDeps): Pr
       const says = rows.reduce((a, [, r]) => (r.shopSays ? s(r.shopSays) : a), '');
       if (it.why === 'shopify' && !says) { skipped.push(`${who}: Shopify has not said it is done`); continue; }
       let handed = Number(sp && sp.handedQty) || 0;
-      if (handed) {                                                    // never more than the line's own pieces (the page: ordHandedOf)
-        const pack = packOf(await masterOf(t, it.sku));
-        handed = Math.min(rows.reduce((a, [, r]) => a + piecesOf(r, pack), 0), handed);
-      }
+      if (handed) handed = Math.min(await linePieces(t, d, it, rows.map(([, r]) => r), handed), handed);   // never more than the line's own pieces (the page: ordHandedOf)
       if (it.why === 'partial' && !handed) { skipped.push(`${who}: nothing handed over yet — pick another reason`); continue; }
       const why = it.why === 'shopify' ? says : it.why;
       for (const [key, r] of rows) put(key, { shopDoneAt: now, shopDoneWhy: why, shopDoneBy: email, shopDoneNote: it.note || null, shopDoneHanded: handed,

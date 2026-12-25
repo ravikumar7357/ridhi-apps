@@ -88,6 +88,20 @@ test('edit: whole row, unknown fields kept;the code is not renamed while in use'
   await assert.rejects(masterDatabase('m@x.com', X('edit', { key: 'zzz', values: form() }), deps(db)), /not in the master database any more/);
 });
 
+test('edit and custom: a change that finished while this waited for the lock is never undone', async () => {
+  /** somebody else's save is committed just before this one gets its first lock */
+  const meanwhile = (db: any, act: (st: any) => void) => { let done = false; return { ...db, tx: (work: any, e: string) => db.tx((sql: any) => work({ query: async (t: string, p: any[]) => {
+    if (!done && t.includes('advisory')) { done = true; act(db.store); } return sql.query(t, p); } }), e) }; };
+  const db = fakeTxDb(START());
+  await assert.rejects(masterDatabase('m@x.com', X('edit', { key: 'mdb_1', values: form({ sku: 'RTC-6060' }) }), deps(meanwhile(db, st => { Object.assign(st['pt_masterDB/mdb_1'], { sku: 'RTC-7070', renamedFrom: 'RTC-6060' }); }))), /changed by someone else just now/);
+  assert.equal(db.writes(), 0); assert.equal(db.store['pt_masterDB/mdb_1'].sku, 'RTC-7070');
+  await masterDatabase('m@x.com', X('edit', { key: 'mdb_2', values: form({ sku: 'DUP-1' }) }), deps(meanwhile(db, st => { st['pt_masterDB/mdb_2'].addedBySomebody = 'yes'; })));
+  assert.equal(db.store['pt_masterDB/mdb_2'].addedBySomebody, 'yes'); assert.equal(db.store['pt_masterDB/mdb_2'].color, 'Green');
+  const cu = fakeTxDb(START());
+  await assert.rejects(masterDatabase('m@x.com', X('custom', { key: 'c1', values: form() }), deps(meanwhile(cu, st => { st['pt_customSkus/c1'].sku = 'RCC-1'; }))), /changed by someone else just now/);
+  assert.equal(cu.writes(), 0);
+});
+
 test('delete: refused where used, otherwise every row of the SKU goes; twice is fine', async () => {
   const used = fakeTxDb({ ...START(), 'pt_orderBook/o1': { sku: 'dup-1' }, 'pt_qcChecks/q1': { sku: 'DUP-1' }, 'pt_baseDone/2026-11-02/b1': { sku: 'DUP-1' }, 'pt_baseDone/_ver/2026-11-02': 1 });
   await assert.rejects(masterDatabase('m@x.com', X('delete', { sku: 'dup-1' }), deps(used)), (e: any) => /DUP-1 cannot be deleted/.test(e.message) && /Order Book: 1/.test(e.message) && /Quality Control: 1/.test(e.message) && /Job Work Register: 1/.test(e.message));

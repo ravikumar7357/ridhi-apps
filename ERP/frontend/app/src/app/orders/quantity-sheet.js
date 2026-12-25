@@ -112,7 +112,8 @@ async function soQtyBulkRun(plan) {
   /* The whole sheet is one question (the server saves it as one). Above 300 rows it is not asked: the server takes no longer list. */
   if (typeof srvOn === 'function' && srvOn('quantity-changes') && all.length <= 300) {
     const err = await ordQtyTry(() => ({ op: 'ask', via: 'sheet', items: rows.map(r => ({ orderNo: r.o._id, sku: r.sku, to: r.to, why: r.why })) }),
-      Object.assign({}, ...all.map(x => x.patch)), [...new Set(rows.map(r => r.o._id))], { ids: /(?<=\/qtyAdjustments\/)[^/]+$/, ignore: ['/id'] });
+      Object.assign({}, ...all.map(x => x.patch)), [...new Set(rows.map(r => r.o._id))], { ids: /(?<=\/qtyAdjustments\/)[^/]+$/, ignore: ['/id'] },
+      () => rows.map(r => ordQtyPlanNow(r.o._id, r.sku, r.to)));
     if (err) return { err };
   }
   let done = 0, stopped = null;

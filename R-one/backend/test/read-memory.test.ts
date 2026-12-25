@@ -4,6 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PpcBoardService, keepLot, ppcSelect, slimLot } from '../src/erp/reads/ppc.ts';
 import { FlowReadService } from '../src/erp/reads/flow.ts';
+import { Copies } from '../src/lib/copies.ts';
+import { ReadLane } from '../src/lib/read-lane.ts';
 
 const NOW = Date.parse('2026-12-24T06:00:00Z');
 const stg = (at: string) => Object.fromEntries(['plan', 'rfd', 'prn', 'cut', 'iss', 'kar', 'qc', 'alt', 'rdy', 'ship'].map(k => [k, { w: k === at ? 5 : 0, m: 0, na: false, done: false }]));
@@ -37,6 +39,24 @@ test('the PPC board: a new page for each refresh, none between, and the last goo
   const again: any = await s.query({});
   assert.equal(loads, 2);
   assert.deepEqual(again.rows, first.rows); assert.match(again.stale, /made to fail/);
+});
+
+test('a refresh that fails: the last good lots while they are here; let go for another screen it is a plain "not ready", never lists of different ages', async () => {
+  let failed: string[] = [], now = NOW, worked = 0;
+  const copies = new Copies(), lane = new ReadLane({ letGo: () => copies.letGo(), full: () => false });
+  const s = copies.keep(() => new PpcBoardService({ cache: { refresh: async () => failed, data: {}, complete: true } as any, page: () => ({ path: 'made-up' }), now: () => now, load: () => page(() => { worked++; return [lot(1)]; }) }));
+  const ask = (): Promise<any> => lane.run('ppc', 'person1', () => s.query({}));
+  assert.equal((await ask()).total, 1);
+  now += 60_000; failed = ['pt_ppc'];
+  const old = await ask();
+  assert.equal(old.total, 1); assert.match(old.stale, /pt_ppc/);
+  await lane.run('flow', 'person2', async () => 1);
+  const r = await ask();
+  assert.equal(r.ok, false); assert.match(r.error, /not ready yet: registers not read: pt_ppc/); assert.equal('rows' in r, false);
+  assert.equal(worked, 1, 'nothing was worked out from lists that did not all come');
+  failed = [];
+  const good = await ask();
+  assert.equal(good.total, 1); assert.equal(good.stale, undefined);
 });
 
 test('the production flow: a new page for each refresh, and a page that cannot be loaded leaves the last one at work', async () => {

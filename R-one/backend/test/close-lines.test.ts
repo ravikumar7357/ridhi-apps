@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { closeLines, CLOSE_READ_WHOLE } from '../src/erp/actions/close-lines.ts';
 import { fakeTxDb } from './fake-tx-db.ts';
+import { exactDb } from './orders-exact-db.ts';
 
 const NOW = Date.UTC(2026, 11, 25, 6), WHO = 'asha@example.test';
 const book = (more: Record<string, any> = {}) => ({
@@ -44,8 +45,28 @@ test('close: the rules of the page', async () => {
 test('close: what Shopify says is stored; a part handed over is kept, never above the line', async () => {
   const a = fakeTxDb(book({ shopSays: 'refunded' })); await closeLines(WHO, close({ why: 'shopify' }), deps(a, { tabs: ['shop'] }));
   assert.equal(a.store['pt_orderBook/a/shopDoneWhy'], 'refunded');
-  const b = fakeTxDb({ ...book(), 'pt_shopProd/SHP-1__TC-BLUE-60': { handedQty: 50 } }); await closeLines(WHO, close({ why: 'partial' }), deps(b));
+  const b = fakeTxDb({ ...book(), 'pt_shopProd/SHP-1__TC-BLUE-60': { handedQty: 50 } }); await closeLines(WHO, close({ why: 'partial' }), { ...deps(b), lineOf: async () => ({ qty: 6, packs: 6 }) });
   assert.equal(b.store['pt_orderBook/a/shopDoneHanded'], 6);
+});
+
+test('close: a set whose pieces per pack nobody wrote down is counted from the page\'s line, never as one piece', async () => {
+  const run = async (handedQty: number, more: any = {}, lineOf?: any) => {
+    const db = exactDb({ 'pt_orderBook/a': { id: 'a', orderNo: 'SHP-1', sku: 'NAP-12', qty: 1 }, 'pt_shopProd/SHP-1__NAP-12': { handedQty }, ...more });
+    await closeLines(WHO, close({ sku: 'NAP-12', why: 'partial' }), { ...deps(db), ...(lineOf ? { lineOf } : {}) }).catch(e => { assert.equal(db.writes(), 0); throw e; });
+    return db.store['pt_orderBook/a/shopDoneHanded'];
+  };
+  assert.equal(await run(5, {}, async () => ({ qty: 12, packs: 1 })), 5);
+  assert.equal(await run(50, {}, async () => ({ qty: 12, packs: 1 })), 12);
+  assert.equal(await run(50, { 'pt_masterDB/m': { sku: 'NAP-12', packOf: 'Set of 12' } }), 12);
+  assert.equal(await run(1), 1);                                          // one piece fits whatever the pack is
+  await assert.rejects(run(5), /pieces per pack are not known/);
+  await assert.rejects(run(5, {}, async () => ({ qty: 24, packs: 2 })), /pieces per pack are not known/);   // the page's copy is of other rows
+});
+
+test('close: a row stored in small letters is closed too, though the database compares exactly', async () => {
+  const db = exactDb({ ...book(), 'pt_orderBook/d': { id: 'd', orderNo: 'shp-1', sku: 'tc-blue-60', qty: 1 } });
+  assert.equal((await closeLines(WHO, close(), deps(db))).rows, 3);
+  assert.equal(db.store['pt_orderBook/d/shopDoneWhy'], 'stock');
 });
 
 test('reopen: the close is emptied, the log kept; not a line production handed over', async () => {

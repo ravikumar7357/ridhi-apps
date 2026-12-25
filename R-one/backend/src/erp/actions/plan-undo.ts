@@ -61,9 +61,10 @@ export async function undoPlan(email: string, x: UndoPlanInput, d: GdDeps): Prom
     if (!plan) return { ok: true as const, key: x.key, repeat: true };          // gone already: this request sent again, or somebody undid it
     if ((plan.at ?? null) !== x.expectAt) throw lost('This plan');
     if (await inCutToSize(t, x.key)) throw new Error(CUT);
+    // the mark is read BEFORE the challans: a challan made in between puts its own mark there, and the compare-and-set below then refuses
+    const dem = await t.get('pt_flowDemand/' + x.key), res = await t.get('pt_accReserve/' + x.key);
     const on = await challansOf(t, x.key);
     if (on.length) throw new Error(`Its fabric is on challan ${on[on.length - 1].no} — cancel that challan first (Demand history).`);
-    const dem = await t.get('pt_flowDemand/' + x.key), res = await t.get('pt_accReserve/' + x.key);
     const { printOrders } = await savePapers(t, x, { email, now: d.now(), rqKey, test: x.test });
     await cas(t, 'pt_ppc/' + x.key, plan, null, 'This plan');
     await cas(t, 'pt_flowDemand/' + x.key, dem, null, 'This line');
@@ -89,11 +90,11 @@ export async function changePrinter(email: string, x: ChangePrinterInput, d: GdD
     if (sameText(old.code, to.code)) throw new Error(`${sku} is already with ${to.name}.`);
     if (!isPrinted(plan)) throw new Error('This line is not printed — it has no printer to change.');
     if (await inCutToSize(t, x.key)) throw new Error(CUT);
+    const readyAt = `pt_flowDemand/${x.key}/fabricReady`, ready = await t.get(readyAt);   // before the challans, as in undoPlan
     const chs = await challansOf(t, x.key), held = chs.find(c => c.fromPrinterStock);
     if (held) throw new Error(`${sku} is on challan ${held.no}, which uses fabric the printer already holds — cancel that challan first, then change the printer.`);
     const back = chs.filter(c => (receivedSoFar(c)[x.key] || 0) > 0);
     if (back.length) throw new Error(`Printed cloth for ${sku} has come back on ${back.map(c => c.no).join(', ')} — close that challan short instead of changing the printer.`);
-    const ready = await t.get(`pt_flowDemand/${x.key}/fabricReady`);
     // the line itself goes to the new printer; only a ruffle may be with another
     for (const o of x.printNew || []) if (o.items[x.key] && !sameText(o.printer.code, to.code)) throw new Error('The new print order is for another printer — refresh the page.');
     for (const e of x.printEdit || []) if ((e.put || {})[x.key]) {
@@ -111,7 +112,9 @@ export async function changePrinter(email: string, x: ChangePrinterInput, d: GdD
       await cas(t, 'pt_flowChallans/' + c.no, c, next, `Challan ${c.no}`);
     }
     await cas(t, `pt_ppc/${x.key}/printer`, plan.printer, { ...to, why: `changed from ${old.name || old.code || '—'} on ${indiaToday(now)}${why ? ' — ' + why : ''}`, requestKey: rqKey }, 'This plan');
-    if (ready && ready.challan) await cas(t, `pt_flowDemand/${x.key}/fabricReady`, ready, null, 'This line');
+    if (ready && ready.challan) await cas(t, readyAt, ready, null, 'This line');
+    // nothing to clear: then look again, for the mark of a challan to the old printer made since the challans were read
+    else if (((await t.get(readyAt))?.challan || '') !== '') throw lost('This line');
     return { ok: true as const, key: x.key, moved: chs.map(c => c.no), closed, printOrders };
   }, email);
 }

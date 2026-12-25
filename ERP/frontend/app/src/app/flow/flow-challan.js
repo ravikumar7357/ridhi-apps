@@ -1296,12 +1296,20 @@ function flowShBack(S) {
 /** One look at the window for a whole press of Yes. '' while it is still the one Yes was pressed in; else what to say of the printers not
  *  begun yet (`left`). Asked between printers, so nothing of a printer is half done. */
 function flowShStop() {
-  if (!flowShAsking()) return () => '';
-  const now = () => (typeof PTD === 'undefined' ? null : PTD), was = now();
-  return left => { if (now() === was) return '';
+  if (!flowShAsking()) return Object.assign(() => '', { gone: () => false });
+  const now = () => (typeof PTD === 'undefined' ? null : PTD), was = now(), gone = () => now() !== was;
+  return Object.assign(left => { if (!gone()) return '';
     const say = `The window was closed while this was being saved, so nothing more was begun: no challan for ${left.map(g => g.name).join(', ')}. Open the card again if it is still needed.`;
     try { $('flMsg').className = 'err'; $('flMsg').textContent = say; } catch (e) { /* no such line on this screen */ }
-    return say; };
+    return say; }, { gone });
+}
+/** After the last printer: the card is done with, and what was made is said. '' closes the window; if that is another one by now, it and its
+ *  card are left alone and the words are shown instead. */
+function flowShEnd(S, stop, made, rest) {
+  if (!stop.gone() || FLOW_SH === S) FLOW_SH = null;
+  flowShCommit.said = made.map(m => `Challan ${m.no} to ${m.to}.`).concat(rest ? [rest] : []).join(' ');
+  if (typeof S.after === 'function') setTimeout(() => S.after(made.map(m => m.no).join(', '), rest), 0);
+  return stop.gone() ? flowShCommit.said : '';
 }
 /** Yes: printer by printer -- the changes first (an approver moves the plan; anyone else asks), then one challan for what goes.
  *  One printer failing does not stop the others; everything done and not done is said (flowShCommit.said). */
@@ -1340,11 +1348,7 @@ async function flowShCommitAll(S) {
     const pe = flowChallanPrint(r.no); if (pe) errs.push(pe);
   }
   if (!made.length && !asked.length) return errs.join(' ') || 'Nothing was saved.';
-  FLOW_SH = null;
-  const rest = asked.concat(errs).join(' ');
-  flowShCommit.said = made.map(m => `Challan ${m.no} to ${m.to}.`).concat(rest ? [rest] : []).join(' ');
-  if (typeof S.after === 'function') setTimeout(() => S.after(made.map(m => m.no).join(', '), rest), 0);
-  return '';
+  return flowShEnd(S, stop, made, asked.concat(errs).join(' '));
 }
 /** One waiting request for a line that changes printer; a line that already waits is left as it is. Returns what to say. */
 function flowShAsk(l, v, printerOnly) { return flowSrvSave('challan-printer-move', asking => flowShAskDo(l, v, printerOnly, asking)); }
@@ -1829,7 +1833,7 @@ function flowVoReviewOpen() {
       + `<tr><td colspan="2" style="${cell}"><b>Total</b></td><td class="num"><b>${nf(Math.round(g.rows.reduce((a, r) => a + flowVoQty(S, r), 0) * 10) / 10)}</b></td></tr></tbody></table></div>`).join('')
       + '<div class="muted" style="font-size:12px">The cloth leaves RFD on the shelf and shows as in transit until the printer presses "Cloth received" in their portal. Each order records what was sent.</div>',
     saveLabel: groups.length === 1 ? 'Yes, make the challan' : `Yes, make ${groups.length} challans`, onSave: flowVoCommit,
-    alt: { label: 'Go back', run: async () => { setTimeout(() => flowShelfChallanShow(S.fabric, S.after, S), 0); return ''; } },
+    alt: { label: 'Go back', run: async () => flowShBack(S) },
   });
 }
 /** The metres of one order's row shared over its lines, first line first, never more than a line asked for (the last takes any rest). */
@@ -1853,8 +1857,9 @@ async function flowVoCommit() {
   if (S.saving) return 'Saving — wait a moment.';
   S.saving = true;
   try {
-    const made = [], errs = [];
-    for (const g of flowVoByPrinter(S)) {
+    const made = [], errs = [], stop = flowShStop(), groups = flowVoByPrinter(S);
+    for (const [i, g] of groups.entries()) {
+      const gone = stop(groups.slice(i)); if (gone) { errs.push(gone); break; }
       const v = flowShVen(g.code); if (!v) { errs.push(`${g.name}: not a printer in the vendor master any more.`); continue; }
       const lines = flowVoChallanLines(S, g), orders = [...new Set(lines.map(l => l.orderNo))];
       const ch = { no: '', date: dToday(), orderNo: orders.join(', '), orders, vendor: { code: v.code, name: v.desc || v.name || v.code }, note: S.review.note, at: new Date().toISOString(),
@@ -1871,11 +1876,7 @@ async function flowVoCommit() {
       const pe = flowChallanPrint(ch.no); if (pe) errs.push(pe);
     }
     if (!made.length) return errs.join(' ') || 'Nothing was saved.';
-    FLOW_SH = null;
-    const rest = errs.join(' ');
-    flowShCommit.said = made.map(m => `Challan ${m.no} to ${m.to}.`).concat(rest ? [rest] : []).join(' ');
-    if (typeof S.after === 'function') setTimeout(() => S.after(made.map(m => m.no).join(', '), rest), 0);
-    return '';
+    return flowShEnd(S, stop, made, errs.join(' '));
   } finally { S.saving = false; }
 }
 /* the vendor-order rows' own boxes: a tick, the metres, ten more / less */

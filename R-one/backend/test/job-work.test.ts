@@ -223,6 +223,22 @@ test('issue from the Order Console: the right to edit, the line\'s own details, 
   assert.deepEqual(seen.at(-1), ['SHP-1', 'BS-K-RED', 5, true]);
 });
 
+test('issue: the zipper\'s own lock (the one accessory movements take) is held before its shelf is read', async () => {
+  const db = fakeTxDb({ pt_empList: EMP }), seen: string[] = [];
+  const tx = (work: any, email: string) => db.tx((sql: any) => work({ query: async (t: string, p: any[]) => { if (t.includes('advisory')) seen.push(p[0]); return sql.query(t, p); } }), email);
+  const zip = { ...ready, tx, skuOf: async () => ({ ...MASTER, isZip: true, chainLength: 30 }), materials: async () => { seen.push('shelf'); return { writes: [] }; } };
+  await issueJobWork('m@x.com', issueIn(), deps(db, undefined, zip));
+  assert.deepEqual(seen, ['jw-line:ORD1|BS-K-RED', 'acc-item:30', 'shelf']);
+});
+
+test('issue: a name with a space after it on the employee list is written as the list spells it, and a twin is still found', async () => {
+  const db = fakeTxDb({ pt_empList: [['Company Contractor', 'Asha ', 'Stitching', '']] });
+  const a = await issueJobWork('m@x.com', issueIn(), deps(db, undefined, ready));
+  assert.equal(a.row.empName, 'Asha ');
+  db.store['pt_baseData/' + a.id].empName = 'Asha';
+  await assert.rejects(issueJobWork('m@x.com', issueIn({ requestId: 'req-87654321' }), deps(db, undefined, ready)), /SECOND, identical issue/);
+});
+
 test('issue: a zip or ruffle SKU posts its stock lines in the same transaction, or is refused', async () => {
   const zip = { ...ready, skuOf: async () => ({ ...MASTER, isZip: true }) };
   const db = fakeTxDb({ pt_empList: EMP });

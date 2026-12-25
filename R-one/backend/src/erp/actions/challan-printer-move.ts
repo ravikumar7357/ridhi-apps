@@ -1,14 +1,16 @@
 /* ACTION · ASK FOR A CHANGE OF PRINTER, OR REFUSE ONE (25 Dec). The page: flow-challan.js, flowShAsk and flowPrnRefuse, on the Send to
  * printer card. The request lies on the line, pt_flowDemand/<line>/printerMove. The printer it is with now and its fabric come from the plan as
- * it is now, not from the card.
+ * it is now, not from the card. As on the card (flowShStuck), a line that is not printed, is in Cut to size, or has cloth with its present
+ * printer cannot be asked for. STILL ONLY ON THE PAGE: that the new printer is in the vendor list.
  *
  * APPROVING IS NOT HERE: it moves the plan, its print order and the printer's Vendor Order (flowChangePrinterSave), which no server action does.
  * Rights: asking = Demand (fldem), as the card itself needs; refusing = "Approve a change of printer" (flprn). */
 
-import { txKit, requestKey, CHANGED } from './tx-kit.ts';
+import { txKit, requestKey, valuesOf, CHANGED } from './tx-kit.ts';
 import { may } from './greige-po.ts';
 import type { GdDeps } from './greige-po.ts';
-import { KEY_OK, STALE_MS, badRequest, lineKey, text } from './challan-kit.ts';
+import { movedOf, sentOf } from './receive-challan.ts';
+import { KEY_OK, STALE_MS, badRequest, inCutToSize, isPrinted, lineKey, text } from './challan-kit.ts';
 
 export type PrinterMoveInput = { requestId: string; key: string } & (
   | { op: 'ask'; orderNo: string; sku: string; to: { code: string; name?: string }; pcs: number; metres: number; printerOnly?: boolean }
@@ -46,6 +48,10 @@ export async function printerMove(email: string, x: PrinterMoveInput, d: GdDeps)
       if (!plan || typeof plan !== 'object') throw new Error('This line is not planned any more — press Refresh.');
       const from = { code: String(plan.printer?.code || ''), name: plan.printer?.name || '' }, to = { code: text(x.to.code), name: text(x.to.name) || text(x.to.code) };
       if (from.code === to.code) throw new Error(`${x.sku} is already with ${to.name}.`);
+      if (!isPrinted(plan)) throw new Error('This line is not printed — it has no printer to change.');
+      if (await inCutToSize(t, x.key)) throw new Error('This line is in Cut to size — finish it there or take it back first.');
+      const out = valuesOf(await t.get('pt_flowChallans')).find(c => !c.cancelled && valuesOf(c.lines).some(l => l.key === x.key && !l.ruffleOnly && !movedOf(c, l) && sentOf(l) > 0));
+      if (out) throw new Error(`Part of its cloth already went to ${out.vendor?.name || from.name || 'its printer'} (${out.no}) — change the printer from PPC.`);
       next = { status: 'waiting', to, from, fabric: plan.fabric?.name || '', pcs: x.pcs, metres: x.metres, orderNo: x.orderNo, sku: text(x.sku).toUpperCase(), by: email, at: nowIso,
         ...(x.printerOnly ? { printerOnly: true } : {}), requestKey: key };
     } else {

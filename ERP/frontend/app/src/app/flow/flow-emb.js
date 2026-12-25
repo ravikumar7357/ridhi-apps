@@ -256,6 +256,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
   e.preventDefault();
   if (s) return flowEmbSendOpen(s.dataset.flembs);
   if (rx) return flowEmbRecvOpen(rx.dataset.flembrx);
-  if (cx) return flowEmbCancel(cx.dataset.flembx);
+  /* only the server check's "still being saved" comes back as text; the cancelling itself says what it has to on the screen */
+  if (cx) return Promise.resolve(flowEmbCancel(cx.dataset.flembx)).then(wait => { if (wait) flowSay(wait, true); });
   const er = flowEmbPrint(pr.dataset.flembp); if (er) flowSay(er, true);
 });

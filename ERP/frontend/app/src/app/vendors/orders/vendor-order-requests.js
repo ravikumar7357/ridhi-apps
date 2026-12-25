@@ -220,16 +220,17 @@ async function vrqApprove(id, opts) {
   });
   delete next._key;
   /* What would the server write for this approval? Compared and logged only (core/erp-server.js); every save below is the page's own, taken
-   * together here. The window's button stays off while it is asked, and the order's id comes from the request, so a second press is the
-   * same order. The order number is each side's own, and the log line carries it. */
+   * together here. The order number is each side's own, and the log line carries it. The window's Reject button is alive while the server is
+   * asked: a request that was answered or loaded again meanwhile, or a closed window, sends nothing to the printer (voAsk, change-remove.js). */
   if (typeof srvOn === 'function' && srvOn('approve-vendor-order')) {
-    await srvTry('approve-vendor-order',
+    const stop = await voAsk('approve-vendor-order',
     () => ({ reqId: id, vendor: code, note, stampedLines: have ? undefined : order.lines }),
     () => { const up = { ['pt_vendorOrderReqs/' + id]: next };
       if (!have) { up['pt_vendorOrders/' + code + '/' + oid] = order;
         if (vend.email && VO.map) up['pt_vendorMap/' + code] = { email: String(vend.email).toLowerCase(), name: vend.name || code }; }
       return up; },
-    { ignore: ['/orderNo', '/vendorOrderNo', 'approvedAt', '/log'] });
+    { ignore: ['/orderNo', '/vendorOrderNo', 'approvedAt', '/log'] }, () => vrqOf(id));
+    if (stop) return stop;
     const gone = await answered(); if (gone) return gone;   // rejected or withdrawn during the wait: nothing goes to the printer
   }
   if (!have) {

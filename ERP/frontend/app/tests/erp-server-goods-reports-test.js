@@ -9,9 +9,9 @@ const DB = 'core/database-read.js', LK = 'core/lookups.js', CH = 'reports/charts
 const CODE = [src('core/erp-server.js'), line('core/setup.js', 'const nf = '), line('core/gates.js', 'const obUC = '), line(DB, 'const ptNum = '), fn(DB, 'ptList'), fn(DB, 'ptDtMs'),
   cut(LK, 'let MDB_IX =', 'const mdbOf = '), line(LK, 'const mdbOf = '), src('reports/reports.js'), src('reports/last-week.js'), fn(CH, 'qaApart'), line(CH, 'const REP_TARGET = '),
   cut(CH, "if ($('repKpis')) $('repKpis').addEventListener('change'", '/** After Last week has drawn'), fn(CH, 'repSrvCheck'), fn(CH, 'repRenderWow'),
-  line(PK, 'let KA = '), line(PK, 'const paN = '), line(DD, 'const kaLevelKey = '), fn(DD, 'kaLevelOf'), fn(DD, 'kaArticles'), fn(DD, 'kaTargetsSave'), fn(DD, 'kaLevelsSave'),
+  line(PK, 'let KA = '), line(PK, 'const paN = '), line(PK, 'const paTeamKey = '), fn(PK, 'paTeamSizes'), fn(PK, 'paTeamSave'), line(DD, 'const kaLevelKey = '), fn(DD, 'kaLevelOf'), fn(DD, 'kaArticles'), fn(DD, 'kaTargetsSave'), fn(DD, 'kaLevelsSave'),
   line(MT, 'let MTG = '), fn(MT, 'mtgDayMs'), line(MT, 'function mtgCanWrite('), cut(MT, 'const mtgMode = ', 'function mtgFreightPlan('), fn(MT, 'mtgFreightPlan'), fn(MT, 'mtgFreightSave'), fn(MT, 'mtgSaveNote'),
-  `;this.T = { srvLog, repRenderWow, repWow, kaTargetsSave, kaLevelsSave, mtgFreightSave, mtgSaveNote, KA, MTG, REP, heads: v => { REP_HEADS = v; }, headsNow: () => REP_HEADS };`,
+  `;this.T = { srvLog, repRenderWow, repWow, kaTargetsSave, kaLevelsSave, mtgFreightSave, mtgSaveNote, paTeamSave, KA, MTG, REP, heads: v => { REP_HEADS = v; }, headsNow: () => REP_HEADS };`,
 ].join('\n');
 
 /* ---- the made-up factory: weeks are Sunday to Saturday, 22 Dec 2026 is a Tuesday ---- */
@@ -27,12 +27,14 @@ const DBASE = {
   pt_contractorHeads: { '2026-12-13': { pradeep: 12 }, _settings: { perday: 60 } },
   pt_kaTargets: { perPerson: 30000, by: { ravi: 40000 }, at: '2026-12-01T00:00:00.000Z', setBy: 'x' },
   pt_articleLevel: { kurta__long: { articleType: 'Kurta', subtype: 'Long', level: 'easy', by: 'x', at: '2026-12-01T00:00:00.000Z' } },
+  pt_teamSize: { ravi: { name: 'Ravi', sizes: [{ n: 2, from: '2026-11-01', by: 'x', at: '2026-11-01T00:00:00.000Z' }] } },
   pt_meeting: { '2026-12-13': { notes: { stitching: 'old words' } } },
   pt_freight: { 'fr_2026_12_14_SHIP_1': { id: 'fr_2026_12_14_SHIP_1', date: '2026-12-14', no: 'SHIP-1', mode: 'Air', carrier: 'A carrier', cartons: 4, kg: 80, pcs: 200, amount: 12000, cur: 'INR', notes: '', by: 'x', at: '2026-12-15T00:00:00.000Z' } },
 };
 const given = db => ({
   PT: { base: listed(db.pt_baseData), cut: [] }, PTG: { press: listed(db.pt_pressInventory), mdb: listed(db.pt_masterDB), qc: [], busy: false, err: '' }, QC: { checks: listed(db.pt_qcChecks) }, FGI: { rows: null }, VO: { rows: [] },
   ptHas: () => true, ptEmpty: () => {}, renderRep: () => {}, renderKa: () => {}, repChartsOff: () => {}, repManpowerCard: () => '', repTrendSvg: () => '', repShareSvg: () => '', repPctCell: () => '', repSparkSvg: () => '',
+  PA: { team: copy(db.pt_teamSize) }, renderPa: () => {}, paSrvCheck: () => {}, kaSrvCheck: () => {},
   paWeeks: () => ['2026-12-13'], paWkStartMs: () => 0, rateFor: () => 0,
 });
 const start = S => { const c = x => copy(S.db[x]); S.T.heads(c('pt_contractorHeads')); S.T.KA.targets = c('pt_kaTargets'); S.T.KA.levels = c('pt_articleLevel'); S.T.MTG.meet = c('pt_meeting'); S.T.MTG.freight = listed(S.db.pt_freight); };
@@ -48,8 +50,10 @@ const SAVES = [
   ['the days emptied: six again', 'report-saves-a', P(), S => typed(S, '2026-12-13', '_days', '')],
   ['the pieces a day', 'report-saves-a', P(), S => typed(S, '_settings', 'perDay', '75')],
   ['the weekly target emptied: the usual one again', 'report-saves-a', P(), S => typed(S, '_settings', 'target', '')],
-  ['the monthly targets', 'report-saves-a', P(), S => S.T.kaTargetsSave('32000.4', { ravi: '45000', asha: '', binu: 21000 })],
-  ['the first targets', 'report-saves-a', P({ pt_kaTargets: null }), S => { S.T.KA.targets = {}; return S.T.kaTargetsSave('', { ravi: '45000' }); }],
+  ['the monthly targets', 'report-saves-a', P(), S => S.T.kaTargetsSave('32000.4', { ravi: '40000', asha: '' })],
+  ['the first targets', 'report-saves-a', P({ pt_kaTargets: null }), S => { S.T.KA.targets = {}; return S.T.kaTargetsSave('25000', { ravi: '' }); }],
+  ['the people working under a name, from a new date', 'report-saves-a', P(), S => S.T.paTeamSave('Ravi', '4', '2026-12-13')],
+  ['the first team size of a name', 'report-saves-a', P(), S => S.T.paTeamSave(' Pradeep ', '3', '2026-12-13')],
   ['levels: one given, one changed', 'report-saves-b', P(), S => S.T.kaLevelsSave({ kurta__long: 'hard', tablecloth__round: 'mid', napkin__: '' })],
   ['a level taken off', 'report-saves-b', P(), S => S.T.kaLevelsSave({ kurta__long: '' })],
   ['a meeting note', 'report-saves-b', P(), S => S.T.mtgSaveNote('2026-12-13', 'stitching', 'two karigars away\nback on Monday')],
@@ -68,6 +72,11 @@ const save = what => SAVES.find(s => s[0] === what);
   { const none = async (what, go, writes) => { const S = page(Object.assign({}, P(), { on: true, mode: 'other' })); const r = await go(S); ok(what, !S.sent.length && S.writes().length === writes, JSON.stringify([r, S.sent, S.writes().length])); };
     await none('a box that already says that: saved as today, not compared', S => typed(S, '2026-12-13', 'Pradeep', '12'), 1);
     await none('targets that are the same', S => S.T.kaTargetsSave('30000', { ravi: '40000' }), 1);
+    /* the names' own targets sit under `by`, which the comparison leaves out: such a save would be called the same whatever the server made of it */
+    await none('a name\'s own target changed: saved as today, not compared', S => S.T.kaTargetsSave('30000', { ravi: '45000' }), 1);
+    await none('a name\'s own target changed together with the per-person figure', S => S.T.kaTargetsSave('32000', { ravi: '40000', binu: 21000 }), 1);
+    await none('a name\'s own target taken off', S => S.T.kaTargetsSave('32000', { ravi: '' }), 1);
+    await none('targets that could not be read before', S => { S.T.KA.targets = null; return S.T.kaTargetsSave('32000', { ravi: '40000' }); }, 1);
     await none('a target that is no amount', S => S.T.kaTargetsSave('many', {}), 0);
     await none('levels with nothing changed', S => S.T.kaLevelsSave({ kurta__long: 'easy' }), 0);
     await none('a note that already says that', S => S.T.mtgSaveNote('2026-12-13', 'stitching', 'old words'), 1);

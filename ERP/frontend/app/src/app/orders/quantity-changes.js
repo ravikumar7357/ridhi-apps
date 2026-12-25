@@ -37,16 +37,21 @@ const ordQtyUnseenAll = () => {
 };
 
 /* What would the server write? Compared and logged only (core/erp-server.js), the page's save goes on as before. It can take 5 s, so a second
- * press waits, and an order that changed on the screen meanwhile is not written over. Returns why nothing may be saved, or ''. Never called with
- * the check off (the live ERP). Used by the approvals here and by the sheet of changes (orders/quantity-sheet.js). */
+ * press waits, and an order that changed on the screen meanwhile is not written over. `basis`: what else the save was worked out from (the plan,
+ * the printers' papers), worked out once more after the wait. The window must still be the one Save was pressed in: the dialog closes whichever
+ * is open. Returns why nothing may be saved, or ''. Never called with the check off (the live ERP). Used by the approvals here and by the sheet
+ * of changes (orders/quantity-sheet.js). */
 let QTY_ASKING = false;
-async function ordQtyTry(body, patch, orders, opt) {
+async function ordQtyTry(body, patch, orders, opt, basis) {
   if (QTY_ASKING) return 'Another quantity change is still being saved. Try again in a few seconds.';
-  const held = () => JSON.stringify(orders.map(id => (SOX.rows || []).find(x => x && x._id === id) || null)), was = held();
+  const held = () => JSON.stringify([orders.map(id => (SOX.rows || []).find(x => x && x._id === id) || null), basis ? basis() : null]), was = held(), shut = ordQtyWindow();
   QTY_ASKING = true;
   try { await srvTry('quantity-changes', body, () => patch, opt); } finally { QTY_ASKING = false; }
-  return held() === was ? '' : 'Nothing was saved: the order was changed in the meantime. Look at it again and try once more.';
+  return shut() || (held() === was ? '' : 'Nothing was saved: the order, the work on it or the printers\' papers changed in the meantime. Look at it again and try once more.');
 }
+const ordQtyWindow = () => (typeof jwWindow === 'function' ? jwWindow('odMsg', 'sxMsg') : () => '');
+/** What a plan writes, worked out from what is true now, to compare. How much was made is left out: only what it does to the plan counts. */
+const ordQtyPlanNow = (id, sku, to, logId) => { const { done, ...p } = soQtyPlan((SOX.rows || []).find(x => x && x._id === id), sku, to, logId); return p; };
 
 /** Who answers a quantity change: the people doing the work, and the admins. */
 const ordQtyCanApprove = () => !spIsVendor() && !!(ME.admin || (ME.tabs || []).includes('ord'));
@@ -88,17 +93,20 @@ async function ordQtyApprove(orderNo, logId) {
   if (plan.book != null) patch['pt_orderBook/' + soBookId(o._id, a.sku) + '/qty'] = plan.to;
   /* GOING DOWN: THE PRINTERS' PAPERS FOLLOW (orders/quantity-trim-papers.js) — in the same write. A failure to read them never stops the change. */
   let trimmed = false;
+  const papers = at => ordQtyTrimPatch({ orderNo: o._id, sku: obUC(a.sku), to: plan.to, ppc: FLOW.ppc, po: FLOW.po, vo: VO.rows, chIndex: typeof flowChIndex === 'function' ? flowChIndex() : {}, by: ME.email, now: at });
   if (plan.to < plan.from && typeof ordQtyTrimPatch === 'function') {
     try {
       if (typeof flowLoad === 'function') await flowLoad();
       if (typeof ensureVo === 'function' && VO.rows == null) await ensureVo();
-      const t = ordQtyTrimPatch({ orderNo: o._id, sku: obUC(a.sku), to: plan.to, ppc: FLOW.ppc, po: FLOW.po, vo: VO.rows, chIndex: typeof flowChIndex === 'function' ? flowChIndex() : {}, by: ME.email });
+      const t = papers();
       Object.assign(patch, t.patch); trimmed = Object.keys(t.patch).length > 0;
       if (t.said.length) console.info('[quantity change] ' + o._id + ' ' + a.sku + ': ' + t.said.join(' · '));
     } catch (e) { console.warn('[quantity change] the printers\' papers could not be trimmed:', e); }
   }
   if (typeof srvOn === 'function' && srvOn('quantity-changes')) {
-    const err = await ordQtyTry(() => ({ op: 'approve', orderNo: o._id, logId }), patch, [o._id], { ignore: ['decidedAt', 'editedAt'] });
+    /* the papers with one fixed time, so only a figure can differ; papers that cannot be read stop nothing, as above */
+    const basis = () => { let t = null; if (plan.to < plan.from) try { t = papers('then').patch; } catch (e) { /* as above */ } return [ordQtyPlanNow(o._id, a.sku, a.to, logId), t]; };
+    const err = await ordQtyTry(() => ({ op: 'approve', orderNo: o._id, logId }), patch, [o._id], { ignore: ['decidedAt', 'editedAt', 'answerKey'] }, basis);
     if (err) return err;
   }
   try { await ptPatch(patch); }
@@ -138,7 +146,7 @@ async function ordQtyReject(orderNo, logId, why) {
   const patch = { [base + 'stage']: 'rejected', [base + 'decidedBy']: ME.email,
     [base + 'decidedAt']: now, [base + 'decidedWhy']: note };
   if (typeof srvOn === 'function' && srvOn('quantity-changes')) {
-    const err = await ordQtyTry(() => ({ op: 'reject', orderNo: o._id, logId, why: note }), patch, [o._id], { ignore: ['decidedAt'] });
+    const err = await ordQtyTry(() => ({ op: 'reject', orderNo: o._id, logId, why: note }), patch, [o._id], { ignore: ['decidedAt', 'answerKey'] });
     if (err) return err;
   }
   try { await ptPatch(patch); }
@@ -157,7 +165,10 @@ async function ordQtyAnswerRun(ids, reject, why) {
   if (!list.length) return 'Tick the ones you are answering first.';
   const bad = [];
   let done = 0;
+  /* the server check (Test page) makes each one wait: once the window is closed or another is open, the rest are not answered either */
+  const shut = typeof srvOn === 'function' && srvOn('quantity-changes') ? ordQtyWindow() : () => '';
   for (const x of list) {
+    if (shut()) break;
     const err = reject ? await ordQtyReject(x.orderNo, x.logId, why) : await ordQtyApprove(x.orderNo, x.logId);
     if (err) bad.push(x.orderNo + ': ' + err); else done++;
   }

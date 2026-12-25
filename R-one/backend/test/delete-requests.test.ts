@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deleteRequests, odrId } from '../src/erp/actions/delete-requests.ts';
 import { fakeTxDb } from './fake-tx-db.ts';
+import { exactDb } from './orders-exact-db.ts';
 
 const NOW = Date.UTC(2026, 11, 25, 6), WHO = 'asha@example.test', ID = odrId('B2B-1', 'TC-BLUE-60');
 const LINE = { orderNo: 'B2B-1', sku: 'TC-BLUE-60', qty: 10, color: 'Blue', cut: 4, issued: 3, received: 2, pressed: 1 };
@@ -46,6 +47,12 @@ test('delete: the book rows, the lines of the order, the request, in one save', 
   const n = db.writes();
   assert.equal((await deleteRequests(WHO, x, deps(db))).repeat, true); assert.equal(db.writes(), n);
   await assert.rejects(deleteRequests(WHO, { ...x, requestId: 'req-del-2' }, deps(db)), /no longer waiting/);
+});
+
+test('delete: a book row stored in small letters goes too, though the database compares exactly; the book is read once', async () => {
+  const id = odrId('SHP-7', 'NAP'), db = exactDb(start({ ['pt_obDeleteReqs/' + ID]: REQ, ['pt_obDeleteReqs/' + id]: { ...REQ, id, orderNo: 'SHP-7', sku: 'NAP' }, 'pt_orderBook/z': { orderNo: 'SHP-7', sku: 'NAP', qty: 1 } }));
+  assert.equal((await deleteRequests(WHO, { requestId: 'req-del-9', op: 'delete', ids: [ID, id] }, deps(db))).rowsGone, 3);
+  assert.equal(db.store['pt_orderBook/k2'], undefined); assert.ok(db.store['pt_orderBook/k3']); assert.equal(db.reads.pt_orderBook, 1);
 });
 
 test('delete: an order that is not a sales order here loses only its book row; one answered request stops the rest', async () => {

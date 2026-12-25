@@ -34,6 +34,8 @@ test('the same request again finds the first; another one gets another number', 
 
 test('the printer cap: for cut pieces to print, not for either Shopify shop, not for other work', async () => {
   await refused({ ...NEW, lines: [cut(8)] }, /^Over the cap: CPC-01/);                     // 4 + 8 is more than 10 + 10%
+  { const S1 = START['pt_salesOrders/s1'], flow = fakeTxDb({ ...START, 'pt_salesOrders/s1': { ...S1, orderDate: '11/10/2026' } });      // dated since the Production flow began: PPC's, not demand
+    await assert.rejects(go(flow, NEW), /^Error: Over the cap: CPC-01: approved demand 0/); assert.equal(flow.writes(), 0); }
   for (const more of [{ channel: 'Shopify' }, { channel: 'CPC Shopify' }, { service: 'Stitching' }]) assert.equal((await go(fakeTxDb(START), { ...NEW, ...more, lines: [cut(8)] })).ok, true);
   const db = fakeTxDb(START), out = await go(db, { ...NEW, channel: '' }); assert.equal('channel' in db.store[Q + out.id], false);   // the quick Give names no channel
 });

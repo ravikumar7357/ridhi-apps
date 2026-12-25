@@ -316,7 +316,7 @@ async function also(what, make, set, more) {
     try { const answer = await TS.vm.vendorMaster(ME, body, { tx: dry.tx, perms: async () => ({ admin: true }), now: () => Date.now() }); return { ok: true, dryRun: true, answer, changes: dry.changes }; }
     catch (e) { return { ok: false, code: 'refused', error: e.message }; }
   };
-  const VM = { code: VENDORS + read('vendors/portal/vendor-master.js'), ret: '{ VO, VRQ, save: () => vmSave(), WAIT: VM_WAIT }', init: load, answer: trial,
+  const VM = { code: VENDORS + 'let PTD = null;\n' + cut(read('vendors/orders/change-remove.js'), 'let VO_ASKING = false;', '/** The question for one change of one order') + read('vendors/portal/vendor-master.js'), ret: '{ VO, VRQ, save: () => vmSave(), WAIT: VM_WAIT }', init: load, answer: trial,
     given: E => { E.writes = []; E.boxes = {};
       Object.entries(E.db.pt_masters.vendor).forEach(([k, v]) => { if (v.active !== false) ['desc', 'category', 'email', 'phone'].forEach(f => { E.boxes[f + '|' + k] = { value: v[f] || '' }; }); });
       return { PTG: { masters: { vendor: Object.fromEntries(Object.entries(copy(E.db.pt_masters.vendor)).map(([k, v]) => [k, Object.assign({ _key: k }, v)])) }, busy: false, err: '' },

@@ -21,10 +21,10 @@ import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, valuesOf } from './tx-kit.ts';
 import { fgStock } from './fg-store.ts';
 import type { FbaChecks } from '../fba-list-page.ts';
-import { FBL_PATH, FBL_DONE_PATH, FBA_NO_RIGHT } from './fba-lists.ts';
+import { FBL_PATH, FBL_DONE_PATH, FBA_NO_RIGHT, SHOP_RELEASES, saveReleases } from './fba-lists.ts';
 import type { Perms } from './fba-lists.ts';
+import { lockSkus } from './fg-change.ts';
 
-const SHOP_RELEASES = 'pt_fgiSettings/_shopHold/releases';
 const BACK_DAYS = 60;
 const HOLD_MS = 2 * 60 * 1000;   // the page's FBA_HOLD_MS
 export interface DispatchDeps extends Partial<FbaChecks> {
@@ -213,7 +213,10 @@ export async function fbaDispatch(email: string, x: DispatchInput, d: DispatchDe
     }
 
     // ---------- UNDO ----------
-    const id = x.id, row = await fresh(id);
+    /* The store's lock for this SKU (always after 'fba-lists'), then the row again: the pieces taken back out below must still be in the store. */
+    const id = x.id, first = await fresh(id);
+    if (first) await lockSkus(t, [first.sku]);
+    const row = first && await fresh(id);
     if (!row) throw new Error('That dispatch was deleted from the store.');
     const st = dispatchState(row);
     if (st.st === 'shipped' && row.fbaListId) throw new Error(`This shipment was made by FBA list ${row.fbaListId} — undo the whole list (FBA lists → Undo shipment).`);
@@ -232,9 +235,10 @@ export async function fbaDispatch(email: string, x: DispatchInput, d: DispatchDe
         const left = fgStock(all, sku).current - back;
         if (left < 0) throw new Error(`${sku}: the ${nf(back)} piece(s) that came back when this shipment went have left the store since (it would read ${nf(left)}). Take out the movement that sent them away first.`);
         if (!d.backCheck) throw new Error('The release rules for pieces going back to FBA are not on this server yet, so this shipment cannot be undone here — nothing was saved.');
+        const seen = await t.get(SHOP_RELEASES);
         const c = await d.backCheck(sql, all, backs.map(r => ({ sku, qty: num(r.qty) })), { email, nowIso });
         if (c.err) throw new Error(c.err);
-        if (c.plan) changes.push(put(SHOP_RELEASES, c.plan.next));
+        if (c.plan) await saveReleases(t, seen, c.plan.next);
         backs.forEach(r => changes.push(put('pt_fgiLedger/' + (r._id || r.id), null)));
         next.fbaReturned = Math.max(0, num(row.fbaReturned) - back);
         what += `, and the ${nf(back)} piece(s) it left behind are with the FBA team again`;

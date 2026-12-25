@@ -348,7 +348,7 @@ function stIssuedForLine(orderNo, sku) {
 async function stIssueDone(id, info) {
   /* The R-one server's own version, for comparing only (Test page). Asked first, so the row below is looked up after the wait. The cutting itself is
    * saved already, so this never stops the issue from being closed: while another store save waits, it is simply not asked. */
-  if (typeof srvOn === 'function' && srvOn('store-book') && !ST_ASKING) {
+  if (typeof srvOn === 'function' && srvOn('store-book') && !stBusy()) {
     const r = (STORE.rows || []).find(x => x && (x.id || x._key) === id), put = Object.assign({}, r, info); delete put._key;
     if (r) await stTry(() => ({ op: 'cut-done', id, info: { cutPcs: info.cutPcs, cutUsed: info.cutUsed, wasteM: info.wasteM, wasteSend: info.wasteSend } }),
       () => ({ ['pt_storeLedger/' + (r.id || r._key)]: put }), { ignore: ['cutAt', 'cutBy'] });
@@ -536,13 +536,17 @@ const ST_KINDS = [['OPENING', 'Opening stock — what is on the shelf today'], [
  * entry is started from this page, and what the save was worked out on must still hold afterwards. Used only behind srvOn('store-book'): on the live
  * ERP none of this runs. The server does not check a Fabric issue against the shelf or the order's need; the page does (soIssueWhy). */
 let ST_ASKING = false;
+/* One press that writes several entries (a Fabric issue for several orders) keeps the store's turn from its first entry to its last, or another save could
+ * start between two of them and the rest would be refused half way. The press hands its own mark (`run`) along; null = no such press is going on. */
+let ST_RUN = null;
+const stBusy = run => ST_ASKING || (!!ST_RUN && ST_RUN !== run);
 const ST_WAIT = 'The last store entry is still being saved. Try again in a few seconds.';
 const ST_MOVED = 'Nothing was saved: this store entry changed while the server was asked. Look at it again, then save.';
 const ST_NEW_ID = /^pt_storeLedger\/st_[^/]+$/;          // the id of a new entry is made on each side
 /** '' = go on and save; else the sentence to show, and nothing may be saved. o = srvTry's { ids, ignore } and { id: the entry changed or deleted,
- *  still: () => '' or why the save may no longer be made }. */
+ *  still: () => '' or why the save may no longer be made, run: the mark of the press this entry belongs to }. */
 async function stTry(body, updates, o) {
-  if (ST_ASKING) return ST_WAIT;
+  if (stBusy(o.run)) return ST_WAIT;
   ST_ASKING = true;
   const held = () => (o.id ? JSON.stringify(srvPlain((STORE.rows || []).find(x => x && (x.id === o.id || x._key === o.id)), new Set(['_key']))) : '');
   try {
@@ -554,8 +558,8 @@ async function stTry(body, updates, o) {
 /** Does the changed entry still say what it said? Then the server writes nothing, and it is not asked. */
 const stSameEntry = (a, b) => ['kind', 'unit', 'qty', 'sku', 'fabric', 'colour', 'date', 'remark'].every(k => String(a[k] == null ? '' : a[k]).trim() === String(b[k] == null ? '' : b[k]).trim());
 
-/** `still` (a Fabric issue): asked once more after the server was waited for — '' or why it may no longer go. Not used while the check is off. */
-async function stSave(rec, still) {
+/** `still` (a Fabric issue): asked once more after the server was waited for — '' or why it may no longer go. `run`: the press it belongs to (ST_RUN). Neither is used while the check is off. */
+async function stSave(rec, still, run) {
   if (!ptCanEdit()) return PT_NO_EDIT;
   const kind = String(rec.kind || '').trim();
   if (!ST_KINDS.some(k => k[0] === kind)) return 'Pick what this entry is.';
@@ -587,9 +591,9 @@ async function stSave(rec, still) {
     const entry = { kind, unit, qty, sku: row.sku, fabric: row.fabric, colour: String(rec.colour || '').trim(), date: row.date, remark: row.remark };
     if (row.orderNo) Object.assign(entry, { orderNo: row.orderNo, forSku: row.forSku, article: row.article, issuedTo: row.issuedTo });
     const why = await stTry(() => (old ? { op: 'edit', id: row.id, entry } : { op: 'add', entry }), () => ({ ['pt_storeLedger/' + row.id]: row }),
-      old ? { id: row.id, ignore: ['editedBy', 'editedAt'], still } : { ids: ST_NEW_ID, still });
+      old ? { id: row.id, ignore: ['editedBy', 'editedAt'], still, run } : { ids: ST_NEW_ID, still, run });
     if (why) return why;
-  } else if (typeof srvOn === 'function' && srvOn('store-book') && ST_ASKING) return ST_WAIT;
+  } else if (typeof srvOn === 'function' && srvOn('store-book') && stBusy(run)) return ST_WAIT;
   try { await ptPut('pt_storeLedger/' + row.id, row); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   STORE.rows = (STORE.rows || []).concat([Object.assign({ _key: row.id }, row)]);
@@ -689,7 +693,7 @@ async function stSheetRun(list) {
   });
   if (!added.length) return 'Nothing to write.';
   if (typeof srvOn === 'function' && srvOn('store-book')) {
-    if (ST_ASKING) return ST_WAIT;
+    if (stBusy()) return ST_WAIT;
     /* a very long sheet is not compared: the server's trial has 4 seconds */
     if (added.length <= 1000) {
       const why = await stTry(() => ({ op: 'sheet', date: added[0].date, rows: list.map(e => ({ line: e.line, unit: e.unit, sku: e.sku, fabric: e.fabric, colour: e.colour, qty: e.qty, remark: e.remark })) }), () => patch, { ids: ST_NEW_ID });

@@ -15,6 +15,7 @@
 
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, valuesOf, CHANGED } from './tx-kit.ts';
+import { masterRow, isRealDay as isDay } from './goods-reads.ts';
 
 export const DEMAND_PATH = 'pt_fgiSettings/_shootDemand/', REQUEST_PATH = 'pt_fgiSettings/_shootReqs/';
 export const SHOOT_NO_ADD = 'Only the sales team can add photoshoot demand. Ask an admin to tick "Finished Goods — add photoshoot demand" on the Access page.';
@@ -32,7 +33,6 @@ const OPS = ['demand-add', 'demand-close', 'reject', 'receive-back'];
 const s = (v: unknown) => String(v == null ? '' : v).trim();
 const uc = (v: unknown) => s(v).toUpperCase();
 const num = (v: unknown) => { const n = parseFloat(String(v)); return Number.isFinite(n) ? n : 0; };       // page: fgiNum
-const isDay = (t: string) => /^\d{4}-\d{2}-\d{2}$/.test(t) && !isNaN(Date.parse(t + 'T00:00:00Z')) && new Date(t + 'T00:00:00Z').toISOString().slice(0, 10) === t;
 
 export function checkFgShoot(x: any): string {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return 'Nothing was sent.';
@@ -70,7 +70,7 @@ export async function fgShoot(email: string, x: ShootInput, d: ShootDeps): Promi
     if (x.op === 'demand-add') {
       const made = 'SHD-' + requestKey(email, 'fg-shoot', x.requestId), sku = uc(x.sku), path = DEMAND_PATH + made;
       if (await t.get(path)) return { ok: true, repeat: true, id: made };
-      if (!valuesOf(await t.get('pt_masterDB', 'sku', sku)).some(r => uc(r.sku) === sku)) throw new Error(`${sku} is not in the Master Database.`);
+      if (!(await masterRow(t, sku))) throw new Error(`${sku} is not in the Master Database.`);
       const rec = { id: made, sku, pcs: Number(s(x.pcs)), needBy: s(x.needBy), why: s(x.why), by: email, at: nowIso, status: 'open' };
       if ((await t.cas(path, null, rec)) === CHANGED) throw new Error('This demand is being saved already. Refresh the screen.');
       return { ok: true, repeat: false, id: made };

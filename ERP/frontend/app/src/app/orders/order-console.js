@@ -234,6 +234,7 @@ const spIsVendor = () => !!(!ME.admin && VP && VP.code && !VP.viewAs);
  * is not saved by a second press, and a line that somebody else changed meanwhile is not written over. With the check off nothing here runs:
  * SP_ASKING stays empty and every save goes out as it always did. */
 const SP_ASKING = new Set(), SP_WAIT = 'This line is still being saved. Try again in a few seconds.';
+const SP_WAIT_VPO = 'Another line of this printer is still being saved. Try again in a few seconds.';
 const SP_MOVED = 'This line was changed in the meantime. Nothing was saved. Look at it again and repeat it.';
 /* A sheet of 300 lines saves them one by one: the first 30 in a minute are compared, the rest are saved without asking. */
 const SP_ASK_MAX = 30, SP_ASKED = { at: [], told: 0 };
@@ -465,23 +466,30 @@ async function spAssign(orderNo, sku, code, opts) {
   }
   const rec = Object.assign({}, was, { orderNo: obUC(orderNo), sku: obUC(sku), printer: want,
     assignedAt: want ? new Date().toISOString() : '', assignedBy: want ? ME.email : '' });
-  if (typeof srvOn === 'function' && srvOn('shopify-production')) {
-    const no = await spAsk([key], { op: 'assign', printer: want, lines: [{ orderNo: rec.orderNo, sku: rec.sku }] },
-      () => spAssignWrites(orderNo, sku, String(was.printer || '').trim(), want, rec));
-    if (no) return no;
-  }
-  try { await ptPut('pt_shopProd/' + key, rec); }
-  catch (e) { return 'Not saved: ' + (e.message || e); }
-  PTG.shopProd = PTG.shopProd || {};
-  PTG.shopProd[key] = rec;
-
-  /* AND THE PRINTER HAS TO BE ABLE TO SEE IT. The tag above only says who may type a figure here;
-   * the line itself goes on their own order, which is the one thing their sign-in can read. A
-   * printer taken off the line loses it from their portal at the same moment. */
   const wasCode = String(was.printer || '').trim();
+  /* Many lines share one printer's order, and spMirror reads it and writes it whole. Two lines waiting for the server together would save at
+   * the same moment and one would be lost, so while the check is on each printer's order is held until this save is through. */
+  const checked = typeof srvOn === 'function' && srvOn('shopify-production'), hold = checked ? [...new Set([wasCode, want])].filter(Boolean).map(c => 'vpo:' + c) : [];
+  if (hold.some(k => SP_ASKING.has(k))) return SP_WAIT_VPO;
+  hold.forEach(k => SP_ASKING.add(k));
   let msg = '';
-  if (wasCode && wasCode !== want) msg = await spMirror(orderNo, sku, wasCode, false) || msg;
-  if (want) msg = await spMirror(orderNo, sku, want, true) || msg;
+  try {
+    if (checked) {
+      const no = await spAsk([key], { op: 'assign', printer: want, lines: [{ orderNo: rec.orderNo, sku: rec.sku }] },
+        () => spAssignWrites(orderNo, sku, wasCode, want, rec));
+      if (no) return no;
+    }
+    try { await ptPut('pt_shopProd/' + key, rec); }
+    catch (e) { return 'Not saved: ' + (e.message || e); }
+    PTG.shopProd = PTG.shopProd || {};
+    PTG.shopProd[key] = rec;
+
+    /* AND THE PRINTER HAS TO BE ABLE TO SEE IT. The tag above only says who may type a figure here;
+     * the line itself goes on their own order, which is the one thing their sign-in can read. A
+     * printer taken off the line loses it from their portal at the same moment. */
+    if (wasCode && wasCode !== want) msg = await spMirror(orderNo, sku, wasCode, false) || msg;
+    if (want) msg = await spMirror(orderNo, sku, want, true) || msg;
+  } finally { hold.forEach(k => SP_ASKING.delete(k)); }
 
   ORD_IX = {};
   if (!(opts && opts.noRender)) renderOrd();

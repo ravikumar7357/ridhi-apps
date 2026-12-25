@@ -3,7 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { FORCED, HEAP_MB, childEnv, count, hide, leftOut, newFigures, pageCounts, refusals, report, run, settingsOf, unsafe } from '../tools/pc-check.mjs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { BACKEND, FORCED, HEAP_MB, LIVE_MB, PEAK, childEnv, count, hide, leftOut, missingPackages, newFigures, pageCounts, pageFromClipboard, powerText, refusals, report, run, settingsOf, unsafe } from '../tools/pc-check.mjs';
 import { withErpDefaults } from '../src/lib/erp-defaults.ts';
 import { withJobDefaults, DRY_BY_DEFAULT, WRITE_BY_DEFAULT } from '../src/lib/job-defaults.ts';
 import { alertsOn } from '../src/lib/alerts.ts';
@@ -20,7 +23,7 @@ test('a plain .env is let through; a missing key is named, its value never', () 
 });
 
 test('any setting that would allow a job or a save is refused by name', () => {
-  for (const line of ['TIMERS=on', 'ERP_SAVES=on', 'ERP_ACTIONS_OPEN=on', 'QUEUE=durable', 'INV_ORDERS_JOB=write', 'ALERTS_JOB=dry', 'MIS_LIVE=on']) {
+  for (const line of ['TIMERS=on', 'ERP_SAVES=on', 'ERP_ACTIONS_OPEN=on', 'QUEUE=durable', 'INV_ORDERS_JOB=write', 'ALERTS_JOB=dry', 'MIS_LIVE=on', 'MCF_CREATE=on']) {
     const name = line.split('=')[0];
     const no = refusals(settingsOf(GOOD + line + '\n'), '24.0.0');
     assert.equal(no.length, 1, line);
@@ -36,11 +39,14 @@ test('the server gets only the listed settings, and as the server reads them not
   const env = childEnv(s, { Path: 'x', NODE_OPTIONS: '--max-old-space-size=4000', API_KEY: 'from-the-window' });
   for (const n of ['API_KEY', 'TELEGRAM_BOT_TOKEN', 'SP_REFRESH_TOKEN', 'NODE_OPTIONS']) assert.equal(env[n], undefined, n);
   assert.equal(env.Path, 'x');
-  assert.deepEqual(leftOut(s), ['API_KEY', 'SP_REFRESH_TOKEN', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID']);
+  assert.equal(leftOut(s), 4);
   const read = withErpDefaults(withJobDefaults(n => (/^(none|-|n\/a)$/i.test(env[n] || '') ? '' : env[n] || '')));
   assert.equal(read('TIMERS'), 'off');
   assert.equal(read('ERP_SAVES'), 'off');
-  assert.equal(read('ERP_DRY'), 'on');
+  assert.equal(read('ERP_DRY'), 'off');            // a tried save can hold its locks for about 2 minutes: only when asked for
+  assert.equal(read('ERP_ACTION_PAGES'), 'off');
+  const tried = childEnv(s, {}, true);
+  assert.deepEqual([tried.ERP_DRY, tried.ERP_ACTION_PAGES, tried.ERP_SAVES, tried.TIMERS, tried.JOBS_DEFAULT, tried.QUEUE], ['on', 'on', 'off', 'off', 'off', 'none']);
   assert.equal(read('HOST'), '127.0.0.1');
   assert.equal(read('QUEUE'), '');
   for (const n of [...DRY_BY_DEFAULT, ...WRITE_BY_DEFAULT, 'ALERTS_JOB', 'MIS_LIVE', 'MIS_FEEDS']) assert.equal(read(n), '', n);
@@ -71,6 +77,39 @@ test('the page log adds same and different, only since the check began, and none
   assert.deepEqual(page, { flow: { same: 1, differs: 1, unsure: 0, none: 0 }, ppc: { same: 0, differs: 0, unsure: 0, none: 1 } });
   assert.ok(!report(newFigures(), page).includes('Person 12'));
   assert.throws(() => pageCounts('{}'));
+  assert.deepEqual(pageCounts(JSON.stringify(log), '2026-12-24T09:00:00.000Z', '2026-12-24T11:00:00.000Z'), { flow: { same: 1, differs: 0, unsure: 0, none: 0 } });
+  const full = pageCounts(JSON.stringify(Array.from({ length: 200 }, () => ({ at, name: 'flow', kind: 'same' }))), at);
+  assert.match(report(newFigures(), full), /keeps only its last 200/);
+  assert.doesNotMatch(report(newFigures(), page), /keeps only/);
+});
+
+test('memory: a peak inside a read counts, and over the live limit is said so', () => {
+  const f = newFigures();
+  assert.equal(count(f, JSON.stringify({ peakMb: LIVE_MB + 1 })), '');
+  assert.equal(f.maxMb, LIVE_MB + 1);
+  assert.match(report(f), /OVER THE LIMIT/);
+});
+
+test('the real Node takes the memory limit and says its peak', () => {
+  const r = spawnSync(process.execPath, [`--max-heap-size=${HEAP_MB}`, '--import', PEAK, '-e',
+    'console.log(JSON.stringify({ heap: require("node:v8").getHeapStatistics().heap_size_limit / 1048576 })); setTimeout(() => {}, 2600)'], { encoding: 'utf8', timeout: 20_000 });
+  assert.equal(r.status, 0, r.error?.message || r.stderr);
+  const lines = r.stdout.trim().split(/\r?\n/).map(l => JSON.parse(l));
+  assert.ok(Math.abs(lines.find(l => l.heap).heap - HEAP_MB) <= 5, r.stdout);
+  const peak = lines.find(l => l.peakMb).peakMb;
+  assert.ok(peak > 10 && peak < 1000, r.stdout);
+});
+
+test('every screen the Test page compares is switched on here, by a switch the server knows', () => {
+  const page = readFileSync(new URL('../../../ERP/frontend/app/src/app/core/erp-server.js', import.meta.url), 'utf8');
+  const server = readFileSync(new URL('../src/standalone.ts', import.meta.url), 'utf8');
+  const names = [...page.split('const SRV_READS = Object.freeze({')[1].split('});')[0].matchAll(/(?:'([a-z-]+)'|\b([a-z]+)): '/g)].map(m => m[1] || m[2]);
+  assert.ok(names.length >= 22, String(names));
+  for (const n of names) {
+    const sw = n === 'order-lines' ? 'ORDER_LINES' : n === 'payout-lists' ? 'READ_PAYOUTS' : 'READ_' + n.toUpperCase().replaceAll('-', '_');
+    assert.equal((FORCED as Record<string, string>)[sw], 'on', n);
+    assert.ok(server.includes(`'${sw}'`), sw);
+  }
 });
 
 test('keys and emails are taken out of an error that is shown', () => {
@@ -100,18 +139,68 @@ function fakeChild() {
 const stand = (more: object) => {
   const said: string[] = [], child = fakeChild(), signals = new EventEmitter();
   let started: any = null;
-  const o = { settings: settingsOf(GOOD), shell: {}, say: (t: string) => said.push(t), portFree: async () => true, nodeVersion: '24.0.0', waitMs: 5, signals,
+  const o = { settings: settingsOf(GOOD), shell: {}, say: (t: string) => said.push(t), portFree: async () => true, missing: [] as string[], nodeVersion: '24.0.0', waitMs: 5, lookMs: 5, signals,
     spawn: (_exe: string, args: string[], opts: any) => { started = { args, opts }; return child; },
     fetch: answers(SAFE, { code: 'saves_off' }), ...more };
   return { o, said, child, signals, started: () => started };
 };
 
 test('refused settings or a taken port: nothing is started', async () => {
-  for (const more of [{ settings: settingsOf(GOOD + 'ERP_SAVES=on\n') }, { portFree: async () => false }]) {
+  for (const more of [{ settings: settingsOf(GOOD + 'ERP_SAVES=on\n') }, { portFree: async () => false }, { missing: ['pg'] }]) {
     const t = stand(more);
     assert.equal((await run(t.o)).code, 1);
     assert.equal(t.started(), null);
+    if ('missing' in more) assert.match(t.said.join('\n'), /npm\.cmd ci/);
   }
+});
+
+test('missing packages are found by looking in node_modules', () => {
+  const all = Object.keys(JSON.parse(readFileSync(join(BACKEND, 'package.json'), 'utf8')).dependencies);
+  assert.ok(all.includes('pg'));
+  assert.deepEqual(missingPackages(), all.filter(n => !existsSync(join(BACKEND, 'node_modules', n))));
+});
+
+test('a pasted address in the .env is never shown, not even as a name', async () => {
+  const t = stand({ settings: settingsOf(GOOD + 'postgresql://user:hush-word@host/postgres?pgbouncer=true\nabcHUSHword123==\n') });
+  const going = run(t.o);
+  setTimeout(() => t.signals.emit('SIGINT'), 30);
+  await going;
+  assert.match(t.said.join('\n'), /2 other setting/);
+  assert.doesNotMatch(t.said.join('\n'), /hush|pgbouncer/i);
+});
+
+test('screens only unless saves are asked for, and the report says which', async () => {
+  for (const saves of [false, true]) {
+    const t = stand({ saves });
+    const going = run(t.o);
+    setTimeout(() => t.signals.emit('SIGINT'), 30);
+    const res = await going;
+    assert.equal(t.started().opts.env.ERP_DRY, saves ? 'on' : 'off');
+    assert.equal(/Do not try a save before/.test(t.said.join('\n')), saves);
+    assert.equal(/no save was tried/.test(report(res.figures!)), !saves);
+  }
+});
+
+test('the clipboard: a wrong copy is asked for again and never shown; giving up ends it', async () => {
+  const at = '2026-12-25T10:00:00.000Z', said: string[] = [];
+  const held = ['node tools/pc-check.mjs --page-log', '[]', JSON.stringify([{ at, name: 'flow', kind: 'same' }])];
+  const o = { say: (t: string) => said.push(t), read: () => held.shift() ?? '', from: '2026-12-25T09:00:00.000Z', to: '2026-12-25T11:00:00.000Z' };
+  assert.deepEqual(await pageFromClipboard({ ...o, ask: async () => '' }), { flow: { same: 1, differs: 0, unsure: 0, none: 0 } });
+  assert.match(said.join('\n'), /not the results/);
+  assert.match(said.join('\n'), /nothing from the time/);
+  assert.doesNotMatch(said.join('\n'), /--page-log/);
+  assert.equal(await pageFromClipboard({ ...o, ask: async () => null }), null);
+});
+
+test('text comes out of PowerShell unchanged (the clipboard itself is not read here)', { skip: process.platform !== 'win32' }, () => {
+  assert.equal(powerText('[string][char]0x201C + [char]0x20B9 + [char]34'), '\u201C\u20B9"');
+});
+
+test('the guide names the page\'s own words and never asks for a save on the way', () => {
+  const guide = readFileSync(join(BACKEND, 'PC-CHECK.md'), 'utf8');
+  const bar = readFileSync(new URL('../../../ERP/frontend/app/tests/uat-guard.js', import.meta.url), 'utf8').replaceAll('\\u00b7', '\u00b7');
+  for (const words of ['Test \u00b7 live data \u00b7 saving off', 'UAT mode on', 'UAT off']) { assert.ok(guide.includes(words), words); assert.ok(bar.includes(words), words); }
+  assert.doesNotMatch(guide, /4 seconds|Out-File/);
 });
 
 test('a normal run: forced settings, the live memory limit, a clean stop, a report', async () => {
@@ -129,6 +218,15 @@ test('a normal run: forced settings, the live memory limit, a clean stop, a repo
   assert.ok(!t.started().args.some((a: string) => a.includes('env-file')), 'the .env must not be handed over whole');
   assert.equal(t.started().opts.env.HOST, '127.0.0.1');
   assert.ok(!t.said.join('\n').includes('made-up'));
+});
+
+test('the go-back switch or a dead database is said once, not at every look', async () => {
+  const t = stand({ fetch: answers({ ...SAFE, oldWay: { on: true, why: 'switched on' }, database: { ok: false } }, { code: 'saves_off' }) });
+  const going = run(t.o);
+  setTimeout(() => t.signals.emit('SIGINT'), 80);
+  await going;
+  assert.equal(t.said.filter(x => /go-back switch/.test(x)).length, 1);
+  assert.equal(t.said.filter(x => /DATABASE_URL/.test(x)).length, 1);
 });
 
 test('an unsafe server is stopped at once; one that runs out of memory is a failed check', async () => {

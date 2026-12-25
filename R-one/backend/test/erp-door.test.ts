@@ -2,7 +2,8 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { startServer } from '../src/lib/http-server.ts';
-import { erpDoor } from '../src/erp/door.ts';
+import { readFileSync } from 'node:fs';
+import { erpDoor, ERP_ALL_SECTIONS } from '../src/erp/door.ts';
 import { OutcomeUnknown } from '../src/lib/guard.ts';
 import { FakeDb, env } from './fakes.ts';
 
@@ -27,6 +28,14 @@ after(() => server.close());
 
 const post = async (path: string, body: object) =>
   (await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) })).json();
+
+test('an old full-access account gets only sections the page itself has (REPL_TABS)', () => {
+  const src = readFileSync(new URL('../../../ERP/frontend/app/src/app/core/setup.js', import.meta.url), 'utf8');
+  const from = src.indexOf('const REPL_TABS = ['), list = src.slice(from, src.indexOf('];', from)).replace(/\/\*[\s\S]*?\*\//g, '');
+  const tabs = new Set([...list.matchAll(/'([a-z]+)'/g)].map(m => m[1]));
+  assert.ok(from >= 0 && tabs.size > 40, `REPL_TABS not read (${tabs.size})`);
+  assert.deepEqual(ERP_ALL_SECTIONS.filter(s => !tabs.has(s)), []);
+});
 
 test('no sign-in: refused before the database is asked', async () => {
   asked.length = 0;

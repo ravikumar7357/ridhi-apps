@@ -14,7 +14,8 @@
  *   3. the plan record is built in EXACTLY the shape the page writes (fabric.metres, how, fromPrinted, changes, lotAt ...)
  *   4. re-plan side (old reservation / fabric-ready cleared when the plan changed under them) is worked out from FRESH data
  *   5. accessory reservations go in only where none exists now (compare-and-set on null — no more 'acc' rev counter)
- *   6. print orders: new ones take their number from the counter (core.next_no PRN / TPRN), existing ones are read fresh
+ *   6. print orders: new ones take the number the page worked out (reservedNo), or without one the counter's (core.next_no PRN /
+ *      TPRN); existing ones are read fresh
  *   7. master BOM blank fields, if the person has the Master Database right, in the same transaction
  * Every write is compare-and-set; any 'changed' or any refusal undoes everything. A repeat of the same request writes
  * nothing twice: door.ts remembers the requestId, and a line whose saved plan already equals this one, and is not the one the

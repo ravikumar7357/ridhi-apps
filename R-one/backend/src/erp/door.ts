@@ -79,6 +79,34 @@ import { greigeStore } from './actions/greige-store.ts';
 import { greigeCut } from './actions/greige-cut.ts';
 import { greigeLedger } from './actions/greige-ledger.ts';
 import { accessoryMovement, saveAccessoryItem, importAccessories } from './actions/accessories.ts';
+import { greigeCutPieces } from './actions/greige-cut-pieces.ts';
+import { greigeOpening } from './actions/greige-opening.ts';
+import { replenNotes, replenProjection, replenPo } from './actions/replen-saves.ts';
+import { markFabricReady } from './actions/flow-fabric-ready.ts';
+import { sendBack } from './actions/flow-send-back.ts';
+import { cutPieceDone } from './actions/flow-cut-done.ts';
+import { reserveAccessories } from './actions/flow-acc-reserve.ts';
+import { flowFinishedGoods } from './actions/flow-fg.ts';
+import { printerReject } from './actions/printer-reject.ts';
+import { qcReceive } from './actions/qc-receive.ts';
+import { qcCorrect } from './actions/qc-correct.ts';
+import { qcCheckedBy } from './actions/qc-checked-by.ts';
+import { qcDeptBack } from './actions/qc-dept-back.ts';
+import { recordEarlier } from './actions/challan-record-earlier.ts';
+import { closeShort } from './actions/challan-close-short.ts';
+import { decideReceiveDate } from './actions/challan-date-decide.ts';
+import { settleStanding } from './actions/challan-standing.ts';
+import { printerMove } from './actions/challan-printer-move.ts';
+import { undoPlan, changePrinter } from './actions/plan-undo.ts';
+import { correctChallan } from './actions/plan-challan-correct.ts';
+import { embChallan } from './actions/plan-emb-challan.ts';
+import { closeLines } from './actions/close-lines.ts';
+import { deleteRequests } from './actions/delete-requests.ts';
+import { quantityChanges } from './actions/quantity-changes.ts';
+import { vendorOrderEdit } from './actions/vendor-order-edit.ts';
+import { vendorOrderRequest } from './actions/vendor-order-request.ts';
+import { storeBook } from './actions/store-book.ts';
+import { fgShoot } from './actions/fg-shoot.ts';
 import { DryRun } from './dry-run.ts';
 import type { JobWorkPage } from './job-work-page.ts';
 type JwDepsPage = Pick<JobWorkPage, 'skuOf' | 'orderCapErr' | 'materials'>;
@@ -109,16 +137,35 @@ const TX_ACTIONS: Record<string, (email: string, p: any, deps: any) => Promise<a
   'greige-po': greigePo, 'greige-store': greigeStore, 'greige-cut': greigeCut, 'greige-ledger': greigeLedger,
   'accessory-movement': accessoryMovement, 'save-accessory-item': saveAccessoryItem, 'import-accessories': importAccessories,
   'issue-job-work': issueJobWork, 'receive-job-work': receiveJobWork, 'edit-job-work': editJobWork, 'delete-job-work': deleteJobWork,
+  // 25 Dec: the saves that had no server side yet (compared on the Test page only)
+  'greige-cut-pieces': greigeCutPieces, 'greige-opening': greigeOpening,
+  'replen-notes': replenNotes, 'replen-projection': replenProjection, 'replen-po': replenPo,
+  'flow-fabric-ready': markFabricReady, 'flow-send-back': sendBack, 'flow-cut-done': cutPieceDone, 'flow-acc-reserve': reserveAccessories,
+  'flow-fg': flowFinishedGoods, 'printer-reject': printerReject,
+  'qc-receive': qcReceive, 'qc-correct': qcCorrect, 'qc-checked-by': qcCheckedBy, 'qc-dept-back': qcDeptBack,
+  'challan-record-earlier': recordEarlier, 'challan-close-short': closeShort, 'challan-date-decide': decideReceiveDate,
+  'challan-standing': settleStanding, 'challan-printer-move': printerMove,
+  'plan-undo': undoPlan, 'plan-change-printer': changePrinter, 'plan-challan-correct': correctChallan, 'plan-emb-challan': embChallan,
+  'close-lines': closeLines, 'delete-requests': deleteRequests, 'quantity-changes': quantityChanges,
+  'vendor-order-edit': vendorOrderEdit, 'vendor-order-request': vendorOrderRequest,
+  'store-book': storeBook, 'fg-shoot': fgShoot,
 };
 /** the actions that read the page's lookups through their own transaction (qcTook, recycle; skuOf / orderCapErr / materials not ported) */
 const JOB_WORK_DEPS = new Set(['job-work-correction', 'issue-job-work', 'issue-custom-job-work', 'receive-job-work', 'edit-job-work', 'delete-job-work']);
 // 9 Dec Phase 4: shop-floor actions that read the page's own lookups (cutGuard, belowIssued, issueGuard, materials, lineState, flowOwns,
 // pcsPerPack, scrapOrderOf, employeeOf, qcDirect) from d.jobWorkPage; without them they refuse in plain words
-const SHOP_FLOOR_DEPS = new Set(['qc-pass', 'cutting', 'press-edit', 'qc-alteration', 'shopify-production', 'shopify-bulk', 'packing-lists', 'creator-orders']);
+const SHOP_FLOOR_DEPS = new Set(['qc-pass', 'cutting', 'press-edit', 'qc-alteration', 'shopify-production', 'shopify-bulk', 'packing-lists', 'creator-orders', 'qc-correct', 'qc-dept-back']);
+/** the actions that read one order line's own figures (jobWorkPage.orderLine) as lineOf */
+const LINE_DEPS = new Set(['complete-from-stock', 'close-lines', 'delete-requests', 'quantity-changes', 'flow-acc-reserve', 'flow-fg']);
+/** every action that may ask the page's lookups. A trial brings them up to date BEFORE it takes its locks: reading all lists can take long */
+const PAGE_LOOKUPS = new Set([...JOB_WORK_DEPS, ...SHOP_FLOOR_DEPS, ...LINE_DEPS, 'fg-custom-issue', 'fabric-master', 'custom-skus',
+  'fg-stock-entry', 'fg-change', 'fg-correction', 'fg-fba-repeat', 'fg-scan', 'fg-excel', 'fba-list', 'fba-dispatch']);
 export const TX_ACTION_NAMES = Object.keys(TX_ACTIONS);
 
-/** sections an old "repl: true, no list" account gets; only the ones a server action checks matter here */
-const ERP_ALL_SECTIONS = ['qc', 'pbase', 'flppc', 'hr', 'fba', 'gdesk', 'gdled', 'gdledit', 'gdappr', 'gdcut', 'gdpo', 'gdpoappr', 'rep', 'pa', 'ka'] as const;
+/** sections an old "repl: true, no list" account gets; only the ones a server action checks matter here. Every one of them is on the page's own
+ *  list for such an account (REPL_TABS, core/setup.js; test/erp-door.test.ts holds the two together), so the server lets it do no more than the page. */
+export const ERP_ALL_SECTIONS = ['qc', 'pbase', 'flppc', 'hr', 'fba', 'gdesk', 'gdled', 'gdledit', 'gdappr', 'gdcut', 'gdpo', 'gdpoappr', 'rep', 'pa', 'ka',
+  'pcut', 'qcalt', 'ord', 'so', 'shop', 'vreq', 'fgi', 'fgshootdemand', 'fldem', 'flacc', 'flchl', 'flprn', 'flppcback', 'flppccancel'] as const;
 
 /** A person's rights, read by the server with its own key — never taken from the page. null = cannot tell. */
 export async function permsOf(d: DoorDeps, email: string): Promise<{ admin?: boolean; soApprove?: boolean; vreqApprove?: boolean; vendor?: boolean; [right: string]: unknown } | null> {
@@ -193,7 +240,7 @@ export interface DoorDeps {
   fgEntry?: Partial<import('./fg-entry-page.ts').FgEntryChecks>;
   /** the FBA lists' own limits, from the page's code (fba-list-page.ts); without them a list can be packed and cancelled, not made or shipped */
   fbaLists?: Partial<import('./fba-list-page.ts').FbaChecks>;
-  jobWorkPage?: { skuOf: JwDepsPage['skuOf']; orderCapErr: JwDepsPage['orderCapErr']; materials: JwDepsPage['materials'];
+  jobWorkPage?: { /** reads the lists the lookups need */ ready?: () => Promise<void>; skuOf: JwDepsPage['skuOf']; orderCapErr: JwDepsPage['orderCapErr']; materials: JwDepsPage['materials'];
     /** step 2b: the cutting entry's checks (cutting) and the Shopify bulk cut / issue (shopify-bulk takes cutGuardExtra as its cutGuard) */
     cutGuard?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string, pieces: number, exclId: string) => Promise<string>;
     cutGuardExtra?: (sql: import('../lib/pg.ts').Sql, orderNo: string, sku: string, pieces: number, extra: boolean) => Promise<string>;
@@ -239,6 +286,8 @@ const NO_DRY = new Set(['report-reads', 'creator-orders']);
 const NO_DRY_OPS: Record<string, Set<string>> = { 'vendor-master': new Set(['link', 'grant', 'pin']) };
 /** dry runs hold a database connection and the action's locks, so only one runs at a time: a trial must never slow a real save */
 const MAX_DRY = 1;
+/** how long a trial waits for the page's lookups; the page itself stops waiting after 5 s */
+const DRY_READY_MS = 4000;
 let dryNow = 0;
 
 /** Action requests whose outcome nobody knows (the commit was not confirmed), for an hour. When one is sent again after everything was
@@ -381,17 +430,27 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
             ...(SHOP_FLOOR_DEPS.has(name) ? { ...(d.jobWorkPage || {}), ...(name === 'shopify-bulk' && d.jobWorkPage?.cutGuardExtra ? { cutGuard: d.jobWorkPage.cutGuardExtra } : {}) } : {}),
             // step 2e: the packing list's FBA lookups (read and write the FBA list in its own transaction); with the page lookups only
             ...(name === 'packing-lists' && d.jobWorkPage ? { fbaPlan, boxesChanged, ...(d.jobWorkPage.orderLines ? { orderLines: d.jobWorkPage.orderLines } : {}) } : {}),
-            ...(name === 'complete-from-stock' && d.jobWorkPage?.orderLine ? { lineOf: d.jobWorkPage.orderLine } : {}),
+            ...(LINE_DEPS.has(name) && d.jobWorkPage?.orderLine ? { lineOf: d.jobWorkPage.orderLine } : {}),
+            ...(name === 'flow-fg' && d.jobWorkPage ? { skuOf: d.jobWorkPage.skuOf } : {}),
             ...(name === 'fg-custom-issue' && d.jobWorkPage?.lineOpen ? { lineOf: d.jobWorkPage.lineOpen } : {}),
             ...(name === 'fabric-master' && d.jobWorkPage?.builtSkus ? { builtSkus: d.jobWorkPage.builtSkus } : {}),
             ...(name === 'custom-skus' && d.jobWorkPage?.guessOf ? { guessOf: d.jobWorkPage.guessOf } : {}),
             // the stock entry's order checks (and, when given, its store-share refusal); without them it refuses in plain words
-            ...(name === 'fg-stock-entry' || name === 'fg-change' || name === 'fg-correction' || name === 'fg-fba-repeat' || name === 'fg-scan' || name === 'fg-excel' || name === 'fg-custom-issue' || name === 'complete-from-stock' ? (d.fgEntry || {}) : {}), ...(name === 'fba-list' || name === 'fba-dispatch' ? (d.fbaLists || {}) : {}) })
+            ...(name === 'fg-stock-entry' || name === 'fg-change' || name === 'fg-correction' || name === 'fg-fba-repeat' || name === 'fg-scan' || name === 'fg-excel' || name === 'fg-custom-issue' || name === 'complete-from-stock' || name === 'flow-fg' ? (d.fgEntry || {}) : {}), ...(name === 'fba-list' || name === 'fba-dispatch' ? (d.fbaLists || {}) : {}) })
           : () => Promise.reject(new Error(`"${name}" is not switched on on this server.`)))
         : null;
       if (!go) return { ok: false, error: `The door has no "${action}".` };
       if (dry) {
-        if (dryNow >= MAX_DRY) return { ok: false, code: 'busy', error: 'Too many trials are running — try again in a moment.' };
+        const full = { ok: false as const, code: 'busy' as const, error: 'Too many trials are running — try again in a moment.' };
+        if (dryNow >= MAX_DRY) return full;
+        // the page's lookups first, with a limit of their own and before the one trial place is taken: a slow list holds up nobody else
+        if (PAGE_LOOKUPS.has(name) && d.jobWorkPage?.ready) {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const late = await Promise.race([d.jobWorkPage.ready().then(() => false), new Promise<boolean>(r => { timer = setTimeout(() => r(true), DRY_READY_MS); })])
+            .finally(() => clearTimeout(timer));
+          if (late) return { ok: false, code: 'busy', error: 'The lists this trial needs are still being read — try again in a moment.' };
+          if (dryNow >= MAX_DRY) return full;
+        }
         dryNow++;
         let answer: unknown = null;
         try { answer = await go(); } finally { dryNow--; }

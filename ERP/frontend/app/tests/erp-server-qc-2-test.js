@@ -39,7 +39,7 @@ const CODE = [server(),
   line(QCF, 'const QC_PASS_WAIT_MS = '), fn(QCF, 'qcPassOpensAt'), fn(QCF, 'qcAltBackBySku'), fn(QCF, 'qcInboxStatuses'), cut(QCF, 'const QC_DEPTS = ', '/** `qty` of one'), fn(QCF, 'qcInboxReceive'),
   cut(QCF, 'const QC_SPLIT = ', '/*\n * The QC Check window'), fn(QCF, 'qcCorrectable'), fn(QCF, 'qcSetCheckedBy'), fn(QCF, 'qcInboxCorrect'), fn(QCF, 'qcDeptRows'), fn(QCF, 'qcDeptBack'),
   'function qcRetMsg(t, bad) { $("qcrMsg").textContent = t || ""; }\nfunction qcIssueMsg(t, bad) { $("qciMsg").textContent = t || ""; }\n',
-  ';this.T = { srvLog, BASE, QC_ASKING, qcEditIssue, qcSaveReturn, qcInboxReceive, qcInboxCorrect, qcSetCheckedBy, qcDeptBack };',
+  ';this.T = { srvLog, BASE, QC_ASKING, qcEditIssue, qcSaveReturn, qcInboxReceive, qcInboxSave, qcInboxCorrect, qcSetCheckedBy, qcDeptBack };',
 ].join('\n');
 
 /* ---- a made-up database, for the page and for the server's action ---- */
@@ -118,13 +118,14 @@ function page(o) {
     $: box, esc: String, ME: copy(me), PT_NO_EDIT: 'no right', ptCanEdit: () => !!(me.admin || me.prodEdit), prOn: () => false, ptEmpsOfType: t => EMP.filter(e => e[0] === t),
     PT: { base: listed(db.pt_baseData).concat(...Object.keys(db.pt_baseDone).filter(d => d !== '_ver').map(d => listed(db.pt_baseDone[d]))), cut: listed(db.pt_cuttingData) },
     PTG: { qc: [] }, QC: { checks: listed(db.pt_qcChecks), issue: listed(db.pt_qcIssuance), ret: listed(db.pt_qcReturns) }, cutSkuOf: skuRow,
-    ordLines: () => [{ sku: 'TESTSKU1', orderNo: 'ORD-1', open: true, pressed: 0, qty: 9 }, { sku: 'TESTSKU1', orderNo: 'ORD-5', open: true, pressed: 0, qty: 9 }],
-    cutOrdersFor: () => [{ orderNo: 'ORD-5', date: '09/12/2026' }, { orderNo: 'ORD-1', date: '01/12/2026' }],
+    /* ORD-0 is the oldest but made in full, ORD-9 is closed: scrapped pieces go on ORD-1, the order the server's side is told (its own choice: qc-scrap-order.test.ts) */
+    ordLines: () => [{ sku: 'TESTSKU1', orderNo: 'ORD-0', open: true, pressed: 9, qty: 9 }, { sku: 'TESTSKU1', orderNo: 'ORD-9', open: false, pressed: 0, qty: 9 }, { sku: 'TESTSKU1', orderNo: 'ORD-1', open: true, pressed: 0, qty: 9 }, { sku: 'TESTSKU1', orderNo: 'ORD-5', open: true, pressed: 0, qty: 9 }],
+    cutOrdersFor: () => [{ orderNo: 'ORD-5', date: '09/12/2026' }, { orderNo: 'ORD-0', date: '01/11/2026' }, { orderNo: 'ORD-9', date: '02/11/2026' }, { orderNo: 'ORD-1', date: '01/12/2026' }],
     ptGet: async p => copy(at(db, p)), ptGetFresh: async p => copy(at(db, p)), ptGetFreshWhere: async (p, by, eq) => copy(where(at(db, p), by, eq)),
     ptPut: async (p, v) => { write('put', p, v); put(db, p, v); }, ptDelete: async p => { write('delete', p, null); put(db, p, null); },
     ptPatch: async m => { const u = ctx.baseRouteUpdates(m).updates; write('patch', '', u); Object.keys(u).forEach(p => put(db, p, u[p])); },
     ptCas: async (p, expect, next) => { if (canon(copy(at(db, p))) !== canon(expect)) return 'changed'; events.push({ w: 'hold', p }); put(db, p, next && Object.assign({}, next, { at: NOW })); return ''; },   // only the line hold uses it
-    ptOpenDialog: c => { S.dlg = c; }, renderQc: nothing, renderQcIssueForm: nothing, renderQcRetForm: nothing, frmRemember: nothing,
+    PTD: null, ptOpenDialog: c => { S.dlg = ctx.PTD = c; }, renderQc: nothing, renderQcIssueForm: nothing, renderQcRetForm: nothing, frmRemember: nothing,
   };
   vm.createContext(ctx);
   vm.runInContext(CODE, ctx);
@@ -138,8 +139,9 @@ function page(o) {
 const fill = (S, v) => Object.keys(v).forEach(k => { S.box(k).value = v[k]; });
 const issue = more => S => { fill(S, Object.assign({ qciType: 'External Contractor', qciEmp: 'binu das', qciSku: 'TESTSKU1', qciPcs: '1', qciRemarks: ' hem ' }, more)); return S.box('qciSave').onclick(); };
 const editForm = more => Object.assign({ sku: 'TESTSKU1', employee: ' Binu Das ', pieces: '4', remarks: ' again ', date: '2026-12-18' }, more);
-const editIssue = more => S => { S.T.qcEditIssue('qci_1'); return S.dlg.onSave(editForm(more)); };
-const delIssue = S => { S.T.qcEditIssue('qci_1'); return S.dlg.onDelete(); };
+const opened = S => { if (!S.dlg) S.T.qcEditIssue('qci_1'); return S.dlg; };      // pressed again = the same pop-up's button, not a new pop-up
+const editIssue = more => S => opened(S).onSave(editForm(more));
+const delIssue = S => opened(S).onDelete();
 const back = more => S => { fill(S, Object.assign({ qcrPick: 'qci_1', qcrBy: 'Chand', qcrPcs: '2', qcrOk: '2', qcrRej: '0', qcrRemarks: ' ok ', qcrWhy: '', qcrNote: '' }, more)); return S.T.qcSaveReturn(); };
 const split = more => Object.assign({ passed: '7', forAlteration: '1', rejected: '1', spotting: '', touching: '1', checkedBy: 'dev', remarks: '', rejWhy: 'Stain', rejNote: '', date: '2026-12-17' }, more);
 const accept = id => S => S.T.qcInboxReceive(id), correct = (id, more) => S => S.T.qcInboxCorrect(id, split(more)), name = S => S.T.qcSetCheckedBy('bd_open', ' dev ');
@@ -172,12 +174,13 @@ const SAVES = [
 ];
 /** One figure of a server's answer made wrong. */
 function bump(a) {
-  for (const c of a.changes) {
+  const real = a.changes.filter(c => !/^pt_trash\//.test(c.p));      // the recycle bin's copy is not compared
+  for (const c of real) {
     if (c.v && typeof c.v === 'object') { const k = ['pieces', 'received', 'ok'].find(q => typeof c.v[q] === 'number'); if (k) { c.v[k]++; return a; } }
     if (/qcReceivedPcs$/.test(c.p)) { c.v++; return a; }
     if (/checkedBy$/.test(c.p)) { c.v = 'nobody'; return a; }
   }
-  if (a.changes.length === 1 && a.changes[0].v == null) { a.changes[0].p += '9'; return a; }      // a delete: of another entry
+  if (real.length === 1 && real[0].v == null) { real[0].p += '9'; return a; }      // a delete: of another entry
   throw new Error('nothing to make wrong');
 }
 /** A server that answers only when the test says so. */
@@ -258,6 +261,24 @@ function gate() { let open; const wait = new Promise(r => { open = r; }); return
   await meanwhile('back from spotting: somebody booked them', { me: STAFF }, dept('3', false), S => add(S, 'checks', { id: 'qc_b', refId: 'qc_sends', baseId: 'bd_open', sku: 'TESTSKU1', ok: 2 }), /only 2 piece/);
   { const g = gate(), S = page({ me: STAFF, on: true, server: g.server, wait: 5000 }), a = S.T.qcInboxReceive('bd_new'); await tick(); S.ctx.PT.base = S.ctx.PT.base.map(r => (r.id === 'bd_new' ? Object.assign({}, r, { qcReceivedAt: '22/12/2026, 11:00' }) : r)); g.open(); const r = await a;
     ok('QC Accept: somebody else pressed it: received, and not written a second time', r === '' && !S.writes().length, r); }
+
+  console.log('== the pop-up closed, or another one opened, while the server is waited for ==');
+  const pass1 = S => S.T.qcInboxSave('bd_new', { passed: '1' });
+  for (const [what, o, go] of [['QC pass', { me: STAFF }, pass1], ['a correction', FREE, correct('bd_open')], ['Checked by', {}, name], ['rejected after spotting', { me: STAFF }, dept('2', true, 'Stain')],
+    ['an issue edited', {}, editIssue()], ['an issue deleted', { me: ADMIN }, delIssue]]) {
+    const run = async (before, after, on) => { const g = gate(), S = page(Object.assign({}, o, { on, server: g.server, wait: 5000 })); S.ctx.PTD = before; const a = Promise.resolve(go(S)).catch(e => 'threw: ' + e.message); await tick();
+      if (after !== undefined) S.ctx.PTD = after; g.open(); const r = String((await a) || ''); return { S, r, n: S.writes().length }; };
+    for (const [how, next] of [['closed', null], ['another one open', { title: 'B' }]]) { const x = await run({ title: 'A' }, next, true);
+      ok(`${what}, ${how}: nothing is saved, and the screen says so`, x.n === 0 && /window was closed/.test(x.r) && /window was closed/.test(x.S.box('qcMsg').textContent) && !x.S.T.QC_ASKING.size, x.r + JSON.stringify(x.S.writes())); }
+    const same1 = await run({ title: 'A' }, undefined, true), off = await run({ title: 'A' }, null, false);
+    ok(`${what}: the same pop-up still open, or the check off: saved`, same1.n === 1 && !same1.r && off.n === 1 && !off.r, JSON.stringify([same1.r, off.r]));
+  }
+  { const g = gate(), S = page({ me: STAFF, on: true, server: g.server, wait: 5000 }), a = S.T.qcInboxReceive('bd_new'); await tick(); S.ctx.PTD = { title: 'B' }; g.open(); const r = await a;
+    ok('QC Accept has no pop-up: one opened meanwhile does not stop it', r === '' && S.writes().length === 1, r); }
+
+  console.log('== a correction names the checks it replaces ==');
+  { const S = page(Object.assign({ on: true, server: 'real' }, FREE)); await correct('bd_open')(S);
+    ok('the ids of the replaced checks are sent', same(((S.sent[0] || {}).body || {}).replace, ['qc_main', 'qc_sends']), JSON.stringify((S.sent[0] || {}).body)); }
 
   console.log('== what the page writes as the date of a return ==');
   { const S = page({}); await back()(S); const v = Object.values(S.db.pt_qcReturns)[0] || {};

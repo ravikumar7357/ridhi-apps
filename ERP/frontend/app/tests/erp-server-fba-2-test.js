@@ -225,6 +225,17 @@ async function twoPresses() {
     ok(`${job[0]}: the second is told to wait, saved once`, hasAsked && /still being saved/.test(p2) && ret === '' && S.sent.length === 1 && S.prompts === off.prompts && same(end(S, ret), off.end), plain([p2, ret, S.prompts, S.writes()]));
     ok('…and the line is free again afterwards', S.T.asking() === 0);
   }
+  {
+    /* two lines of ONE printer: their standing order is written whole, so the second must not save beside the first */
+    const g = gate(), S = page({ me: ASSIGN, on: true, server: g.server }), p1 = S.T.spAssign('SHP-R1', 'RTC10-60', 'V1');
+    await asked(S);
+    const p2 = S.T.spAssign('SHP-R3', 'RTC11-60', 'V1'), p3 = S.T.spAssign('SHP-R6', 'RTC10-60', 'V1'), p4 = S.T.spAssign('SHP-R2', 'RPC7-18', 'V5');
+    await tick(30); g.open();
+    const said = await Promise.all([p1, p2, p3, p4]), keys = () => at(S.db, 'pt_vendorOrders/V1/vpo_shop_V1').lines.map(l => l.shopKey).join();
+    ok('two lines for the same printer: the second waits, another printer\'s line does not', said[0] === '' && [said[1], said[2]].every(x => /this printer is still being saved/.test(x)) && said[3] === '' && S.T.asking() === 0, plain(said));
+    const later = await S.T.spAssign('SHP-R3', 'RTC11-60', 'V1');
+    ok('…and pressed again both lines are on the printer\'s order', later === '' && keys() === 'SO-7__RTC10-60,SHP-OLD__RTC10-60,SHP-R1__RTC10-60,SHP-R3__RTC11-60', later + keys());
+  }
   const g = gate(), S = page({ on: true, server: g.server }), p1 = S.T.spHandover('SHP-R1', 'RTC10-60', true);
   await asked(S);
   const others = [await S.T.shpReceive([rec('SHP-R1', 'RTC10-60', 1)]), await S.T.spAssign('SHP-R1', 'RTC10-60', 'V1')];

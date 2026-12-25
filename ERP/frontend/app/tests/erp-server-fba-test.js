@@ -112,7 +112,7 @@ const CODE = [appFile('core/erp-server.js'), DATE_RULES(),
   between(SHIP, '/** A shipment-file date as YYYY-MM-DD', 'async function fbaShipXlFile('), whole(SHIP, 'fbaUndo'),
   line(SCAN, 'let FN = '), line(SCAN, 'let FGS = '), whole(SCAN, 'fnParse'), whole(SCAN, 'fnFromRows'), between(SCAN, 'const FGS_WAIT = ', '/* ---- the scanning screen ---- */'),
   ...['fgiScanAuto', 'fgiScanHead', 'fgiScanSave', 'fnSaveFromPaste'].map(n => whole(SCAN, n)),
-  ';this.T = { srvLog, fbaAccept, fbaShipOpen, fbaShipSave, fbaShipXlRun, fbaReturnOpen, fbaReturnSave, fbaUndo, fgiScanSave, fnSaveFromPaste, scanned: () => FGS };',
+  ';this.T = { srvLog, fbaAccept, fbaShipOpen, fbaShipSave, fbaShipXlRun, fbaReturnOpen, fbaReturnSave, fbaUndo, fgiScanSave, fnSaveFromPaste, fnSave, scanned: () => FGS };',
 ].join('\n');
 /** One page. o: { on, server, twist, db }. */
 function page(o) {
@@ -303,6 +303,16 @@ async function twoPresses() {
   await twice('a return pressed while a shipment waits', i.ship, S => { S.fill({ fbrReason: 'x' }); return S.T.fbaReturnSave(['d1']); }, WAIT);
   await twice('scanned batch', at('a scanned batch issued'), S => S.T.fgiScanSave(), WAIT);
   await twice('FNSKU list', at('the FNSKU list pasted, a code named twice'), S => S.T.fnSaveFromPaste(), WAIT);
+  {
+    /* a report file whose reading ends while a pasted list is asked about: it saves after that list, as it does without the check */
+    const g = gate(), S = page({ db: DB, on: true, server: g.server }), p1 = paste(S);
+    await asked(S);
+    const p2 = S.T.fnSave(['X009ZZZ\tSKU-B'], 'file: report.csv');
+    await tick(30);
+    const beside = S.sent.length;
+    g.open(); await Promise.all([p1, p2]);
+    ok('FNSKU file read meanwhile: one question at a time, the file is saved last', beside === 1 && S.sent.length === 2 && S.end('').writes.map(w => w.v.src).join() === 'pasted,file: report.csv' && S.db.pt_fnskuMap.src === 'file: report.csv', plain([beside, S.sent.length, S.end('').writes]));
+  }
   await twice('list made', at('a list made'), S => S.make(4), WAIT);
   await twice('list packed', at('a list packed'), S => S.pack(2), WAIT);
   await twice('list cancelled', at('a list cancelled, its released pieces go back'), S => S.cancel(), WAIT);

@@ -100,13 +100,14 @@ function trial(action, db) {
 }
 
 /* ---- the five saves ---- */
-const ACCEPT = () => [cut('vendors/orders/accept-delivery.js', 'const vlOk = d =>', '/**\n * WHICH ORDERS A DELIVERY CAME FOR'), cut('vendors/orders/accept-delivery.js', '/** Find one delivery again', '/** One delivery, checked against the challan. */')];
+const VO_GUARD = () => cut('vendors/orders/change-remove.js', 'let VO_ASKING = false;', '/** The question for one change of one order');      // what may happen while the server is asked
+const ACCEPT = () => [VO_GUARD(), cut('vendors/orders/accept-delivery.js', 'const vlOk = d =>', '/**\n * WHICH ORDERS A DELIVERY CAME FOR'), cut('vendors/orders/accept-delivery.js', '/** Find one delivery again', '/** One delivery, checked against the challan. */')];
 const DUE = () => [cut('flow/flow-core.js', 'function flowSrvWindow(', '/** The id the server makes'), cut('flow/flow-receive.js', 'const flowChUnit = ','/** Totals in mixed units'), cut('flow/flow-receive.js', 'const FLOW_CLOTH_OVER', 'const flowMixTxt'), cut('flow/flow-receive.js', 'const flowChMoved = ', '\n'),
   cut('flow/flow-receive.js', 'function flowChRecv(c) {', 'function flowChState('), cut('flow/flow-receive.js', 'function flowDueOpenChs(', 'function flowDateAskNote('),
   cut('flow/flow-receive.js', "/** THE SERVER'S ANSWER BESIDE THIS SAVE", 'function flowDueRecvOpen(')];
 const APPROVE = () => [cut('orders/raise-sales-order.js', 'const soApproveForm = ', '/* ---- the way in ---- */')];
-const APPROVE_VO = () => [cut('vendors/orders/vendor-order-requests.js', 'async function vrqApprove(', '/** Refuse it. The reason is required')];
-const PLACE = () => [cut('orders/reserve.js', 'async function voPlace(given) {', '/* ---- order status, and cancelling')];
+const APPROVE_VO = () => [VO_GUARD(), cut('vendors/orders/vendor-order-requests.js', 'async function vrqApprove(', '/** Refuse it. The reason is required')];
+const PLACE = () => [VO_GUARD(), cut('orders/reserve.js', 'async function voPlace(given) {', '/* ---- order status, and cancelling')];
 
 const so = (o, lines, book, form) => () => {
   const order = Object.assign({ _id: 'B2B-TEST-1', channel: 'B2B', status: 'submitted', buyerName: 'Meera', orderDate: '2026-12-20', saleMonth: '2027-01', lines }, o);
@@ -273,6 +274,21 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
     const m = due([60], { guard: 'Somebody else is on it.' })(), w = world(DUE(), 'off', m.own, m.els, async () => ({})); m.after(w);
     const one = await w.run('flowDueRecvSave("VND9", GOT, {})'); w.run('flowGuard = async () => ""'); const next = await w.run('flowDueRecvSave("VND9", GOT, {})');
     ok('a save that was stopped does not block the next one', /Somebody else/.test(one) && next === '' && w.writes().length === 1, JSON.stringify([one, next])); }
+
+  console.log('== a vendor order request approved, a delivery accepted: what happens while the server is asked ==');
+  { const during = async (parts, make, call, js) => { const m = make(); m.own.PTD = { title: 'its own window' }; let w = null, second;
+      w = world(parts(), 'server', m.own, m.els, async () => { second = await w.run(js); return { ok: true, dryRun: true, changes: [] }; }); const ret = await w.run(call); return { w, ret, second }; };
+    const yes = 'vrqApprove("vr1", { vendor: "VND9" })', one = accept([ROW('vpo_a', 0, 0)]), take = 'vlAcceptWrite(ROWS, () => 7, "")';
+    const a = await during(APPROVE_VO, vrq(false), yes, 'VRQ.rows = VRQ.rows.map(x => Object.assign({}, x, { status: "rejected" })); ""');
+    ok('the request was rejected meanwhile: nothing goes to the printer, and the rejection stays', /nothing was written/.test(a.ret) && !a.w.writes().length && a.w.run('VRQ.rows[0].status') === 'rejected' && a.w.run('VO_ASKING') === false, JSON.stringify([a.ret, a.w.writes()]));
+    const b = await during(APPROVE_VO, vrq(false), yes, yes);
+    ok('approved twice: the second is told to wait, one order goes out', b.ret === '' && /still being saved/.test(b.second) && b.w.writes().length === 3 && b.w.asks().length === 1, JSON.stringify([b.ret, b.second]));
+    for (const js of ['PTD = null', 'PTD = { title: "another window" }']) {
+      const c = await during(APPROVE_VO, vrq(false), yes, js), d = await during(ACCEPT, one, take, js);
+      ok(`${js}: neither is saved, and it says so`, [c, d].every(x => /window was closed/.test(x.ret) && !x.w.writes().length) && d.w.E.vlAccept.disabled === false, JSON.stringify([c.ret, d.ret])); }
+    const e = await during(ACCEPT, one, take, 'VO.rows = VO.rows.map(x => Object.assign({}, x, x.id === "vpo_a" ? { status: "Cancelled" } : {})); ""');
+    ok('the order was cancelled meanwhile: it takes no goods', /is Cancelled/.test(e.ret) && !e.w.writes().length, JSON.stringify(e.ret));
+    const f = await during(ACCEPT, one, take, '""'); ok('nothing happened meanwhile: accepted', f.ret === '' && f.w.writes().length === 1, JSON.stringify(f.ret)); }
 
   console.log('== Sales orders, the list ==');
   { const orders = [{ _id: 'AMZ-TEST-1-SEA', channel: 'Amazon', status: 'approved', orderDate: '2026-12-01', buyerName: 'Meera', lines: [{ sku: 'TC-BLUE-60', qty: 10 }, { sku: 'NAP-RED-18', qty: 4 }] },

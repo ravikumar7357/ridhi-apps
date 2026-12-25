@@ -111,7 +111,7 @@ function page(o) {
     ptGet: async p => copy(at(db, p)), ptGetFresh: async p => copy(at(db, p)), auditTrash: async (paths, why) => { events.push({ w: 'trash', p: paths, why }); },
     ptPut: async (p, v) => { write('put', p, v); put(db, p, v); }, ptPatch: async m => { write('patch', '', m); Object.keys(m).forEach(p => put(db, p, m[p])); },
     ptCas: async (p, expect, next) => { if (canon(copy(at(db, p))) !== canon(expect)) return 'changed'; write('cas', p, next); put(db, p, next); return ''; },
-    ptOpenDialog: c => { S.dlg = c; },
+    PTD: null, ptOpenDialog: c => { S.dlg = c; }, toast() {},          // PTD, the window that is open: set by the tests that close one
   };
   const G = new Proxy({}, { has: (t, k) => typeof k === 'string' && (k in real || (!(k in globalThis) && !(o.harness && /^(srv|SRV)/.test(k)))), get: (t, k) => (typeof k !== 'string' ? undefined : k in real ? real[k] : () => ''), set: (t, k, v) => { real[k] = v; return true; } });
   S.ev = new Function('G', 'with (G) {\n' + (o.harness ? '' : SERVER_JS) + '\n' + CODE + '\n;return s => eval(s);\n}')(G);
@@ -145,7 +145,7 @@ const SAVES = [
   ['the dialog: one line cancelled, one restored, a quantity and the notes', ORD, S => dialog(S, 'V1/vo1', [1]), { sel: { '[data-voe="0"]': 50, '[data-voe="1"]': 30 }, boxes: { ptf_notes: ' second ' } }, orders],
   ['the dialog of a filling order: its filler', ORD, S => dialog(S, 'V3/vo4', []), { sel: { '[data-voe="0"]': 8 }, boxes: { ptf_filler: 'Surgical Cotton' } }, orders],
   ['…and the filler cleared', ORD, S => dialog(S, 'V3/vo4', []), { sel: { '[data-voe="0"]': 7 } }, orders],
-  ['a delivery never arrived, with a note', ORD, S => S.ev('vlNoWrite')(del(S, 0, 0), 'the gate saw nothing', false), {}, orders],
+  ['a delivery never arrived, with a note', ORD, S => S.ev('vlNoWrite')(del(S, 0, 1), 'the gate saw nothing', false), {}, orders],
   ['…and it turned up', ORD, S => S.ev('vlNoWrite')(del(S, 0, 1), '', true), {}, orders],
   ['an order nothing moved on is deleted', ORD, S => S.ev('voDelete')('V1/vo2'), {}, null],
   ['a request is raised', REQ, S => raise(S), {}, null],
@@ -154,6 +154,7 @@ const SAVES = [
   ['a request is rejected', REQ, S => S.ev('vrqReject')('q1', ' too many '), {}, reqs],
   ['a request is rejected, read fresh just before (line hold)', REQ, S => S.ev('vrqReject')('q1', 'no'), { hold: true }, reqs],
   ['a request is taken back', REQ, S => S.ev('vrqWithdraw')('q1'), {}, reqs],
+  ['the list of vendors: one name and one phone changed', 'vendor-master', S => S.ev('vmSave')(), { sel: { '[data-vm="desc"][data-k="r1"]': 'Second Prints New', '[data-vm="phone"][data-k="r0"]': '90000 00009', '[data-vm="email"][data-k="r0"]': 'one@example.test' } }, null],
   ['a new printer', 'vendor-master', S => S.ev('vmAddPrinter')(), VENDOR(), S => { S.g.PTG.masters.vendor.r3 = { code: 'V8' }; }],
   ['a new filling firm with neither phone nor email', 'vendor-master', S => S.ev('vmAddPrinter')(), VENDOR({ vmnPhone: '', vmnEmail: '', vmnCat: 'Filling' }), S => { S.g.PTG.masters.vendor.r9 = { code: 'V7' }; }],
   ['a fabric SKU is added by hand', 'fabric-master', addSku(NEWSKU), {}, lists],
@@ -187,6 +188,8 @@ const about = (S, name) => S.log().filter(x => x.name === name).slice(-1)[0] || 
       ok('pressed again meanwhile: told to wait, saved once', /still being saved/.test(String(b)) && r === '' && same(S.writes(), off.writes()) && S.dry().length === 1, JSON.stringify([r, b, S.writes().length])); }
     if (again) { const g = gate(), S = page(Object.assign({ on: true, server: g.server, wait: 5000 }, o)), a = doIt(S, act); await tick(10); again(S); g.open(); const r = await a;
       ok('its list was loaded again meanwhile: nothing is written, and it says so', !S.writes().length && /nothing was written/.test(String(r)) && idle(S), JSON.stringify([r, S.writes().length])); }
+    for (const next of [null, { title: 'another window' }]) { const g = gate(), S = page(Object.assign({ on: true, server: g.server, wait: 5000 }, o)); S.g.PTD = { title: 'its own' }; const a = doIt(S, act); await tick(10); S.g.PTD = next; g.open(); const r = await a;
+      ok(`its window was closed meanwhile${next ? ' and another one opened' : ''}: nothing is written, and it says so`, !S.writes().length && /window was closed/.test(String(r)) && idle(S), JSON.stringify([r, S.writes().length])); }
   }
 
   console.log('== an order that changed in the database ==');
@@ -196,6 +199,9 @@ const about = (S, name) => S.log().filter(x => x.name === name).slice(-1)[0] || 
   { const db = copy(WORLD); db.pt_vendorOrders.V1.vo1.lines[1].deliveries = [{ qty: 6, date: '24/12/2026' }];      // the printer recorded a round the page has not read
     const act = SAVES[5][2], o = SAVES[5][3], off = await run(Object.assign({}, o, { db }), act), on = await run(Object.assign({}, o, { on: true, db }), act);
     ok('the page writes its older copy as today; the server refuses, and that is what the log says', same(on.end, off.end) && on.ret === '' && about(on, ORD).kind === 'differs' && /6 already delivered/.test(about(on, ORD).text), JSON.stringify(about(on, ORD))); }
+  for (const [what, set] of [['was accepted by somebody else', d => { d.ok = { qty: 12, by: 'gate@example.test', at: 'x' }; }], ['is another one now', d => { d.qty = 11; }]]) {
+    const db = copy(WORLD); set(db.pt_vendorOrders.V1.vo1.lines[0].deliveries[1]); const S = await run({ on: true, db }, SAVES[8][2]);
+    ok(`"Didn't arrive" on a delivery that ${what}: the server refuses, and that is what the log says`, S.ret === '' && about(S, ORD).kind === 'differs' && /changed by someone else/.test(about(S, ORD).text), JSON.stringify(about(S, ORD))); }
   { const S = await run({ on: true, mine: (d => { d.pt_flowChallans = null; return d; })(copy(WORLD)), db: (d => { d.pt_flowChallans.c1.lines[0].key = 'K1'; return d; })(copy(WORLD)) }, x => x.ev('voDelete')('V1/vo2'));
     ok('cloth went out on a challan this page has not read: the server refuses the delete', S.ret === '' && /RFD-1/.test(about(S, ORD).text), JSON.stringify(about(S, ORD))); }
 
@@ -214,7 +220,7 @@ const about = (S, name) => S.log().filter(x => x.name === name).slice(-1)[0] || 
   { const S = page({ on: true, vendor: true }); ok('under a vendor sign-in no name is ever on', !['vendor-orders', ORD, REQ, 'vendor-master', 'fabric-master'].some(n => S.ev('srvOn')(n))); }
 
   console.log('== a write that fails still says so, and nothing stays held ==');
-  for (const i of [0, 2, 5, 8, 10, 11, 14, 17, 19]) { const [what, name, act, o] = SAVES[i], a = await run(Object.assign({ failWrite: true }, o), act), b = await run(Object.assign({ on: true, failWrite: true }, o), act);
+  for (const i of [0, 2, 5, 8, 10, 11, 14, 18, 20]) { const [what, name, act, o] = SAVES[i], a = await run(Object.assign({ failWrite: true }, o), act), b = await run(Object.assign({ on: true, failWrite: true }, o), act);
     ok(`${name}, ${what}`, same([a.ret, a.said()], [b.ret, b.said()]) && /offline/.test(String(a.ret)) && idle(b), JSON.stringify([a.ret, b.ret])); }
 
   console.log(`\n${pass} passed, ${fail} failed`);

@@ -634,6 +634,7 @@ function flowPpcOpen(orderNo, onlySku, keys) {
       const vop = await flowVoPrepare(pos.local, patch, key => patch['pt_ppc/' + key]);
       if (vop.ask && !confirm(vop.ask)) { vop.undo(); return 'Not saved — no Vendor Order was placed or changed.'; }
       if (typeof srvOn === 'function' && srvOn('ppc-plan')) {   // the server check: before the reservation mark and the first print order
+        vop.waited = true;
         const stop = await flowSrvOnce('ppc-plan', () => flowPpcTry(rows, plans, pick, patch, { locked, cover, mneed, placed: vop.placed, local: pos.local, prints: printsAt, needDir: i => flowPrintWhat(rows[i].r, plans[i]).needDir }));
         if (stop) { vop.undo(); return stop; } }
       /* Reservations made here take from the shared shelf: only if nobody else reserved since this screen read it. */

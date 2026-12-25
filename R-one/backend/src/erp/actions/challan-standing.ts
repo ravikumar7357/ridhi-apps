@@ -74,6 +74,7 @@ export async function settleStanding(email: string, x: StandingInput, d: GdDeps)
     if (String(plan.printer?.code || '') !== String(vendor.code)) throw new Error(`That line is not planned to ${vendor.name || vendor.code}.`);
     if (!sameText(plan.fabric?.name, st.fabric)) throw new Error(`That line is not for ${st.fabric}.`);
     if ((x.print?.kind === 'sku' ? 'pcs' : 'm') !== st.unit) throw new Error('That line counts its cloth in another unit.');
+    if (st.unit === 'pcs' && x.metres === undefined) throw new Error('How many metres of cloth are these pieces? Refresh the page and try again.');   // never a silent 0 m
     if (await inCutToSize(t, x.toKey)) throw new Error('That line is in Cut to size — send it from there or take it back first.');
     const metres = r2(st.unit === 'pcs' ? x.metres : q), pcs = st.unit === 'pcs' ? q : x.pcs || 0;
     const from = `${x.no}, ${st.moved.orderNo || x.key.split('__')[0]} · ${st.line.sku}`, fabric = plan.fabric?.name || st.fabric;

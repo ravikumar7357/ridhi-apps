@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { quantityChanges } from '../src/erp/actions/quantity-changes.ts';
 import { fakeTxDb } from './fake-tx-db.ts';
+import { exactDb } from './orders-exact-db.ts';
 
 const NOW = Date.UTC(2026, 11, 25, 6), WHO = 'asha@example.test', NO = 'AMZ-1', SKU = 'TC-BLUE-60', KEY = NO + '__' + SKU;
 const order = (to: number, more: Record<string, any> = {}) => ({ status: 'approved',
@@ -90,6 +91,27 @@ test('ask: one waiting request a line, nothing moves; all or nothing', async () 
   await no([{ sku: SKU, to: 80.5 }], /whole number/); await no([{ sku: SKU, to: 100 }], /what it already says/); await no([{ sku: SKU, to: -1 }], /What should/);
   await no([{ sku: SKU, to: 80, why: '' }], /Say why/); await no([{ sku: SKU, to: 80 }], /Can approve sales orders/, { tabs: ['ord'] });
   await no([{ orderNo: 'AMZ-9', sku: SKU, to: 80 }], /That order is gone/);
+});
+
+test('ask, turned down, the same ask sent again: nothing is filed twice', async () => {
+  const db = fakeTxDb({ ['pt_salesOrders/' + NO]: order(0, { qtyAdjustments: {} }) }), all = { soApprove: true, tabs: ['ord'] };
+  const x = { requestId: 'req-qty-7', op: 'ask' as const, items: [{ orderNo: NO, sku: SKU, to: 80, why: 'less' }] };
+  await quantityChanges(WHO, x, deps(db, all));
+  const logId = Object.keys(db.store).find(k => k.includes('/qtyAdjustments/'))!.split('/').pop()!, no = { requestId: 'req-rej-7', op: 'reject' as const, orderNo: NO, logId, why: 'cut' };
+  await quantityChanges(WHO, no, deps(db, all));
+  const n = db.writes();
+  assert.equal((await quantityChanges(WHO, x, deps(db, all))).repeat, true); assert.equal((await quantityChanges(WHO, no, deps(db, all))).repeat, true);
+  assert.equal(db.writes(), n);
+});
+
+test('a sheet of many lines reads each register once; work booked under small letters counts', async () => {
+  const lines = Array.from({ length: 40 }, (_, i) => ({ sku: 'S' + i, qty: 10 })), items = lines.map(l => ({ orderNo: NO, sku: l.sku, to: 5, why: 'less' }));
+  const from = (more: any = {}) => exactDb({ ['pt_salesOrders/' + NO]: { status: 'approved', lines }, 'pt_baseDone/2026-12-01': { b: { orderNo: NO, sku: 'S1', receivedPieces: 2 } }, ...more });
+  const ask = (db: any, more: any = {}) => quantityChanges(WHO, { requestId: 'req-qty-8', op: 'ask', items }, deps(db, { soApprove: true }, more));
+  const regs = (db: any) => ['pt_cuttingData', 'pt_baseData', 'pt_pressInventory', 'pt_qcChecks', 'pt_baseDone'].map(r => db.reads[r] || 0);
+  const a = from(); assert.equal((await ask(a)).asked, 40); assert.deepEqual(regs(a), [1, 1, 1, 1, 1]);
+  const b = from(); await ask(b, { lineOf: async () => null }); assert.deepEqual(regs(b), [1, 1, 1, 1, 0]);
+  await assert.rejects(ask(from({ 'pt_cuttingData/c': { orderNo: 'amz-1 ', sku: 's3', pieces: 7 } })), /S3: 7 piece\(s\) have already been cut/);
 });
 
 test('answering needs the Order Console, and an approved order', async () => {

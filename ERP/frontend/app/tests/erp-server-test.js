@@ -78,6 +78,9 @@ const list = o => Object.keys(o).map(p => ({ p, v: o[p] }));
   { const p = page({ test: true, answer: async () => ({ ok: true, dryRun: true, changes: [{ k: 'patch', p: 'pt_f/1/amt', v: 98765 }] }) });
     await p.T.srvTry('freeze-payout', () => ({}), () => ({ 'pt_f/1/amt': 45678 }));
     ok('pay: the field is named, the figures are not kept', p.last().kind === 'differs' && /pt_f\/1\/amt/.test(p.last().first[0]) && !/98765|45678/.test(p.store.srvLog), p.store.srvLog); }
+  { const p = page({ test: true, answer: async () => ({ ok: false, code: 'refused', error: 'The amount 45,678.50 is not 45,000.' }) });
+    await p.T.srvTry('freeze-payout', () => ({}), () => ({ 'pt_f/1/amt': 45678 }));
+    ok('pay: a refusal is a difference, and its figures are not kept either', p.last().kind === 'differs' && /amount # is not #/.test(p.last().text) && !/45/.test(JSON.stringify([p.last().text, p.last().first])), p.store.srvLog); }
   for (const [what, o] of [['the server broke', { answer: async () => ({ ok: false, error: 'Server error.' }) }], ['a figure the server was not given', { answer: async () => ({ ok: false, code: 'refused', error: 'the pieces per pack are not known here' }) }], ['no such address', { answer: async () => ({ status: 404, ok: false, error: 'Not found.' }) }], ['a web page, not data', { answer: async () => ({ status: 502, text: true }) }],
     ['no connection', { answer: async () => { throw new Error('Failed to fetch'); } }], ['never answers', { answer: () => new Promise(() => {}) }], ['the sign-in never answers', { token: () => new Promise(() => {}), answer: async () => ({}) }],
     ['busy', { answer: async () => ({ ok: false, code: 'busy', error: 'Too many trials are running.' }) }], ['an answer that is not a trial', { answer: async () => ({ ok: true, no: 'RFD-1' }) }]]) {
@@ -131,6 +134,10 @@ const list = o => Object.keys(o).map(p => ({ p, v: o[p] }));
     ok('a wrong figure, a row too many and the count are all found', p.last().kind === 'differs' && p.last().n === 3, JSON.stringify(p.last()));
     { let n = 0; const q = page({ test: true, answer: async () => ({ ok: true, total: 2, rows: ++n === 1 ? [{ gk: 'A', n: 0 }, { gk: 'B', n: 2, st: 'x' }] : srv }) });
       ask(q, 1); await wait(110); ok('the server only had an older copy: a second look, then "same"', q.sent.length === 2 && q.last().kind === 'same', JSON.stringify(q.last())); }
+    { const old = [{ gk: 'A', n: 0 }, { gk: 'B', n: 2, st: 'x' }], q = page({ test: true, answer: async () => { await wait(15); return { ok: true, total: 2, rows: old }; } });
+      ask(q, 1); await wait(3); ask(q, 2); await wait(130);
+      ok('the screen moved on while it was asked: the older question is not judged a second time', q.sent.length === 1 && q.last().kind === 'none' && /screen changed/.test(q.last().text), JSON.stringify([q.sent.length, q.last()]));
+      ask(q, 2); await wait(150); ok('…and the next draw asks its own question', q.sent.length > 1 && q.last().kind === 'differs', JSON.stringify([q.sent.length, q.last()])); }
     const many = Array.from({ length: 700 }, (_, i) => ({ id: 'K' + i, n: i }));
     p = page({ test: true, answer: async (u, b) => ({ ok: true, total: 700, rows: many.slice(b.offset, b.offset + b.limit).map(r => ({ gk: r.id, n: r.n })) }) });
     ask(p, 1, many); await wait(110);

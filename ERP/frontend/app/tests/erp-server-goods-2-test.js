@@ -22,10 +22,13 @@ const STORE_CODE = BASE.concat([line('production/attendance.js', 'const attToday
     'const stPlanTookOut', 'const ST_PICKS', 'const stOnShelf'].map(l => line(ST, l)),
   ...['stStart', 'stIssueOrder', 'stIssuedForLine', 'stFlowFrom', 'stFlowFromLabel', 'stCutting', 'stFlowMoves', 'stMoves', 'stBalances', 'stAllRow', 'stPickHas', 'stMarkNoOrder', 'renderStoreHand', 'stShelfCheck', 'renderStore'].map(f => fn(ST, f)),
   cut(ST, 'const ST_KINDS', '\n\n'), cut(ST, 'let ST_ASKING', 'async function stSave'), ...['stSave', 'stSheetRun', 'stReturnLeft', 'stReturnSave', 'stDelete', 'stIssueDone'].map(f => fn(ST, f)),
-  line(SO, 'const stHeldWhy'), fn(SO, 'stHeldBook'), fn(SO, 'soIssueWhy'), fn(SO, 'soIssueWrite'),
+  line(SO, 'const stHeldWhy'), ...['stHeldSave', 'stHeldBook', 'soIssueSave', 'soFabricIssue', 'soIssueWhy', 'soIssueWrite'].map(f => fn(SO, f)),
+  /* the Fabric issue window: one cloth on the shelf, two orders that take it */
+  `const SO_DRAFTS = new Map(), lineHoldDraftId = () => 'st_draft', lineHoldDraftDone = () => {}, soWho = s => String(s || ''), soSay = t => { throw new Error(t); };
+   const soSource = () => ({ stock: [{ key: 'M|COTTON 60|RED', name: 'Cotton 60 · Red', fabric: 'Cotton 60', colour: 'Red', unit: 'm', qty: 423 }] }), soOrdersAll = () => soOrdersFor().map(l => Object.assign({ art: 'Kurta', item: 'x' }, l));`,
   /* what one order line still takes: the order book itself is not this test's subject */
-  `const SO_OVER = 1.1, soOrdersFor = () => [{ orderNo: 'SP-10122026-1', sku: 'A1', need: 300, pcs: 100 }], soIssuedM = l => stIssuedForLine(l.orderNo, l.sku).m, soLeftM = l => Math.round((l.need * SO_OVER - soIssuedM(l)) * 100) / 100;`,
-  `;this.T = { srvLog, renderStore, stSave, stSheetRun, stReturnSave, stDelete, stIssueDone, soIssueWrite, stMoves, ST_WAIT, ST_MOVED, STORE };`]).join('\n');
+  `const SO_OVER = 1.1, soOrdersFor = () => ['SP-10122026-1', 'SP-10122026-2'].map(orderNo => ({ orderNo, sku: 'A1', need: 300, pcs: 100 })), soIssuedM = l => stIssuedForLine(l.orderNo, l.sku).m, soLeftM = l => Math.round((l.need * SO_OVER - soIssuedM(l)) * 100) / 100;`,
+  `;this.T = { srvLog, renderStore, stSave, stSheetRun, stReturnSave, stDelete, stIssueDone, soIssueWrite, soFabricIssue, stMoves, ST_WAIT, ST_MOVED, STORE };`]).join('\n');
 const RECEIPT = { src: 'printer', id: 'v1/C-1/0', unit: 'm', sku: '', fabric: 'Cotton 60', colour: 'Red', qty: 100, printer: 'Alpha', printerCode: 'AL', challan: 'C-1', orderNo: 'SP-10122026-1' };
 const STORE_DB = {
   pt_masterDB: { a: { sku: 'A1', articleType: 'Kurta', color: 'Red', brand: 'Acme' }, b: { sku: 'B1', articleType: 'Napkin', brand: 'Beta' } },
@@ -183,6 +186,25 @@ const save = what => STORE_SAVES.concat(FG_SAVES).find(s => s[0] === what);
     ok('the cutting of an issue is never held up by another store save', b === '' && r === '' && S.writes().length === 2 && S.sent.length === 1 && S.db.pt_storeLedger.i1.cutDone === true, JSON.stringify([b, r, S.writes().length])); }
   { const S = slow(SP()), a = S.T.stIssueDone('i1', copy(INFO)); await tick(); S.T.STORE.rows = S.T.STORE.rows.filter(r => r.id !== 'i1'); S.open(); const r = await a;
     ok('an issue that is gone after the wait: the page\'s own sentence', /not in the store book any more/.test(r) && !S.writes().length, r); }
+
+  console.log('== store-book: a Fabric issue for two orders is one turn of the store ==');
+  { const both = { cloth: CLOTH.key, orders: ['SP-10122026-1|A1', 'SP-10122026-2|A1'], qty: 62, to: 'Binu', note: '' }, IN = { kind: 'IN', unit: 'm', fabric: 'Voil', qty: 1 };
+    /* `between` runs while the first order's entry is being written: the server is not being asked at that moment */
+    const press = async (o, between) => {
+      const S = page(Object.assign({}, SP(), o)), real = S.ctx.ptPut; let once = false, said = null;
+      S.ctx.ptPut = async (p, v) => { await real(p, v); if (!once) { once = true; said = between(S); await tick(); } };
+      S.box('ptDlgBody').querySelector = () => null; S.T.soFabricIssue({}); const ret = await S.dlg.onSave(both); return { S, ret, said: await said, issues: S.writes().filter(w => w.v && w.v.kind === 'OUT').map(w => [w.v.orderNo, w.v.qty]) }; };
+    const TWO = [['SP-10122026-1', 29], ['SP-10122026-2', 33]], modes = { on: true, mode: server ? 'real' : 'other', server };
+    let r = await press({ mode: 'other' }, S => S.T.stSave(IN)); ok('off: as today, both orders and the other entry are saved, nothing is asked', r.ret === '' && r.said === '' && same(r.issues, TWO) && r.S.writes().length === 3 && !r.S.sent.length, JSON.stringify([r.ret, r.said, r.issues]));
+    r = await press(modes, S => S.T.stSave(IN)); ok('on: another entry pressed between the two orders is told to wait, and both orders are issued', r.ret === '' && r.said === r.S.T.ST_WAIT && same(r.issues, TWO) && r.S.writes().length === 2 && r.S.sent.length === 2, JSON.stringify([r.ret, r.said, r.issues]));
+    if (server) ok('on: the server agrees with both', r.S.log().length === 2 && r.S.log().every(l => l.kind === 'same'), JSON.stringify(r.S.log()));
+    const again = await r.S.T.stSave(IN); ok('the turn is given back: the next entry is saved', again === '' && r.S.writes().length === 3, again);
+    r = await press(modes, S => S.dlg.onSave(both)); ok('on: Issue pressed again between the two orders is told to wait, and each order is issued once', r.ret === '' && r.said === r.S.T.ST_WAIT && same(r.issues, TWO), JSON.stringify([r.ret, r.said, r.issues]));
+    r = await press(modes, S => S.T.stSheetRun([{ line: 2, unit: 'm', fabric: 'Voil', qty: 3 }])); ok('on: a sheet between the two orders is told to wait', r.ret === '' && r.said === r.S.T.ST_WAIT && same(r.issues, TWO), JSON.stringify([r.ret, r.said, r.issues]));
+    r = await press(modes, S => S.T.stSave(edited(S, 'o1'))); ok('on: an entry with nothing changed (it is never asked about) waits too', r.ret === '' && r.said === r.S.T.ST_WAIT && same(r.issues, TWO), JSON.stringify([r.ret, r.said, r.issues]));
+    r = await press(modes, S => S.T.stIssueDone('i1', copy(INFO))); ok('on: the cutting of an issue is still never held up', r.ret === '' && r.said === '' && r.S.db.pt_storeLedger.i1.cutDone === true && r.S.sent.length === 2, JSON.stringify([r.ret, r.said, r.S.sent.length]));
+    const F = page(Object.assign({}, SP(), modes, { failWrite: true })); F.box('ptDlgBody').querySelector = () => null; F.T.soFabricIssue({}); const f1 = await F.dlg.onSave(both), f2 = await F.dlg.onSave(both);
+    ok('on: a save that fails gives the turn back, so it can be pressed again', /offline/.test(f1) && f1 === f2, JSON.stringify([f1, f2])); }
 
   console.log('== another figure is found, and a save that fails still says so ==');
   if (server) for (const [what, spoil] of [['cloth taken in by hand', c => { c[0].v.qty = 41; }], ['an entry corrected', c => { c[0].v.by = 'x'; c[0].v.remark = 'other'; }], ['a sheet of opening stock', c => { c.pop(); }],

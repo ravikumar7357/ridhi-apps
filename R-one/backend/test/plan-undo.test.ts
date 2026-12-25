@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { undoPlan, changePrinter } from '../src/erp/actions/plan-undo.ts';
 import { checkPapers, linesMatch } from '../src/erp/actions/plan-papers.ts';
-import { planDb, work, challan, vline, plan, item, WHO, KEY, KEY2, NO, PRN, P2 } from './plan-fake.ts';
+import { planDb, work, challan, vline, plan, item, WHO, KEY, KEY2, NO, PRN, P1, P2 } from './plan-fake.ts';
 
 const AT = plan().at, VO = 'pt_vendorOrders/P1/vpo_1';
 const undo = (x: any = {}) => ({ requestId: 'req-undo-1', key: KEY, expectAt: AT, printEdit: [{ no: PRN, remove: [KEY], vo: { running: [vline([KEY2], 7)], cut: [] } }], ...x });
@@ -92,6 +92,23 @@ test('change printer: refused when cloth came back, on fabric the printer holds,
     [on({}), { to: { code: 'P1', name: 'Block Company' } }, /already with/], [on({}), { from: 'P9' }, /changed by someone else/], [on({}), { sku: 'SKU-B' }, /do not fit/],
     [on({}), { printNew: [{ ...move().printNew[0], printer: { code: 'P3', name: 'x' } }] }, /for another printer/]] as [any, any, RegExp][]) await refused(db, changePrinter(WHO, move(x), db.deps), why);
   const v = planDb(work(), { perms: { vendor: true } }); await refused(v, changePrinter(WHO, move(), v.deps), /office only/);
+});
+test('a challan made just after the challans were read: neither goes on', async () => {
+  const made = (t: any) => { t.pt_flowChallans[NO] = challan(); t.pt_flowDemand[KEY] = { fabricReady: { challan: NO } }; };
+  for (const mark of [undefined, { fabricReady: { at: 'by hand' } }]) for (const run of [(d: any) => undoPlan(WHO, undo(), d), (d: any) => changePrinter(WHO, move(), d)]) {
+    const w: any = work(); if (mark) w.pt_flowDemand[KEY] = mark; else delete w.pt_flowDemand[KEY];
+    const db = planDb(w, { after: ['pt_flowChallans', made] }); await refused(db, run(db.deps), /This line was changed by someone else/);
+  }
+});
+test('papers: a new print order takes the number the page worked out, however far behind the counter is; a taken or strange one is refused', async () => {
+  const w = work(); for (let i = 1; i <= 40; i++) { const no = 'PRN-202610-' + String(i).padStart(3, '0'); w.pt_flowPrintOrders[no] ||= { no, orderNo: 'OLD', printer: P1, items: {} }; }
+  const as = (reservedNo?: string) => move({ printNew: [{ ...move().printNew[0], reservedNo }] });
+  const db = planDb(w), out = await changePrinter(WHO, as('PRN-202610-041'), db.deps);
+  assert.deepEqual(out.printOrders, [PRN, 'PRN-202610-041']);
+  assert.equal(db.at('pt_vendorOrders/P2/' + db.at('pt_flowPrintOrders/PRN-202610-041').vo.running.id).flowPrintOrder, 'PRN-202610-041');
+  const n = db.writes(); assert.equal((await changePrinter(WHO, as('PRN-202610-041'), db.deps)).repeat, true); assert.equal(db.writes(), n);
+  for (const [no, why] of [['PRN-202610-040', /raised by somebody else/], ['PRN-202609-041', /does not fit/], ['TPRN-202610-041', /does not fit/], ['x', /number looks wrong/]] as [string, RegExp][]) { const b = planDb(w); await refused(b, changePrinter(WHO, as(no), b.deps), why); }
+  const two = move().printNew[0]; assert.match(checkPapers({ printNew: [{ ...two, reservedNo: 'PRN-202610-041' }, { ...two, reservedNo: 'PRN-202610-041' }] }), /twice/);
 });
 test('both can be tried without saving, and nothing is saved', async () => {
   const w = work(); w.pt_flowChallans[NO] = challan();

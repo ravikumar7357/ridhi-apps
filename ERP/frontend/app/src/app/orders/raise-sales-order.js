@@ -243,6 +243,11 @@ async function soQtyRun(o, sku, want, why) {
     by: ME.email, at: now, stage: 'pending' };
   const base = 'pt_salesOrders/' + o._id + '/';
   const patch = { [base + 'qtyAdjustments/' + logId]: log, [base + 'updatedAt']: now };
+  /* the same ask as one row of the sheet (orders/quantity-sheet.js), compared on the Test page only */
+  if (typeof srvOn === 'function' && srvOn('quantity-changes')) {
+    const err = await ordQtyTry(() => ({ op: 'ask', items: [{ orderNo: o._id, sku: plan.sku, to: plan.to, why: reason }] }), patch, [o._id], { ids: /(?<=\/qtyAdjustments\/)[^/]+$/, ignore: ['/id'] });
+    if (err) return err;
+  }
   try { await ptPatch(patch); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   const adj = Object.assign({}, o.qtyAdjustments || {});

@@ -1,0 +1,227 @@
+/* ================= THE SERVER'S ROWS ON THE ORDER CONSOLE: PREPARED, OFF (25 Dec) =================
+ *
+ * core/erp-server.js only compares. This is the next step, for one screen: show the lines the R-one server worked out.
+ * R-one/backend/ORDER-CONSOLE-LIVE.md says what must be true first, how it is switched on and how to go back.
+ *
+ * THE PAGE'S OWN ROWS COME FIRST AND STAY THE WAY BACK. The screen is drawn from them at once, as today. Then the server is asked. Only an
+ * answer that came in time, is whole, is newer than the page's data and looks right takes their place, and the screen is drawn again only if
+ * a figure is really another one. An answer in doubt is never shown. Server rows that ARE shown are asked for again about every minute while the
+ * screen is in sight, stay at most ELV_KEEP_MS without a new good answer, and go at once on the go-back switch. Nothing is ever saved from here.
+ *
+ * OFF: ELV_ON is false and ELV_PEOPLE is empty, for the test site and for the live one. BOTH must say yes. The two sites are built from the same
+ * files, so each has its own switch and list: the drill on the test site can never switch the live page on. It has no address and no sending of its
+ * own: srvLiveAsk (not there today) would come from core/erp-server.js; without it nothing is asked. On the live page it also stays off until the
+ * live server's address (SRV_LIVE, not there today) is the one srvBase() gives: a live sign-in never goes to the test server from here.
+ *
+ * THIS FILE ENDS IN .off ON PURPOSE: tests/assemble.js refuses to build the page when a .js file under src/app is not in ORDER. To load it,
+ * take the ".off" away and put core/erp-live.js in ORDER after core/erp-server.js. */
+const ELV_ON = Object.freeze({ test: false, live: false });
+const ELV_PEOPLE = Object.freeze({ test: [], live: [] });         // sign-in e-mails, small letters
+const ELV_MS = 1000, ELV_PAGE = 600, ELV_PAGES = 3;               // all the pages of one answer together get ELV_MS
+const ELV_AGAIN_MS = 5000, ELV_HOLD_MS = 60 * 1000;               // the same question again after no answer / after a good one
+const ELV_FAILS = 3, ELV_REST_MS = 5 * 60 * 1000;                 // so many failures in a row: the server is left alone
+const ELV_LOOK_MS = 30 * 1000, ELV_KEEP_MS = 3 * 60 * 1000;       // while server rows are shown: look again this often / the longest they stay without a new good answer
+const ELV_WAIT_MS = 2000, ELV_CALM_MS = 15 * 1000;                // a redraw waits for a message somebody has to read, in these steps, this long at most
+const ELV_SLACK_MS = 2000, ELV_DAYS = 20, ELV_DIFFS = 100, ELV_DIFFS_ONCE = 20;
+/** What every line must carry (orders/production-to-shipping.js ordLinesBuild makes them); the screen calls cutPct.toFixed(), so a wrong kind would break the draw. */
+const ELV_NUM = ['qty', 'cut', 'cutPct', 'issued', 'received', 'rejected', 'pressed', 'made', 'pendingCut', 'pendingMake', 'madeToPress', 'overRecv', 'unrecorded', 'printed'];
+const ELV_BOOL = ['open', 'cutReq', 'cutDone'];
+const ELV_TEXT = ['printer', 'orderDate', 'handedAt', 'shopDoneAt'];
+/** Says nothing about the server's health, so it does not count towards the rest. */
+const ELV_NO_FAULT = new Set(['older', 'moved']);
+/** No NEW answer, but nothing against the rows already shown: they are still newer than the page's own, so they stay (up to ELV_KEEP_MS). Going back
+ *  to the page's older figures and forward again a minute later would only make them jump. Every other reason takes them off at once. */
+const ELV_KEEP_WHY = new Set(['late', 'busy', 'error', 'stale', 'changed', 'older']);
+const ELV = { gen: 0, was: [], dataAt: 0, want: null, busy: false, tried: null, held: null, fails: 0, restTill: 0, draws: 0, lookT: 0 };
+
+const elvNow = () => performance.now();                            // never jumps when the PC's clock is put right
+const elvKeyOf = r => r.orderNo + '|' + r.sku;
+const elvFail = why => Object.assign(new Error(why), { elv: why });
+
+/** May this person see the server's rows? The switch AND the list of this site; never a vendor, UAT mode or a test harness. localStorage 'erpLive' = 'off' stops one browser. */
+function elvOn() {
+  try {
+    if (typeof srvLiveAsk !== 'function' || typeof srvIsTest !== 'function' || typeof srvBase !== 'function') return false;
+    const site = srvIsTest() ? 'test' : 'live', live = typeof SRV_LIVE === 'string' ? SRV_LIVE : '';
+    if (ELV_ON[site] !== true) return false;
+    if ((srvBase() === live) !== (site === 'live')) return false;      // the live page asks the live server only, the test page never does
+    const who = String((typeof ME !== 'undefined' && ME && ME.email) || '').toLowerCase();
+    if (!who || !ELV_PEOPLE[site].includes(who)) return false;
+    if (window.__APPV && window.__APPV.stale) return false;            // this page is an older version (src/appv.js): the server may count differently
+    if (typeof AUDIT === 'undefined' || !AUDIT.on) return false;
+    if (typeof spIsVendor === 'function' && spIsVendor()) return false;
+    if (window.__UAT && window.__UAT.on) return false;
+    return localStorage.getItem('erpLive') !== 'off';
+  } catch (e) { return false; }
+}
+
+/** What happened, per day, in this browser: numbers only, no order, SKU or person. */
+function elvCount(what) {
+  try {
+    const all = JSON.parse(localStorage.getItem('elvCount') || '{}') || {}, day = new Date().toISOString().slice(0, 10);
+    const d = all[day] || (all[day] = {}); d[what] = (d[what] || 0) + 1;
+    localStorage.setItem('elvCount', JSON.stringify(Object.fromEntries(Object.keys(all).sort().slice(-ELV_DAYS).map(k => [k, all[k]]))));
+  } catch (e) { /* no storage: only the count is lost */ }
+}
+/** WHICH figures were other ones, so that a count can be explained: line, field, the page's value, the server's. In this browser only, the last
+ *  ELV_DIFFS, each once (as srvLog in core/erp-server.js keeps them). */
+function elvNoteDiffs(diffs, ans) {
+  try {
+    const was = JSON.parse(localStorage.getItem('elvDiffs') || '[]'), all = Array.isArray(was) ? was : [], id = d => JSON.stringify([d.line, d.field, d.page, d.server]), seen = new Set(all.map(id));
+    diffs.filter(d => !seen.has(id(d))).forEach(d => all.push(Object.assign({ at: new Date().toISOString() }, d, { readFrom: ans.readFrom, release: ans.release })));
+    localStorage.setItem('elvDiffs', JSON.stringify(all.slice(-ELV_DIFFS)));
+  } catch (e) { /* no storage: only the note is lost */ }
+}
+/** For whoever watches, to be put on Change history. The page is one module, so the console cannot call it: there, localStorage.elvCount has the
+ *  counts and localStorage.elvDiffs the figures that differed. */
+function elvState() {
+  const kept = (k, none) => { try { return JSON.parse(localStorage.getItem(k)) || none; } catch (e) { return none; } };
+  return { on: elvOn(), serverRows: !!ELV.held, failsInARow: ELV.fails, resting: elvNow() < ELV.restTill, days: kept('elvCount', {}), diffs: kept('elvDiffs', []) };
+}
+
+/** THE HOOK (shopify/bulk-entry.js renderOrd). Gives back the rows to draw: the page's own, or the server's when a good answer to exactly this
+ *  question is here. Never waits and never throws.
+ *  o = { view, filters   what is asked        rows    the page's own lines for it (before the tile and the sorting, which stay the page's)
+ *        lists           what the page's rows are made of: a list read again, replaced or longer means newer data
+ *        still()         is this view still open?      redraw()  draws the screen again
+ *        calm()          may it be drawn again now? No while it says something the draw would wipe out (an error of a save) } */
+function elvUse(o) {
+  try {
+    ELV.draws++;
+    if (!elvOn()) { ELV.want = ELV.held = null; return o.rows; }
+    const now = elvNow(), mark = o.lists.concat(o.lists.map(l => (Array.isArray(l) ? l.length : 0)));
+    if (mark.length !== ELV.was.length || mark.some((x, i) => x !== ELV.was[i])) { ELV.gen++; ELV.was = mark; ELV.dataAt = now; }
+    const key = JSON.stringify([ME.email, ELV.gen, o.view, o.filters]);
+    ELV.want = { key, dataAt: ELV.dataAt, view: o.view, filters: Object.assign({}, o.filters), rows: o.rows, still: o.still, redraw: o.redraw, calm: o.calm };
+    if (ELV.held && (ELV.held.key !== key || now - ELV.held.at >= ELV_KEEP_MS)) ELV.held = null;
+    elvAsk();
+    const out = ELV.held ? o.rows.map(r => ELV.held.rows.get(elvKeyOf(r))) : null;
+    return out && out.every(Boolean) ? out : o.rows;
+  } catch (e) { ELV.held = null; elvCount('page_error'); return o.rows; }
+}
+
+function elvMay(job) {
+  const now = elvNow(), n = job.rows.length;
+  if (ELV.busy || now < ELV.restTill || !n || n > ELV_PAGE * ELV_PAGES) return false;
+  if (ELV.held) return now - ELV.held.at > ELV_HOLD_MS && !(ELV.tried && now - ELV.tried.at < ELV_AGAIN_MS);
+  return !(ELV.tried && ELV.tried.key === job.key && now - ELV.tried.at < ELV_AGAIN_MS);
+}
+/** One question at a time, always the newest. Never throws. */
+async function elvAsk() {
+  const job = ELV.want;
+  if (!job || !elvMay(job)) return;
+  ELV.busy = true; ELV.tried = { key: job.key, at: elvNow() };
+  let ans = null, why = '';
+  elvCount('asked');
+  try { ans = await elvFetch(job); } catch (e) { why = (e && e.elv) || 'error'; }
+  ELV.busy = false;
+  if (ans) ELV.fails = 0;
+  else {
+    elvCount(why);
+    if (!ELV_NO_FAULT.has(why) && (++ELV.fails >= ELV_FAILS || why === 'old_way')) { ELV.fails = 0; ELV.restTill = elvNow() + ELV_REST_MS; elvCount('rested'); }
+  }
+  try {
+    if (!elvOn() || !ELV.want) { elvDrop(); return; }
+    if (ELV.want.key !== job.key) { elvAsk(); return; }            // the screen moved on: this answer is not for what it shows now
+    if (!ans) { if (!ELV_KEEP_WHY.has(why)) elvDrop(); return; }   // rows that may stay are taken off by elvLook when their time is over
+    const own = elvByKey(job.rows), shown = ELV.held ? ELV.held.rows : own, diffs = elvDiffs(own, ans.rows, ELV_DIFFS_ONCE);
+    ELV.held = { key: job.key, rows: ans.rows, at: elvNow() };
+    elvCount(diffs.length ? 'used_other_figures' : 'used_same');
+    if (diffs.length) elvNoteDiffs(diffs, ans);
+    elvArm();
+    if (elvDiffs(shown, ans.rows, 1).length) elvDraw(ELV.want);
+  } catch (e) { ELV.held = null; elvCount('page_error'); }
+}
+
+/** A SCREEN NOBODY TOUCHES MUST GO BACK TOO. While server rows are shown: ask again (only when the screen is in sight), and take them off when they
+ *  got no new good answer for ELV_KEEP_MS or this person may not see them any more. */
+const elvArm = () => { if (!ELV.lookT) ELV.lookT = setTimeout(elvLook, ELV_LOOK_MS); };
+function elvLook() {
+  ELV.lookT = 0;
+  try {
+    const job = ELV.want;
+    if (!ELV.held || !job) return;
+    if (!elvOn() || (job.still && !job.still())) { elvDrop(); return; }
+    if (elvNow() - ELV.held.at >= ELV_KEEP_MS) { elvCount('kept_too_long'); elvDrop(); return; }
+    if (typeof document === 'undefined' || document.visibilityState !== 'hidden') elvAsk();
+    elvArm();
+  } catch (e) { ELV.held = null; elvCount('page_error'); }
+}
+/** Back to the page's own rows, on the screen too when it shows another figure. */
+function elvDrop() {
+  const held = ELV.held, job = ELV.want;
+  ELV.held = null;
+  if (held && job && elvDiffs(held.rows, elvByKey(job.rows), 1).length) elvDraw(job);
+}
+/** Draw the screen again, unless another view is open. A message somebody has to read is left standing a while. Any draw meanwhile did it already. */
+function elvDraw(job) {
+  const n = ELV.draws, from = elvNow();
+  const go = () => {
+    try {
+      if (ELV.draws !== n || (job.still && !job.still())) return;
+      if (job.calm && !job.calm() && elvNow() - from < ELV_CALM_MS) { setTimeout(go, ELV_WAIT_MS); return; }
+      job.redraw();
+    } catch (e) { ELV.held = null; elvCount('page_error'); }
+  };
+  go();
+}
+
+const elvByKey = rows => new Map(rows.map(r => [elvKeyOf(r), r]));
+/** The figures on the screen that are other ones, up to `max`: [{ line, field, page, server }]. */
+function elvDiffs(a, b, max) {
+  const plain = v => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v == null ? '' : v), out = [];
+  for (const [line, r] of a) {
+    const s = b.get(line) || {};
+    for (const field of ELV_NUM.concat(ELV_BOOL, ELV_TEXT)) {
+      if (plain(r[field]) !== plain(s[field])) { out.push({ line, field, page: plain(r[field]), server: plain(s[field]) }); if (out.length >= max) return out; }
+    }
+  }
+  return out;
+}
+
+/** The server's lines for this question, all of them, by key: { rows, readFrom, release }. Throws elvFail(why) on any doubt. */
+async function elvFetch(job) {
+  const end = elvNow() + ELV_MS, own = new Set(job.rows.map(elvKeyOf)), got = new Map();
+  if (own.size !== job.rows.length) throw elvFail('own_double');
+  let first = null;
+  for (let offset = 0; offset < job.rows.length; offset += ELV_PAGE) {
+    if (!elvOn() || !ELV.want || ELV.want.key !== job.key) throw elvFail('moved');   // switched off meanwhile: the next page is not asked
+    const sent = elvNow(), left = end - sent;
+    if (left <= 0) throw elvFail('late');
+    /* sort and tile are not asked for: the page does both itself, over the server's lines as over its own */
+    const body = { book: true, view: job.view, filters: job.filters, sort: 'old', kpi: '', offset, limit: ELV_PAGE };
+    let t = 0, out;
+    try { out = await Promise.race([srvLiveAsk('order-lines', body, left), new Promise((res, rej) => { t = setTimeout(() => rej(elvFail('late')), left); })]); }
+    catch (e) { throw e && e.elv ? e : elvFail(elvNow() >= end - 20 ? 'late' : elvCode(e)); }
+    finally { clearTimeout(t); }
+    if (elvNow() > end) throw elvFail('late');
+    const bad = elvBad(out, job, offset, sent, first);
+    if (bad) throw elvFail(bad);
+    first = first || out;
+    for (const r of out.rows) {
+      const k = r && elvKeyOf(r);
+      if (!elvRowOk(r, job.view)) throw elvFail('shape');
+      if (!own.has(k) || got.has(k)) throw elvFail('other_lines');
+      got.set(k, r);
+    }
+  }
+  return { rows: got, readFrom: first.readFrom, release: first.release };
+}
+const elvCode = e => (e && (e.code === 'old_way' || e.code === 'busy') ? e.code : e && (e.kind === 'refused' || e.code === 'refused' || e.code === 'not_allowed') ? 'refused' : 'error');
+const elvRowOk = (r, view) => !!r && typeof r.orderNo === 'string' && !!r.orderNo && typeof r.sku === 'string' && !!r.sku && r.open === (view === 'book')
+  && ELV_NUM.every(f => typeof r[f] === 'number' && isFinite(r[f])) && ELV_BOOL.every(f => typeof r[f] === 'boolean');
+/** Why this page of the answer cannot be used, or ''. */
+function elvBad(out, job, offset, sent, first) {
+  if (!out || out.ok !== true) return elvCode(out);
+  if (!Array.isArray(out.rows) || out.view !== job.view || out.offset !== offset || !Number.isInteger(out.total)) return 'shape';
+  if (out.stale) return 'stale';                                   // the server could not read its lists again and says so
+  /* HOW OLD: both times are the server's own, so a PC with a wrong clock changes nothing. `readFrom` is when it BEGAN to read its lists; `at` is
+   * when it had finished working, and a save made in between would be missing although `at` looks newer. Not told = not used. */
+  const age = Date.parse(out.now) - Date.parse(out.readFrom);
+  if (!(age >= 0)) return 'no_age';
+  if (sent - age < job.dataAt + ELV_SLACK_MS) return 'older';
+  if (first && (out.readFrom !== first.readFrom || out.release !== first.release || out.total !== first.total)) return 'changed';   // two pages of two different answers
+  if (out.total !== job.rows.length) return 'count';
+  if (out.rows.length !== Math.min(ELV_PAGE, out.total - offset)) return 'part';
+  return '';
+}

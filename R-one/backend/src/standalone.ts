@@ -54,6 +54,7 @@ import { FbaDispatchService, fbaDispatchPaths } from './erp/reads/fba-dispatch.t
 import { VendorOrdersService, vendorOrdersPaths } from './erp/reads/vendor-orders.ts';
 import { VendorOrderRequestsService, vendorOrderRequestsPaths } from './erp/reads/vendor-order-requests.ts';
 import { VendorDeliveriesService, vendorDeliveriesPaths } from './erp/reads/vendor-deliveries.ts';
+import { VendorPayService, vendorPayPaths } from './erp/reads/vendor-pay.ts';
 import { VendorPortalService, vendorPortalPaths } from './erp/reads/vendor-portal.ts';
 import { IndiaProjectionService, indiaProjectionPaths } from './erp/reads/india-projection.ts';
 import { ReplenishmentService, replenishmentPaths } from './erp/reads/replenishment.ts';
@@ -191,7 +192,15 @@ interface MoreRead {
 const MORE_READS: MoreRead[] = [
   { name: 'acc-desk', switch: 'READ_ACC_DESK', paths: accDeskPaths, guard: 'Accessories is not open to you.', make: cache => new AccDeskService({ cache }) },
   { name: 'store-shelf', switch: 'READ_STORE_SHELF', paths: storeShelfPaths, guard: 'The store desk is not open to you.', make: cache => new StoreShelfService({ cache }) },   // production-flow moves: no provider yet → typedOnly answers only
-  { name: 'customer-orders', switch: 'READ_CUSTOMER_ORDERS', paths: customerOrdersPaths, guard: 'Customer orders are not open to you.', make: cache => new CustomerOrdersService({ cache }) },   // no Amazon snapshot on the server → Amazon columns come back empty, never guessed
+  { name: 'customer-orders', switch: 'READ_CUSTOMER_ORDERS', paths: customerOrdersPaths, guard: 'Customer orders are not open to you.',
+    guardExtra: ['repl/SP', 'replrows/SP_0'],                // the Amazon column comes from the replenishment snapshot; none there = the column stays empty, never guessed
+    make: (cache, x) => {
+      const feed = replFeedProvider({ fsDoc: x.fsDoc });
+      return new CustomerOrdersService({ cache, amazon: async () => {
+        const f = await feed(), sp = f.snapshot.SP?.rows, cpc = f.snapshot.CPC?.rows;
+        return sp || cpc ? [...(sp || []), ...(cpc || [])] : null;
+      } });
+    } },
   { name: 'cutting-issue', switch: 'READ_CUTTING_ISSUE', paths: cuttingIssuePaths, guard: 'Cutting is not open to you.', make: cache => new CuttingIssueService({ cache }) },
   { name: 'masters-usage', switch: 'READ_MASTERS_USAGE', paths: mastersUsagePaths, guard: 'Masters are not open to you.', make: cache => new MastersUsageService({ cache }) },
   { name: 'cloth-per-piece', switch: 'READ_CLOTH_PER_PIECE', paths: clothPerPiecePaths, guard: 'Cloth per piece is not open to you.', make: cache => new ClothPerPieceService({ cache }) },
@@ -203,6 +212,7 @@ const MORE_READS: MoreRead[] = [
   { name: 'vendor-orders', switch: 'READ_VENDOR_ORDERS', paths: vendorOrdersPaths, guard: 'Vendor orders are not open to you.', make: cache => new VendorOrdersService({ cache }) },
   { name: 'vendor-order-requests', switch: 'READ_VENDOR_ORDER_REQUESTS', paths: vendorOrderRequestsPaths, guard: 'Vendor order requests are not open to you.', make: cache => new VendorOrderRequestsService({ cache }) },
   { name: 'vendor-deliveries', switch: 'READ_VENDOR_DELIVERIES', paths: vendorDeliveriesPaths, guard: 'Vendor history is not open to you.', make: cache => new VendorDeliveriesService({ cache }) },
+  { name: 'vendor-pay', switch: 'READ_VENDOR_PAY', paths: vendorPayPaths, guard: 'Vendor rates and payouts are not open to you.', make: cache => new VendorPayService({ cache }) },
   { name: 'vendor-portal', switch: 'READ_VENDOR_PORTAL', paths: vendorPortalPaths, make: cache => new VendorPortalService({ cache }) },
 ];
 /* The replenishment snapshot (repl/SP, repl/CPC + replrows, the typed notes repl/prodstatus, the US listings health) is read from ERP data's
@@ -243,13 +253,13 @@ const erpPageFn = () => (typeof erpPage === 'string' ? { path: erpPage, sha: '' 
 const erpStorage: Record<string, string> = env('ALERTS_LINE_HOLD') === '1' ? { lineHold: '1' } : {};
 /* ORDER CONSOLE READ (erp/order-lines.ts): POST /erp/read/order-lines answers only when ORDER_LINES=on. Read only. */
 const copies = new Copies();   // what the screen reads keep between two questions; let go when the memory is nearly full
-const readLane = new ReadLane({ log, letGo: () => copies.letGo() });
+const readLane = new ReadLane({ log, letGo: () => { copies.letGo(); jobWorkPage?.letGo(); } });
 const orderLinesSvc = erpCache && linesOn ? copies.keep(() => new OrderLinesService({ cache: erpCache, page: erpPageFn, storage: erpStorage })) : undefined;
 const readDeps = erpCache ? { cache: erpCache, page: erpPageFn, storage: erpStorage } : null;
 // the door's page lookups, one shared page + registers copy (erp/job-work-page.ts); none when the switch is off
 const jobWorkPage = readDeps && actionPagesOn ? new JobWorkPage(readDeps) : null;
 const erpPages = jobWorkPage && erpCache ? {
-  jobWorkPage: { skuOf: jobWorkPage.skuOf, orderCapErr: jobWorkPage.orderCapErr, materials: jobWorkPage.materials,
+  jobWorkPage: { ready: async () => { await jobWorkPage.ready(); }, skuOf: jobWorkPage.skuOf, orderCapErr: jobWorkPage.orderCapErr, materials: jobWorkPage.materials,
     cutGuard: jobWorkPage.cutGuard, cutGuardExtra: jobWorkPage.cutGuardExtra, belowIssued: jobWorkPage.belowIssued,
     issueGuard: jobWorkPage.issueGuard, qcDirect: jobWorkPage.qcDirect,
     lineState: jobWorkPage.lineState, printerSku: jobWorkPage.printerSku, scrapOrderOf: jobWorkPage.scrapOrderOf, employeeOf: jobWorkPage.employeeOf,

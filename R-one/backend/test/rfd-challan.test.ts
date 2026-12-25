@@ -57,7 +57,7 @@ test('one transaction: number, challan written create-only, then the line marks'
   const r = await makeRfdChallan('a@x.com', good() as any, depsOf(db));
   assert.equal(r.no, 'RFD-202611-001');
   assert.equal(r.repeat, false);
-  assert.deepEqual(db.calls, ['lock', 'rt_get:pt_flowChallans', 'rt_get:pt_vendorOrders/V9', 'next_no','rt_cas:pt_flowChallans/RFD-202611-001', 'rt_save']);
+  assert.deepEqual(db.calls, ['lock', 'rt_get:pt_flowChallans', 'rt_get:pt_vendorOrders/V9', 'rt_get:pt_ppc/PO-77__RPC2/printer', 'next_no', 'rt_cas:pt_flowChallans/RFD-202611-001', 'rt_cas:pt_ppc/PO-77__RPC2/printer', 'rt_save']);
   assert.equal(db.commits(), 1);
   assert.ok(db.store['pt_flowChallans/RFD-202611-001'].requestKey);
   assert.ok(db.store['pt_flowDemand/PO-77__RPC1/fabricReady']);
@@ -67,6 +67,16 @@ test('all or nothing: when the line marks are refused, the challan is not saved 
   const db = fakeTx({}, { failSave: 'rt_save: permission denied' });
   await assert.rejects(makeRfdChallan('a@x.com', good() as any, depsOf(db)), /permission denied/);
   assert.deepEqual(Object.keys(db.store), []);
+});
+
+test('a line without a printer gets this one only while its plan has none (25 Dec); nothing is saved otherwise', async () => {
+  const P = 'pt_ppc/PO-77__RPC2/printer', blank = { code: '', why: 'later' };
+  const db = fakeTx({ [P]: blank }); await makeRfdChallan('a@x.com', good() as any, depsOf(db));
+  assert.deepEqual(db.store[P], { code: 'V9', name: 'Sharma Prints', why: 'set by challan RFD-202611-001' });
+  for (const [d, re] of [[fakeTx({ [P]: { code: 'P2', name: 'Second Prints' } }), /RPC2 is planned for Second Prints now/], [fakeTx({}, { changed: [P] }), /given a printer by someone else/]] as any[]) {
+    await assert.rejects(makeRfdChallan('a@x.com', good() as any, depsOf(d)), re);
+    assert.equal(d.commits(), 0);
+  }
 });
 
 test('a number made the old way is skipped, never written over', async () => {

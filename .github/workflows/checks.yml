@@ -71,3 +71,9 @@ jobs:
           node tests/erp-server-vendors-test.js
           node tests/erp-server-cloth-test.js
           node tests/erp-server-challan-test.js
+          node tests/erp-server-fba-test.js
+          node tests/erp-server-goods-test.js
+          node tests/erp-server-goods-reports-test.js
+          for t in cutting replen cloth flowrest people masters qc challan fba jobwork plan orders vendors goods; do node "tests/erp-server-$t-2-test.js"; done
+          node tests/line-hold-issue-test.js
+          node tests/erp-live-test.js

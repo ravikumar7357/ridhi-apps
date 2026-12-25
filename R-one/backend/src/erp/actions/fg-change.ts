@@ -20,6 +20,7 @@
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, stableId, valuesOf, CHANGED } from './tx-kit.ts';
 import { fgStock } from './fg-store.ts';
+import { masterRow } from './goods-reads.ts';
 import type { FgEntryChecks, ShareWant } from '../fg-entry-page.ts';
 
 export const FGI_NO_EDIT = 'Only somebody with "Can edit finished goods" (or an admin) can change the store. Ask an admin to tick it in Sellora → Settings → Access.';
@@ -162,7 +163,7 @@ export async function planEdit(t: ReturnType<typeof txKit>, sql: Sql, r: any, in
     next.sku = uc(has('sku') ? input.sku : r.sku);
     next.qty = has('qty') ? Math.trunc(num(input.qty)) : num(r.qty);
     if (!next.sku) throw new Error('Put in the SKU.');
-    if (next.sku !== uc(r.sku) && !valuesOf(await t.get('pt_masterDB', 'sku', next.sku)).some(x => uc(x.sku) === next.sku)) throw new Error(`${next.sku} is not in the master database.`);
+    if (next.sku !== uc(r.sku) && !(await masterRow(t, next.sku))) throw new Error(`${next.sku} is not in the master database.`);
     if (r.txnType === 'OPENING' ? next.qty === 0 : next.qty < 1) throw new Error(r.txnType === 'OPENING' ? 'Put in the pieces — a correction may be negative, but not zero.' : 'Put in how many pieces.');
   }
   const type = next.txnType || r.txnType, kind = KINDS[type], newKind = type !== r.txnType;
@@ -221,9 +222,20 @@ export async function planDelete(t: ReturnType<typeof txKit>, ids: string[], d: 
   for (const id of ids) { const r = await t.get('pt_fgiLedger/' + id); if (r && r.txnType) { r._id = r._id || id; byId.set(id, r); need.add(uc(r.sku)); } }
   await lockSkus(t, need);
   byId.clear();
+  /* The list of a SKU's rows can be some seconds old, a row read by its own path never is. So every row this delete names, and the dispatch a named return
+   * came back from, is read again by its own path under the lock, and that reading wins: changed, gone already, or not in the list yet. */
+  const fresh = new Map<string, any>();
+  const readNow = async (id: string) => {
+    if (!id || fresh.has(id)) return;
+    const r = await t.get('pt_fgiLedger/' + id), row = r && r.txnType ? { ...r, _id: r._id || id } : null;
+    if (row && !need.has(uc(row.sku))) throw new Error('One of those movements was changed at the same moment — nothing was deleted. Refresh and try again.');   // its SKU is not locked
+    fresh.set(id, row);
+  };
+  for (const id of ids) await readNow(id);
+  for (const r of [...fresh.values()]) if (r && r.txnType === 'FBA_RETURN') await readNow(s(r.linkedFbaId));
   const rowsBySku = new Map<string, any[]>();
   for (const sku of need) {
-    const rows = await skuRows(t, sku); rowsBySku.set(sku, rows);
+    const rows = (await skuRows(t, sku)).filter(r => !fresh.has(rowId(r))).concat([...fresh.values()].filter(r => r && uc(r.sku) === sku)); rowsBySku.set(sku, rows);
     for (const r of rows) { all.push(r); byId.set(rowId(r), r); }
   }
   const want = new Set(ids), gone = new Set<string>(), refused: { id: string; sku: string; why: string }[] = [], notes: string[] = [];

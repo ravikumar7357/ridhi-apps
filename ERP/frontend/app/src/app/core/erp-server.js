@@ -26,6 +26,7 @@ const SRV_READS = Object.freeze({
   'vendor-orders': 'Vendor orders', 'vendor-order-requests': 'Vendor order requests', 'vendor-deliveries': 'Vendor deliveries',
   'printer-allocation': 'Printer allocation', 'rfd-cover': 'RFD fabric cover', 'masters-usage': 'Masters: where used', 'cloth-per-piece': 'Cloth per piece',
   'acc-desk': 'Accessories', 'cutting-issue': 'Cutting', 'fba-dispatch': 'FBA dispatch', 'reports-weekly': 'Weekly reports',
+  'customer-orders': 'Customer orders', 'finished-goods': 'Finished goods', 'store-shelf': 'Store shelf (typed part)', 'vendor-pay': 'Vendor rates and payout',
 });
 const SRV_SAVES = Object.freeze({
   'accept-printer-delivery': 'Accept a printer delivery', 'due-receive': 'Receive what is due', 'approve-sales-order': 'Approve a sales order',
@@ -46,14 +47,29 @@ const SRV_SAVES = Object.freeze({
   'qc-pass': 'QC pass', 'qc-alteration': 'QC alteration', cutting: 'Cutting entry', 'job-work-correction': 'Job work correction', 'issue-job-work': 'Issue job work',
   'issue-custom-job-work': 'Issue custom job work', 'receive-job-work': 'Receive job work', 'edit-job-work': 'Edit job work', 'delete-job-work': 'Delete job work',
   'rfd-challan': 'RFD challan', 'receive-challan': 'Receive a challan', 'ppc-plan': 'PPC plan',
+  /* 25 Dec */
+  'plan-undo': 'Undo a plan', 'plan-change-printer': 'Change the printer of a planned line', 'plan-challan-correct': 'Correct an RFD challan', 'plan-emb-challan': 'Embroidery challan',
+  'challan-record-earlier': 'Record cloth given earlier', 'challan-close-short': 'Close a challan short', 'challan-date-decide': 'Decide a receive date',
+  'challan-standing': 'Settle standing cloth', 'challan-printer-move': 'Ask for / refuse a change of printer',
+  'flow-fabric-ready': 'Fabric ready', 'flow-acc-reserve': 'Accessories reserved', 'flow-send-back': 'Back to sales', 'flow-cut-done': 'Cut to size: cut done',
+  'flow-fg': 'Finished goods from QC', 'printer-reject': 'Printed goods rejected',
+  'qc-receive': 'QC accept', 'qc-correct': 'QC correction', 'qc-checked-by': 'QC checked by', 'qc-dept-back': 'QC back from spotting',
+  'greige-cut-pieces': 'Greige: cut pieces', 'greige-opening': 'Opening cut stock',
+  'close-lines': 'Close or reopen lines', 'delete-requests': 'Deletion requests', 'quantity-changes': 'Quantity changes',
+  'vendor-order-edit': 'Change a vendor order', 'vendor-order-request': 'Vendor order request',
+  'store-book': 'Store book', 'fg-shoot': 'Photoshoot demand and requests',
+  'replen-notes': 'Replenishment: status and hidden SKUs',
+  'replen-projection': 'Replenishment: typed projections',
+  'replen-po': 'New purchase order',
 });
 const SRV_READ_MS = 30000, SRV_TRY_MS = 5000, SRV_LOOK_MS = 31000, SRV_PAGE_ROWS = 600, SRV_MAX_PAGES = 10, SRV_KEEP = 200, SRV_REST_MS = 5 * 60 * 1000;
 /** Written by whichever side saves, so never the same: not compared. */
 const SRV_IGNORE = ['at', 'by', 'ts', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'requestKey', 'requestId', '_key'];
 /** Pay, printer rates and vendors' phone and email: the log keeps which field differs, never the figure (it stays in this browser after a sign-out). */
 const SRV_QUIET = new Set(['freeze-payout', 'decide-printer-rate', 'approve-all-printer-rates', 'delete-printer-rate',
-  'save-employee', 'save-pay-rate', 'set-advance', 'printer-rate-edit', 'payouts', 'payout-lists', 'production-analysis', 'karigar-analysis', 'vendor-master']);
-const SRV = { asked: {}, busy: {}, down: 0, downTill: 0 };
+  'save-employee', 'save-pay-rate', 'set-advance', 'printer-rate-edit', 'payouts', 'payout-lists', 'production-analysis', 'karigar-analysis', 'vendor-master',
+  'vendor-pay', 'fabric-master', 'job-work-correction']);
+const SRV = { asked: {}, busy: {}, moved: {}, down: 0, downTill: 0 };
 
 /* the live site carries window.__TEST_ERP too, with mode 'live' (shared/erp-data/layer.js): the bare flag says nothing */
 const srvIsTest = () => (typeof window !== 'undefined' && !!window.__TEST_ERP && window.__TEST_ERP.mode !== 'live');
@@ -99,7 +115,7 @@ async function srvPost(path, body, ms) {
   if (!out || out.ok !== true) {
     const text = String((out && out.error) || 'The server gave no reason.').slice(0, 300), code = out && out.code;
     /* only the server's own plain no counts as a refusal: an error inside it, or a figure it was not given, says nothing about its rules */
-    if (status !== 200 || (code !== 'refused' && code !== 'not_allowed') || /not switched on|cannot be tried|pieces per pack are not known/.test(text)) throw none(text);
+    if (status !== 200 || (code !== 'refused' && code !== 'not_allowed') || /not switched on|cannot be tried|pieces per pack are not known/.test(text)) throw Object.assign(none(text), { code });
     throw Object.assign(new Error(text), { kind: 'refused' });
   }
   return out;
@@ -240,8 +256,9 @@ function srvRead(name, o) {
   if (!srvOn(name)) return;
   try {
     const key = JSON.stringify(o.key);
-    if (SRV.asked[name] === key || SRV.busy[name]) return;
-    SRV.asked[name] = key; SRV.busy[name] = true;
+    if (SRV.busy[name]) { SRV.moved[name] = SRV.asked[name] !== key; return; }      // the screen moved on while it is asked: the older question is not judged a second time
+    if (SRV.asked[name] === key) return;
+    SRV.asked[name] = key; SRV.busy[name] = true; SRV.moved[name] = false;
     const mine = JSON.parse(JSON.stringify(o.rows().map(r => ({ k: String(o.keyOf(r)), v: o.fields.map(f => { const y = srvPlain(Array.isArray(f) ? f[1](r) : r[f]); return y === undefined ? null : y; }) }))));
     const total = o.total == null ? mine.length : o.total;
     (async () => {
@@ -262,7 +279,7 @@ function srvRead(name, o) {
         if (diffs.length) {
           SRV.busy[name] = false;                                          // the screen may ask something else meanwhile
           await new Promise(res => setTimeout(res, SRV_LOOK_MS));
-          if (SRV.asked[name] !== key || !srvOn(name)) throw new Error('something differed, but the screen changed before a second look');
+          if (SRV.asked[name] !== key || SRV.moved[name] || !srvOn(name)) throw new Error('something differed, but the screen changed before a second look');
           SRV.busy[name] = true;
           const again = await look(), both = new Set(again.diffs);
           diffs = diffs.filter(d => both.has(d)); what = again.what + (diffs.length ? ', seen twice' : ', at the second look');
@@ -303,8 +320,10 @@ async function srvTry(name, body, updates, o) {
     const left = d.unsure ? ` (${d.unsure} repeated value(s) not judged)` : '';
     srvNote(name, d.diffs.length ? 'differs' : d.unsure ? 'unsure' : 'same', (d.diffs.length ? `${d.diffs.length} difference(s)` : `the same, ${page.length} place(s) written`) + left, d.diffs);
   } catch (e) {
-    if (e && e.kind === 'refused') srvNote(name, 'differs', 'the page saves it, the server refuses: ' + e.message, ['server: ' + e.message]);
-    else srvNote(name, 'none', (e && e.message) || String(e));
+    let text = (e && e.message) || String(e);
+    if (SRV_QUIET.has(name)) text = text.replace(/\d[\d,.]*/g, '#');                  // a refusal may name a figure too
+    if (e && e.kind === 'refused') srvNote(name, 'differs', 'the page saves it, the server refuses: ' + text, ['server: ' + text]);
+    else srvNote(name, 'none', text);
   }
 }
 
@@ -319,8 +338,15 @@ function srvPanel() {
       return `<tr><td>${esc(label)}</td><td>${kind}</td><td><select data-srv="${esc(name)}" aria-label="Check ${esc(label)}"><option value="off">Off</option><option value="compare"${srvOn(name) ? ' selected' : ''}>Compare</option></select></td>`
         + `<td>${mine.filter(x => x.kind === 'same').length}</td><td>${mine.filter(x => x.kind === 'differs').length}</td>`
         + `<td style="text-align:left;white-space:normal">${last ? `<b>${say[last.kind] || ''}</b> ${esc(last.text)}${(last.first || []).map(d => '<br>' + esc(d)).join('')}` : '<span class="muted">Not compared yet</span>'}</td><td style="white-space:nowrap">${last ? esc(when(last.at)) : ''}</td></tr>`;
-    }).join('') + '</tbody></table>';
+    }).join('') + '</tbody></table>'
+    + (srvIsTest() ? `<p><button type="button" class="ghost" id="srvCopy">Copy the results</button> <button type="button" class="ghost" id="srvWhere">${srvBase() === SRV_ADDRESS.pc ? 'Use the test server' : 'Use the server on this PC'}</button></p>` : '');
   $('audBody').querySelectorAll('[data-srv]').forEach(s => { s.onchange = () => { try { localStorage.setItem('srv:' + s.getAttribute('data-srv'), s.value); } catch (e) { /* no storage */ } srvPanel(); }; });
+  if ($('srvCopy')) $('srvCopy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify(srvLog())); $('srvCopy').textContent = 'Copied'; } catch (e) { $('srvCopy').textContent = 'Could not copy'; } };
+  /* between the two known addresses only (srvBase); everything is asked again, from the other server */
+  if ($('srvWhere')) $('srvWhere').onclick = () => {
+    try { if (srvBase() === SRV_ADDRESS.pc) localStorage.removeItem('erpBackend'); else localStorage.setItem('erpBackend', SRV_ADDRESS.pc); } catch (e) { /* no storage */ }
+    SRV.asked = {}; SRV.down = 0; SRV.downTill = 0; srvPanel();
+  };
   $('audMsg').className = 'muted';
   $('audMsg').textContent = !srvIsTest() ? 'This check runs on the Test page only. On the live ERP it is off and cannot be switched on.' : 'The R-one server\'s answers beside this page\'s own, as seen in this browser (the last ' + SRV_KEEP + '). The page always uses its own. Server: ' + srvBase();
 }

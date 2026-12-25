@@ -82,6 +82,8 @@ function ptOpenDialog(cfg) {
   $('ptDlgSave').classList.toggle('hide', !cfg.onSave);
   $('ptDlgSave').textContent = cfg.saveLabel || 'Save';
   $('ptDlgSave').disabled = false;          // a screen that disabled it (the bucket, nothing ticked) must not leave it so
+  // nor a save of an earlier dialog that is still running (Test page only, see ptDlgStill)
+  if (typeof srvIsTest === 'function' && srvIsTest()) { $('ptDlgAlt').disabled = false; $('ptDlgDelete').disabled = false; }
   /* Some screens have two ways forward, not one — save a draft or place it, approve it or send it
    * back. The second button behaves exactly like Save: a returned string refuses and is shown. */
   $('ptDlgAlt').classList.toggle('hide', !cfg.alt);
@@ -129,35 +131,52 @@ $('ptDlgClose').onclick = ptDlgCancel;
 $('ptDlgCancel').onclick = ptDlgCancel;
 $('ptDlg').addEventListener('click', e => { if (e.target === $('ptDlg')) ptDlgCancel(); });
 
+/* A SAVE ENDS IN THE DIALOG IT BEGAN IN (25 Dec). When that one was closed and another opened meanwhile, the end of the save must not close
+ * the new one or write into it: a refusal is then said at the bottom of the screen instead. True = the dialog is still the same.
+ * ON THE TEST PAGE ONLY until the owner decides: the live page goes on exactly as before. */
+function ptDlgStill(dlg, err) {
+  if (PTD === dlg || typeof srvIsTest !== 'function' || !srvIsTest()) return true;
+  if (err && typeof toast === 'function') toast(err);
+  return false;
+}
 $('ptDlgSave').onclick = async () => {
   if (!PTD) return;
+  const dlg = PTD;
   $('ptDlgSave').disabled = true;
   ptDlgMsg('Saving…');
   try {
-    const err = await PTD.onSave(ptDlgValues());
+    const err = await dlg.onSave(ptDlgValues());
+    if (!ptDlgStill(dlg, err)) return;
     if (err) ptDlgMsg(err, true);
     else { if (PTD.memory) frmRemember(PTD.memory, $('ptDlgBody')); ptDlgClose(); }
   } catch (e) {
-    ptDlgMsg('Not saved: ' + (e.message || e), true);
+    const said = 'Not saved: ' + (e.message || e);
+    if (!ptDlgStill(dlg, said)) return;
+    ptDlgMsg(said, true);
   }
   $('ptDlgSave').disabled = false;
 };
 
 $('ptDlgAlt').onclick = async () => {
   if (!PTD || !PTD.alt) return;
+  const dlg = PTD;
   $('ptDlgAlt').disabled = true; $('ptDlgSave').disabled = true;
   ptDlgMsg('Working…');
   try {
-    const err = await PTD.alt.run(ptDlgValues());
+    const err = await dlg.alt.run(ptDlgValues());
+    if (!ptDlgStill(dlg, err)) return;
     if (err) ptDlgMsg(err, true); else ptDlgClose();
   } catch (e) {
-    ptDlgMsg('Not done: ' + (e.message || e), true);
+    const said = 'Not done: ' + (e.message || e);
+    if (!ptDlgStill(dlg, said)) return;
+    ptDlgMsg(said, true);
   }
   $('ptDlgAlt').disabled = false; $('ptDlgSave').disabled = false;
 };
 
 $('ptDlgDelete').onclick = async () => {
   if (!PTD || !PTD.onDelete || !(ME.admin || PTD.deleteAllowed)) return;
+  const dlg = PTD;
   /* The confirmation says what is going, not "are you sure?" — every count built on this row moves
    * with it, payroll included. */
   if (!confirm(`Delete this entry?\n\n${PTD.deleteWhat || ''}\n\nThis cannot be undone, and every `
@@ -165,10 +184,13 @@ $('ptDlgDelete').onclick = async () => {
   $('ptDlgDelete').disabled = true;
   ptDlgMsg('Deleting…');
   try {
-    const err = await PTD.onDelete();
+    const err = await dlg.onDelete();
+    if (!ptDlgStill(dlg, err)) return;
     if (err) ptDlgMsg(err, true); else ptDlgClose();
   } catch (e) {
-    ptDlgMsg('Not deleted: ' + (e.message || e), true);
+    const said = 'Not deleted: ' + (e.message || e);
+    if (!ptDlgStill(dlg, said)) return;
+    ptDlgMsg(said, true);
   }
   $('ptDlgDelete').disabled = false;
 };
@@ -179,9 +201,14 @@ $('ptDlgDelete').onclick = async () => {
  * PRESS_ASKING is never set. */
 let PRESS_ASKING = false;
 const PRESS_WAIT = 'A press entry is still being saved. Try again in a few seconds.';
-async function pressTry(body, updates, o) {
+const PRESS_MOVED = 'Nothing was saved — the window was closed or the entry changed in the meantime. Open the entry again and do it once more.';
+/** Answers '' to go on, else why nothing may be saved: the window and the entry must still be as they were, and `room` (the page's own checks) too. */
+async function pressTry(r, body, updates, o, room) {
+  const dlg = PTD, held = () => JSON.parse(JSON.stringify((PTG.press || []).find(x => x && x.id === r.id) || null)), was = held();
+  if (!ptSame(r, was)) return PRESS_MOVED;
   PRESS_ASKING = true;
   try { await srvTry('press-edit', body, updates, o); } finally { PRESS_ASKING = false; }
+  return PTD !== dlg || !ptSame(was, held()) ? PRESS_MOVED : (room ? room() : '');
 }
 function pressEdit(id) {
   const r = (PTG.press || []).find(x => x.id === id);
@@ -218,8 +245,12 @@ function pressEdit(id) {
       delete next._key;
       if (PRESS_ASKING) return PRESS_WAIT;
       const changed = pcs !== ptNum(r.pieces) || next.remarks !== String(r.remarks || '').trim() || next.entryDate !== r.entryDate;   // else the server writes nothing
-      if (changed && typeof srvOn === 'function' && srvOn('press-edit')) await pressTry(() => ({ op: 'edit', id: String(r.id), values: { pieces: v.pieces, remarks: v.remarks, entryDate: v.entryDate } }),
-        () => ({ ['pt_pressInventory/' + r.id]: next }), { ignore: ['editedAt'] });
+      if (changed && typeof srvOn === 'function' && srvOn('press-edit')) {
+        const no = await pressTry(r, () => ({ op: 'edit', id: String(r.id), values: { pieces: v.pieces, remarks: v.remarks, entryDate: v.entryDate } }),
+          () => ({ ['pt_pressInventory/' + r.id]: next }), { ignore: ['editedAt'] },
+          () => (r.orderNo ? pressGuard(r.orderNo, r.sku, pcs, r.id) : '') || (pressMonthFrozen(date) ? `${ptMonthKey(date)} is frozen — press entries for that month are locked.` : ''));
+        if (no) return no;
+      }
       await ptPut('pt_pressInventory/' + r.id, next);
       PTG.press = (PTG.press || []).map(x => (x.id === r.id ? Object.assign({ _key: r.id }, next) : x));
       renderPpress();
@@ -229,7 +260,10 @@ function pressEdit(id) {
     },
     onDelete: async () => {
       if (PRESS_ASKING) return PRESS_WAIT;
-      if (typeof srvOn === 'function' && srvOn('press-edit')) await pressTry(() => ({ op: 'delete', id: String(r.id) }), () => ({ ['pt_pressInventory/' + r.id]: null }));
+      if (typeof srvOn === 'function' && srvOn('press-edit')) {
+        const no = await pressTry(r, () => ({ op: 'delete', id: String(r.id) }), () => ({ ['pt_pressInventory/' + r.id]: null }));
+        if (no) return no;
+      }
       await ptDelete('pt_pressInventory/' + r.id);
       PTG.press = (PTG.press || []).filter(x => x.id !== r.id);
       renderPpress();
@@ -271,14 +305,17 @@ function cutBelowIssued(orderNo, sku, exclId, pcs) {
 const cutGoodOf = (r, pcs) => Math.max(0, pcs - (r.rejected === true ? (parseInt(r.rejPieces, 10) || 0) : 0));
 /* THE SERVER CHECK OF A CUTTING EDIT OR DELETE (core/erp-server.js; the Test page only): the server is asked what it would write, just
  * before the page writes. That can take 5 seconds, so another change of the same entry waits, and when the entry or its order's room
- * changed meanwhile nothing is saved. `room`: the page's own order checks, '' = fine. Answers '' to go on, else why not. */
+ * changed meanwhile, or the window was closed, nothing is saved. `r`: the entry as the window was opened on it, so a second press does not write
+ * an old one back. `room`: the page's own order checks, '' = fine. Answers '' to go on, else why not. */
 const CUT_ASKING = new Set();
 const CUT_WAIT = 'This cutting entry is still being saved. Try again in a few seconds.';
-async function cutTry(id, body, next, room) {
-  const held = () => JSON.parse(JSON.stringify((PT.cut || []).find(x => x && x.id === id) || null)), was = held();
+const CUT_MOVED = 'Nothing was saved — the entry changed in the meantime. Close this window, open the entry again and do it once more.';
+async function cutTry(r, body, next, room) {
+  const id = r.id, held = () => JSON.parse(JSON.stringify((PT.cut || []).find(x => x && x.id === id) || null)), was = held(), shut = jwWindow('pcMsg');
+  if (!ptSame(r, was)) return CUT_MOVED;
   CUT_ASKING.add(id);
   try { await srvTry('cutting', body, () => ({ ['pt_cuttingData/' + id]: next }), { ignore: ['editedAt', 'orderSetAt'] }); } finally { CUT_ASKING.delete(id); }
-  return ptSame(was, held()) ? room() : 'Nothing was saved — the entry changed, or the list was read again, in the meantime. Look at it again and save once more.';
+  return shut() || (ptSame(was, held()) ? room() : CUT_MOVED);
 }
 function cutEdit(id) {
   const r = (PT.cut || []).find(x => x.id === id);
@@ -339,7 +376,7 @@ function cutEdit(id) {
       });
       delete next._key;
       if (typeof srvOn === 'function' && srvOn('cutting')) {
-        const no = await cutTry(r.id, () => ({ op: 'edit', id: String(r.id), orderNo: ord, pieces: pcs, fabric: String(v.fabricWidth), fabricUsed: v.fabricUsed, fabricWaste: v.fabricWaste,
+        const no = await cutTry(r, () => ({ op: 'edit', id: String(r.id), orderNo: ord, pieces: pcs, fabric: String(v.fabricWidth), fabricUsed: v.fabricUsed, fabricWaste: v.fabricWaste,
           fabricWasteWidth: v.fabricWasteWidth, remarks: String(v.remarks || ''), cutDate: v.cutDate ? String(v.cutDate) : '' }), next,
         () => (ord ? cutGuard(ord, r.sku, pcs, ord === r.orderNo ? r.id : undefined) : '') || cutBelowIssued(r.orderNo, r.sku, r.id, ord === r.orderNo ? cutGoodOf(r, pcs) : 0));
         if (no) return no;
@@ -356,7 +393,7 @@ function cutEdit(id) {
       if (below) return 'Not deleted — ' + below;
       if (typeof srvOn === 'function' && CUT_ASKING.has(r.id)) return CUT_WAIT;
       if (typeof srvOn === 'function' && srvOn('cutting')) {
-        const no = await cutTry(r.id, () => ({ op: 'delete', id: String(r.id) }), null, () => cutBelowIssued(r.orderNo, r.sku, r.id, 0));
+        const no = await cutTry(r, () => ({ op: 'delete', id: String(r.id) }), null, () => cutBelowIssued(r.orderNo, r.sku, r.id, 0));
         if (no) return 'Not deleted — ' + no;
       }
       await ptDelete('pt_cuttingData/' + r.id);

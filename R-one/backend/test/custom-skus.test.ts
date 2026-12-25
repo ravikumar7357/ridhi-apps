@@ -193,6 +193,26 @@ test('sheet: a new real code with no master row is ADDED from the Job Work row a
   assert.equal(db.writes(), w);
 });
 
+test('sheet: a row entered on the old code after it was moved is moved too, whatever the first move was', async () => {
+  const go = (db: any, from: string, to: string, id: string) => customSkus(ME, FIX([{ from, to }], { requestId: id }), deps(db, { admin: true }));
+  for (const [from, to, late] of [['B2B-CUST-261128-01', 'RTC-GREEN', 'pt_baseData/late'], ['CC-CUST-260801-01', 'RCC-1616', 'pt_orderBook/late'], ['TC-CUST-260820-09', 'RTC-6060', 'pt_baseDone/2026-11-05/late']]) {
+    const db = fakeTxDb(START());
+    await go(db, from, to, 'req-first-01');
+    const w = db.writes();
+    assert.equal((await go(db, from, to, 'req-again-01')).repeat, true); assert.equal(db.writes(), w);          // nothing new on it: a repeat
+    db.store[late] = { sku: from, issuePieces: 4 };
+    const r = await go(db, from, to, 'req-later-01');
+    assert.equal(r.repeat, false); assert.equal(r.merged, 1);
+    const v = await view(db, late); assert.equal(v.sku, to); assert.equal(v.skuWas, from);
+    assert.equal((await go(db, from, to, 'req-again-02')).repeat, true);
+  }
+  const db = fakeTxDb(START());                                             // an order line alone
+  await go(db, 'B2B-CUST-261128-01', 'RTC-GREEN', 'req-first-01');
+  db.store['pt_salesOrders/SO2'] = { lines: [{ sku: 'b2b-cust-261128-01', qty: 1 }] };
+  assert.equal((await go(db, 'B2B-CUST-261128-01', 'RTC-GREEN', 'req-later-01')).merged, 1);
+  assert.equal(db.store['pt_salesOrders/SO2/lines/0/sku'], 'RTC-GREEN');
+});
+
 test('sheet: completed Job Work moves too, where it is kept, and its day gets a new version; the copied row is read as the page reads it', async () => {
   const db = fakeTxDb({ ...START(), 'pt_baseDone/2026-11-03/d2': { sku: 'TC-CUST-260820-09' }, 'pt_baseDone/_ver/2026-11-02': 1, 'pt_baseDone/_ver/2026-11-03': 1,
     // made and finished: only a completed entry says what it was, with an empty subtype beside the other name of the field

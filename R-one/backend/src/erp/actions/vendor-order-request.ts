@@ -14,7 +14,7 @@
 
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, valuesOf, CHANGED } from './tx-kit.ts';
-import { capProblems, checkPlaceInput, isPrinting, istDay } from './place-vendor-order.ts';
+import { capProblems, demandOrders, checkPlaceInput, isPrinting, istDay } from './place-vendor-order.ts';
 
 export const VRQ_VENDOR = 'A vendor cannot raise an order.';
 export const VRQ_NO_RAISE = 'Raising a vendor order request needs the Vendor Order Requests section. Ask an admin to switch it on for your account.';
@@ -91,7 +91,7 @@ export async function vendorOrderRequest(email: string, x: VrqInput, d: VrqDeps)
     if (x.kind === 'cut' && isPrinting(service) && !/Shopify/.test(channel)) {
       const vos: { code: string; name: string; o: any }[] = [];
       for (const [c, orders] of Object.entries((await t.get('pt_vendorOrders')) || {})) for (const o of valuesOf(orders)) vos.push({ code: c, name: String(o.vendorName || c), o });
-      const over = capProblems(x.lines!, valuesOf(await t.get('pt_salesOrders')), vos);
+      const over = capProblems(x.lines!, await demandOrders(await t.get('pt_salesOrders'), x.lines!.map(l => l.sku), no => t.get('pt_orderBook', 'orderNo', no)), vos);
       if (over.length) throw new Error('Over the cap: ' + over.slice(0, 3).join(' · ') + (over.length > 3 ? ` and ${over.length - 3} more` : ''));
     }
 

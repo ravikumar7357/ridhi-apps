@@ -35,6 +35,13 @@ test('stopped: no right, already waiting, being approved, the same printer, noth
     ['printers@x.com', NO, start(), /not waiting any more/], ['demand@x.com', ASK, {}, /not planned/]] as any[]) {
     const db = laneDb(s); await assert.rejects(printerMove(who, x, deps(db)), re); assert.equal(db.writes.length, 0); }
 });
+test('cannot be asked, as on the card: cloth is with its printer, not printed, in Cut to size', async () => {
+  const given = (x: object, l: object = {}) => ({ ...start(), pt_flowChallans: { 'RFD-202611-004': { no: 'RFD-202611-004', vendor: { code: 'P1', name: 'Block Company' }, lines: [{ key: KEY, sku: 'S1', metres: 5, ...l }], ...x } } });
+  const s = start() as any; const stitch = { pt_ppc: { [KEY]: { ...s.pt_ppc[KEY], route: 'stitch' } } };
+  for (const [st, re] of [[given({}), /already went to Block Company \(RFD-202611-004\)/], [given({ closed: { at: 'x' } }), /already went/], [stitch, /not printed/], [{ ...s, pt_flowDemand: { [KEY]: { cutPc: { status: 'cut' } } } }, /Cut to size/]] as any[]) {
+    const db = laneDb(st); await assert.rejects(printerMove('demand@x.com', ASK, deps(db)), re); assert.equal(db.writes.length, 0); }
+  for (const st of [given({ cancelled: { at: 'x' } }), given({ moved: { [KEY]: {} } }), given({}, { ruffleOnly: true })]) { const db = laneDb(st); await printerMove('demand@x.com', ASK, deps(db)); assert.equal(db.writes.length, 1); }
+});
 test('left half-approved for more than ten minutes: it can be refused', async () => {
   const db = laneDb(start({ ...waiting, status: 'approving', claimAt: '2026-11-30T05:00:00.000Z' })); await printerMove('boss@x.com', NO, deps(db));
   assert.equal(db.get(AT).status, 'refused');

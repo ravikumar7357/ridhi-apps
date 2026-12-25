@@ -24,6 +24,12 @@
  * READING A DRY REPORT, per brand: `comparable` is true only when the stock came from a dry stock run and is less than 20 minutes apart
  * from the live snapshot (`ageGapMin`); judge the switch-over on those runs only, by `compare.decisions` first.
  *
+ *   histAsOf     the year history (lym, lyw30, lyw90 …) is built as of the live snapshot's own history, which Apps Script keeps for up to 20 hours;
+ *                missing = the live header gave no usable time, so ours is as of this run and lyw30 / lyw90 differ by the age of theirs.
+ *   ordersTo     the newest order we had. Both sides pull orders every 6 hours, at different times: sales may differ by what came in between.
+ *   compare.examples  per field, a few SKUs with both values.
+ *   compare.results   differing worked-out figures, by the inputs that differ on the same row. Only `noInput` can point at the rules.
+ *
  * THE PLAUSIBILITY RULE (code: implausible() in rules-biz/repl-snap.ts): nothing is written when the new snapshot is empty, or has
  * fewer than 80% of the rows of the current one — unless the task carries args.force === true (which lifts the 80% rule only). When
  * the current snapshot cannot be read the check cannot be made, so nothing is written either (again unless forced).
@@ -46,13 +52,13 @@ import type { DocSink, SinkDoc } from '../lib/doc-sink.ts';
 import type { StockOrigin } from './dry-stock.ts';
 import { loadControls, type Dataset } from '../lib/controls.ts';
 import { NotOwnerError, PausedError, SwitchesUnreadError } from '../lib/gateway.ts';
-import { REPL, buildBrandSnapshot, diffHeaders, diffRows, implausible, snapshotDocs, staleChunkPaths, type Brand, type HeaderDiff, type HeaderLists, type Row, type SnapshotDiff, type SnapshotInputs } from '../erp/rules-biz/repl-snap.ts';
+import { REPL, buildBrandSnapshot, diffHeaders, diffRows, implausible, snapshotDocs, staleChunkPaths, type Brand, type BrandInputs, type HeaderDiff, type HeaderLists, type HistAsOf, type Row, type SnapshotDiff, type SnapshotInputs } from '../erp/rules-biz/repl-snap.ts';
 
 export type ReplSnapMode = 'off' | 'dry' | 'write';
 export const replSnapMode = (v: string | undefined): ReplSnapMode => { const s = String(v ?? '').trim().toLowerCase(); return s === 'dry' || s === 'write' ? s : 'off'; };
 
 /** What ERP data holds now, per brand (null = that brand has no snapshot). The default reads it through replFeedProvider. */
-export type CurrentSnapshot = { rows: readonly Row[]; at?: unknown } & HeaderLists;
+export type CurrentSnapshot = { rows: readonly Row[]; at?: unknown; /** repl/<B>.histDiag: when its year history was built, and its last order */ histDiag?: unknown } & HeaderLists;
 export type CurrentSnapshots = Partial<Record<Brand, CurrentSnapshot | null>>;
 export const NO_SNAPSHOT = /^There is no replenishment snapshot/;
 
@@ -105,6 +111,21 @@ const BRANDS: readonly Brand[] = ['SP', 'CPC'];
 /** A time as ERP data holds it (ISO text, or milliseconds) → ms; anything else NaN. */
 const timeOf = (v: unknown): number => (typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(v) : NaN);
 
+/** dry: the purchase time of our newest order (the source gives ISO texts, so they sort as text); '' when there is none. */
+async function newestOrder(i: BrandInputs): Promise<string> {
+  const last = [...i.orders.months].sort().at(-1);
+  let max = '';
+  if (last) for (const r of await i.orders.read(last)) { const t = String(r[1] ?? ''); if (t > max) max = t; }
+  return max;
+}
+
+/** dry: the moment of the live snapshot's year history; undefined when its header does not say so, or says something impossible. */
+function histAsOf(diag: unknown, nowMs: number): HistAsOf | undefined {
+  const d = (diag && typeof diag === 'object' ? diag : {}) as { builtAt?: unknown; histEnd?: unknown };
+  const at = timeOf(d.builtAt), until = timeOf(d.histEnd);
+  return at <= nowMs && nowMs - at < 24 * 3600_000 && until <= at ? { at, until } : undefined;       // NaN fails every comparison
+}
+
 /** Why this job may not write now, as the error the gateway would give; null = it may. */
 async function notAllowed(ctx: JobCtx): Promise<Error | null> {
   const c = await within(loadControls(ctx?.db), CONTROLS_MS, 'the switches').catch(() => null);      // null: no answer in time
@@ -131,7 +152,7 @@ const within = <T>(p: Promise<T>, ms: number, what: string): Promise<T> => {
 };
 const oldCounts = (n: number) => ({ full: Math.ceil(n / REPL.chunk) || 1, slim: Math.ceil(n / REPL.slimChunk) || 1, shop: Math.ceil(n / REPL.shopChunk) || 1 });
 
-interface BrandReport { brand: Brand; rows?: number; stopped?: number; stockAt?: string; stockFrom?: StockOrigin; storedAt?: unknown; ageGapMin?: number | null; comparable?: boolean; compare?: SnapshotDiff | { error: string }; header?: HeaderDiff; refused?: string; oldStock?: true; tryAgain?: true; wrote?: { docs: number; rows: number }; warnings?: string[]; error?: string; ms: number }
+interface BrandReport { brand: Brand; rows?: number; stopped?: number; stockAt?: string; stockFrom?: StockOrigin; storedAt?: unknown; ageGapMin?: number | null; comparable?: boolean; histAsOf?: string; ordersTo?: string; compare?: SnapshotDiff | { error: string }; header?: HeaderDiff; refused?: string; oldStock?: true; tryAgain?: true; wrote?: { docs: number; rows: number }; warnings?: string[]; error?: string; ms: number }
 
 export function makeReplSnapJob(d: ReplSnapDeps): JobDef {
   const now = d.now || Date.now, budget = d.budgetMs ?? BUDGET_MS, loadMs = d.loadTimeoutMs ?? LOAD_TIMEOUT_MS;
@@ -161,8 +182,6 @@ export function makeReplSnapJob(d: ReplSnapDeps): JobDef {
             if (now() - t0 > budget) throw new Error('the run is over its time budget; this brand was not started');
             if (d.dryStock) await d.dryStock.settle(b);
             const inputs = await within(Promise.resolve(d.inputs.forBrand(b)), loadMs, `${b} inputs`);
-            const snap = await buildBrandSnapshot(b, inputs, now());
-            rep.rows = snap.rows.length; rep.stopped = snap.stoppedN;
             const cb = cur[b] ?? null;
             if (d.mode === 'dry') {
               rep.stockFrom = d.dryStock?.origin(b);
@@ -170,6 +189,12 @@ export function makeReplSnapJob(d: ReplSnapDeps): JobDef {
                  read it again now, so that new is compared with new. If that read fails, the one from the start stands. */
               let live = cb, liveErr = curErr;
               try { live = (await within(d.current(), loadMs, 'the current snapshot'))[b] ?? null; liveErr = ''; } catch (e) { if (curErr) liveErr = String((e as Error)?.message || e).slice(0, 300); }
+              const asOf = liveErr ? undefined : histAsOf(live?.histDiag, now());
+              if (asOf) rep.histAsOf = new Date(asOf.at).toISOString();
+              const snap = await buildBrandSnapshot(b, inputs, now(), asOf);
+              rep.rows = snap.rows.length; rep.stopped = snap.stoppedN;
+              const newest = await newestOrder(inputs);
+              if (newest) rep.ordersTo = newest;
               rep.storedAt = live?.at;
               const gap = Math.abs(timeOf(rep.stockFrom?.at) - timeOf(live?.at));             // NaN when either time is not known
               rep.ageGapMin = Number.isFinite(gap) ? Math.round(gap / 60_000) : null;
@@ -178,6 +203,8 @@ export function makeReplSnapJob(d: ReplSnapDeps): JobDef {
               if (!liveErr) rep.header = diffHeaders(snap, live);
               continue;
             }
+            const snap = await buildBrandSnapshot(b, inputs, now());          // what is written always has a fresh history
+            rep.rows = snap.rows.length; rep.stopped = snap.stoppedN;
             const stockMs = Number(inputs.inv?.at), old = staleStock(stockMs, now());
             if (old) { rep.refused = old.why; if (old.old) rep.oldStock = true; continue; }                                        // force does not lift this
             rep.stockAt = new Date(stockMs).toISOString();

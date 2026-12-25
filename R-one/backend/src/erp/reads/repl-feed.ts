@@ -64,7 +64,7 @@ export function replFeedProvider(d: ReplFeedDeps): () => Promise<ReplScreenFeed>
     else if (Array.isArray(meta.rows)) rows = meta.rows;               // written before chunking
     else throw new Error(`repl/${brand} has neither chunks nor rows.`);
     if (typeof meta.n === 'number' && rows.length !== meta.n) throw new Error(`repl/${brand}: the header says ${meta.n} rows but ${rows.length} were found (the snapshot is being written — try again shortly).`);
-    return { rows, recCols: Array.isArray(meta.recCols) ? meta.recCols : [], catalogSkus: Array.isArray(meta.catalogSkus) ? meta.catalogSkus : [], at: (meta.at ?? null) as any };
+    return { rows, recCols: Array.isArray(meta.recCols) ? meta.recCols : [], catalogSkus: Array.isArray(meta.catalogSkus) ? meta.catalogSkus : [], at: (meta.at ?? null) as any, histDiag: (meta.histDiag ?? null) as any };
   }
 
   async function usListings(): Promise<string[] | null> {

@@ -54,6 +54,7 @@ test('quantities: metres on a running order, never below what came, the cap on w
   await refused({ op: 'qty', lines: [{ i: 0, id: 'a', qty: 23, was: 10 }] }, /^Over the cap: CPC-01/);
   await refused({ op: 'qty', lines: [{ i: 0, id: 'a', qty: 3, was: 10 }] }, /4 already delivered, cannot be set to 3/);
   await refused({ op: 'qty', lines: [{ i: 0, id: 'a', qty: 12, was: 9 }] }, VOE_MOVED); await refused({ op: 'qty', lines: [{ i: 0, id: 'a', qty: 10, was: 10 }] }, 'Nothing changed.');
+  await refused({ op: 'qty', lines: [{ i: 0, id: 'a', qty: 12, was: 10 }] }, /^Over the cap: CPC-01: approved demand 0/, { ...START, 'pt_salesOrders/s1': { ...START['pt_salesOrders/s1'], orderDate: '2026-10-10' } });   // the Production flow's order
   const stitch = fakeTxDb({ ...START, [P]: { ...ORDER, service: 'Stitching' } });       // no printing, no cap
   await go(stitch, { op: 'qty', lines: [{ i: 0, id: 'a', qty: 500, was: 10 }] }); assert.equal(stitch.store[P].lines[0].qty, 500);
 });
@@ -68,9 +69,13 @@ test('the dialog: every line says if it is cancelled, notes are written, a fille
   assert.deepEqual([isFilling({}, 'Filling'), isFilling({ service: 'Block print' }, 'Filling'), isFilling({ service: ' FILLING ' }, 'Printer'), isFilling({}, 'Printer')], [true, false, true, false]);
 });
 
-test('"Didn\'t arrive" and back: the claim stops counting, an acceptance goes, the totals are counted again', async () => {
-  const start = { ...START, [P]: { ...ORDER, lines: [{ ...ORDER.lines[0], deliveries: [{ qty: 4, ok: { qty: 3 } }, { qty: 2 }] }] } }, db = fakeTxDb(start), CLERK = { vlogAccept: true };
-  await go(db, { op: 'never', li: 0, di: 0, id: 'a', note: 'x'.repeat(300) }, CLERK);
+test('"Didn\'t arrive" and back: the claim stops counting, the totals are counted again; an acceptance made meanwhile is never thrown away', async () => {
+  const start = { ...START, [P]: { ...ORDER, lines: [{ ...ORDER.lines[0], deliveries: [{ qty: 4 }, { qty: 2 }, { qty: 3, date: '21/12/2026', ok: { qty: 3 } }] }] } }, CLERK = { vlogAccept: true };
+  await refused({ op: 'never', li: 0, di: 2, id: 'a' }, VOE_MOVED, start, CLERK);
+  await refused({ op: 'never', li: 0, di: 0, id: 'a', qty: 5, date: '' }, VOE_MOVED, start, CLERK); await refused({ op: 'arrived', li: 0, di: 2, id: 'a', qty: 3, date: '20/12/2026' }, VOE_MOVED, start, CLERK);
+  assert.match(checkVoe({ requestId: 'req-000001', vendorCode: 'V1', orderId: 'vo1', op: 'never', li: 0, di: 0, qty: '4' }), /quantity or day/);
+  start[P].lines[0].deliveries.pop(); const db = fakeTxDb(start);
+  await go(db, { op: 'never', li: 0, di: 0, id: 'a', qty: 4, date: '', note: 'x'.repeat(300) }, CLERK);
   const l = db.store[P].lines[0]; assert.deepEqual([l.deliveries[0], l.vendorQty, l.dispatchedQty], [{ qty: 4, no: { by: ME, at: ISO, note: 'x'.repeat(200) } }, 2, 2]);
   await go(db, { requestId: 'req-000002', op: 'arrived', li: 0, di: 0, id: 'a' }, CLERK);
   assert.deepEqual([db.store[P].lines[0].deliveries[0], db.store[P].lines[0].vendorQty], [{ qty: 4 }, 6]);

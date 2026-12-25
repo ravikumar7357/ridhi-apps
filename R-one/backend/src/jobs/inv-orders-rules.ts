@@ -8,6 +8,7 @@
  *   (the Firestore part of it is the store's job now) · invPtToday_ → ptToday · invAddDaysStr_ → addDaysStr · INV_ORD_COLS → ORD_COLS
  *
  * What is NOT the same as the .gs, on purpose (each is tested):
+ *   - ordBody begins a window at the real Los Angeles midnight on a clock-change day too (see there).
  *   - dedupeWindow keeps ONE row per Order ID + SKU over the whole window (the table's key has no month in it); the .gs keeps one
  *     per month, so the same line in two months could sit twice. ordMergeMonths is the exact per-month copy, used to prove the rest.
  *   - toOrderRows drops what the table cannot hold (no Order ID or SKU, no real date, a number that is not a number) and COUNTS it;
@@ -64,10 +65,10 @@ export function addDaysStr(s: string, n: number): string {
   return new Date(new Date(s + 'T00:00:00Z').getTime() + n * DAY).toISOString().slice(0, 10);
 }
 
-/** The Los Angeles offset on `d` as "-08:00": read at 12:00 UTC of that date, exactly as the .gs does (so the day a clock change
- *  happens takes the NEW offset for its midnight — a quirk kept). */
-export function ptOffset(d: string): string {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: ORD.pt, timeZoneName: 'longOffset' }).formatToParts(new Date(d + 'T12:00:00Z'));
+/** The Los Angeles offset on `d` as "-08:00", at the END of that day (read at 12:00 UTC, as the .gs does) or at its midnight START (08:00 UTC
+ *  is 00:00 or 01:00 there, always before the clocks change at 2:00). The two differ only on the two clock-change days of a year. */
+export function ptOffset(d: string, at: 'start' | 'end' = 'end'): string {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: ORD.pt, timeZoneName: 'longOffset' }).formatToParts(new Date(d + (at === 'start' ? 'T08:00:00Z' : 'T12:00:00Z')));
   const name = parts.find(p => p.type === 'timeZoneName')?.value || '';
   const m = /^GMT(?:([+-])(\d{1,2})(?::(\d{2}))?)?$/.exec(name);
   if (!m) throw new Error(`cannot read the Los Angeles offset for ${d} ("${name}")`);
@@ -78,12 +79,14 @@ export function ptOffset(d: string): string {
 export interface ReportBody { reportType: string; marketplaceIds: string[]; dataStartTime: string; dataEndTime: string }
 
 /** invOrdBody_: the report window [startStr, endStr] (PT days) as Amazon wants it; null when the window is empty
- *  (it starts at or after its own end — e.g. the day has just begun). The end never lies later than 3 minutes ago. */
+ *  (it starts at or after its own end — e.g. the day has just begun). The end never lies later than 3 minutes ago.
+ *  NOT as the .gs (25 Dec): the .gs starts a window on the autumn clock-change day an hour late (08:00Z, midnight there was 07:00Z). The write
+ *  then removes that whole day and puts back all but its first hour: Apps Script lacks the three CPC lines sold in that hour of 1 Nov 2026. */
 export function ordBody(startStr: string, endStr: string, nowMs: number, marketplaceId: string): ReportBody | null {
   needDay(startStr, 'the window start'); needDay(endStr, 'the window end');
   if (!marketplaceId || typeof marketplaceId !== 'string') throw new Error('the marketplace id is missing');
   if (!Number.isFinite(nowMs)) throw new Error('the clock gave no time');
-  const start = new Date(`${startStr}T00:00:00${ptOffset(startStr)}`);
+  const start = new Date(`${startStr}T00:00:00${ptOffset(startStr, 'start')}`);
   let end = new Date(`${endStr}T23:59:59${ptOffset(endStr)}`);
   if (end.getTime() > nowMs) end = new Date(nowMs - ORD.endLagMs);
   if (start.getTime() >= end.getTime()) return null;
@@ -194,6 +197,28 @@ export function dedupeWindow(rows: GsOrderRow[], startStr: string, endStr: strin
   const last: Record<string, number> = Object.create(null);
   all.forEach((r, i) => { if (r[0]) last[r[0] + '|' + r[3]] = i; });
   return all.filter((r, i) => !r[0] || last[r[0] + '|' + r[3]] === i);
+}
+
+/** What "one line per Order ID + SKU" threw away. When Amazon splits one item over two lines, the units of the line that goes are lost (here and in
+ *  the .gs). Nobody has proved yet that it does, so this only COUNTS, it changes nothing: `lines` dropped, `withUnits` those with units that are
+ *  not cancelled (`units` = their sum: the most that can be missing), and of these `alike` = equal to the kept line in all ten values. Alike may be
+ *  a plain repeat or a split into equal parts; the report's text does not say which. MCF lines count apart: no sales figure uses them. */
+export interface DroppedLines { lines: number; withUnits: number; units: number; alike: number; mcf: number; samples: { order_id: string; sku: string; dropped: number; kept: number }[] }
+/** `kept` must be dedupeWindow's answer for these very `rows`. */
+export function droppedLines(rows: readonly GsOrderRow[], kept: readonly GsOrderRow[]): DroppedLines {
+  const key = (r: GsOrderRow) => r[0] + '|' + r[3], stay = new Set(kept), by = new Map(kept.map(r => [key(r), r]));
+  const d: DroppedLines = { lines: 0, withUnits: 0, units: 0, alike: 0, mcf: 0, samples: [] };
+  for (const r of rows) {
+    if (stay.has(r)) continue;
+    d.lines++;
+    if (!Number.isInteger(r[5]) || r[5] <= 0 || /^cancell?ed$/i.test(r[7])) continue;
+    if (r[9] === 1) { d.mcf++; continue; }
+    const k = by.get(key(r));
+    d.withUnits++; d.units += r[5];
+    if (k && r.every((v, i) => v === k[i])) d.alike++;
+    if (d.samples.length < 5) d.samples.push({ order_id: r[0], sku: r[3], dropped: r[5], kept: k ? k[5] : 0 });
+  }
+  return d;
 }
 
 /* ---------- into the table's shape ---------- */

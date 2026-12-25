@@ -41,6 +41,9 @@ export class RegistersCache {
   upto: Record<string, number> = {};
   /** what the last refresh did, per list */
   last: Record<string, RegStat> = {};
+  /** when the last refresh that read every list BEGAN: every save finished before it is in `data`. 0 = cannot be said
+   *  (nothing read yet, or a list still waits to be read whole again) */
+  readFrom = 0;
   /** true once every list has been read whole at least once (a job must not work on half the registers) */
   get complete(): boolean { return this.regs.every(r => this.data[r] !== undefined); }
 
@@ -166,7 +169,7 @@ export class RegistersCache {
   refresh(): Promise<string[]> {
     if (!this.running) {
       this.running = (async () => {
-        const failed: string[] = [], until = Date.now() + this.limits.refreshMs;
+        const from = Date.now(), failed: string[] = [], until = from + this.limits.refreshMs;
         for (const r of this.regs) {
           const left = until - Date.now();
           // out of time: a list not asked keeps its copy AND its mark, so nothing is lost and nothing is read whole for it
@@ -174,6 +177,7 @@ export class RegistersCache {
           this.last[r] = s;
           if (s.mode === 'failed') failed.push(r);
         }
+        if (!failed.length) this.readFrom = Object.keys(this.again).length ? 0 : from;
         return failed;
       })().finally(() => { this.running = null; });
     }

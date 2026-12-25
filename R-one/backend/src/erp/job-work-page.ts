@@ -44,6 +44,9 @@ export class JobWorkPage {
   private running: Promise<void> | null = null;
   constructor(d: JobWorkPageDeps) { this.d = d; }
 
+  /** The page copy is dropped when the memory is nearly full; the next question loads it again. Never in the middle of a refresh. */
+  letGo(): void { if (!this.running) { this.app = null; this.at = 0; this.lst = null; } }
+
   private pageNow() {
     const src = this.d.page();
     let key = src.path;

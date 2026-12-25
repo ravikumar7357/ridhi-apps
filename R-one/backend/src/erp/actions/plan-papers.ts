@@ -16,7 +16,9 @@ import type { Tx } from './tx-kit.ts';
 import { istDay } from './place-vendor-order.ts';
 
 export interface PapersVo { channel?: string; running: any[] | null; cut: any[] | null }
-export interface PrintOrderNew { orderNo: string; printer: { code: string; name: string }; items: Record<string, any>; vo?: PapersVo }
+/** reservedNo: the number the page worked out from the print orders there are. The page numbers print orders itself and never moves the database's
+ *  counter, so the counter alone would hand out numbers taken long ago. Used as it is, or refused when somebody took it meanwhile. */
+export interface PrintOrderNew { orderNo: string; reservedNo?: string; printer: { code: string; name: string }; items: Record<string, any>; vo?: PapersVo }
 export interface PrintOrderEdit { no: string; put?: Record<string, any>; remove?: string[]; vo?: PapersVo }
 export interface PapersIn { printNew?: PrintOrderNew[]; printEdit?: PrintOrderEdit[] }
 
@@ -51,7 +53,13 @@ function badVo(vo: any): string {
 /** Plain-words reason the papers sent cannot be used, or ''. */
 export function checkPapers(x: any): string {
   if ([x.printNew, x.printEdit].some(v => v !== undefined && (!Array.isArray(v) || v.length > 200))) return 'The print orders were sent wrong — refresh the page.';
+  const drawn = new Set<string>();
   for (const o of x.printNew || []) {
+    if (o && o.reservedNo !== undefined) {
+      if (typeof o.reservedNo !== 'string' || !PRN_OK.test(o.reservedNo)) return 'A print order number looks wrong.';
+      if (drawn.has(o.reservedNo)) return `Print order ${o.reservedNo} is on the list twice.`;
+      drawn.add(o.reservedNo);
+    }
     if (!o || !String(o.orderNo || '').trim() || !o.printer || !String(o.printer.code || '').trim()) return 'A new print order has no order or printer.';
     if (!SEGMENT.test(String(o.printer.code))) return 'The printer\'s code looks wrong.';                       // it is part of the Vendor Order's path
     if (!o.items || typeof o.items !== 'object' || !Object.keys(o.items).length) return 'A new print order has no lines.';
@@ -107,6 +115,9 @@ export async function savePapers(t: Tx, x: PapersIn, c: PapersCtx): Promise<{ pr
   const nowIso = new Date(c.now).toISOString(), day = istDay(c.now), keep = c.keep || (() => true);
   const live = (items: Record<string, any>) => Object.fromEntries(Object.entries(items).filter(([k]) => keep(k)));
   const cas = async (p: string, was: unknown, next: unknown, what: string) => { if (await t.cas(p, was ?? null, next) === CHANGED) throw new Error(`${what} ${PAPERS_CHANGED}`); };
+
+  const pre = c.test ? 'TPRN' : 'PRN', odd = (x.printNew || []).find(o => o.reservedNo && !o.reservedNo.startsWith(`${pre}-${day.yyyymm}-`));
+  if (odd) throw new Error(`Print order number ${odd.reservedNo} does not fit this ${c.test ? 'test order' : 'order'} and month — press Refresh and try again.`);
 
   // ---- read everything first ----
   const fresh = (x.printNew || []).map((o, i) => ({ o, items: live(o.items), poKey: stableId(c.rqKey + '|po|' + i), had: null as any })).filter(n => Object.keys(n.items).length);
@@ -193,18 +204,22 @@ export async function savePapers(t: Tx, x: PapersIn, c: PapersCtx): Promise<{ pr
   }
 
   // ---- and write: the print orders, then what the printer sees ----
-  const printOrders: string[] = [], pre = c.test ? 'TPRN' : 'PRN', date = new Date(c.now + 5.5 * 3600_000).toISOString().slice(0, 10);
+  const printOrders: string[] = [], date = new Date(c.now + 5.5 * 3600_000).toISOString().slice(0, 10);
   for (const e of edits) { await cas('pt_flowPrintOrders/' + e.no, e.was, e.next, `Print order ${e.no}`); printOrders.push(e.no); }
   for (const { n, link, mine } of made) {
     if (n.had) { printOrders.push(String(n.had.no)); continue; }
     let no = '';
     for (let tries = 0; tries < 5 && !no; tries++) {
-      const k = await t.nextNo(pre, day.yyyymm);
-      if (!(k >= 1)) throw new Error('Could not get a print order number. Try again.');
-      const cand = `${pre}-${day.yyyymm}-${String(k).padStart(3, '0')}`;
+      let cand = n.o.reservedNo || '';
+      if (!cand) {
+        const k = await t.nextNo(pre, day.yyyymm);
+        if (!(k >= 1)) throw new Error('Could not get a print order number. Try again.');
+        cand = `${pre}-${day.yyyymm}-${String(k).padStart(3, '0')}`;
+      }
       const rec = { no: cand, date, orderNo: n.o.orderNo, printer: { code: n.o.printer.code, name: n.o.printer.name || n.o.printer.code }, items: n.items, at: nowIso, by: c.email, test: !!c.test, requestKey: n.poKey, ...link };
       // create-only: a number that already exists (made the old way) is skipped, never written over
       if (await t.cas('pt_flowPrintOrders/' + cand, null, rec) !== CHANGED) no = cand;
+      else if (n.o.reservedNo) throw new Error(`Print order ${cand} was raised by somebody else at the same moment — nothing was saved. Press the button again.`);
     }
     if (!no) throw new Error('Could not get a free print order number. Try again.');
     printOrders.push(no);

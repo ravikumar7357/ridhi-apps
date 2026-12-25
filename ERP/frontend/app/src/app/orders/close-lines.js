@@ -35,17 +35,18 @@ const ordCloseLineIx = () => { const m = new Map(); ordLines().forEach(l => m.se
 const ordHandedOf = l => l.handedAt ? l.qty : Math.min(l.qty, Number(((typeof spOf === 'function' ? spOf(l.orderNo, l.sku) : null) || {}).handedQty) || 0);
 
 /* What would the server write? Compared and logged only (core/erp-server.js), the page's save goes on as before. It can take 5 s, so while
- * it is asked a second press waits, and if one of these lines changed meanwhile nothing is saved: the log would be written over. With the
- * check off (the live ERP) ORD_CLOSE_ASKING is never set. */
+ * it is asked a second press waits, and if one of these lines changed meanwhile nothing is saved: the log would be written over. Nor when the
+ * window Save was pressed in is no longer the one open: the dialog would close the other one. With the check off (the live ERP) ORD_CLOSE_ASKING
+ * is never set. */
 let ORD_CLOSE_ASKING = false;
 const ORD_CLOSE_WAIT = 'Closing lines is still being saved. Try again in a few seconds.';
 async function ordCloseTry(body, patch, lines) {
   const held = () => JSON.stringify(lines.map(l => [l, ordCloseRows(l.orderNo, l.sku).map(r => [r.id || r._key, r.shopDoneAt || '', r.shopSays || '', r.shopDoneLog || null]),
     (x => [x.handedAt || '', x.handedQty || 0])((typeof spOf === 'function' ? spOf(l.orderNo, l.sku) : null) || {})]));
-  const was = held();
+  const was = held(), shut = typeof jwWindow === 'function' ? jwWindow('odMsg') : () => '';
   ORD_CLOSE_ASKING = true;
   try { await srvTry('close-lines', body, () => patch, { ignore: ['shopDoneAt'] }); } finally { ORD_CLOSE_ASKING = false; }
-  return held() === was ? '' : 'Nothing was saved: one of these lines changed in the meantime. Look at them again and save once more.';
+  return shut() || (held() === was ? '' : 'Nothing was saved: one of these lines changed in the meantime. Look at them again and save once more.');
 }
 
 /**

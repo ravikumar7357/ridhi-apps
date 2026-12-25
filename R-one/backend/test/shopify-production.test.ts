@@ -237,6 +237,51 @@ test('accept: one bad line stops the whole receipt', async () => {
   assert.equal(db.writes(), 0);
 });
 
+/** The same database with every statement noted ('lock <key>', 'get <path>'); after(note) may act for somebody else right after it. */
+const watched = (db: any, after: (note: string) => void = () => {}) => {
+  const seen: string[] = [];
+  const tx = (work: any, e: string) => db.tx((sql: any) => work({ query: async (t: string, p: any[]) => {
+    const out = await sql.query(t, p), note = (t.includes('advisory') ? 'lock ' : t.includes('rt_get') ? 'get ' : 'write ') + p[0];
+    seen.push(note); after(note); return out;
+  } }), e);
+  return { seen, tx };
+};
+const V1_ORDER = 'pt_vendorOrders/V1/vpo_shop_V1';
+
+test('assign: a line put on the printer\'s order meanwhile is not lost: nothing is saved, and the next try keeps both', async () => {
+  const held = { id: 'vpo_shop_V1', lines: [{ shopKey: 'A' }] }, db = fakeTxDb(START({ [V1_ORDER]: held }));
+  let once = false;
+  const w = watched(db, note => { if (note === 'get ' + V1_ORDER && !once) { once = true; db.store[V1_ORDER] = { ...held, lines: [{ shopKey: 'A' }, { shopKey: 'THEIRS' }] }; } });
+  const x = base('assign', { printer: 'V1', lines: [{ orderNo: 'SHP-1001', sku: 'Q-1' }] });
+  await assert.rejects(shopifyProduction('u@x.com', x, { ...deps(db, { shopAssign: true }), tx: w.tx }), /Print House's order was changed just now. Nothing was saved/);
+  assert.equal(db.store[KEY], undefined);
+  assert.ok(w.seen.indexOf('lock shp-vpo:V1') >= 0 && w.seen.indexOf('lock shp-vpo:V1') < w.seen.indexOf('get ' + V1_ORDER), w.seen.join(' · '));
+  await shopifyProduction('u@x.com', x, deps(db, { shopAssign: true }));
+  assert.deepEqual(db.store[V1_ORDER].lines.map((l: any) => l.shopKey), ['A', 'THEIRS', 'SHP-1001__Q-1']);
+});
+
+test('assign: a line reported as refused is not written at all, not even on the old printer\'s order', async () => {
+  const row = (id: string, sku: string) => ({ ['pt_orderBook/' + id]: { id, orderNo: 'SHP-1001', sku, qty: 4, src: 'SHP' }, ['pt_shopProd/SHP-1001__' + sku]: { orderNo: 'SHP-1001', sku, printer: 'V1' } });
+  const db = fakeTxDb(START({ ...row('ob8', 'N-8'), ...row('ob9', 'N-9'), 'pt_masters/vendor/v3': { code: 'V3', desc: 'Block Two', category: 'Printer', active: true },
+    [V1_ORDER]: { id: 'vpo_shop_V1', lines: [{ shopKey: 'SHP-1001__N-8' }, { shopKey: 'SHP-1001__N-9' }] } }));
+  const guessOf = async (_sql: any, sku: string) => { if (sku === 'N-9') throw new Error('the look-alike could not be read'); return null; };
+  const r = await shopifyProduction('u@x.com', base('assign', { printer: 'V3', lines: [{ orderNo: 'SHP-1001', sku: 'N-9' }, { orderNo: 'SHP-1001', sku: 'N-8' }] }), deps(db, { shopAssign: true }, { guessOf }));
+  assert.equal(r.done, 1); assert.match(r.left.join(), /N-9 on SHP-1001: the look-alike could not be read/);
+  assert.deepEqual([db.store['pt_shopProd/SHP-1001__N-9'].printer, db.store['pt_shopProd/SHP-1001__N-8'].printer], ['V1', 'V3']);
+  assert.deepEqual(db.store[V1_ORDER].lines.map((l: any) => l.shopKey), ['SHP-1001__N-9']);
+  assert.deepEqual(db.store['pt_vendorOrders/V3/vpo_shop_V3'].lines.map((l: any) => l.shopKey), ['SHP-1001__N-8']);
+});
+
+test('several lines are locked in one order, whatever order they were sent in, before any of them is read', async () => {
+  const lines = [{ orderNo: 'SHP-1001', sku: 'Q-1', qty: 1 }, { orderNo: 'SHP-1001', sku: 'P-1', qty: 1 }];
+  for (const [op, more, perms] of [['accept', { items: lines }, { tabs: ['shopify'] }], ['assign', { printer: 'V1', lines }, { shopAssign: true }]] as const) {
+    const db = fakeTxDb(START()), w = watched(db);
+    await shopifyProduction('s@x.com', base(op, more), { ...deps(db, perms), tx: w.tx });
+    assert.deepEqual(w.seen.filter(n => n.startsWith('lock shp-line:')), ['lock shp-line:SHP-1001__P-1', 'lock shp-line:SHP-1001__Q-1'], op);
+    assert.ok(w.seen.lastIndexOf('lock shp-line:SHP-1001__Q-1') < w.seen.findIndex(n => n.startsWith('get pt_shopProd/')), op);
+  }
+});
+
 test('a changed-by-someone-else error from the database leaves nothing saved', async () => {
   const db = fakeTxDb(START());
   const bad = { ...deps(db), tx: async (w: any, e: string) => db.tx(async (sql: any) => { const r = await w(sql); throw new Error('boom'); void r; }, e) };

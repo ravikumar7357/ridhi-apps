@@ -297,6 +297,17 @@ test('out of time: the lists not asked keep their copy and their mark, and the n
   assert.deepEqual(await c.refresh(), []); assert.ok(f.seen.includes('pt_c:changes'));
 });
 
+test('readFrom is when the last WHOLE refresh began; a refresh that failed on a list does not move it', async () => {
+  let bad = false;
+  const f = fakeDb(async (l, t) => { if (bad && l === 'pt_b') throw new Error('no'); await wait(15); return /rt_changes/.test(t) ? { a: { upto: 9, ch: {} } } : whole({ r1: { id: l } }); });
+  const c = new RegistersCache(f.db, ['pt_a', 'pt_b']);
+  assert.equal(c.readFrom, 0);
+  const t0 = Date.now(); assert.deepEqual(await c.refresh(), []);
+  const first = c.readFrom; assert.ok(first >= t0 && first < Date.now() - 10, String(first - t0));
+  bad = true; assert.deepEqual(await c.refresh(), ['pt_b']); assert.equal(c.readFrom, first);
+  bad = false; assert.deepEqual(await c.refresh(), []); assert.ok(c.readFrom > first);
+});
+
 test('a first read cut short goes on where it stopped', async () => {
   let ms = 1200;
   const f = fakeDb(async (l, t) => { await wait(ms); return /rt_changes/.test(t) ? { a: { upto: 9, ch: {} } } : whole({ r1: { id: l } }); });

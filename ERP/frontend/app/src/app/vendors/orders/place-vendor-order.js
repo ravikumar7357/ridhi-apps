@@ -464,7 +464,7 @@ async function fsManualSave(recs, ask) {
     patch['pt_masters/fabricSku/' + k] = row; keep[k] = row;
   });
   if (ask && typeof srvOn === 'function' && srvOn('fabric-master')) {
-    const stop = await mstAsk('fabric-master', ask, () => patch, { ignore: ['req', 'addedAt', 'addedBy', 'editedAt', 'editedBy'] });
+    const shut = voWindow(), stop = await mstAsk('fabric-master', ask, () => patch, { ignore: ['req', 'addedAt', 'addedBy', 'editedAt', 'editedBy'] }) || shut();
     if (stop) return stop;
   }
   try { await ptPatch(patch); } catch (e) { return 'Not saved: ' + (e.message || e); }

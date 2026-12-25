@@ -37,8 +37,8 @@ const CODE = [src('core/erp-server.js'),
   line(QCF, 'const QC_ASKING = '), line(QCF, 'const QC_WAIT = '), fn(QCF, 'qcPassTry'), fn(QCF, 'qcInboxSave'),
   cut(JW, 'let JWC = ', 'function jwCorrBadge('), fn(JW, 'ptStampFrom'), handler(JW, 'bdmSave'), cut(JW, 'let APV = null;', '$(\'bdmAsk\').onclick'), handler(JW, 'bdmDelete'),
   cut(LA, 'const ptMonthKey = ', 'const cutMonthFrozen = '), line(LA, 'const cutMonthFrozen = '), line('masters/master-database-edit.js', 'const mdbNum = '),
-  fn(ED, 'cutOrderOptions'), fn(ED, 'cutBelowIssued'), line(ED, 'const cutGoodOf = '), line(ED, 'const CUT_ASKING = '), line(ED, 'const CUT_WAIT = '), fn(ED, 'cutTry'), fn(ED, 'cutEdit'),
-  ';this.T = { srvLog, BASE, QC_ASKING, JW_ASKING, CUT_ASKING, qcInboxSave, jwCorrAsk, jwCorrApprove, jwCorrReject, jwCorrClose, apvAnswer, cutEdit, open: r => { BD_M = r; }, setReqs: v => { JWC.rows = v; } };',
+  fn(ED, 'cutOrderOptions'), fn(ED, 'cutBelowIssued'), line(ED, 'const cutGoodOf = '), line(ED, 'const CUT_ASKING = '), line(ED, 'const CUT_WAIT = '), line(ED, 'const CUT_MOVED = '),fn(ED, 'cutTry'), fn(ED, 'cutEdit'),
+  ';this.T = { srvLog, BASE, QC_ASKING, JW_ASKING, CUT_ASKING, qcInboxSave, jwCorrAsk, jwCorrApprove, jwCorrReject, jwCorrClose, apvAnswer, cutEdit, open: r => { BD_M = r; }, opened: () => BD_M, setReqs: v => { JWC.rows = v; } };',
 ].join('\n');
 
 /* ---- a made-up database, for the page and for the server's action ---- */
@@ -147,7 +147,7 @@ function page(o) {
     ptPut: async (p, v) => { write('put', p, v); put(db, p, v); }, ptPatch: async m => { write('patch', '', m); Object.keys(m).forEach(p => put(db, p, m[p])); }, ptDelete: del,
     ptCas: async (p, expect, next) => { if (canon(copy(at(db, p))) !== canon(expect)) return 'changed'; events.push({ w: 'hold', p }); put(db, p, next && Object.assign({}, next, { at: NOW })); return ''; },   // only the line hold uses it here
     ptUnconsumeZippers: id => del('pt_accLedger/acc_auto_' + id), ptUnconsumeRuffle: id => del('pt_fabInvLedger/fab_ruf_' + id),
-    ptOpenDialog: c => { S.dlg = c; }, jwCorrBadge: nothing, renderPbase: nothing, renderPcut: nothing,
+    PTD: null, ptOpenDialog: c => { S.dlg = ctx.PTD = c; }, jwCorrBadge: nothing, renderPbase: nothing, renderPcut: nothing,
   };
   vm.createContext(ctx);
   vm.runInContext(CODE, ctx);
@@ -307,6 +307,28 @@ function gate() { let open; const wait = new Promise(r => { open = r; }); return
     ok('cutting: the order\'s room went meanwhile: nothing is saved', r === 'no room left' && !S.writes().length, r); }
   { const S = slow(), a = cutDel(S); await tick(); S.ctx.PT.cut = S.ctx.PT.cut.map(c => Object.assign({}, c, { pieces: 3 })); S.open(); const r = await a;
     ok('cutting: the entry was changed meanwhile: not deleted', MOVED.test(r) && !S.writes().length, r); }
+
+  console.log('== Job Work and cutting: pressed again on an old entry, the window closed, the order\'s room gone ==');
+  const SHUT = /window was closed/;
+  { const S = slow(), a = editSave('bd_open', { Remarks: 'new' })(S); await tick(); now(S, 'bd_open', { receivedPieces: 8, pendingPieces: 2 }); S.open(); await a; const first = S.said()[0];
+    await S.box('bdmSave').onclick(); const b = S.said()[0]; await S.box('bdmDelete').onclick();
+    ok('Edit box: after "changed meanwhile" neither Save nor Delete goes on with the old entry', MOVED.test(first) && MOVED.test(b) && MOVED.test(S.said()[0]) && !S.writes().length && !S.T.JW_ASKING.size, JSON.stringify([first, b, S.said()[0]])); }
+  for (const [what, act, button] of [['Save', editSave('bd_open', { Recv: 8 }), 'bdmSave'], ['Delete', del('bd_open'), 'bdmDelete']]) {
+    const S = slow(), a = act(S); await tick(); const other = S.row('bd_done'); S.T.open(other); S.box('bdmMsg').textContent = 'Order ORD-2.'; S.open(); await a;
+    ok(`Edit box, ${what}: another entry was opened meanwhile: nothing is written, its window stays open and says nothing wrong`, !S.writes().length && S.T.opened() === other && S.said()[0] === 'Order ORD-2.' && SHUT.test(S.said()[1]) && !S.box(button).disabled, JSON.stringify(S.said())); }
+  { const S = slow(), a = editSave('bd_open', { Issue: 12 })(S); await tick(); S.ctx.bdGuard = () => 'no room left'; S.open(); await a;
+    ok('Edit box: the order\'s room went meanwhile: nothing is saved', /no room left/.test(S.said()[0]) && !S.writes().length, S.said()[0]); }
+  { const S = slow(answer('q1', OPEN, { change: { issuePieces: '12' } })), a = S.T.jwCorrApprove('jwc_q1'); await tick(); S.ctx.bdGuard = () => 'no room left'; S.open(); const r = await a;
+    ok('requests: the order\'s room went meanwhile: not approved', /no room left/.test(r) && !S.writes().length, r); }
+  { const S = slow(answer('q1', OPEN, { change: { receivedPieces: '7' } })); S.ctx.PTD = { title: 'Correction requests' }; const a = S.T.jwCorrApprove('jwc_q1'); await tick(); S.ctx.PTD = null; S.open(); const r = await a;
+    ok('requests: the list was closed meanwhile: not approved', SHUT.test(r) && !S.writes().length, r); }
+  { const S = page({ on: true, server: 'other', me: STAFF }), was = S.row('bd_open'); now(S, 'bd_open', { receivedPieces: 8, pendingPieces: 2 });
+    const r = await S.T.jwCorrAsk('bd_open', form({ remarks: 'x' }), 'why', '', was);
+    ok('requests: asked from a form opened on an older entry: not sent, or it would ask for the old figures back', MOVED.test(r) && !S.writes().length, r); }
+  { const S = slow(), a = cutSave()(S); await tick(); S.ctx.PT.cut = S.ctx.PT.cut.map(c => Object.assign({}, c, { pieces: 3 })); S.open(); const r = await a, b = await S.dlg.onSave(cutForm()), c = await S.dlg.onDelete();
+    ok('cutting: after "changed meanwhile" neither Save nor Delete goes on with the old entry', [r, b, c].every(x => MOVED.test(x)) && !S.writes().length && !S.T.CUT_ASKING.size, JSON.stringify([r, b, c])); }
+  { const S = slow(), a = cutSave()(S); await tick(); S.ctx.PTD = null; S.open(); const r = await a;
+    ok('cutting: the window was closed meanwhile: nothing is saved, and the screen says so', SHUT.test(r) && !S.writes().length && SHUT.test(S.said()[2]), r); }
 
   console.log('== a save that fails still says so, and frees the entry ==');
   for (const [what, o, act] of [['the Edit box', {}, editSave('bd_open', { Recv: 8 })], ['Delete', {}, del('bd_open')], ['QC pass', {}, S => S.T.qcInboxSave('bd_open', { passed: '3' })],

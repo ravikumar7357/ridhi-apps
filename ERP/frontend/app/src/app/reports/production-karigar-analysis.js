@@ -352,6 +352,10 @@ async function paTeamSave(name, n, from) {
     .concat([{ n: people, from, by: ME.email, at: new Date().toISOString() }])
     .sort((a, b) => (a.from < b.from ? -1 : 1));
   const rec = { name: String(name).trim(), sizes };
+  if (typeof srvOn === 'function' && srvOn('report-saves-a')) {
+    const wait = await repTry('report-saves-a', () => ({ op: 'team-size', name: rec.name, n: people, from }), () => ({ ['pt_teamSize/' + key]: rec }));
+    if (wait) return wait;
+  }
   try { await ptPut('pt_teamSize/' + key, rec); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   PA.team = Object.assign({}, PA.team || {}, { [key]: rec });

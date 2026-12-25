@@ -120,6 +120,24 @@ test('undoing an Excel shipment leaves how it was shipped on the row, like the p
   assert.deepEqual([db.store['pt_fgiLedger/f1'].fbaShipVia, db.store['pt_fgiLedger/f1'].fbaShipment], ['excel', undefined]);
 });
 
+test('undo of a part shipment: the SKU is locked before the stock is counted; a release made meanwhile is kept', { skip }, async () => {
+  const REL = 'pt_fgiSettings/_shopHold/releases', at = Date.now(), rel = (left: number) => ({ sku: 'BS-K-RED', pcs: left, left, at: '2026-12-08T05:00:00Z', by: 'boss@x.com' });
+  const db = fakeTxDb({ ...START(), 'pt_fgiSettings/_shopHold': { SP: { at, skus: {} }, CPC: { at, skus: {} } }, 'pt_fgiSettings/_fbaNeed': { SP: { snapAt: at, skus: {} }, CPC: { snapAt: at, skus: {} } }, [REL]: { R1: rel(3) } });
+  await fbaDispatch('f@x.com', { op: 'ship', requestId: R(), items: [{ id: 'f1', shipment: 'SH1', qty: 7, reason: 'damaged' }] }, deps(db));
+  const seen: string[] = [];
+  const tx = (work: any, e: string) => db.tx((sql: any) => work({ query: async (t: string, p: any[]) => {
+    const out = await sql.query(t, p), note = (t.includes('advisory') ? 'lock ' : t.includes('rt_get') ? 'get ' : 'write ') + p[0];
+    if (note === 'get pt_fgiSettings' && !seen.includes(note)) db.store[REL] = { ...db.store[REL], R2: rel(1) };
+    seen.push(note); return out;
+  } }), e);
+  await assert.rejects(fbaDispatch('f@x.com', { op: 'undo', id: 'f1' }, { ...deps(db), tx } as any), /released pieces were changed by somebody else just now/);
+  const i = ['lock fba-lists', 'lock fg-sku:BS-K-RED', 'get pt_fgiLedger'].map(n => seen.indexOf(n));
+  assert.ok(i[0] >= 0 && i[0] < i[1] && i[1] < i[2], seen.join(' · '));
+  assert.equal(db.store['pt_fgiLedger/f1'].fbaShipment, 'SH1', 'nothing was saved');
+  await fbaDispatch('f@x.com', { op: 'undo', id: 'f1' }, deps(db));
+  assert.deepEqual([db.store[REL].R1.left, db.store[REL].R2.left, db.store['pt_fgiLedger/f1'].fbaShipment], [0, 1, undefined]);
+});
+
 test('undo: accepted → waiting; shipped → accepted taking its leftover return with it; refused when the store no longer has them; a list\'s shipment goes with its list', { skip }, async () => {
   const db = fakeTxDb(START());
   assert.match((await fbaDispatch('f@x.com', { op: 'undo', id: 'f2' }, deps(db))).text, /back to waiting/);

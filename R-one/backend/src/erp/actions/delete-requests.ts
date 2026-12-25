@@ -116,8 +116,11 @@ export async function deleteRequests(email: string, x: OdrInput, d: OdrDeps): Pr
     const orders = [...new Set(reqs.map(r => uc(r.orderNo)))].sort();
     for (const no of orders) await t.lock('approve-sales-order|' + no);          // the approval of this order writes the same lines
     const book = new Map<string, [string, any][]>(), so = new Map<string, { lines: any[]; removed: any[]; changed: boolean }>();
+    /* the order book once, whole, compared as the page does (trimmed, capitals): the database's own filter is exact and would leave a row typed
+     * as "b2b-1" behind; it reads the whole register to filter it anyway */
+    for (const no of orders) book.set(no, []);
+    for (const [key, r] of Object.entries<any>((await t.get('pt_orderBook')) || {})) { const rows = r && book.get(uc(r.orderNo)); if (rows) rows.push([key, r]); }
     for (const no of orders) {
-      book.set(no, Object.entries((await t.get('pt_orderBook', 'orderNo', no)) || {}).filter(([, r]: any) => r && uc(r.orderNo) === no) as [string, any][]);
       const o: any = no.includes('/') ? null : await t.get('pt_salesOrders/' + no);
       if (o && typeof o === 'object' && (o.lines || o.status)) so.set(no, { lines: listOf(o.lines), removed: Array.isArray(o.removedLines) ? o.removedLines.slice() : [], changed: false });
     }

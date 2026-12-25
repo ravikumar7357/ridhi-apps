@@ -123,6 +123,15 @@ test('all or nothing: a row changed by someone else stops the whole import', asy
   assert.equal(JSON.stringify(db.store), before); assert.equal(db.commits(), 0);
 });
 
+test('a new SKU somebody else added while this waited for the lock is not added twice', async () => {
+  const db = fakeTxDb(START()); let done = false;
+  const late = { ...db, tx: (work: any, e: string) => db.tx((sql: any) => work({ query: async (t: string, p: any[]) => {
+    if (!done && t.includes('advisory')) { done = true; db.store['pt_masterDB/mdb_other'] = { sku: 'RTC-9090', color: 'Theirs' }; } return sql.query(t, p); } }), e) };
+  await assert.rejects(masterImport('m@x.com', X([HEAD, GOOD, ['RTC-6060', 'Tablecloth', 'Square', 'Navy', '60x60']]), deps(late)), /Row 2 \(RTC-9090\) was added by someone else just now — nothing was saved/);
+  assert.equal(db.writes(), 0); assert.equal(db.store['pt_masterDB/mdb_1'].color, 'Blue');
+  assert.equal(Object.values(db.store).filter((v: any) => v && v.sku === 'RTC-9090').length, 1);
+});
+
 test('a row that already says exactly this is not written', async () => {
   const db = fakeTxDb(START());
   const first = await masterImport('m@x.com', X([['SKU', 'Colour'], ['RTC-6060', 'Navy']]), deps(db));

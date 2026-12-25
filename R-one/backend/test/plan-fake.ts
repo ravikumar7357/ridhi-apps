@@ -6,15 +6,16 @@ const copy = (v: any) => (v === undefined ? undefined : JSON.parse(JSON.stringif
 const canon = (v: any): string => (Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v ?? null));
 
 export const NOW = Date.UTC(2026, 9, 13, 6, 0, 0);
-export function planDb(start: any, o: { perms?: any; during?: (tree: any) => void } = {}) {
-  let tree = copy(start), wrote = 0, during = o.during;
+/** `after`: [path, what somebody else saved] runs once, just after that path was read. */
+export function planDb(start: any, o: { perms?: any; during?: (tree: any) => void; after?: [string, (tree: any) => void] } = {}) {
+  let tree = copy(start), wrote = 0, during = o.during, after = o.after;
   const counters: Record<string, number> = {};
   const at = (t: any, p: string) => p.split('/').filter(Boolean).reduce((x, k) => (x == null ? undefined : x[k]), t);
   const put = (t: any, p: string, v: any) => { const ks = p.split('/').filter(Boolean), last = ks.pop()!; const box = ks.reduce((x, k) => (x[k] = x[k] && typeof x[k] === 'object' ? x[k] : {}), t); if (v == null) delete box[last]; else box[last] = copy(v); };
   const tx = async <T>(work: (sql: any) => Promise<T>, _email: string): Promise<T> => {
     const mine = copy(tree); let n = 0;
     const out = await work({ query: async (q: string, a: any[] = []) => {
-      if (/rt_get/.test(q)) { const v = at(mine, a[0]); return [{ v: copy(a[1] && v ? Object.fromEntries(Object.entries(v).filter(([, r]: any) => r && r[a[1]] === JSON.parse(a[2]))) : v ?? null) }]; }
+      if (/rt_get/.test(q)) { const v = copy(at(mine, a[0])); if (after && after[0] === a[0]) { const f = after[1]; after = undefined; f(mine); } return [{ v: copy(a[1] && v ? Object.fromEntries(Object.entries(v).filter(([, r]: any) => r && r[a[1]] === JSON.parse(a[2]))) : v ?? null) }]; }
       if (/rt_cas/.test(q)) {
         if (during) { const f = during; during = undefined; f(mine); }
         if (canon(at(mine, a[0])) !== canon(JSON.parse(a[1]))) return [{ r: 'changed' }];

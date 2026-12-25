@@ -678,7 +678,7 @@ async function flowDueRecvDo(key, got, o) {
    * the shares above were worked out on the old figures. So the challans and what these lines still owe must be as they were. */
   const owed = () => JSON.stringify([[...per.keys()].map(no => (FLOW.ch || {})[no] || null),
     flowDueOf(key).filter(x => flowR2(+got[x.l.key] || 0) > 0).map(x => [x.l.key, x.need, x.back, x.notSent, flowDueOpenChs(x.l.key).map(y => [y.c.no, y.rem])])]);
-  const was = asking ? owed() : '', shut = asking ? flowSrvWindow() : null;   // saving after its window was closed would close whatever window is open then
+  const was = asking ? owed() : '', shut = asking && typeof PTD !== 'undefined' && PTD ? flowSrvWindow() : () => '';   // a save whose window was closed would close the one open then; the printer's view has none
   const afterAsk = async () => shut() || (owed() !== was ? 'These lines changed while this was being saved, so nothing was saved. Look at the list and do it once more if it is still needed.' : guardAll());
   if (!asking) { const g = await guardAll(); if (g) return g; }
   const patch = {}, made = [], chNew = {};   // chNew: only the challans this save changes

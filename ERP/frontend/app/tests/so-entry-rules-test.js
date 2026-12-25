@@ -37,7 +37,7 @@ console.log('== asked of everybody (28 Nov) ==');
 ok('save', /\n  const entryErr = soEntryErr\([\s\S]*?\|\| soSaleMonthErr\([\s\S]*?\|\| soTakeErr\(lines, existing && existing\._id\);\n  if \(entryErr\) return entryErr;\n  const ask = \[soBigAsk\(lines\), soTwiceAsk\(lines\)\][\s\S]*?await ptPut\(/.test(SO));
 ok('no half-filled line is dropped: asked before the lines are filtered', /const halfDone = soHalfLineErr\(SOF\.lines, b2b, existing\);\n  if \(halfDone\) return halfDone;\n  const lines = SOF\.lines\.map/.test(SO));
 ok('Change quantity', /\n  const big = ptNumBig\(plan\.to, plan\.sku, 'pcs'\);\n  if \(big && !confirm\(big\)\) return/.test(SO));
-ok('approval', /\n    const dateErr = ptDateErr\(d, 'Delivery date', 'plan', o\.deliveryDate\);\n    if \(dateErr\) return dateErr;/.test(SO));
+ok('approval', /\n  const dateErr = ptDateErr\(form\.date, 'Delivery date', 'plan', o\.deliveryDate\);\n  if \(dateErr\) return \{ err: dateErr \};/.test(SO));
 ok('a placed order stays placed on Save', /const keepPlaced = !place && existing &&/.test(SO));
 console.log('== half-filled lines, sale month, taking off, twice ==');
 { const one = re => { const i = SO.search(re); return SO.slice(i, SO.indexOf(';\n', i) + 2); };

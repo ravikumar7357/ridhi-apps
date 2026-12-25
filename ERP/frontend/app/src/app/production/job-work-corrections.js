@@ -100,7 +100,18 @@ function jwCorrDiff(r, change) {
  * entry starts from here, and when the entry, its request or QC's pieces changed in that time (a receipt, a Refresh), nothing is saved. */
 const JW_ASKING = new Set();   // ids of the entries being asked about
 const JW_WAIT = 'This entry is still being saved. Try again in a few seconds.';
-const JW_MOVED = 'the entry changed, or the list was read again, in the meantime. Look at it again and save once more.';
+/** A second press told to wait: the WhatsApp window is the first press's (one window by name), so it is not closed. Never true with the check off. */
+const jwIsWait = e => !!e && e.message === JW_WAIT;
+const JW_MOVED = 'the entry changed in the meantime. Close this window, open the entry again and do it once more.';
+const JW_SHUT = 'The window was closed while the entry was being saved, so nothing was saved. Open it and do it once more if it is still needed.';
+/** The windows open before the wait (a dialog, the Edit box). The answer, asked after it: '' while they are still the ones open, else why nothing
+ *  is saved, also said on the screens behind (at): going on would save what was cancelled, or close the next entry's window. */
+function jwWindow(...at) {
+  const now = () => [typeof PTD === 'undefined' ? null : PTD, typeof BD_M === 'undefined' ? null : BD_M], was = now();
+  return () => { const is = now(); if (was.every((w, i) => !w || w === is[i])) return '';
+    at.map(id => $(id)).filter(Boolean).forEach(m => { m.className = 'err'; m.textContent = JW_SHUT; });
+    return JW_SHUT; };
+}
 /** Newly rejected pieces are logged under an id made here: the server is given it, or the two could never agree. */
 const jwRejId = (r, next) => { const id = Object.keys(next.rejections || {}).find(k => !(r.rejections || {})[k]); return id ? { rejId: id } : {}; };
 /** A receiving date stamped by this very save carries the minute, which can turn between the page and the server. */
@@ -113,12 +124,15 @@ async function jwStock(rowId) {
     return Object.fromEntries(at.filter((p, i) => had[i] !== null && had[i] !== undefined).map(p => [p, null]));
   } catch (e) { return null; }
 }
-/** '' = go on and save, else why not. reqId: the request being answered, '' when one is being asked, null when there is none. o.stock: the entry's stock lines go too. */
+/** '' = go on and save, else why not. reqId: the request being answered, '' when one is being asked, null when there is none. o.stock: the entry's stock lines go too.
+ *  o.from: the entry as the window was opened on it: when the list holds another by now, a second press must not write the old one back.
+ *  o.room: the page's own order check, asked once more after the wait, '' = fine. */
 async function jwTry(name, rowId, reqId, body, updates, o) {
   if (JW_ASKING.has(rowId)) return JW_WAIT;   // pressed twice while a new SKU was still looked up
   const rt = typeof baseRoutePath === 'function' ? baseRoutePath('pt_baseData/' + rowId) : null, day = rt ? rt.day : '';   // a completed entry lives under its day
   const held = () => JSON.parse(JSON.stringify([(PT.base || []).find(x => x && x.id === rowId) || null, reqId === null ? null : (reqId ? (JWC.rows || {})[reqId] : jwCorrOfRow(rowId)) || null, qcTookOf(rowId)]));
-  const was = held();
+  const was = held(), shut = jwWindow('pbMsg', 'odMsg');
+  if (o.from && !ptSame(o.from, was[0])) return JW_MOVED;
   JW_ASKING.add(rowId);
   try {
     const stock = o.stock ? await jwStock(rowId) : {};
@@ -127,10 +141,11 @@ async function jwTry(name, rowId, reqId, body, updates, o) {
       { ids: o.ids, ignore: ['editedAt', 'answeredAt', 'closedAt', 'rk'].concat(o.ignore || [], day ? [day] : []) });
     else srvNote(name, 'none', 'The stock lines of the entry could not be read.');
   } finally { JW_ASKING.delete(rowId); }
-  return ptSame(was, held()) ? '' : JW_MOVED;
+  return shut() || (ptSame(was, held()) ? (o.room ? o.room() : '') : JW_MOVED);
 }
 
-async function jwCorrAsk(rowId, change, why, kind) {
+/** `from`: the entry as the form was opened on it (only the server check looks at it). */
+async function jwCorrAsk(rowId, change, why, kind, from) {
   if (!(ME.tabs || []).includes('pbase')) return 'This screen is not open to your account.';
   const r = (PT.base || []).find(x => x && x.id === rowId);
   if (!r) return 'That entry is gone — press Refresh.';
@@ -157,7 +172,7 @@ async function jwCorrAsk(rowId, change, why, kind) {
   delete rec.snapshot._key;
   if (typeof srvOn === 'function' && srvOn('job-work-correction')) {
     const no = await jwTry('job-work-correction', rowId, '', () => ({ op: 'ask', rowId, change: del ? {} : change, why: String(why), kind: del ? 'delete' : '', lineHold: lineHoldOn() }),
-      () => ({ ['pt_jwCorrReqs/' + id]: rec }), { ids: /^pt_jwCorrReqs\/jwc_[^/]+$/, ignore: ['/id'] });
+      () => ({ ['pt_jwCorrReqs/' + id]: rec }), { ids: /^pt_jwCorrReqs\/jwc_[^/]+$/, ignore: ['/id'], from });
     if (no) return 'Not saved: ' + no;
   }
   try { await ptPut('pt_jwCorrReqs/' + id, rec); }
@@ -219,7 +234,8 @@ async function jwCorrApprove(id) {
   const done = Object.assign({}, q, { status: 'approved', answeredBy: ME.email, answeredAt: now });
   if (typeof srvOn === 'function' && srvOn('job-work-correction')) {
     const no = await jwTry('job-work-correction', r.id, id, () => Object.assign({ op: 'approve', id, lineHold: lineHoldOn() }, jwRejId(r, next)),
-      () => ({ ['pt_baseData/' + r.id]: next, ['pt_jwCorrReqs/' + id]: done }), { ignore: jwStamped(r, next) });
+      () => ({ ['pt_baseData/' + r.id]: next, ['pt_jwCorrReqs/' + id]: done }),
+      { ignore: jwStamped(r, next), room: () => jwCorrPlan(r, q.change, q.by).err || '' });   // another request on the same order may have been approved meanwhile
     if (no) return 'Not saved: ' + no;
   }
   try { await ptPatch({ ['pt_baseData/' + r.id]: next, ['pt_jwCorrReqs/' + id]: done }); }
@@ -332,7 +348,7 @@ function jwCorrAskOpen(rowId) {
     saveLabel: 'Send for approval',
     onSave: async v => {
       const change = { rejWhy: v.rejWhy, rejNote: v.rejNote }; JWC_FIELDS.forEach(([k]) => { if (v[k] !== undefined) change[k] = v[k]; });
-      const err = await jwCorrAsk(rowId, change, v.why, v.act === 'delete' ? 'delete' : '');
+      const err = await jwCorrAsk(rowId, change, v.why, v.act === 'delete' ? 'delete' : '', r);
       if (!err) { renderPbase(); $('pbMsg').className = 'muted'; $('pbMsg').textContent = 'Sent for approval. The entry changes once it is approved.'; }
       return err;
     },
@@ -380,7 +396,7 @@ async function jwCorrListOpen() {
     const tot = mine.reduce((s, q) => { const live = (PT.base || []).find(x => x && x.id === q.rowId); const m = live && L ? jwCorrMoney(q, live, L) : null; return s + (m ? m.amount : 0); }, 0);
     if (!confirm(`Close ${nf(mine.length)} request(s)?\n\nNo entry is changed. Pay difference on the next bills: ${tot < 0 ? 'debit' : 'credit'} ${rs(Math.abs(tot))}.`)) return;
     let bad = [];
-    for (const q of mine) { const err = await jwCorrClose(q.id); if (err) bad.push(q.empName + ' ' + q.sku + ': ' + err); }
+    for (const q of mine) { const err = await jwCorrClose(q.id); if (err) bad.push(q.empName + ' ' + q.sku + ': ' + err); if (err.endsWith(JW_SHUT)) break; }
     if (bad.length) return ptDlgMsg(bad.join(' · '), true);
     ptDlgClose(); renderPbase(); jwCorrListOpen();
   };
@@ -506,7 +522,9 @@ $('bdmSave').onclick = async () => {
     if (typeof srvOn === 'function' && srvOn('edit-job-work')) {
       const change = Object.assign({ empName: name, empType: type, issuePieces: issued, receivedPieces: recv, rejectionPieces: rej, remarks: next.remarks, rejWhy: reason.why, rejNote: reason.note },
         admin ? { sku, issueDate: $('bdmIssueDate').value, receivingDate: $('bdmRecvDate').value } : {});   // read now: the window may show another entry before the server is asked
-      const no = await jwTry('edit-job-work', r.id, null, () => Object.assign({ id: String(r.id), change }, jwRejId(r, next)), () => ({ ['pt_baseData/' + next.id]: next }), { ignore: jwStamped(r, next) });
+      const no = await jwTry('edit-job-work', r.id, null, () => Object.assign({ id: String(r.id), change }, jwRejId(r, next)), () => ({ ['pt_baseData/' + next.id]: next }),
+        { ignore: jwStamped(r, next), from: r, room: () => (r.orderNo && issued !== ptNum(r.issuePieces) ? bdGuard(r.orderNo, sku, issued, r.id) : '') });
+      if (no === JW_SHUT) { $('bdmSave').disabled = false; return; }   // said on the screen: the box may show another entry by now
       if (no) throw new Error(no);
     }
     await ptPut('pt_baseData/' + next.id, next);
@@ -654,7 +672,8 @@ $('bdmDelete').onclick = async () => {
   bdModalMsg('Deleting…');
   try {
     if (typeof srvOn === 'function' && srvOn('delete-job-work')) {
-      const no = await jwTry('delete-job-work', r.id, null, () => ({ id: String(r.id) }), () => ({ ['pt_baseData/' + r.id]: null }), { stock: true });
+      const no = await jwTry('delete-job-work', r.id, null, () => ({ id: String(r.id) }), () => ({ ['pt_baseData/' + r.id]: null }), { stock: true, from: r });
+      if (no === JW_SHUT) { $('bdmDelete').disabled = false; return; }
       if (no) throw new Error(no);
     }
     await ptDelete('pt_baseData/' + r.id);

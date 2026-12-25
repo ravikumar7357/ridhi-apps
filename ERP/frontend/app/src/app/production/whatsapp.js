@@ -304,7 +304,9 @@ function bdRecvAsk(was, next) {
   return Object.assign({ id: String(next.id), op: 'both', pieces: add }, rej !== ptNum(was.rejectionPieces) ? { rejected: rej, rejWhy: line.why || '', rejNote: line.note || '' } : {}, id,
     t ? { date: `${t[3]}-${t[2]}-${t[1]}`, time: t[4] } : {});
 }
-async function bdSaveRow(next) {
+/** `from`: the row `next` was worked out from. Only the server check looks at it: after a clash the box stays open on the old row, and a second
+ *  Save would write its old total over the other receipt. */
+async function bdSaveRow(next, from) {
   if (typeof srvOn === 'function' && JW_ASKING.has(next.id)) throw new Error(JW_WAIT);   // the server is being asked about this very entry (job-work-corrections.js)
   const clean = Object.assign({}, next); delete clean._key;
   /* THE ROW IS READ AGAIN JUST BEFORE IT IS WRITTEN. If somebody else's save changed its pieces since this screen
@@ -327,7 +329,7 @@ async function bdSaveRow(next) {
   const real = !!(now && typeof now === 'object' && Object.keys(now).length);
   if (was && real && BD_COUNTED.some(k => String(now[k] == null ? '' : now[k]) !== String(was[k] == null ? '' : was[k]))) takeTheirs(now);
   if (typeof srvOn === 'function' && srvOn('receive-job-work') && was && real) {
-    const no = await jwTry('receive-job-work', next.id, null, () => bdRecvAsk(was, next), () => ({ [path]: clean }), {});
+    const no = await jwTry('receive-job-work', next.id, null, () => bdRecvAsk(was, next), () => ({ [path]: clean }), { from });
     if (no) throw new Error(no);
     /* The answer can take 5 seconds. A guarded row is compared at the write itself; any other is looked at once more. */
     if (!guarded) {
@@ -497,18 +499,19 @@ function jwBulkPlan() {
 }
 async function jwBulkReceive() {
   const plan = jwBulkPlan();
-  let done = 0; const bad = [];
+  let done = 0, shut = ''; const bad = [];
   SP_QUIET = true;
   try {
     for (const r of plan.open) {
       const a = bdApplyRecv(r, String(ptNum(r.pendingPieces)));
       if (a.err) { bad.push(r.sku + ': ' + a.err); continue; }
-      try { await bdSaveRow(a.row); done++; } catch (e) { bad.push(r.sku + ': ' + (e.message || e)); }
+      try { await bdSaveRow(a.row, r); done++; }
+      catch (e) { bad.push(r.sku + ': ' + (e.message || e)); if (typeof srvOn === 'function' && e.message === JW_SHUT) { shut = JW_SHUT; break; } }   // closed during the server check: the rest is not saved either
     }
   } finally { SP_QUIET = false; }
   JW_PICK.clear();
   renderPbase();
-  return { done, bad };
+  return { done, bad, shut };
 }
 function jwBulk(kind) {
   if (kind === 'clear') { JW_PICK.clear(); renderPbase(); return; }
@@ -530,7 +533,7 @@ function jwBulk(kind) {
       const res = await jwBulkReceive();
       $('pbMsg').className = res.bad.length ? 'err' : 'muted';
       $('pbMsg').textContent = `Received on ${nf(res.done)} row(s).` + (res.bad.length ? ' Not done: ' + res.bad.slice(0, 3).join(' · ') : '');
-      return '';
+      return res.shut;   // '' unless this window was closed during the server check: another one may be open by now, and stays open
     },
   });
 }
@@ -607,7 +610,7 @@ function jwRecvOpen(id) {
       /* Only pieces coming back tell the karigar anything — a changed reject count alone does not open WhatsApp. */
       const told = addRecv ? waReceiptRow(next, addRecv) : null;
       const waWin = told ? waPreOpen(told, 'receive') : null;
-      try { await bdSaveRow(next); } catch (e) { waPreClose(waWin); return 'Not saved: ' + (e.message || e); }
+      try { await bdSaveRow(next, row); } catch (e) { if (!jwIsWait(e)) waPreClose(waWin); return 'Not saved: ' + (e.message || e); }
       const waNote = told ? await waAfterSave(waWin, told, 'receive') : '';
       $('pbMsg').className = 'muted';
       $('pbMsg').textContent = (next.frozen ? `${obUC(row.sku)} · ${row.empName}: complete, nothing pending.`
@@ -642,7 +645,7 @@ $('pbTable').addEventListener('change', async e => {
   }
   el.disabled = true;
   try {
-    await bdSaveRow(res.row);
+    await bdSaveRow(res.row, row);
     $('pbMsg').className = 'muted';
     $('pbMsg').textContent = res.row.frozen
       ? `${obUC(row.sku)} · ${row.empName}: complete, nothing pending.`

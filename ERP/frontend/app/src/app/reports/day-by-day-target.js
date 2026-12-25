@@ -145,10 +145,12 @@ async function kaTargetsSave(perPerson, by) {
     clean[k] = Math.round(+t);
   }
   const rec = { perPerson: per ? Math.round(+per) : 0, by: clean, at: new Date().toISOString(), setBy: ME.email };
-  /* The R-one server's own version, for comparing only (Test page). Not asked when nothing changed: the server then writes nothing. */
-  if (typeof srvOn === 'function' && srvOn('report-saves-a')) {
-    const held = KA.targets || {}, says = (p, own) => JSON.stringify(srvPlain({ p: +p || 0, own }));
-    if (!KA.targets || says(held.perPerson, held.by) !== says(rec.perPerson, clean)) {
+  /* The R-one server's own version, for comparing only (Test page), and only of THE PER-PERSON FIGURE: asked when that changed and no name's own target
+   * did. The names' own targets sit under `by`, a word the comparison leaves out everywhere (it is "who did it"), so a wrong one would be called the
+   * same. Until core/erp-server.js can compare them, a save that changes one is not asked about at all. Nothing changed: not asked either. */
+  if (typeof srvOn === 'function' && srvOn('report-saves-a') && KA.targets) {
+    const own = by => JSON.stringify(Object.entries(by || {}).map(([k, v]) => [k, +v]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+    if ((+KA.targets.perPerson || 0) !== rec.perPerson && own(KA.targets.by) === own(clean)) {
       const wait = await repTry('report-saves-a', () => ({ op: 'ka-targets', perPerson: per, by: by || {} }), () => ({ pt_kaTargets: rec }));
       if (wait) return wait;
     }

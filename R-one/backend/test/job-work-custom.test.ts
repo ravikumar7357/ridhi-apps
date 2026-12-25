@@ -109,6 +109,35 @@ test('a SKU typed by hand is taken as it is; an unknown one goes on the list; cu
   await assert.rejects(issueCustomJobWork('e@x.com', form({ requestId: 'req-33333333', sku: 'PRN-1' }), deps(db, undefined, { printerSku: async () => true })), /comes from a printer/);
 });
 
+test('the next number: codes left on a cutting or press entry alone are taken, as on the page', async () => {
+  const db = fakeTxDb(base({ 'pt_cuttingData/c1': { sku: 'TC-CUST-261209-01' }, 'pt_pressInventory/p1': { sku: 'tc-cust-261209-03' }, 'pt_pressInventory/p2': { sku: 'QT-CUST-261209-09' } }));
+  assert.equal((await issueCustomJobWork('e@x.com', form(), deps(db))).sku, 'TC-CUST-261209-04');
+});
+
+test('an item known only from the Custom SKUs list gets a new code, as on the page, but never a number the list has', async () => {
+  const item = { articleType: 'Tablecloth', subtype: 'Round', color: 'Green', size: '40*40 cm' };
+  const a = fakeTxDb(base({ 'pt_customSkus/B2B-7': { sku: 'B2B-7', ...item } })), r = await issueCustomJobWork('e@x.com', form(), deps(a));
+  assert.deepEqual([r.sku, r.newSku, a.store['pt_customSkus/B2B-7'].sku], ['TC-CUST-261209-01', true, 'B2B-7']);
+  const b = fakeTxDb(base({ 'pt_customSkus/TC-CUST-261209-01': { sku: 'TC-CUST-261209-01', ...item, color: 'Red' } }));
+  assert.equal((await issueCustomJobWork('e@x.com', form(), deps(b))).sku, 'TC-CUST-261209-02');
+  assert.equal(b.store['pt_customSkus/TC-CUST-261209-01'].color, 'Red');
+});
+
+test('a name with a space after it on the employee list: written as the list spells it, and a twin is still found', async () => {
+  const db = fakeTxDb({ ...base(), 'pt_empList/e1': ['Karigar', 'Ramesh '] });
+  assert.equal((await issueCustomJobWork('e@x.com', form(), deps(db))).row.empName, 'Ramesh ');
+  const [k] = Object.keys(db.store).filter(x => x.startsWith('pt_baseData/')); db.store[k].empName = 'Ramesh';      // saved before the space came onto the list
+  await assert.rejects(issueCustomJobWork('e@x.com', form({ requestId: 'req-22222222' }), deps(db)), /SECOND, identical issue/);
+});
+
+test('a zip item: the zipper\'s own lock is taken before its shelf is read', async () => {
+  const db = fakeTxDb(base()), seen: string[] = [];
+  const tx = (work: any, email: string) => db.tx((sql: any) => work({ query: async (t: string, p: any[]) => { if (t.includes('advisory')) seen.push(p[0]); return sql.query(t, p); } }), email);
+  const skuOf = async () => ({ articleType: 'Tablecloth', subtype: 'Round', isZip: true, chainLength: ' z30 ' }), materials = async () => { seen.push('shelf'); return { writes: [] }; };
+  await issueCustomJobWork('e@x.com', form({ sku: 'ZIP-1' }), deps(db, undefined, { tx, skuOf, materials }));
+  assert.deepEqual(seen, ['jw-custom-sku', 'acc-item:Z30', 'shelf']);
+});
+
 test('a ruffle item needs the material check; with it the lines go in the same save', async () => {
   const db = fakeTxDb(base());
   const f = form({ subtype: 'Ruffle Round', articleType: 'Tablecloth' });

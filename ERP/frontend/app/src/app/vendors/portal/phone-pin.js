@@ -298,10 +298,12 @@ async function vmAddPrinter() {
    * can take 5 seconds: a second press meanwhile is told so, and if the list got this code or this key by then, nothing is written over it. */
   if (typeof srvOn === 'function' && srvOn('vendor-master')) {
     if (VM_ASKING) return VM_WAIT;
+    const shut = voWindow();
     VM_ASKING = true;
     try { await srvTry('vendor-master', () => ({ op: 'add', code, name, category: cat, email, phone }), () => ({ ['pt_masters/vendor/' + key]: row }), { ids: /v_[^/]+$/, ignore: ['modifiedAt', 'modifiedBy'] }); }
     finally { VM_ASKING = false; }
-    const all = (PTG.masters || {}).vendor || {};
+    const gone = shut(); if (gone) return gone;           // the window was closed meanwhile (change-remove.js)
+    const all =(PTG.masters || {}).vendor || {};
     if (all[key] || ptList(all).some(v => String(v.code || '').toUpperCase() === code)) return 'The vendor list was changed while this was being saved, so nothing was written. Press Refresh and look at it again.';
   }
   await ptPut('pt_masters/vendor/' + key, row);

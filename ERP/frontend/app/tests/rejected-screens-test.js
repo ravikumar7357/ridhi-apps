@@ -52,7 +52,7 @@ function line(o) {
     flowQcLine: () => ({ rej: sum(checks, 'rejected'), checked: sum(checks, 'checked'), altOpen: 0, deptOpen: 0 }), flowQcOpen: () => false,
     flowQcWaiting: (r, s) => Math.max(0, s.receivedAll - sum(checks, 'checked')), flowStanding: () => [], flowFgWaiting: x => Math.max(0, x.s.qc - x.s.india), flowBoardOwns: () => false, flowIsBack: () => false, flowIsMto: () => false,
     ordVendorOf: () => null, ordQcOf: () => ({ ok: passed }), ordFgAt: () => null, ordWaitingAt: () => '',
-    prOn: () => false, obIsLegacy: () => false, obOrderedQty: () => qty, obCutQty: () => cutQty, obPressQty: () => passed, cutSkuOf: () => ({ cuttingRequired: cuts, color: 'Red', fabric: 'Cotton' }),
+    flowCanCancel: () => true, b2bpsMay: () => false,prOn: () => false, obIsLegacy: () => false, obOrderedQty: () => qty, obCutQty: () => cutQty, obPressQty: () => passed, cutSkuOf: () => ({ cuttingRequired: cuts, color: 'Red', fabric: 'Cotton' }),
     /* the order book's own helpers, and the SHP board's */
     soColName: i => 'C' + i, dToday: () => '2026-11-27', flowRepDay: v => String(v || '').slice(0, 10), flowRepPad: n => String(n).padStart(2, '0'), obWhat: () => ({}), ordCustomName: () => '', obPieces: r => r.qty, obIsShop: () => false, spOf: () => null, ordIsMto: () => false, spNum: num, ordCutReq: () => cuts, ORD_THRESHOLD: () => 100,
     SHPB: { pressBy: {} }, shpbStockOf: () => 0, shpbIsQuilt: () => false, shpbKey: () => 'k', shpbGated: () => false, shpbFlowOf: () => null,

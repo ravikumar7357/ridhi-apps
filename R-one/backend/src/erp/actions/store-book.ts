@@ -27,6 +27,7 @@ import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, valuesOf, CHANGED } from './tx-kit.ts';
 import { trashId, trashLine } from './job-work-deps.ts';
 import { mayAdd, mayEditCut, type CutPerms } from './cutting.ts';
+import { masterRow, isRealDay as isDay } from './goods-reads.ts';
 
 export const STB_NO_EDIT = 'Changing an entry needs permission. Ask an admin to switch on "Can edit production entries" for your account — you can still add new entries.';
 export const STB_MAX_SHEET = 2000;
@@ -52,7 +53,9 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const box = (v: any) => v && typeof v === 'object' && !Array.isArray(v);
 /** the page's stAccKey: the receipt's key as pt_storeAccept keeps it */
 const accKey = (k: unknown) => s(k).replace(/[/.#$[\]\s]/g, '_');
-const isDay = (t: string) => /^\d{4}-\d{2}-\d{2}$/.test(t) && !isNaN(Date.parse(t + 'T00:00:00Z')) && new Date(t + 'T00:00:00Z').toISOString().slice(0, 10) === t;
+/** A day that has been: '' or what is wrong with it. The page's one date rule (ptDateErr) also refuses more than 60 days back, but only on the PCs where its
+ *  switch lineHold is on; the server cannot see that switch, so an older day is let through: elsewhere it is legitimate work. */
+const dayErr = (t: string, today: string) => (!isDay(t) ? `"${t}" is not a date.` : t > today ? `Date ${t.split('-').reverse().join('-')} is in the future — pick today or an earlier day.` : '');
 const TEXTS = ['sku', 'fabric', 'colour', 'remark', 'orderNo', 'forSku', 'article', 'issuedTo', 'reason', 'printerCode'];
 
 export function checkStoreBook(x: any): string {
@@ -80,8 +83,8 @@ function entryRow(e: StbEntry, today: string, master: (sku: string) => any): { r
   if (!KINDS.includes(kind)) return { err: 'Pick what this entry is.' };
   if (s(e.qty) === '' || !Number.isFinite(qty) || (kind !== 'ADJUST' && qty <= 0)) return { err: unit === 'pcs' ? 'How many pieces?' : 'How many metres?' };
   if (qty === 0) return { err: 'A correction of nothing is not a correction.' };
-  const date = s(e.date) || today;
-  if (!isDay(date)) return { err: `"${date}" is not a date.` };
+  const date = s(e.date) || today, dErr = dayErr(date, today);
+  if (dErr) return { err: dErr };
   const row: any = { kind, unit, qty, sku: '', fabric: '', colour: s(e.colour), date, remark: s(e.remark) };
   if (s(e.orderNo)) {
     if (kind !== 'OUT' || unit !== 'm') return { err: 'Only cloth going out is issued for an order.' };
@@ -117,7 +120,7 @@ export async function storeBook(email: string, x: StbInput, d: StbDeps): Promise
     const t = txKit(sql);
     await t.lock('store-book');
     const put = (id: string, v: any) => ({ k: 'put', p: REG + id, v, t: nowIso });
-    const masterOf = async (sku: string) => (sku ? valuesOf(await t.get('pt_masterDB', 'sku', sku)).find(r => uc(r.sku) === sku) || null : null);
+    const masterOf = (sku: string) => masterRow(t, sku);
 
     if (x.op === 'add') {
       const id = 'st_' + key, had = await t.get(REG + id);
@@ -162,7 +165,7 @@ export async function storeBook(email: string, x: StbInput, d: StbDeps): Promise
       if (qty > left + 1e-9) throw new Error(`Only ${nf(left)} ${u} of this receipt can still go back (the rest is returned already).`);
       const reason = s(x.reason), date = s(x.date) || today;
       if (!reason) throw new Error('Say why it goes back (rejected, wrong colour, damaged ...).');
-      if (!isDay(date)) throw new Error(`"${date}" is not a date.`);
+      const dErr = dayErr(date, today); if (dErr) throw new Error(dErr);
       /* what the goods are: named by the screen, and for cloth it must be what the store accepted under this receipt */
       const goods = unit === 'pcs' ? { sku: s(x.sku), fabric: '', colour: s(x.colour) } : { sku: '', fabric: s(x.fabric), colour: s(x.colour) };
       if (unit === 'pcs' ? !goods.sku : !goods.fabric) throw new Error(unit === 'pcs' ? 'Which SKU goes back?' : 'Which fabric goes back?');

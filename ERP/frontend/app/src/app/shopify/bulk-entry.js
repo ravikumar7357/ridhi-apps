@@ -671,11 +671,16 @@ async function spQuiltHand(orderNo, sku, on) {
   if (!spIsQuilt(line)) return 'Only a quilt goes to the quilt team.';
   const key = spKey(orderNo, sku);
   if (!spKeySafe(key)) return 'That order and SKU cannot be made into a database key.';
+  if (typeof srvOn === 'function' && SP_ASKING.has(key)) return SP_WAIT;
   const was = spOf(orderNo, sku) || {};
   if (on && was.quiltAt) return 'It is already with the quilt team.';
   if (!on && !was.quiltAt) return 'It was never handed to the quilt team.';
   const rec = Object.assign({}, was, { orderNo: obUC(orderNo), sku: obUC(sku),
     quiltAt: on ? new Date().toISOString() : '', quiltBy: on ? ME.email : '' });
+  if (typeof srvOn === 'function' && srvOn('shopify-production')) {
+    const no = await spAsk([key], { op: 'quilt', orderNo: rec.orderNo, sku: rec.sku, on: !!on }, () => ({ ['pt_shopProd/' + key]: rec }));
+    if (no) return no;
+  }
   try { await ptPut('pt_shopProd/' + key, rec); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   PTG.shopProd = PTG.shopProd || {};

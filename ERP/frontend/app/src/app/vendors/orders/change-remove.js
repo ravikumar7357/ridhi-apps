@@ -143,16 +143,22 @@ function voWhyNoCancel(l) {
  * request. Called only while the check is on for that name, right before the page's own write. The answer can take up to 5 seconds and the
  * screen is alive meanwhile, so it says what the page must do next: '' = write as always; else the words to show, and nothing is written:
  *   - another such save is still waiting: a second press would write twice, or from a copy that is about to change;
- *   - held() = the record the change was worked out from: another save or a Refresh replaced it meanwhile, and writing now would undo that. */
+ *   - held() = the record the change was worked out from: another save or a Refresh replaced it meanwhile, and writing now would undo that;
+ *   - the window it was pressed in was closed or another one opened: whoever closed it may mean "no", and a save that goes through closes
+ *     whatever window is open then (core/edit-dialog.js). */
 let VO_ASKING = false;
+const VO_SHUT = 'The window was closed while this was being saved, so nothing was written. Open it again and look before you save.';
+/** Call it before the wait; call what it gives after: '' = the same window is still open (or there was none), else the words to show. */
+const voWindow = () => { const cur = () => (typeof PTD === 'undefined' ? null : PTD), was = cur();
+  return () => { if (!was || cur() === was) return ''; if (typeof toast === 'function') toast(VO_SHUT); return VO_SHUT; }; };     // its own window is gone, so it is said at the bottom too
 const VO_WAIT = 'Another change to the vendor orders is still being saved. Try again in a few seconds.';
 const VO_MOVED = 'This was loaded again while it was being saved, so nothing was written. Please do it once more.';
 async function voAsk(name, body, updates, o, held) {
   if (VO_ASKING) return VO_WAIT;
-  const was = held ? held() : null;
+  const was = held ? held() : null, shut = voWindow();
   VO_ASKING = true;
   try { await srvTry(name, body, updates, o); } finally { VO_ASKING = false; }
-  return held && held() !== was ? VO_MOVED : '';
+  return held && held() !== was ? VO_MOVED : shut();
 }
 /** The question for one change of one order: `act` = { op, … } as the action vendor-order-edit takes it, `next` = the order as the page writes it. */
 const voAskOrder = (code, id, act, next) => voAsk('vendor-order-edit', () => Object.assign({ vendorCode: code, orderId: id }, act()), () => ({ ['pt_vendorOrders/' + code + '/' + id]: next }),

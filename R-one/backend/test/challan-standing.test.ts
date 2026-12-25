@@ -41,6 +41,12 @@ test('used for another order: the challan, the line\'s mark and the settlement t
   assert.equal(c.note, `From cloth standing with Block Company (${NO}, AMZ-1 · S1) — same print`);
   assert.deepEqual([rdy.challan, rdy.metres, rdy.vendor, s.how, s.toNo, s.toKey, s.toOrder, s.qty], [out.challan, 25, 'Block Company', 'order', out.challan, K2, 'AMZ-2', 25]);
 });
+test('pieces used for another order: their metres come with the request, never a silent 0', async () => {
+  const s = () => start({ print: { kind: 'sku' }, pcs: 40, metres: 20 }, { metres: 40, unit: 'pcs' }), { pcs: _, ...use } = USE, x = { ...use, qty: 20, print: { kind: 'sku' } };
+  const no = laneDb(s()); await assert.rejects(settleStanding('boss@x.com', x, deps(no)), /How many metres/); assert.equal(no.writes.length, 0);
+  const db = laneDb(s()), out = await settleStanding('boss@x.com', { ...x, metres: 10 }, deps(db)), l = db.get('pt_flowChallans/' + out.challan).lines[0];
+  assert.deepEqual([l.pcs, l.metres, settles(db)[0].qty, settles(db)[0].metres, db.get(`pt_flowDemand/${K2}/fabricReady`).metres], [20, 10, 20, 10, 10]);
+});
 test('all or nothing: the settlement cannot be written, so there is no challan either', async () => {
   const db = laneDb(start(), { breakSave: true }); await assert.rejects(settleStanding('boss@x.com', USE, deps(db)), /went away/);
   assert.deepEqual(Object.keys(db.get('pt_flowChallans')), [NO]);

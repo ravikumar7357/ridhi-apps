@@ -417,14 +417,18 @@ function flowVoRelease(keys, patch) {
 /**
  * Everything the Vendor Order side of a save needs: the writes, the question to ask before a printer is told, and
  * how to put VO.rows back if the answer is no or the write is refused.
+ * waited: set by a save that waits for the server check (Test page only). The list may have been read again in those seconds, and then a refused
+ * save takes only its own unsaved orders out: the older list would hide what a printer has delivered meanwhile. Without the check, as before.
  */
 async function flowVoPrepare(local, patch, planOf) {
   if (VO.rows == null && typeof ensureVo === 'function') { try { await ensureVo(); } catch (e) { /* placed fresh; a re-plan cannot find the old one */ } }
-  const before = VO.rows, vs = flowVoSync(local, flowPoNosIn(patch), patch, planOf);
+  const before = VO.rows, vs = flowVoSync(local, flowPoNosIn(patch), patch, planOf), mine = VO.rows;
+  const isNew = o => !!o && !!patch[`pt_vendorOrders/${o.vendorCode}/${o.id}`];   // placed by this save: the only ones written whole
   const live = vs.placed.filter(o => o.status !== 'Cancelled');
   const ask = vs.placed.length ? `This ${live.length ? 'places / changes' : 'cancels'} Vendor Order(s) the printer sees in the Vendor Portal now:\n`
     + vs.placed.map(o => `• ${o.orderNo} — ${o.vendorName} — ${o.status === 'Cancelled' ? 'cancelled' : voLines(o).length + ' line(s)'}`).join('\n') + '\n\nGo ahead?' : '';
-  return { said: vs.said, placed: vs.placed, ask, undo: () => { VO.rows = before; } };
+  return { said: vs.said, placed: vs.placed, ask, waited: false,
+    undo() { VO.rows = this.waited && VO.rows !== mine ? VO.rows && VO.rows.filter(o => !isNew(o)) : before; } };
 }
 /** The flow print orders a patch touches. */
 const flowPoNosIn = patch => [...new Set(Object.keys(patch).filter(k => k.startsWith('pt_flowPrintOrders/')).map(k => k.split('/')[1]))];
@@ -450,19 +454,19 @@ function flowPapersAsk(patch, placed, local) {
       if (hit && hit.channel) vo.channel = hit.channel;
     });
     const side = o.test ? {} : { vo }, n = patch['pt_flowPrintOrders/' + no];
-    if (!po[no]) { out.printNew.push(Object.assign({ orderNo: n.orderNo, printer: n.printer, items: n.items }, side)); return; }
+    if (!po[no]) { out.printNew.push(Object.assign({ reservedNo: no, orderNo: n.orderNo,printer: n.printer, items: n.items }, side)); return; }
     const pre = `pt_flowPrintOrders/${no}/items/`, ks = Object.keys(patch).filter(k => k.startsWith(pre));
     out.printEdit.push(Object.assign({ no, put: Object.fromEntries(ks.filter(k => patch[k]).map(k => [k.slice(pre.length), patch[k]])), remove: ks.filter(k => !patch[k]).map(k => k.slice(pre.length)) }, side));
   });
   return out;
 }
-/** How the two are laid beside each other (srvTry's options). A new print order or Vendor Order gets another number and id on the server, so it is
- *  compared by what is on it; a new print order's number also stands in the notes of its Vendor Order. A print order already there the server
- *  writes whole, the page field by field. */
+/** How the two are laid beside each other (srvTry's options). A new Vendor Order gets another number and id on the server, so it is compared by what
+ *  is on it, and so is a new print order, which holds them (its own number is the page's: reservedNo). A print order already there the server writes
+ *  whole, the page field by field. */
 function flowPapersBeside(patch) {
   const po = FLOW.po || {}, nos = flowPoNosIn(patch), old = nos.filter(no => po[no]), placed = Object.keys(patch).some(k => /^pt_vendorOrders\/[^/]+\/[^/]+$/.test(k));
   return { ids: new RegExp(`(?<=^(?:pt_flowPrintOrders|pt_vendorOrders/[^/]+)/)${old.length ? `(?!(?:${old.join('|')})$)` : ''}[^/]+$`),
-    ignore: ['/no', 'staffUpdatedAt'].concat(placed ? ['/id', '/orderNo'] : [], old.length < nos.length ? ['/vo', 'notes', 'flowPrintOrder'] : []),
+    ignore: ['staffUpdatedAt'].concat(placed ? ['/id', '/orderNo'] : [], old.length < nos.length ? ['/vo'] : []),
     before: p => {
       const [node, no, ...k] = p.split('/'); if (node !== 'pt_flowPrintOrders') return undefined;
       if (!po[no]) return null;

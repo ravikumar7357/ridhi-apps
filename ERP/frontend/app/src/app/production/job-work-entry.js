@@ -726,11 +726,12 @@ function bdStockLines(entry) {
 }
 /** '' = go on and save, else the sentence to show. */
 async function bdTry(entry) {
-  const q = BD_ASK.get(entry), t = /^(\d{2})\/(\d{2})\/(\d{4}), (\d{2}:\d{2})/.exec(entry.issueDate) || [];
+  const q = BD_ASK.get(entry), t = /^(\d{2})\/(\d{2})\/(\d{4}), (\d{2}:\d{2})/.exec(entry.issueDate) || [], shut = jwWindow('bwMsg', 'odMsg');   // the Order Console issues from a window
   BD_ASK.delete(entry);
   await srvTry(q.name, () => Object.assign({ id: entry.id, empType: entry.empType, empName: entry.empName, sku: entry.sku, orderNo: entry.orderNo, pieces: entry.issuePieces, date: `${t[3]}-${t[2]}-${t[1]}`, time: t[4],
     remarks: entry.remarks, zipsIssued: entry.zipsIssued, ruffleMetres: entry.ruffleMetres, ruffleFabricUsed: entry.ruffleFabricUsed }, q.body),
     () => { const rec = entry.custOrder ? bdCustomRec(entry) : null; return Object.assign({ ['pt_baseData/' + entry.id]: entry }, bdStockLines(entry), rec ? { ['pt_customSkus/' + entry.sku]: rec } : {}); }, { ignore: ['addedAt'] });
+  const gone = shut(); if (gone) return gone;
   const full = entry.orderNo ? bdGuard(entry.orderNo, entry.sku, entry.issuePieces, undefined, !!entry.extraReason) : '';
   return full ? 'Not saved — ' + full : '';
 }
@@ -868,7 +869,7 @@ This would be a SECOND, identical issue — and a second payment. OK saves it an
     custom ? { custOrder, articleType: at, subtype: sub, color: col, size: sz, bigOk: true, sku: $('bwSku').dataset.typed ? entry.sku : undefined } : {}) });
   try {
     const why = await bdWrite(entry);
-    if (why) { waPreClose(waWin); bdFormMsg(why, true); $('bwSave').disabled = false; return; }
+    if (why) { if (why !== BD_WAIT) waPreClose(waWin); bdFormMsg(why, true); $('bwSave').disabled = false; return; }
     frmRemember('jobWorkIssue', $('bwBox'));
     const waNote = await waAfterIssue(waWin, entry);
     // A zip SKU spends zippers. Posting it here keeps the accessory ledger honest without a second step.

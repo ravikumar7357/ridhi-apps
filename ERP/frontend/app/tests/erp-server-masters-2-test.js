@@ -171,7 +171,10 @@ const ORDERS = [['a B2B order, saved', order('B2B', B2B)], ['a B2B order, placed
     { const g = gate(), S = page({ on: true, db, server: g.server, wait: 5000 }), a = doIt(S, act); await tick(10); const d = S.dlg, b = await doIt(S, () => d.onSave(d.fields ? form(S, {}) : undefined)); g.open(); const r = await a;
       ok('pressed again meanwhile: told to wait, saved once, nothing stays held', /still being saved/.test(String(b)) && same(r, off.ret) && same(S.writes(), off.writes()) && S.ev('MST_ASKING') === false, JSON.stringify([r, b, S.writes().length])); }
     { const g = gate(), S = page({ on: true, db, server: g.server, wait: 5000 }), a = doIt(S, act); await tick(10); S.g.PTG.masters = copy(S.g.PTG.masters); g.open(); const r = await a;
-      ok('the lists were loaded again meanwhile: nothing is written, and it says so', !S.writes().length && /loaded again/.test(String(r)), JSON.stringify([r, S.writes().length])); }
+      ok('the lists were loaded again meanwhile: nothing is written, and it says so', !S.writes().length && /loaded again/.test(String(r)), JSON.stringify([r, S.writes().length]));
+      const d = S.dlg, b = await doIt(S, () => d.onSave(d.fields ? form(S, {}) : undefined));
+      ok('...pressed once more in that window: its old plan is still not written', !S.writes().length && /Close it, open it again/.test(String(b)), JSON.stringify([b, S.writes().length]));
+      const c = await doIt(S, act); ok('...opened again: it is saved', same(c, off.ret) && same(S.writes(), off.writes()), JSON.stringify([c, S.writes().length])); }
     { const g = gate(), S = page({ on: true, db, server: g.server, wait: 5000 }), a = doIt(S, act); await tick(10); S.g.PTD = null; g.open(); const r = await a;
       ok('the window was closed meanwhile: nothing is written, and the screen says so', !S.writes().length && /was closed/.test(String(r)) && /was closed/.test(S.box('ptmMsg').textContent), JSON.stringify([r, S.said()])); }
     { const f = () => true, a = await run({ db, failWrite: f }, act), b = await run({ on: true, db, failWrite: f }, act);

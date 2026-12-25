@@ -28,6 +28,7 @@
 
 import type { Sql } from '../../lib/pg.ts';
 import { requestKey } from './tx-kit.ts';
+import { accCode } from './accessories.ts';
 import { ptNow, ptStampFrom, planJwc, jwcNeeds, rejWhyOf, rejLogFor, REJ_REASONS, PT_NO_EDIT, ptNum, obUC, whereErr, entryAt, dayMoved, type SkuMaster } from './job-work-correction.ts';
 
 export const NO_SCREEN = 'This screen is not open to your account.';
@@ -71,6 +72,11 @@ export function rw(sql: Sql) {
     lock: async (key: string) => { await sql.query('select pg_advisory_xact_lock(hashtext($1))', [key]); },
   };
 }
+/** A zip SKU's zippers: the shelf is read, checked and spent under the lock every accessory movement takes (accessories.ts), or two issues at
+ *  once would both see the same zippers. Taken last, after the issue's own lock. */
+export const lockZips = async (t: ReturnType<typeof rw>, m: any) => { if (m?.isZip === true && String(m.chainLength ?? '').trim()) await t.lock('acc-item:' + accCode(m.chainLength)); };
+/** The same person, whatever spaces the employee list has around the name. */
+export const sameName = (a: unknown, b: unknown) => String(a ?? '').trim() === String(b ?? '').trim();
 const KEEP_LOCK = (o: string, s: string) => 'jw-line:' + obUC(o) + '|' + obUC(s);
 
 /* ===================== THE DAY, THE TIME AND THE ID A FORM SENDS ===================== */
@@ -341,12 +347,12 @@ export async function issueJobWork(email: string, x: IssueInput, d: JwDeps): Pro
       : { articleType: m.articleType || '', articleSubtype: m.subtype || '', color: m.color || '', size: m.size || '' };
     // THE SAME ISSUE, AGAIN, INSIDE TWO MINUTES: a second one can be real, so it is asked about (again:true), not refused outright
     if (!x.again) {
-      const twin = (await t.list('pt_baseData')).find((r: any) => r && r.empName === emp[1] && obUC(r.sku) === sku && String(r.orderNo || '') === orderNo
+      const twin = (await t.list('pt_baseData')).find((r: any) => r && sameName(r.empName, emp[1]) && obUC(r.sku) === sku && String(r.orderNo || '') === orderNo
         && ptNum(r.issuePieces) === pcs && nowMs - (Date.parse(r.addedAt || '') || 0) < 120_000);
       if (twin) throw new Error(`${nf(pcs)} piece(s) of ${sku} were issued to ${emp[1]} against ${orderNo} a moment ago. This would be a SECOND, identical issue — and a second payment. Send it again with "again" if it is real.`);
     }
     const entry: any = {
-      id, empType: type, empName: String(emp[1]).trim(), sku, ...item,
+      id, empType: type, empName: String(emp[1]), sku, ...item,   // the name exactly as the list spells it, as the page writes it
       orderNo, issuePieces: pcs, issueDate: stampOf(day, x.time, nowMs),
       receivedPieces: 0, rejectionPieces: 0, receivingDate: '', pendingPieces: pcs,
       remarks: [extra ? 'Extra: ' + extra : '', String(x.remarks || '').trim()].filter(Boolean).join(' · '),
@@ -362,6 +368,7 @@ export async function issueJobWork(email: string, x: IssueInput, d: JwDeps): Pro
     let note = '';
     if (needsStock) {
       if (!d.materials) throw new Error('The zipper and ruffle stock cannot be checked on this server yet, so this item cannot be issued here — nothing was saved.');
+      await lockZips(t, m);
       const mat = await d.materials(sql, entry, m);
       if (mat.error) throw new Error(mat.error);
       writes.push(...mat.writes);

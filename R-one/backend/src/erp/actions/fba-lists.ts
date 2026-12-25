@@ -21,13 +21,20 @@
  * when a browser holds one, but this action takes none: the lock is the claim. */
 
 import type { Sql } from '../../lib/pg.ts';
-import { txKit, requestKey, valuesOf } from './tx-kit.ts';
+import { txKit, requestKey, valuesOf, CHANGED } from './tx-kit.ts';
+import type { Tx } from './tx-kit.ts';
+import { lockSkus } from './fg-change.ts';
 import type { FbaChecks } from '../fba-list-page.ts';
 
 export const FBA_NO_RIGHT = 'Only the FBA team (the FBA Dispatch tab) can do this to an FBA list.';
 export const FBL_PATH = 'pt_fgiSettings/_fbaLists';
 export const FBL_DONE_PATH = 'pt_fgiSettings/_fbaListsDone';
-const SHOP_RELEASES = 'pt_fgiSettings/_shopHold/releases';
+export const SHOP_RELEASES = 'pt_fgiSettings/_shopHold/releases';
+/** The releases are written back as one whole record, so only while they are still what was read BEFORE they were worked on (`seen`): a release
+ *  made meanwhile (fg-release and the page do not take our lock) must not disappear. Call it before the other changes are saved. */
+export async function saveReleases(t: Tx, seen: unknown, next: unknown) {
+  if (await t.cas(SHOP_RELEASES, seen, next) === CHANGED) throw new Error('The released pieces were changed by somebody else just now. Nothing was saved. Try again.');
+}
 const ACCOUNTS: Record<string, string> = { 'Ridhi FBA': 'SP', 'CPC FBA': 'CPC' };
 const LANES = ['air', 'sea', 'awd'];
 export const CLAIM_MS = 5 * 60 * 1000;
@@ -112,7 +119,8 @@ export async function fbaList(email: string, x: FbaInput, d: FbaDeps): Promise<a
           ? { ok: true, op: 'make', id, repeat: true, list: earlier }
           : (() => { throw new Error('This form has already saved a different list — close it and make a new one.'); })();
       }
-      const fresh: any[] = [];
+      await lockSkus(t, x.lines.map(l => l.sku));   // the store's own lock per SKU, always after 'fba-lists': no issue moves the stock between the check and the save
+      const seen = await t.get(SHOP_RELEASES), fresh: any[] = [];
       for (const sku of new Set(x.lines.map(l => uc(l.sku)))) fresh.push(...valuesOf(await t.get('pt_fgiLedger', 'sku', sku)).filter(r => uc(r.sku) === sku));
       const store = ACCOUNTS[x.account];
       const checked = await d.makeCheck(sql, fresh, { store, lane: x.lane, lines: x.lines, mayRepeat: p!.admin === true || p!.fbaRepeatApprove === true, email, nowIso });
@@ -120,7 +128,8 @@ export async function fbaList(email: string, x: FbaInput, d: FbaDeps): Promise<a
       const rec: any = { account: x.account, store, lane: x.lane, status: 'open', by: email, at: nowIso, lines: checked.lines };
       if (s(x.orderNo)) rec.orderNo = uc(x.orderNo);   // made for one sales order: Ship deals its pieces to that order first
       if (checked.plan) rec.released = checked.plan.used;
-      await t.save([put(`${FBL_PATH}/${id}`, rec), ...(checked.plan ? [put(SHOP_RELEASES, checked.plan.next)] : [])], 'server · FBA list made');
+      if (checked.plan) await saveReleases(t, seen, checked.plan.next);
+      await t.save([put(`${FBL_PATH}/${id}`, rec)], 'server · FBA list made');
       return { ok: true, op: 'make', id, repeat: false, list: rec };
     }
 
@@ -157,10 +166,9 @@ export async function fbaList(email: string, x: FbaInput, d: FbaDeps): Promise<a
       const changes: object[] = [put(`${FBL_PATH}/${id}`, null), put(`${FBL_DONE_PATH}/${id}`, gone)];
       const used = open.released || {};
       if (Object.keys(used).length) {
-        const rel: any = (await t.get(SHOP_RELEASES)) || {};
-        const next = { ...rel };
+        const seen: any = await t.get(SHOP_RELEASES), next = { ...(seen || {}) };
         for (const [rid, pcs] of Object.entries<number>(used)) if (next[rid]) next[rid] = { ...next[rid], left: num(next[rid].left) + pcs, uses: (next[rid].uses || []).concat({ pcs: -pcs, by: email, at: nowIso }) };
-        changes.push(put(SHOP_RELEASES, next));
+        await saveReleases(t, seen, next);
       }
       await t.save(changes, 'server · FBA list cancelled');
       return { ok: true, op: 'cancel', id, repeat: false };
@@ -192,7 +200,8 @@ export async function fbaList(email: string, x: FbaInput, d: FbaDeps): Promise<a
         if ([...keys].some(k => (boxed[k] || 0) !== (qty[k] || 0))) throw new Error('The packing changed since this box was opened — close it and press Ship again.');
       }
       if (!Object.values(qty).some(n => n > 0)) throw new Error('Nothing to ship — pack this FBA list first.');
-      const fresh: any[] = [];
+      await lockSkus(t, Object.values<any>(open.lines).map(l => l.sku));   // as MAKE does: the pieces counted here are still there when they leave
+      const seen = await t.get(SHOP_RELEASES), fresh: any[] = [];
       for (const l of Object.values<any>(open.lines)) fresh.push(...valuesOf(await t.get('pt_fgiLedger', 'sku', uc(l.sku))).filter(r => uc(r.sku) === uc(l.sku)));
       const checked = await d.shipCheck(sql, fresh, { id, list: open, qty, mayRepeat: p!.admin === true || p!.fbaRepeatApprove === true, email, nowIso });
       if (checked.err) throw new Error(checked.err);
@@ -213,7 +222,7 @@ export async function fbaList(email: string, x: FbaInput, d: FbaDeps): Promise<a
       delete rec.claimBy; delete rec.claimAt;
       if (!Object.keys(rec.released || {}).length) delete rec.released;
       const changes: object[] = [put(`${FBL_PATH}/${id}`, null), put(`${FBL_DONE_PATH}/${id}`, rec), ...rows.map(r => put('pt_fgiLedger/' + r._id, r))];
-      if (checked.releasesNext) changes.push(put(SHOP_RELEASES, checked.releasesNext));
+      if (checked.releasesNext) await saveReleases(t, seen, checked.releasesNext);
       await t.save(changes, 'server · FBA list shipped');
       return { ok: true, op: 'ship', id, repeat: false, rows: rows.length, list: rec };
     }

@@ -22,6 +22,56 @@ const deps = (db: any, perms: any = { mdbEdit: true }) => ({ tx: db.tx, perms: a
 const X = (op: string, o: any = {}) => ({ requestId: 'req-12345678', op: op as any, ...o });
 const TREC_IN = (o: any = {}) => ({ articleType: 'Tablecloth', subtype: 'Square', size: '60x60', ...o });
 
+/** Somebody else's save is committed while this one waits for its locks (the `nth` lock statement). */
+const meanwhile = (db: any, nth: number, act: (store: any) => void) => { let n = 0; return { ...db, tx: (work: any, e: string) => db.tx((sql: any) => work({ query: async (t: string, p: any[]) => {
+  if (t.includes('advisory') && ++n === nth) act(db.store); return sql.query(t, p); } }), e) }; };
+
+test('a repeat after somebody else changed the recipe writes nothing: upload, save and seed', async () => {
+  const db = fakeTxDb(START()), CUSH = { articleType: 'Cushion', subtype: 'Sq', size: '16x16' }, KEY = 'pt_masters/recipe/cushion|sq|16x16';
+  const up = X('upload', { requestId: 'req-upload-1', entries: [{ ...CUSH, row: 2, vals: { fabric: 'Poplin' } }, { ...TREC_IN(), row: 3, vals: { fabric: 'Poplin' } }] });
+  await recipes('m@x.com', up, deps(db));
+  const one = X('save', { requestId: 'req-save-001', rec: { ...CUSH, fabric: 'Sheeting 82' } }), two = X('save', { requestId: 'req-save-002', rec: { ...CUSH, consumption: '3' } });
+  await recipes('n@x.com', one, deps(db));
+  assert.equal(db.store[KEY].fabric, 'Sheeting 82');
+  let w = db.writes();
+  assert.equal((await recipes('m@x.com', up, deps(db))).repeat, true); assert.equal(db.writes(), w); assert.equal(db.store[KEY].fabric, 'Sheeting 82');
+  await recipes('m@x.com', two, deps(db)); w = db.writes();
+  assert.equal((await recipes('n@x.com', one, deps(db))).repeat, true); assert.equal(db.writes(), w); assert.equal(db.store[KEY].consumption, '3');
+  for (let i = 0; i < 20; i++) await recipes('m@x.com', X('save', { requestId: 'req-many-' + i, rec: { ...CUSH, consumption: '3' } }), deps(db));
+  assert.equal(db.store[KEY].reqKey.split(',').length, 10);                  // the last ten, it does not grow for ever
+  const sd = fakeTxDb(START()), seed = X('seed', { requestId: 'req-seed-001' });
+  await recipes('m@x.com', seed, deps(sd)); delete sd.store[KEY].consumption; w = sd.writes();      // somebody emptied it on purpose
+  assert.equal((await recipes('m@x.com', seed, deps(sd))).repeat, true); assert.equal(sd.writes(), w);
+});
+
+test('a value typed on the SKU while this waited is kept; a SKU that went meanwhile is not written', async () => {
+  const rec = TREC_IN({ fabric: 'Poplin', isZip: 'no', cuttingRequired: 'yes' });
+  const db = fakeTxDb(START());
+  const r = await recipes('m@x.com', X('save', { rec }), deps(meanwhile(db, 2, st => { st['pt_masterDB/mdb_1'].fabric = 'Typed Cloth'; })));
+  assert.equal(db.store['pt_masterDB/mdb_1/fabric'], undefined); assert.equal(db.store['pt_masterDB/mdb_1'].fabric, 'Typed Cloth'); assert.equal(r.filled.fields, 0);
+  const gone = fakeTxDb(START());
+  await recipes('m@x.com', X('save', { rec }), deps(meanwhile(gone, 2, st => { delete st['pt_masterDB/mdb_1']; })));
+  assert.ok(!Object.keys(gone.store).some(k => k.startsWith('pt_masterDB/mdb_1')));
+  const ap = fakeTxDb(START());
+  await recipes('m@x.com', X('apply', { blanksOnly: true }), deps(meanwhile(ap, 2, st => { st['pt_masterDB/mdb_1'].fabric = 'Typed Cloth'; })));
+  assert.equal(ap.store['pt_masterDB/mdb_1/fabric'], undefined); assert.equal(ap.store['pt_masterDB/mdb_1/consumption'], 2.8);
+  // many SKUs are read again in one go, not one by one
+  const many = fakeTxDb({ ...START(), ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => ['pt_masterDB/n' + i, { sku: 'N-' + i, articleType: 'Tablecloth', subtype: 'Square', size: '60x60', fabric: '' }])) });
+  await recipes('m@x.com', X('apply', { blanksOnly: true }), deps(meanwhile(many, 2, st => { st['pt_masterDB/n7'].fabric = 'Typed Cloth'; })));
+  assert.equal(many.store['pt_masterDB/n7/fabric'], undefined); assert.equal(many.store['pt_masterDB/n8/fabric'], 'Sheeting 82');
+});
+
+test('two fabrics that differ only in their spaces: the form keeps the one picked, a sheet takes the first of the sorted list, as the page', async () => {
+  const db = fakeTxDb({ ...START(), 'pt_masters/fabricType/f4': { desc: 'RFD 40x40 62' }, 'pt_masters/fabricType/f5': { desc: 'RFD 40 X 40 62' } });
+  await recipes('m@x.com', X('save', { rec: TREC_IN({ fabric: 'RFD 40 X 40 62' }) }), deps(db));
+  assert.equal(db.store[TREC].fabric, 'RFD 40 X 40 62');
+  await recipes('m@x.com', X('save', { requestId: 'req-22222222', rec: TREC_IN({ fabric: 'RFD 40x40 62' }) }), deps(db));
+  assert.equal(db.store[TREC].fabric, 'RFD 40x40 62');
+  await recipes('m@x.com', X('upload', { requestId: 'req-33333333', entries: [{ articleType: 'Cushion', subtype: 'Sq', size: '16x16', row: 2, vals: { fabric: 'RFD 40x40 62' } }] }), deps(db));
+  const first = ['RFD 40x40 62', 'RFD 40 X 40 62'].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))[0];
+  assert.equal(db.store['pt_masters/recipe/cushion|sq|16x16'].fabric, first);
+});
+
 test('input words and rights', async () => {
   assert.match(checkRecipes({ requestId: 'short', op: 'save' }), /no id/);
   assert.match(checkRecipes(X('zap')), /save a recipe, seed/);

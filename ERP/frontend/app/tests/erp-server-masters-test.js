@@ -143,7 +143,7 @@ function page(o) {
     ptGet: async p => { events.push({ w: 'get', p }); return copy(at(db, p)); },
     ptPut: async (p, v) => { write('put', p, v); put(db, p, v); }, ptPatch: async m => { write('patch', '', m); Object.keys(m).forEach(p => put(db, p, m[p])); }, ptDelete: async p => { write('delete', p, null); put(db, p, null); },
     ptCas: async (p, expect, next) => { if (canon(copy(at(db, p))) !== canon(expect)) return 'changed'; write('cas', p, next); put(db, p, next); return ''; },
-    ptOpenDialog: c => { S.dlg = c; },
+    PTD: null, ptOpenDialog: c => { S.dlg = c; }, toast() {},          // PTD, the window that is open: set by the tests that close one
   };
   const G = new Proxy({}, { has: (t, k) => typeof k === 'string' && (k in real || (!(k in globalThis) && !(o.harness && /^(srv|SRV)/.test(k)))), get: (t, k) => (typeof k !== 'string' ? undefined : k in real ? real[k] : () => ''), set: (t, k, v) => { real[k] = v; return true; } });
   S.ev = new Function('G', 'with (G) {\n' + (o.harness ? '' : SERVER_JS) + '\n' + CODE + '\n;return s => eval(s);\n}')(G);
@@ -234,6 +234,21 @@ const gate = () => { let open; const wait = new Promise(r => { open = r; }); ret
       ok('the lists were loaded again meanwhile: nothing is written, and it says so', !S.writes().length && /loaded again/.test(String(r) + S.said().join(' ')), JSON.stringify([r, S.said(), S.writes().length])); }
   }
 
+  console.log('== the fabric master, while the server is asked ==');
+  for (const [what, name, act] of SAVES.filter(x => /^a new (fabric|vendor)$/.test(x[0]))) for (const next of [null, { title: 'another window' }]) {
+    const g = gate(), S = page({ on: true, server: g.server, wait: 5000 }); S.g.PTD = { title: 'its own' }; const a = doIt(S, act); await tick(10); S.g.PTD = next; g.open(); const r = await a;
+    ok(`${what}: its window was closed meanwhile${next ? ' and another one opened' : ''}: nothing is written`, !S.writes().length && /window was closed/.test(String(r)) && S.ev('MST_ASKING') === false, JSON.stringify([r, S.writes().length])); }
+  for (const [what, name, act] of SAVES.filter(x => /^a new (fabric|vendor)$/.test(x[0]))) {
+    const S = await run({ on: true, server: (n, b, d) => { const w = copy(d); w.pt_masters.greigeRfd.g07 = { rfd: 'x', greige: 'x', order: 1 }; w.pt_masters.vendorBook.v07 = { name: 'x', type: 'run', order: 1 }; return trial(n, b, w); } }, act), said = about(S, name);
+    ok(`${what}: the server would give another key: that alone is no difference`, S.ret === '' && !/g0\d|v0\d/.test(JSON.stringify((said.first || []).filter(t => !/\/order/.test(t)))), JSON.stringify(said)); }
+  for (const on of [false, true]) {
+    const cell = (k, v) => { const on2 = {}, inp = { value: v, focus() {}, select() {}, setAttribute() {}, addEventListener: (e, f) => { on2[e] = f; } }, td = { innerHTML: '', open: false, dataset: { fmed: 'greigeRfd|g01|' + k }, classList: { contains: () => td.open, add: () => { td.open = true; }, remove: () => { td.open = false; } }, querySelector: q => (q === 'input' ? inp : { textContent: '' }) }; return { td, inp, blur: () => on2.blur() }; };
+    const g = gate(), S = page({ on, server: g.server, wait: 5000 }), A = cell('gr', '41.5'), B = cell('rr', ''); let drawn = 0;
+    S.box('fmRoot').querySelectorAll = () => [A, B].filter(c => c.td.open).map(c => c.inp); S.ev('fmRender = () => { DRAWN(); }'.replace('DRAWN()', 'window.drawn()')); S.g.window.drawn = () => { drawn++; };
+    S.ev('fmEditStart')(A.td); const a = A.blur(); S.ev('fmEditStart')(B.td); g.open(); await a;
+    if (on) { ok('a second cell opened meanwhile: it stays open, the first is saved and closed', drawn === 0 && B.td.open && !A.td.open && A.td.innerHTML === '41.5' && S.writes().length === 1, JSON.stringify([drawn, A.td.innerHTML, S.writes().length])); B.inp.value = ''; await B.blur(); ok('…and the page is drawn again when that one is done', drawn === 1, String(drawn)); }
+    else ok('with the check off the page is drawn again at once, as before', drawn === 1 && S.writes().length === 1, String(drawn)); }
+
   console.log('== the import file, while the server is asked ==');
   { const g = gate(), S = page({ on: true, server: g.server, wait: 5000 }), a = pressImport(S); await tick(10);
     ok('the button is shut', S.box('ptmImpGo').disabled === true);
@@ -242,6 +257,9 @@ const gate = () => { let open; const wait = new Promise(r => { open = r; }); ret
   { const g = gate(), S = page({ on: true, server: g.server, wait: 5000 }), a = pressImport(S); await tick(10);
     await S.box('ptmFile').onchange(csv('b.csv', [['SKU', 'Article', 'Subtype', 'Colour', 'Size'], ['RTC632-60120', 'Tablecloth', 'Plain Tablecloth', 'Red', '60x120']])); g.open(); await a;
     ok('another file meanwhile: the first is not written', !S.writes().length); await S.box('ptmImpGo').onclick(); ok('…and the second can be', S.writes().length === 1 && about(S, 'master-import').kind === 'same', JSON.stringify(about(S, 'master-import'))); }
+  { const g = gate(), S = page({ on: true, server: g.server, wait: 5000 }), a = pressImport(S); await tick(10); S.g.PTG.mdb = S.g.PTG.mdb.slice(); g.open(); await a;
+    await S.box('ptmImpGo').onclick(); ok('the lists were loaded again meanwhile: a second press does not write the old plan, the file is chosen again', !S.writes().length && /Choose the file again/.test(S.box('ptmImpMsg').textContent), S.box('ptmImpMsg').textContent);
+    await pressImport(S); ok('…and then it is saved', S.writes().length > 0); }
 
   console.log('== nothing to compare: not asked ==');
   for (const [what, act, saves] of [['the same ruffle rule again (the page writes it, the server would not)', S => S.ev('ruffleRuleSave')('Ruffle Quilt', '60x90', 'Voil 92', '0.5'), 1], ['the same width again', list('fabricType', S => S.ev('fabWidthSave')('r0', '92')), 1],

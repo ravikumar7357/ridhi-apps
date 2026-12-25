@@ -227,6 +227,13 @@ function fmEditStart(td) {
       const er = await fmSave(list, id, k, inp.value);
       if (er) { done = false; inp.setAttribute('aria-invalid', 'true'); td.querySelector('.fm-cerr').textContent = er; inp.focus(); return; }
     }
+    /* While the server is asked (Test page only, up to 5 s) another cell can be opened: a full redraw would wipe what is being typed in it, so
+     * only this cell is closed, and the last open one redraws the page. */
+    if (typeof srvOn === 'function' && srvOn('fabric-master') && [...$('fmRoot').querySelectorAll('.fm-cin')].some(x => x !== inp)) {
+      const v = ((((PTG.masters || {})[list]) || {})[id] || {})[k];
+      td.classList.remove('on'); td.innerHTML = v === '' || v == null ? '<span class="fm-add">add</span>' : esc(v);
+      return;
+    }
     fmRender();
   };
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false); });
@@ -234,6 +241,17 @@ function fmEditStart(td) {
 }
 
 /* ---- adding: a fabric or a vendor, in the app's own dialog ---- */
+/** The server's try of a new row (mstAsk, masters.js), called only while the check is on. '' = write as always, else the words to show. The key is
+ *  each side's own. A window closed or replaced during the wait: nothing is written, and the save must not close the one that is open now. */
+async function fmAskNew(list, id, rec, op, values) {
+  const cur = () => (typeof PTD === 'undefined' ? null : PTD), win = cur();
+  const stop = await mstAsk('fabric-master', () => ({ op, values }), () => ({ [`pt_masters/${list}/${id}`]: rec }),
+    { ids: mstNewIds('pt_masters/' + list, Object.keys((PTG.masters || {})[list] || {})), ignore: ['addedAt', 'addedBy', 'req'] });
+  if (stop || !win || cur() === win) return stop;
+  const shut = 'The window was closed while this was being saved, so nothing was written. Open it again and look before you save.';
+  if (typeof toast === 'function') toast(shut);            // its own window is gone, so it is said at the bottom too
+  return shut;
+}
 function fmNextId(list, p) { const n = Object.keys(((PTG.masters || {})[list]) || {}).map(k => +(String(k).match(new RegExp('^' + p + '(\\d+)$')) || [])[1] || 0);
   return p + String(Math.max(0, ...n) + 1).padStart(2, '0'); }
 function fmAddFabric() {
@@ -258,7 +276,7 @@ function fmAddFabric() {
       /* written only where no fabric is yet (28 Nov): two people adding at once no longer overwrite each other's g<NN> */
       let id = fmNextId('greigeRfd', 'g');
       if (typeof srvOn === 'function' && srvOn('fabric-master')) {
-        const stop = await mstAsk('fabric-master', () => ({ op: 'addFabric', values: v }), () => ({ [`pt_masters/greigeRfd/${id}`]: rec }), { ignore: ['addedAt', 'addedBy', 'req'] });
+        const stop = await fmAskNew('greigeRfd', id, rec, 'addFabric', v);
         if (stop) return stop;
       }
       try {
@@ -296,7 +314,7 @@ function fmAddVendor() {
       Object.assign(rec, { order: have.length + 1, note: '', addedBy: ME.email || '', addedAt: new Date().toISOString() });
       const id = fmNextId('vendorBook', 'v');
       if (typeof srvOn === 'function' && srvOn('fabric-master')) {
-        const stop = await mstAsk('fabric-master', () => ({ op: 'addVendor', values: v }), () => ({ [`pt_masters/vendorBook/${id}`]: rec }), { ignore: ['addedAt', 'addedBy', 'req'] });
+        const stop = await fmAskNew('vendorBook', id, rec, 'addVendor', v);
         if (stop) return stop;
       }
       try { await ptPatch({ [`pt_masters/vendorBook/${id}`]: rec }); } catch (e) { return 'Not saved: ' + (e.message || e); }

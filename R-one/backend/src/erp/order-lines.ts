@@ -4,7 +4,8 @@
  * one page of rows. Read only.
  *
  * Fresh enough: the lines are worked out again when the data is older than `maxAgeMs` (default 30 s). Two requests at the
- * same moment share one refresh. A refresh that fails keeps answering the last good lines and says how old they are. */
+ * same moment share one refresh. A refresh that fails keeps answering the last good lines and says how old they are, as long as
+ * they are still here: another screen's read lets them go (lib/read-lane.ts), and then a failed refresh is a plain "not ready". */
 
 import { loadPage, type PageApp } from './page-code.ts';
 import { SOURCES, CONSOLE_SOURCES, mergeBase } from './order-alerts.ts';
@@ -44,7 +45,7 @@ export function sortLines(rows: any[], sort: 'new' | 'old'): any[] {
 }
 
 export interface LinesDeps {
-  cache: Pick<RegistersCache, 'refresh' | 'data' | 'complete'>;
+  cache: Pick<RegistersCache, 'refresh' | 'data' | 'complete'> & { readFrom?: number };
   page: () => { path: string; sha?: string };
   storage?: Record<string, string>;
   maxAgeMs?: number;
@@ -56,6 +57,7 @@ export class OrderLinesService {
   private app: { app: PageApp; sha: string } | null = null;
   private lines: any[] | null = null;
   private at = 0;
+  private readFrom = 0;             // when the lists these lines come from began to be read (0 = cannot be said)
   private release = '';
   private running: Promise<void> | null = null;
   lastError = '';
@@ -71,6 +73,7 @@ export class OrderLinesService {
   private async refresh(): Promise<void> {
     const failed = await this.d.cache.refresh();
     if (failed.length || !this.d.cache.complete) throw new Error(`registers not read: ${failed.join(', ') || 'first read incomplete'}`);
+    const readFrom = this.d.cache.readFrom || 0;
     const p = this.pageNow();
     const data: Record<string, unknown> = { ...this.d.cache.data };
     data.pt_baseData = mergeBase(data.pt_baseData, data.pt_baseDone);
@@ -79,11 +82,11 @@ export class OrderLinesService {
     for (const s of CONSOLE_SOURCES) if (s.path in data) s.put(p.app, data[s.path] ?? null);
     const lines = p.app.call<any[]>('ordLines');
     if (!Array.isArray(lines)) throw new Error('the page code gave no order lines');
-    this.lines = lines; this.at = (this.d.now || Date.now)(); this.release = p.sha;
+    this.lines = lines; this.at = (this.d.now || Date.now)(); this.readFrom = readFrom; this.release = p.sha;
   }
 
   /** The lines, worked out again when older than maxAgeMs. Throws only when there are no good lines at all. */
-  async current(): Promise<{ lines: any[]; at: number; release: string; stale: string }> {
+  async current(): Promise<{ lines: any[]; at: number; readFrom: number; release: string; stale: string }> {
     const now = (this.d.now || Date.now)(), max = this.d.maxAgeMs ?? 30_000;
     if (!this.lines || now - this.at > max) {
       if (!this.running) this.running = this.refresh().then(() => { this.lastError = ''; }, e => { this.lastError = String(e?.message || e).slice(0, 200); })
@@ -91,7 +94,7 @@ export class OrderLinesService {
       await this.running;
     }
     if (!this.lines) throw new Error('Order lines are not ready yet: ' + (this.lastError || 'still reading'));
-    return { lines: this.lines, at: this.at, release: this.release, stale: this.lastError };
+    return { lines: this.lines, at: this.at, readFrom: this.readFrom, release: this.release, stale: this.lastError };
   }
 
   /** THE ORDER CONSOLE'S BOOK VIEW, everything the screen draws, worked out with the page's own functions (Phase C):
@@ -137,6 +140,7 @@ export class OrderLinesService {
       odrRow: (id => odrRows.find(x => x && x.id === id) || null)(safe<string>('odrId', r.orderNo, r.sku)),
     } }));
     return { ok: true as const, view, release: cur.release.slice(0, 12), at: new Date(cur.at).toISOString(), stale: cur.stale || undefined,
+      readFrom: new Date(cur.readFrom).toISOString(), now: new Date((this.d.now || Date.now)()).toISOString(),   // so the page can tell whether its own last save is in here
       options, tiles, kpi, orphans: safe('ordOrphans'), total: sorted.length, offset: q.offset, rows };
   }
 

@@ -134,7 +134,10 @@ async function fgiScanAsk(h, rows, recs, updates) {
   } finally { batch.asking = false; }
 }
 async function fnSave(lines, src) {
-  if (typeof srvOn === 'function' && srvOn('fg-scan')) await fnAsk(lines, src);
+  if (typeof srvOn === 'function' && srvOn('fg-scan')) {
+    while (FN_ASKING) await new Promise(r => setTimeout(r, 200));   // a list pasted while this file was read is saved first, as without the check
+    await fnAsk(lines, src);
+  }
   const at = new Date().toISOString();
   await ptPut('pt_fnskuMap', { at, by: ME.email, n: lines.length, src, list: lines.join('\n') });
   FN = { map: fnParse({ list: lines.join('\n') }), at, n: lines.length, src };

@@ -8,7 +8,7 @@
  *   cancel / restore   { lines: [{ i, id }] }              the ticked lines of a card; a line with goods delivered is not cancelled
  *   qty                { lines: [{ i, id, qty, was }] }    the quantities typed on a card; only those that changed are sent
  *   save               { cancelled: [i], lines: [{ i, id, qty }], notes, filler }   the dialog, whole
- *   never / arrived    { li, di, id, note }                "Didn't arrive" on one delivery, and taking it back
+ *   never / arrived    { li, di, id, note, qty, date }     "Didn't arrive" on one delivery nobody has accepted, and taking it back
  *   delete             nothing more                        only while nothing has moved on the order; a copy goes to the recycle bin
  * i = the line's place among the order's lines, id = its lineId: when the two do not belong together the order was changed since it was
  * shown, and nothing is saved. The order is read FRESH and written only if it is still what was read.
@@ -17,7 +17,7 @@
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, valuesOf, CHANGED } from './tx-kit.ts';
 import { jobWorkDeps } from './job-work-deps.ts';
-import { capProblems, isPrinting } from './place-vendor-order.ts';
+import { capProblems, demandOrders, isPrinting } from './place-vendor-order.ts';
 import { vlQtyOf, isFlowOrder, VLOG_NO_ACCEPT, GONE } from './accept-printer-delivery.ts';
 
 export const VOE_NO_CHANGE = 'Only an admin can change a vendor order.';
@@ -31,7 +31,7 @@ export interface VoeInput {
   requestId: string; op: (typeof OPS)[number]; vendorCode: string; orderId: string;
   lines?: { i: number; id?: string; qty?: number; was?: number }[];
   cancelled?: number[]; notes?: string; filler?: string;      // save
-  li?: number; di?: number; id?: string; note?: string;       // never / arrived
+  li?: number; di?: number; id?: string; note?: string; qty?: number; date?: string;   // never / arrived; qty, date = the delivery as it was shown
 }
 export interface VoeDeps {
   /** one transaction as the signed-in person (PgDb.tx with asEmail) */
@@ -54,6 +54,7 @@ export function checkVoe(x: any): string {
   const text = (v: unknown, most: number) => v === undefined || (typeof v === 'string' && v.length <= most);
   if (x.op === 'never' || x.op === 'arrived') {
     if (!isPlace(x.li) || !isPlace(x.di)) return 'Which delivery?';
+    if ((x.qty !== undefined && (typeof x.qty !== 'number' || !Number.isFinite(x.qty))) || !text(x.date, 40)) return 'The delivery\'s quantity or day is wrong.';
     return text(x.note, 2000) ? '' : 'The note is too long.';
   }
   if (x.op === 'delete') return '';
@@ -100,8 +101,13 @@ export function planEdit(o: any, x: VoeInput, by: string, nowIso: string, fillin
     const l = lines[x.li!], dels = l ? delsOf(l).map(d => ({ ...d })) : [], d = dels[x.di!];
     if (!l || !d) return { error: GONE };
     if (!is(l, x.id)) return { error: VOE_MOVED };
+    /* The delivery itself has no id: its quantity and day say it is the one that was looked at. */
+    if ((x.qty !== undefined && x.qty !== (parseFloat(d.qty) || 0)) || (x.date !== undefined && x.date !== String(d.date ?? ''))) return { error: VOE_MOVED };
+    /* ACCEPTED ALREADY: the screen offers "Didn't arrive" only on a delivery nobody has accepted, so an acceptance found here was made since,
+     * and it is somebody's count of real goods. It is never thrown away. */
+    if (x.op === 'never' && d.ok && isFinite(parseFloat(d.ok.qty))) return { error: VOE_MOVED };
     if (x.op === 'arrived') delete d.no;
-    else { d.no = { by, at: nowIso, ...(x.note ? { note: x.note.slice(0, 200) } : {}) }; delete d.ok; }   // never arrived and accepted cannot both stand
+    else { d.no = { by, at: nowIso, ...(x.note ? { note: x.note.slice(0, 200) } : {}) }; delete d.ok; }   // an acceptance with no figure is none (vlOk): it goes, as on the page
     l.deliveries = dels;
     l.vendorQty = l.dispatchedQty = dels.reduce((s, y) => s + vlQtyOf(y), 0);
     return { next, changed: 1, grew };
@@ -212,7 +218,8 @@ export async function vendorOrderEdit(email: string, x: VoeInput, d: VoeDeps): P
     if (plan.grew.length && !isRunning(o) && isPrinting(o.service || 'Block print')) {
       const vos: { code: string; name: string; o: any }[] = [];
       for (const [code, orders] of Object.entries((await t.get('pt_vendorOrders')) || {})) for (const v of valuesOf(orders)) vos.push({ code, name: String(v.vendorName || code), o: v });
-      const over = capProblems(plan.grew.filter(g => g.sku.trim()).map(g => ({ ...g, kind: 'cut' })), valuesOf(await t.get('pt_salesOrders')), vos);
+      const grew = plan.grew.filter(g => g.sku.trim());
+      const over = capProblems(grew.map(g => ({ ...g, kind: 'cut' })), await demandOrders(await t.get('pt_salesOrders'), grew.map(g => g.sku), no => t.get('pt_orderBook', 'orderNo', no)), vos);
       if (over.length) throw new Error(`Over the cap: ${over.slice(0, 3).join(' · ')}${over.length > 3 ? ` and ${over.length - 3} more` : ''}. Nothing was changed.`);
     }
     plan.next.editKeys = [...keys, key].slice(-KEEP_KEYS);

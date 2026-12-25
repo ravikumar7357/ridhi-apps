@@ -128,6 +128,18 @@ const due = notSent => () => ({ o: { lines: [L()], ppc: { [K1]: plan() }, ch: no
   open: w => { w.run('flowDueToTakeIn = () => ROWS'); w.ctx.ROWS = [{ l: { key: K1, sku: 'S1', print: CLOTH, extras: [], fabric: 'Cotton' }, unit: 'm', need: 50, back: 0, left: 50, notSent: notSent ? 50 : 0, po: '', test: false, sku: 'S1', orderNo: 'AMZ-1', code: 'P1', printer: 'Block Company', mPerPc: 0.5 }]; } });
 const DUE = `flowDueRecvSave("P1", { "${K1}": 20 }, { note: "van 2 — without the printer's entry", bypass: { why: "the printer has not entered it" } })`;
 
+/* what the ORDER still owes, not one challan: the first challan is all back, the last open one takes what comes over */
+const overLast = pcs => () => { const print = pcs ? { kind: 'sku' } : CLOTH, line = (p, m) => ({ key: K1, sku: 'S1', print, extras: [], fabric: 'Cotton', pcs: p, metres: m });
+  const [a, b, back] = pcs ? [line(60, 30), line(40, 20), 40] : [line(190, 95), line(10, 5), 95];
+  return { o: { lines: [L()], ppc: { [K1]: plan() }, ch: { [NO]: { no: NO, date: '2026-10-05', vendor: P1, orders: ['AMZ-1'], lines: [a], receipts: { r1: { items: { [K1]: back } } }, closed: { at: 'x' } }, 'RFD-202610-002': { no: 'RFD-202610-002', date: '2026-10-06', vendor: P1, orders: ['AMZ-1'], lines: [b] } } },
+    open: w => { w.run('flowDueToTakeIn = () => ROWS'); w.ctx.ROWS = [{ l: { key: K1, sku: 'S1', print, extras: [], fabric: 'Cotton' }, unit: pcs ? 'pcs' : 'm', need: 100, back, left: 100 - back, notSent: 0, po: '', test: false, sku: 'S1', orderNo: 'AMZ-1', code: 'P1', printer: 'Block Company', mPerPc: 0.5 }]; } }; };
+
+/* the Review of the Send to printer card with two printers, and the one for orders placed by hand */
+const CARD = kind => () => ({ o: { mdb: { S1: { fabric: 'Cotton', consumption: 0.5, cuttingRequired: true } }, lines: [L(), L({ orderNo: 'AMZ-2' })], ppc: { [K1]: plan(), [K2]: plan({ orderNo: 'AMZ-2', printer: { code: 'P2', name: 'Second Prints' } }) } },
+  open: w => { w.ctx.rfdOfficeSend = async () => '';
+    w.ctx.VOR = [['v1', 'P1', 'Block Company'], ['v2', 'P2', 'Second Prints']].map(([id, c, n]) => ({ id, orderId: id, key: 'k', vendorCode: c, vendorName: n, orderNo: 'VPO-' + id, what: 'Cotton', toSend: 10, lines: [{ sku: 'FAB-1', need: 10, lineId: 'ln1' }] }));
+    w.run(`FLOW_SH = { fabric: "Cotton", kind: "${kind}", lines: flowShLines("Cotton"), vo: VOR, voQty: {}, tick: new Set(["${K1}", "${K2}", "v1", "v2"]), qty: {}, prn: {}, q: "", show: "", note: "", review: { note: "" }, use: new Set() }; ${kind === 'vo' ? 'flowVoReviewOpen' : 'flowShReviewOpen'}()`); } });
+
 const SAVES = [
   { name: 'challan-record-earlier', what: 'cloth in metres, the day it went, a note', call: EARLY, act: ['early', 'recordEarlier', 'checkRecordEarlier'], writes: 1, make: early({ pcs: 1200, date: '2026-10-05', note: 'old way' }),
     shape: b => b.pcs === 1200 && b.metres === 0 && b.date === '2026-10-05' && b.reservedNo === NO && b.deduct === false && b.test === false },
@@ -149,6 +161,8 @@ const SAVES = [
     make: move(Object.assign({}, WAITS, { status: 'approving', claimBy: 'x', claimAt: '2026-10-13T05:58:00.000Z' })), shape: () => true, differs: /being approved/ },
   { name: 'due-receive', what: 'without the printer\'s entry, on a challan', call: DUE, act: ['due', 'dueReceive', 'checkDueInput'], writes: 2, make: due(false), shape: b => b.noPrinterEntry.why === 'the printer has not entered it' && b.receipts.length === 1 && !('record' in b) },
   { name: 'due-receive', what: 'without the printer\'s entry, cloth that never went on a challan', call: DUE, act: ['due', 'dueReceive', 'checkDueInput'], writes: 1, make: due(true), shape: b => !!b.noPrinterEntry && b.record.items[K1] === 20 },
+  { name: 'due-receive', what: 'cloth over the last challan, within 10% of the order', call: DUE.replace('": 20 }', '": 12 }'), act: ['due', 'dueReceive', 'checkDueInput'], writes: 2, make: overLast(false), shape: b => b.receipts[0].no === 'RFD-202610-002' && b.receipts[0].items[K1] === 12 },
+  { name: 'due-receive', what: 'pieces an older challan was closed short of, taken in on the last one', call: DUE.replace('": 20 }', '": 60 }'), act: ['due', 'dueReceive', 'checkDueInput'], writes: 2, make: overLast(true), shape: b => b.receipts.length === 1 && b.receipts[0].items[K1] === 60 },
 ];
 
 async function go(c, mode, act, during) {
@@ -233,6 +247,26 @@ const saved = (c, ret) => (c.says ? c.says.test(String(ret)) : ret === '');
     ok(`${c.name}, ${c.what}: the window was closed or changed: nothing is written, and it says so`, /window was closed/.test(String(w.ret)) && w.writes().length === 0 && /window was closed/.test(w.E.flMsg.textContent), JSON.stringify([w.ret, w.writes()]));
     const u = await go(c, 'server', null, x => x.run(fresh + 'FLOW.ch["RFD-202610-099"] = { no: "RFD-202610-099", lines: [] }'));
     ok('…only another challan is new: it is saved', u.ret === '' && u.writes().length === c.writes, JSON.stringify(u.ret)); }
+
+  { const c = of('due-receive'), other = 'PTD = { title: "another window" }', own = { ...c, make: () => { const m = c.make(), open = m.open; m.open = w => { open(w); w.run('PTD = { title: "its own" }'); }; return m; } };
+    const w = await go(own, 'server', null, x => x.run(other));
+    ok('due-receive: its window was closed: nothing is written, and it says so', /window was closed/.test(String(w.ret)) && w.writes().length === 0, JSON.stringify([w.ret, w.writes()]));
+    const u = await go(c, 'server', null, x => x.run(other));
+    ok('…from the printer\'s view, which has no window, it is saved whatever opens', u.ret === '' && u.writes().length === c.writes, JSON.stringify(u.ret)); }
+
+  console.log('== the Review with two printers ==');
+  for (const kind of ['run', 'vo']) {
+    const c = { call: SAVE, make: CARD(kind) }, plain = await go(c, 'none'), chs = w => w.writes().filter(x => /^pt_flowChallans\//.test(x.cas || '')).length;
+    ok(`${kind}: both challans are made`, plain.ret === '' && chs(plain) === 2, JSON.stringify([plain.ret, plain.writes()]).slice(0, 600));
+    for (const mode of ['off', 'server', 'refuses', 'silent']) { const w = await go(c, mode); ok(`${kind}, ${mode}: the same save`, w.left === plain.left && w.asks().length === (mode === 'off' ? 0 : 2), firstDiff(plain.left, w.left) || String(w.asks().length)); }
+    const one = await go(c, 'server', null, x => x.run('PTD = null'));
+    ok(`${kind}: closed while the first printer is asked: the second gets nothing either, and it says so`, one.writes().length === 0 && one.asks().length === 1 && /nothing more was begun: no challan for Second Prints/.test(one.ret), JSON.stringify([one.ret, one.writes()]));
+    const two = await go(c, 'server', null, x => { if (x.asks().length === 2) x.run('PTD = { title: "another window" }; FLOW_SH = { fresh: 1 }'); });
+    ok(`${kind}: closed while the second is asked: the first stands and is said; the window and card opened since are left alone`, chs(two) === 1 && /Challan RFD-202610-001 to Block Company/.test(two.ret) && two.run('FLOW_SH && FLOW_SH.fresh') === 1, JSON.stringify([two.ret, chs(two)]));
+    const said = [], back = await go(c, 'server', null, x => { said.push(x.run('DLG.alt.run()')); });
+    ok(`${kind}: Go back waits while it is saving, and the save goes on`, /Saving/.test(String(await said[0])) && back.left === plain.left, JSON.stringify([await said[0], back.ret]));
+    const free = await go({ ...c, call: 'DLG.alt.run()' }, 'server'); ok(`${kind}: Go back works when nothing is being saved`, free.ret === '' && !free.log.length, JSON.stringify(free.ret));
+  }
 
   console.log('== pressed twice ==');
   for (const c of [of('challan-record-earlier'), of('challan-close-short'), of('challan-date-decide'), of('challan-standing'), of('challan-standing', 2), of('challan-printer-move'), of('challan-printer-move', 2)]) {

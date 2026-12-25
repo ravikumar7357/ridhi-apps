@@ -39,6 +39,17 @@ test('an old line all in India stock, or handed over with its date written day f
   for (const p of [run({ orderDate: '2026-12-20' }), run({ orderDate: '2026-11-01' }, 'SHP-9'), run({ orderDate: '2026-11-01' }, 'PO-1', 9)]) await assert.rejects(p, /Short: ZIP18/);
 });
 
+test('many older reservations: the plans are read once, and nothing at all for lines that are issued in full', async () => {
+  const run = async (line: object) => {
+    const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => ['pt_accReserve/PO-2__M' + i, { orderNo: 'PO-2', sku: 'M' + i, items: { ZIP18: 1 }, at: 'x', by: 'y' }]));
+    const db = fakeTx({ ['pt_ppc/' + K]: { acc: [{ code: 'ZIP18', qty: 5 }] }, 'pt_accLedger/a': { itemCode: 'ZIP18', txnType: 'OPENING', qty: 120 }, ...many });
+    await reserveAccessories(WHO, ask(), deps(db, { lineOf: async (_: string, sku: string) => (sku === 'S1' ? { qty: 5, issued: 0 } : { qty: 10, orderDate: '2026-12-20', ...line }) }));
+    return db.calls.filter(c => c.startsWith('rt_get:pt_ppc') || c.startsWith('rt_get:pt_fgi'));
+  };
+  assert.deepEqual(await run({ cut: 10, issued: 5 }), ['rt_get:pt_ppc/' + K, 'rt_get:pt_ppc']);
+  assert.deepEqual(await run({ cut: 10, issued: 10 }), ['rt_get:pt_ppc/' + K]);
+});
+
 test('letting go, and what cannot be saved', async () => {
   const mine = { ...base(), [P]: { orderNo: 'PO-1', sku: 'S1', items: { ZIP18: 1 }, at: 'T1', by: 'ravi@example.test' } };
   const db = fakeTx(mine);

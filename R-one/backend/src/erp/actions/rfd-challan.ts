@@ -23,7 +23,11 @@
  *   - reservedNo: a number the page already took from the counter. A held challan needs it: the fabric at the printer was set
  *     aside under that number before the challan. It is used as it is or the save is refused, never changed.
  * STILL ONLY ON THE PAGE, so this must not become the save before they are here: the cloth limit (flowClothOver), the check that
- * the line is not in Cut to size (flowCpActive) and that it is on its sales order and the printer's list (flowChGuard). */
+ * the line is not in Cut to size (flowCpActive), that it is on its sales order and the printer's list (flowChGuard), that a line already
+ * planned is planned for THIS printer, at most the pieces still owed (flowFabOwed), and the person's right: the challan is made from Demand,
+ * the Greige Desk and an approved change of printer, each under its own right, so which right it needs here is still to be decided.
+ *
+ * 25 Dec: a line without a printer (setPrinter) gets this one only while its plan still has none; planned for another meanwhile = refused. */
 
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, valuesOf, CHANGED } from './tx-kit.ts';
@@ -194,6 +198,12 @@ export async function makeRfdChallan(email: string, x: RfdChallanInput, d: Actio
     const nowIso = new Date(d.now()).toISOString();
     // a test order is on no printer's list, and a hand-placed order's lines are never held
     const holds = x.test || x.lines.every(l => l.vo) ? [] : heldLines(x, await t.get('pt_vendorOrders/' + x.vendor.code));
+    const printers = new Map<string, any>();                  // path → the plan's printer as it is now
+    for (const k of new Set(x.setPrinter || [])) {
+      const p = `pt_ppc/${k}/printer`, now = await t.get(p), code = String(now?.code || '');
+      if (code && code !== String(x.vendor.code)) throw new Error(`${x.lines.find(l => l.key === k)?.sku || k} is planned for ${now.name || code} now — press Refresh.`);
+      printers.set(p, now);
+    }
     for (let tries = 0; tries < 5; tries++) {
       let no = x.reservedNo || '';
       if (!no) {
@@ -208,7 +218,8 @@ export async function makeRfdChallan(email: string, x: RfdChallanInput, d: Actio
         if (x.reservedNo) throw new Error(`Challan number ${no} was taken at the same moment — press the button again.`);
         continue;
       }
-      await t.save(changes.slice(1), 'server · rfd challan');                      // the line marks, printers and the printer's copy, same transaction
+      for (const c of changes) if (printers.has(c.p) && await t.cas(c.p, printers.get(c.p), c.v) === CHANGED) throw new Error('A line was given a printer by someone else just now — nothing was saved. Press Refresh and try again.');
+      await t.save(changes.slice(1).filter(c => !printers.has(c.p)), 'server · rfd challan');   // the line marks and the printer's copy, same transaction
       // a hold is lifted only where it still is: if the order was written again meanwhile that line stays held (as on the page when the
       // printer's orders cannot be read), and the challan stands
       for (const [p, was] of holds) await t.cas(p, was, null);

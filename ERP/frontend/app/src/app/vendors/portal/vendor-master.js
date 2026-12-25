@@ -191,9 +191,11 @@ async function vmSave() {
     updates['pt_masters/vendor/' + k + '/modifiedBy'] = ME.email;
   });
   if (typeof srvOn === 'function' && srvOn('vendor-master')) {
+    const shut = voWindow();
     VM_ASKING = true;
     try { await srvTry('vendor-master', () => ({ op: 'save', rows: vmTryRows(updates) }), () => updates, { ignore: ['modifiedAt', 'modifiedBy'] }); }
     finally { VM_ASKING = false; }
+    const gone = shut(); if (gone) return gone;           // the window was closed meanwhile (change-remove.js)
   }
   await ptPatch(updates);
   /* The cached master is what every other screen reads, so it moves with the write — EVERY field of

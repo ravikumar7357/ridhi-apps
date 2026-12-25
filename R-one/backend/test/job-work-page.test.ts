@@ -33,6 +33,21 @@ test('the master row comes from the page\'s own cutSkuOf; an unknown SKU is null
   }, 'x@x.com');
 });
 
+test('let go when the memory is nearly full: the next question loads the page again; in the middle of a refresh nothing is dropped', { skip }, async () => {
+  let open = () => {}; const gate = new Promise<void>(r => { open = r; });
+  let refreshes = 0; const base = cacheOf();
+  const cache = { ...base, refresh: async () => { if (++refreshes === 1) await gate; return [] as string[]; } };
+  const p = new JobWorkPage({ cache, page: () => ({ path: PAGE }), now: () => NOW });
+  const first = p.ready(); p.letGo(); open();
+  const app = await first;
+  assert.equal(app.call<any>('cutSkuOf', 'BS-K-RED')?.sku, 'BS-K-RED');
+  assert.equal(await p.ready(), app); assert.equal(refreshes, 1);
+  p.letGo();
+  const again = await p.ready();
+  assert.notEqual(again, app); assert.equal(refreshes, 2);
+  assert.equal(again.call<any>('cutSkuOf', 'BS-K-RED')?.sku, 'BS-K-RED');
+});
+
 test('the order cap is the page\'s bdGuard: ordered quantity, what was issued (read fresh in the transaction), the legacy order, a missing line', { skip }, async () => {
   const p = mk();
   const db = fakeTxDb({ 'pt_baseData/bd_old': { id: 'bd_old', sku: 'BS-K-RED', orderNo: 'ORD1', issuePieces: 7, receivedPieces: 0, rejectionPieces: 0 } });

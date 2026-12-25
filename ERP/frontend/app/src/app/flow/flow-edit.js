@@ -106,6 +106,7 @@ async function flowChangePrinterDo(key, code, why, inWindow, asking) {   // aski
   const vop = await flowVoPrepare(pos.local, patch, k => (k === key ? nu : (FLOW.ppc || {})[k]));
   if (vop.ask && !confirm(vop.ask)) { vop.undo(); return 'Not changed — the Vendor Order was left as it is.'; }
   if (asking) {   // before the first print order is claimed
+    vop.waited = true;
     const papers = flowPapersBeside(patch), chOf = flowChBefore(patch, FLOW.ch);
     const held = () => [(FLOW.ppc || {})[key] || null, ((FLOW.dem || {})[key] || {}).fabricReady || null, Object.values(FLOW.ch || {}).filter(c => c && (c.lines || []).some(l => l.key === key)), flowPapersHeld(patch)];
     const stop = await flowSrvBeside('plan-change-printer', held,
@@ -154,6 +155,7 @@ async function flowUnplanDo(s, asking) {   // asking: the server check is on
   const vop = await flowVoPrepare(pos.local, patch, () => null);
   if (vop.ask && !confirm(vop.ask)) { vop.undo(); return 'Not undone — the Vendor Order was left as it is.'; }
   if (asking) {
+    vop.waited = true;
     const held = () => [['ppc', 'dem', 'res'].map(k => (FLOW[k] || {})[s.key] || null), flowChIndex()[s.key] || null, flowPapersHeld(patch)];
     const stop = await flowSrvBeside('plan-undo', held, () => Object.assign({ key: s.key, expectAt: (s.plan && s.plan.at) || null, test: !!(row && row.r.__t) }, flowPapersAsk(patch, vop.placed, pos.local)),
       () => patch, Object.assign(flowPapersBeside(patch), { window: true }));

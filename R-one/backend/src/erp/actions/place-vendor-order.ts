@@ -21,6 +21,7 @@
 
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey } from './tx-kit.ts';
+import { ptIsoDate } from './job-work-correction.ts';
 
 export const CHANNELS = ['Shopify', 'CPC Shopify', 'Amazon', 'B2B'] as const;
 export const NO_PLACE_RIGHT = 'Placing a vendor order needs permission. Ask an admin to switch on "Approve vendor order requests" for your account, or send it as a request.';
@@ -111,7 +112,29 @@ export function istDay(ms: number): { dmy: string; yymmdd: string; yyyymm: strin
   return { dmy: `${dd}/${m}/${y}`, yymmdd: String(y).slice(2) + m + dd, yyyymm: `${y}${m}` };
 }
 
-/** THE PRINTER CAP. Problems (SKU, demand, held, adding, who holds) — empty when the order fits. Pure. */
+/* AN ORDER THE PRODUCTION FLOW RUNS IS NOT DEMAND HERE (page: voDemandMap leaves out flowOwnsOrder, flow/flow-core.js): PPC raises its printer
+ * order. The flow owns a test order, an order dated from FLOW_FROM, and an older one with a line put on the order book from FLOW_BOOK_FROM on.
+ * These are the page's own dates; a browser that changed them for itself (localStorage flowFrom, flowReal) is not followed. */
+const FLOW_FROM = '2026-10-10', FLOW_BOOK_FROM = '2026-10-15';
+const pdIso = (v: unknown) => { const s = String(v ?? '').trim(), y = /^(\d{4}-\d{2}-\d{2})/.exec(s), d = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/.exec(s);
+  return y ? y[1]! : d ? `${d[3]}-${d[2]!.padStart(2, '0')}-${d[1]!.padStart(2, '0')}` : ''; };
+/** The sales orders the cap may count for these SKUs. The order book is read only for the older orders that hold one of them. */
+export async function demandOrders(salesOrders: any, skus: unknown[], bookOf: (orderNo: string) => Promise<any>): Promise<any[]> {
+  const want = new Set(skus.map(uc)), out: any[] = [];
+  for (const [key, so] of Object.entries<any>(salesOrders || {})) {
+    if (!so || so.status !== 'approved' || !linesOf(so).some(l => want.has(uc(l.sku)))) continue;
+    const no = uc(so._id || so._key || key);
+    if (/^TEST-/.test(no) || ptIsoDate(so.orderDate) >= FLOW_FROM) continue;
+    const rows = listOf(await bookOf(no)).filter(r => uc(r.orderNo) === no && uc(r.sku)), opened = new Map<string, string>();
+    for (const r of rows) { const s = uc(r.sku), day = ptIsoDate(r.openedAt || r.uploadedAt) || pdIso(r.orderDate); if (day && (!opened.has(s) || day < opened.get(s)!)) opened.set(s, day); }
+    if ([...opened.values()].some(day => day >= FLOW_BOOK_FROM)) continue;
+    if (!so.orderDate && ptIsoDate(rows.find(r => r.orderDate)?.orderDate) >= FLOW_FROM) continue;      // no date of its own: the order book says it
+    out.push(so);
+  }
+  return out;
+}
+
+/** THE PRINTER CAP. Problems (SKU, demand, held, adding, who holds) — empty when the order fits. salesOrders: from demandOrders. Pure. */
 export function capProblems(lines: any[], salesOrders: any[], vendorOrders: { code: string; name: string; o: any }[]): string[] {
   const adding = new Map<string, number>();
   for (const l of lines) if (l && !l.cancelled && l.kind === 'cut') adding.set(uc(l.sku), (adding.get(uc(l.sku)) || 0) + (Number(l.qty) || 0));
@@ -231,7 +254,7 @@ export async function placeVendorOrder(email: string, x: PlaceVoInput, d: PlaceV
 
     // no cap for either shop's own orders, Shopify and CPC Shopify alike (page: voPlace, !/Shopify/.test(channel))
     if (x.kind === 'cut' && isPrinting(service) && !/Shopify/.test(String(x.channel || ''))) {
-      const probs = capProblems(x.lines, listOf(await get('pt_salesOrders')), vos);
+      const probs = capProblems(x.lines, await demandOrders(await get('pt_salesOrders'), x.lines.map(l => l.sku), no => t.get('pt_orderBook', 'orderNo', no)), vos);
       if (probs.length) throw new Error('Over the cap: ' + probs.slice(0, 3).join(' · ') + (probs.length > 3 ? ` and ${probs.length - 3} more` : ''));
     }
     if (x.kind === 'running' && !x.confirmDuplicate) {

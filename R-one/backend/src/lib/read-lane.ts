@@ -8,7 +8,10 @@
  *   - a read that never ends cannot close the line for ever: after `maxRunMs` the next one goes, and the log says so
  *   - only one screen's copies are kept at a time: each screen keeps its own copy of the lists afterwards, so even reads done one by one
  *     filled the memory. Before a DIFFERENT screen is worked out, the copies of the one before are let go (lib/copies.ts). The same
- *     screen asked again still answers from its copy; going back to another one works it out again (a second or two)
+ *     screen asked again still answers from its copy; going back to another one works it out again (a second or two). THE PRICE: with the
+ *     copy goes the last good answer, so a screen that was let go and then cannot read a list says "not ready" where it used to give the
+ *     older lines, and each change of screen asks the database what changed. Lists of different ages are not put together instead: that
+ *     would be an answer that was never true
  *   - when the memory looks nearly full all the same, every copy is let go and the memory is cleaned up, and we look again: what was let go
  *     counts as "in use" until Node cleans up by itself, and a read was refused for that alone (25 Dec: 220 MB "in use" was 91 a second
  *     later). Still nearly full? Then no read is started and the screen hears "busy"; the reads go on when there is room. The saves and the

@@ -68,10 +68,12 @@ function odrWork(r) {
 
 /* What would the server write? Compared and logged only (core/erp-server.js), the page's save goes on as before. It can take 5 s, so a
  * second press waits, and what this save was worked out from is read once more: `ids` still waiting for an answer, `sos` (order number → the
- * sales order as it was read) unchanged. Returns why nothing may be saved, or ''. Never called with the check off (the live ERP). */
+ * sales order as it was read) unchanged. The window must still be the one Save was pressed in: the dialog closes whichever is open. Returns why
+ * nothing may be saved, or ''. Never called with the check off (the live ERP). */
 let ODR_ASKING = false;
 const ODR_WAIT = 'Another answer on order lines is still being saved. Try again in a few seconds.';
 async function odrTry(body, updates, ids, sos) {
+  const shut = typeof jwWindow === 'function' ? jwWindow('odMsg', 'sxMsg') : () => '';
   ODR_ASKING = true;
   try {
     await srvTry('delete-requests', body, () => updates, { ignore: ['answeredAt', 'answerKey'] });
@@ -79,7 +81,7 @@ async function odrTry(body, updates, ids, sos) {
     if (reqs.some(r => !r || r.status !== 'pending')) return 'Those requests are no longer waiting — somebody has answered them. Nothing was saved.';
     const nos = Object.keys(sos || {}), now = await Promise.all(nos.map(no => ptGet('pt_salesOrders/' + no)));
     const moved = nos.filter((no, i) => JSON.stringify(now[i] || null) !== sos[no]);
-    return moved.length ? `Nothing was saved: ${moved.join(', ')} was changed by someone else in the meantime. Open the requests again.` : '';
+    return shut() || (moved.length ? `Nothing was saved: ${moved.join(', ')} was changed by someone else in the meantime. Open the requests again.` : '');
   } finally { ODR_ASKING = false; }
 }
 

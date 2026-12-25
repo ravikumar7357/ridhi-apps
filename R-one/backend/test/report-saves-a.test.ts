@@ -106,14 +106,14 @@ test('team-size: adds a dated size, same date replaces, other dates kept in orde
   await assert.rejects(run(db, 'team-size', { name: 'x', n: 0, from: '2026-12-01' }), /whole number/);
 });
 
-test('ka-targets: rupees rounded, empty boxes left out, saved whole, repeat writes nothing', async () => {
+test('ka-targets: rupees rounded, empty boxes left out, saved whole, a repeat writes the same record', async () => {
   const db = fakeTxDb(START());
   const r = await run(db, 'ka-targets', { perPerson: '32000.4', by: { 'Pradeep Contractor': '650000', 'someone else': '', 'Ravi K': 15000.6 } });
   assert.equal(r.repeat, false);
   assert.deepEqual(db.store['pt_kaTargets'], { perPerson: 32000, by: { 'pradeep contractor': 650000, 'ravi k': 15001 }, at: AT, setBy: ME });
-  const w = db.writes();
+  /* never "nothing to change": the stored record is known only from a copy that can be old, and the page writes too */
   const again = await run(db, 'ka-targets', { perPerson: 32000, by: { 'ravi k': 15001, 'pradeep contractor': 650000 } }, { admin: true }, 'req-22222222');
-  assert.equal(again.repeat, true); assert.equal(db.writes(), w);
+  assert.equal(again.written, 1); assert.deepEqual(db.store['pt_kaTargets'], { perPerson: 32000, by: { 'pradeep contractor': 650000, 'ravi k': 15001 }, at: AT, setBy: ME });
   /* a name not sent loses its own target: the dialog sends every box */
   await run(db, 'ka-targets', { perPerson: 32000, by: { 'ravi k': 15001 } }, { admin: true }, 'req-33333333');
   assert.deepEqual(db.store['pt_kaTargets'].by, { 'ravi k': 15001 });

@@ -495,10 +495,11 @@ async function soAcceptSave(r, rec0, f) {
   if (!err) lineHoldDraftDone(SO_DRAFTS, form);
   return err;
 }
-/** Saves a Fabric issue of cloth `z`: the cloth is held, the book read again, the shelf and the order checked on it, the entry written once. */
-async function soIssueSave(z, f) {
+/** Saves a Fabric issue of cloth `z`: the cloth is held, the book read again, the shelf and the order checked on it, the entry written once.
+ *  `run`: the press it belongs to (inventory/store.js ST_RUN); not part of `f`, which the entry's id is made from. */
+async function soIssueSave(z, f, run) {
   const form = lineHoldDraftId(SO_DRAFTS, 'st_', { cloth: z.key, qty: f.qty, to: f.to, art: f.art, ordSku: f.ordSku, note: f.note });
-  const err = await stHeldSave('storeCloth', z.key, form, held => soIssueWrite(z, f, held ? form : ''));
+  const err = await stHeldSave('storeCloth', z.key, form, held => soIssueWrite(z, f, held ? form : '', run));
   if (!err) lineHoldDraftDone(SO_DRAFTS, form);
   return err;
 }
@@ -740,14 +741,17 @@ function soFabricIssue(pre) {
        * own cap. The last share takes whatever rounding left over, so the shares always add up to exactly the total typed. */
       const note = String(v.note || '').trim();
       let remaining = qty, errs = [];
-      for (let i = 0; i < withLeft.length; i++) {
+      /* The R-one server's check (Test page only): the whole press is one turn of the store, or another save could start between two of its orders (ST_RUN). */
+      const run = typeof srvOn === 'function' && srvOn('store-book') ? {} : null;
+      if (run) { if (stBusy()) return ST_WAIT; ST_RUN = run; }
+      try { for (let i = 0; i < withLeft.length; i++) {
         const { l, left } = withLeft[i], isLast = i === withLeft.length - 1;
         const share = isLast ? remaining : Math.min(left, Math.round((qty * left / totalLeft) * 100) / 100);
         remaining = Math.round((remaining - share) * 100) / 100;
         if (share <= 0.001) continue;
-        const err = await soIssueSave(z, { qty: share, to, art: l.art, ordSku: l.orderNo + '|' + l.sku, arts: { [l.art]: [l.sku] }, note });
+        const err = await soIssueSave(z, { qty: share, to, art: l.art, ordSku: l.orderNo + '|' + l.sku, arts: { [l.art]: [l.sku] }, note }, run);
         if (err) errs.push(l.orderNo + ': ' + err);
-      }
+      } } finally { if (run) ST_RUN = null; }
       if (errs.length) return errs.join(' · ');
       renderFab();
       return '';
@@ -794,7 +798,7 @@ function soIssueWhy(z, f) {
 }
 /** Writes the store's OUT entry of a Fabric issue. With an `id` (the hold is on): the store book is read again first and the checks are made on it, so what another PC
  *  issued a moment ago is counted; the entry is written under `id`, so a second press of Save never writes a second one. '' when saved, else the sentence to show. */
-async function soIssueWrite(z, f, id) {
+async function soIssueWrite(z, f, id, run) {
   if (id) {
     const fresh = await stHeldBook(id);
     if (fresh === 'saved') return '';
@@ -803,7 +807,7 @@ async function soIssueWrite(z, f, id) {
   const why = soIssueWhy(z, f);
   if (why) { if (id) renderFab(); return why; }
   const ord = f.ordSku.split('|')[0], remark = ['Fabric issue', f.art ? 'for ' + f.art : '', ord, 'to ' + f.to, f.note].filter(Boolean).join(' · ');
-  return stSave({ id: id || undefined, kind: 'OUT', unit: 'm', fabric: z.fabric, colour: z.colour || '', qty: f.qty, date: attToday(), remark, orderNo: ord, forSku: f.ordSku.split('|')[1] || '', article: f.art, issuedTo: f.to }, () => soIssueWhy(z, f));
+  return stSave({ id: id || undefined, kind: 'OUT', unit: 'm', fabric: z.fabric, colour: z.colour || '', qty: f.qty, date: attToday(), remark, orderNo: ord, forSku: f.ordSku.split('|')[1] || '', article: f.art, issuedTo: f.to }, () => soIssueWhy(z, f), run);
 }
 async function soAct(kind, key, act) {
   const r = soFind(kind, key); if (!r) return soSay('That row is not on the list any more - press Refresh.');

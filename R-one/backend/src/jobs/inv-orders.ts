@@ -51,8 +51,8 @@ import { AmazonError, NotOwnerError, PausedError, SwitchesUnreadError, Throttled
 import { marketplaceId } from '../lib/amazon.ts';
 import { gatewaySource, JOB_NAME, type ReportSource } from './inv-orders-source.ts';
 import {
-  ORD, addDaysStr, compareOrders, dedupeWindow, isDay, ordBody, ordParse, ptToday, reportShape, toOrderRows, tooManyBad,
-  type OrderDiff, type Skipped,
+  ORD, addDaysStr, compareOrders, dedupeWindow, droppedLines, isDay, ordBody, ordParse, ptToday, reportShape, toOrderRows, tooManyBad,
+  type DroppedLines, type OrderDiff, type Skipped,
 } from './inv-orders-rules.ts';
 
 export type InvOrdersMode = 'off' | 'dry' | 'write';
@@ -145,9 +145,9 @@ export function parseHistState(raw: unknown, today: string, brand: Brand): HistS
   return { cursor: r.cursor as string, lines: r.lines as number, windows: r.windows as number, done: r.done as boolean, startedAt: String(r.startedAt || ''), updatedAt: String(r.updatedAt || '') };
 }
 
-interface WindowReport { from: string; to: string; lines?: number; rows?: number; skipped?: Skipped; compare?: OrderDiff; wrote?: number; note?: string }
+interface WindowReport { from: string; to: string; lines?: number; rows?: number; skipped?: Skipped; dropped?: DroppedLines; compare?: OrderDiff; wrote?: number; note?: string }
 interface BrandReport {
-  brand: Brand; step: 'ord' | 'hist'; window?: { from: string; to: string }; lines?: number; rows?: number; skipped?: Skipped; compare?: OrderDiff | { error: string };
+  brand: Brand; step: 'ord' | 'hist'; window?: { from: string; to: string }; lines?: number; rows?: number; skipped?: Skipped; dropped?: DroppedLines; compare?: OrderDiff | { error: string };
   wrote?: number; windows?: WindowReport[]; cursor?: string; done?: boolean; pending?: { from: string; to: string }; skippedWhy?: string; refused?: string; warnings?: string[]; error?: string; ms: number;
 }
 
@@ -242,7 +242,7 @@ export function makeInvOrdersJob(d: InvOrdersDeps): JobDef {
 
   /** Ask for the window's report and turn it into rows. Returns what to do next; never throws for "empty" or "not ready". */
   async function fetchWindow(r: Run, from: string, to: string, keepWindow: boolean, reportId?: string):
-    Promise<{ kind: 'pending'; reportId: string } | { kind: 'empty'; why: string } | { kind: 'rows'; reportId?: string; lines: number; rows: OrderRow[]; skipped: Skipped } | { kind: 'refused'; why: string }> {
+    Promise<{ kind: 'pending'; reportId: string } | { kind: 'empty'; why: string } | { kind: 'rows'; reportId?: string; lines: number; rows: OrderRow[]; skipped: Skipped; dropped: DroppedLines } | { kind: 'refused'; why: string }> {
     const body = ordBody(from, to, r.now(), r.mp);
     if (!body) return { kind: 'empty', why: 'the window has not begun yet (nothing to ask Amazon for)' };
     const forAmazon = Math.max(0, left(r) - 20_000);                   // the rest is for the store
@@ -254,10 +254,10 @@ export function makeInvOrdersJob(d: InvOrdersDeps): JobDef {
     if (shape.empty) return { kind: 'empty', why: 'the report has no text (no orders in the window)' };
     const lines = ordParse(got.text);
     if (!lines.length) return { kind: 'empty', why: 'the report has a header and no order lines' };
-    const { rows, skipped } = toOrderRows(dedupeWindow(lines, from, to), keepWindow ? { from, to } : undefined);
+    const kept = dedupeWindow(lines, from, to), { rows, skipped } = toOrderRows(kept, keepWindow ? { from, to } : undefined);
     const why = tooManyBad(lines.length, skipped);
     if (why) return { kind: 'refused', why };
-    return { kind: 'rows', reportId: got.reportId, lines: lines.length, rows, skipped };
+    return { kind: 'rows', reportId: got.reportId, lines: lines.length, rows, skipped, dropped: droppedLines(lines, kept) };
   }
 
   /* ---------- step ord ---------- */
@@ -282,7 +282,7 @@ export function makeInvOrdersJob(d: InvOrdersDeps): JobDef {
     }
     if (got.kind === 'empty') { r.rep.skippedWhy = `${got.why}; the stored orders were left as they are`; return; }
     if (got.kind === 'refused') { r.rep.refused = got.why; return; }
-    r.rep.lines = got.lines; r.rep.rows = got.rows.length; r.rep.skipped = got.skipped;
+    r.rep.lines = got.lines; r.rep.rows = got.rows.length; r.rep.skipped = got.skipped; r.rep.dropped = got.dropped;
     if (!got.rows.length) { r.rep.refused = 'no line of the report can be stored'; return; }
 
     let stored: OrderRow[] | null = null, readErr = '';
@@ -332,7 +332,7 @@ export function makeInvOrdersJob(d: InvOrdersDeps): JobDef {
       if (got.kind === 'refused') { r.rep.refused = `${from} → ${to}: ${got.why}`; break; }
       if (got.kind === 'empty') w.note = got.why;
       else {
-        w.lines = got.lines; w.rows = got.rows.length; w.skipped = got.skipped;
+        w.lines = got.lines; w.rows = got.rows.length; w.skipped = got.skipped; w.dropped = got.dropped;
         if (d.mode === 'dry') {
           try { w.compare = compareOrders(got.rows, await read('the stored orders', d.store.getOrders(r.b, from, to))); }
           catch (e) { w.note = 'the stored orders could not be read: ' + msg(e); }

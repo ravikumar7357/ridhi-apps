@@ -12,8 +12,8 @@
  *
  * Here: ONE transaction, read fresh, all or nothing (a sheet with one bad line saves nothing; the page saves the lines its plan took, 100 at a
  * time, and sends only those), with the lock the sales-order approval takes. The ids come from the request: a repeat writes nothing.
- * Completed Job Work is stored by day, so asking it by order is not possible: `lineOf` (the server's order lines, at most 30 s old) gives the
- * received pieces; without it the finished days are read whole. NOT here: giving back a B2B order's stock (b2bpsReleaseOnChange), which the page
+ * What was made is read once per request, whole (madeReader). `lineOf` (the server's order lines, at most 30 s old) gives the received pieces of
+ * completed Job Work; without it the finished days, the biggest register, are read as well. NOT here: giving back a B2B order's stock (b2bpsReleaseOnChange), which the page
  * saves by itself afterwards. */
 
 import type { Sql } from '../../lib/pg.ts';
@@ -77,20 +77,36 @@ export function checkQty(x: any): string {
 interface Line { key: string; i: number; l: any }
 interface Plan { err: string; sku: string; from: number; to: number; moves: { key: string; from: number; to: number }[] }
 
+/** Pieces of each register, added up by ORDER|SKU. */
+type Made = { cut: Map<string, number>; got: Map<string, number>; press: Map<string, number>; qc: Map<string, number> };
+type MadeOf = () => Promise<Made>;
+/** The registers of what was made, read ONCE for the whole request, on the first need: a sheet has up to 300 lines. Read whole and compared as the
+ *  page does (trimmed, capitals): the database's own filter is exact and would miss an order typed as "amz-1". It reads the whole register to
+ *  filter it as well, so nothing is lost by asking for all of it. */
+function madeReader(t: Tx, d: QtyDeps): MadeOf {
+  const sum = (reg: any, f: (r: any) => number) => {
+    const by = new Map<string, number>();
+    for (const r of valsOf(reg)) { const k = uc(r.orderNo) + '|' + uc(r.sku); by.set(k, (by.get(k) || 0) + f(r)); }
+    return by;
+  };
+  let all: Promise<Made> | null = null;
+  return () => all || (all = (async () => {
+    const cut = sum(await t.get('pt_cuttingData'), r => int(r.pieces) - (r.rejected === true ? int(r.rejPieces) : 0));
+    const open = await t.get('pt_baseData');
+    const got = sum(d.lineOf ? open : mergeBase(open, await t.get('pt_baseDone')), r => n(r.receivedPieces));
+    return { cut, got, press: sum(await t.get('pt_pressInventory'), r => int(r.pieces)), qc: sum(await t.get('pt_qcChecks'), r => n(r.ok)) };
+  })());
+}
 /** What was already made on this line (page: soDoneOn): cut net of rejected pieces, received back, pressed or passed at QC. */
-async function doneOn(t: Tx, d: QtyDeps, no: string, sku: string) {
-  const mine = async (reg: string) => valsOf(await t.get(reg, 'orderNo', uc(no))).filter(r => uc(r.orderNo) === uc(no) && uc(r.sku) === uc(sku));
-  const cuts = await mine('pt_cuttingData'), open = await t.get('pt_baseData', 'orderNo', uc(no));
-  const cut = Math.max(0, cuts.reduce((a, r) => a + int(r.pieces) - (r.rejected === true ? int(r.rejPieces) : 0), 0));
+async function doneOn(madeOf: MadeOf, d: QtyDeps, no: string, sku: string) {
+  const m = await madeOf(), k = uc(no) + '|' + uc(sku), of = (by: Map<string, number>) => by.get(k) || 0;
   const live = d.lineOf ? await d.lineOf(uc(no), uc(sku)) : null;
-  const got = (base: any) => valsOf(base).filter(r => uc(r.orderNo) === uc(no) && uc(r.sku) === uc(sku)).reduce((a, r) => a + n(r.receivedPieces), 0);
-  const made = d.lineOf ? Math.max(got(open), n(live && live.received)) : got(mergeBase(open, await t.get('pt_baseDone')));
-  const pressed = Math.max((await mine('pt_pressInventory')).reduce((a, r) => a + int(r.pieces), 0), (await mine('pt_qcChecks')).reduce((a, r) => a + n(r.ok), 0));
+  const cut = Math.max(0, of(m.cut)), made = Math.max(of(m.got), n(live && live.received)), pressed = Math.max(of(m.press), of(m.qc));
   return { cut, made, pressed, floor: Math.max(cut, made, pressed) };
 }
 
 /** page: soQtyPlan. `except` = the request being answered. */
-async function planOf(t: Tx, d: QtyDeps, no: string, o: any, sku: string, want: unknown, except?: string): Promise<Plan> {
+async function planOf(madeOf: MadeOf, d: QtyDeps, no: string, o: any, sku: string, want: unknown, except?: string): Promise<Plan> {
   const no_ = (err: string): Plan => ({ err, sku: uc(sku), from: 0, to: 0, moves: [] });
   if (!o || typeof o !== 'object') return no_('That order is gone.');
   if (s(o.status || 'draft') !== 'approved') return no_('Only an approved order has anything in the order book to change. Edit a draft on the order itself.');
@@ -103,7 +119,7 @@ async function planOf(t: Tx, d: QtyDeps, no: string, o: any, sku: string, want: 
   if (to === now) return no_('That is what it already says.');
   const waiting = valsOf(o.qtyAdjustments).find(a => a.id !== except && uc(a.sku) === uc(sku) && stageOf(a) === 'pending');
   if (waiting) return no_(`A change to ${nf(waiting.to)} is already waiting for production to approve. They have to answer that one first.`);
-  const done = await doneOn(t, d, no, sku);            // asked going up as well: more may have been made than even the higher figure
+  const done = await doneOn(madeOf, d, no, sku);           // asked going up as well: more may have been made than even the higher figure
   if (to < done.floor) return no_(floorSay(done));
   const order = mine.slice().sort((a, b) => s(a.l.deliveryDate).localeCompare(s(b.l.deliveryDate)) || a.i - b.i), moves: Plan['moves'] = [];
   if (to > now) {
@@ -181,7 +197,7 @@ export async function quantityChanges(email: string, x: QtyInput, d: QtyDeps): P
   if (bad) throw new Error(bad);
   const now = new Date(d.now()).toISOString(), rk = requestKey(email, 'quantity-changes', x.requestId);
   return d.tx(async sql => {
-    const t = txKit(sql), changes: object[] = [], put = (path: string, v: unknown) => changes.push({ k: 'put', p: path, v, t: now });
+    const t = txKit(sql), changes: object[] = [], put = (path: string, v: unknown) => changes.push({ k: 'put', p: path, v, t: now }), madeOf = madeReader(t, d);
     if (x.op === 'ask') {
       const items = x.items!.map((it, i) => ({ no: s(it.orderNo), sku: uc(it.sku), to: it.to, why: s(it.why), id: `adj_${d.now()}_${String(i).padStart(4, '0')}_${rk}` }));
       const orders = [...new Set(items.map(it => it.no))].sort(), held = new Map<string, any>(), skipped: string[] = [];
@@ -191,7 +207,7 @@ export async function quantityChanges(email: string, x: QtyInput, d: QtyDeps): P
       for (const it of items) {
         const o = held.get(it.no);
         if (valsOf(o && o.qtyAdjustments).some(a => a.requestKey === rk && uc(a.sku) === it.sku)) { repeated++; continue; }
-        const plan = await planOf(t, d, it.no, o, it.sku, it.to);
+        const plan = await planOf(madeOf, d, it.no, o, it.sku, it.to);
         if (plan.err) { skipped.push(items.length > 1 ? `${it.no} ${it.sku}: ${plan.err}` : plan.err); continue; }
         put(`pt_salesOrders/${it.no}/qtyAdjustments/${it.id}`, { id: it.id, sku: plan.sku, from: plan.from, to: plan.to, why: it.why, by: email, at: now, ...(x.via ? { via: x.via } : {}), stage: 'pending', requestKey: rk });
       }
@@ -208,19 +224,20 @@ export async function quantityChanges(email: string, x: QtyInput, d: QtyDeps): P
     if (!o) throw new Error('That order is gone.');
     const a = (o.qtyAdjustments || {})[id];
     if (!a) throw new Error('That request is gone.');
-    if (a.requestKey === rk) return { ok: true, op: x.op, repeat: true };   // this very answer, already saved
+    /* the answer has its own key (answerKey): requestKey stays the ask's, or the same ask sent again after an answer would be filed twice */
+    if (a.answerKey === rk) return { ok: true, op: x.op, repeat: true };   // this very answer, already saved
     if (stageOf(a) !== 'pending') throw new Error('That one has already been answered.');
     if (x.op === 'reject') {
-      put(log + 'stage', 'rejected'); put(log + 'decidedBy', email); put(log + 'decidedAt', now); put(log + 'decidedWhy', s(x.why)); put(log + 'requestKey', rk);
+      put(log + 'stage', 'rejected'); put(log + 'decidedBy', email); put(log + 'decidedAt', now); put(log + 'decidedWhy', s(x.why)); put(log + 'answerKey', rk);
       await t.save(changes, 'server · turn down a quantity change');
       return { ok: true, op: x.op, repeat: false };
     }
-    const plan = await planOf(t, d, no, o, a.sku, a.to, id);
+    const plan = await planOf(madeOf, d, no, o, a.sku, a.to, id);
     if (plan.err) throw new Error(`${a.sku}: ${plan.err}`);
     const bid = bookId(no, a.sku), book: any = KEY_OK.test(bid) ? await t.get('pt_orderBook/' + bid) : null;
     const trim = plan.to < plan.from ? await trimOf(t, no, uc(a.sku), plan.to, email, now) : { patch: {}, said: [] };
     for (const m of plan.moves) { put(`${base}lines/${m.key}/qty`, m.to); put(`${base}lines/${m.key}/previousQty`, m.from); }
-    put(log + 'stage', 'applied'); put(log + 'decidedBy', email); put(log + 'decidedAt', now); put(log + 'appliedFrom', plan.from); put(log + 'requestKey', rk);
+    put(log + 'stage', 'applied'); put(log + 'decidedBy', email); put(log + 'decidedAt', now); put(log + 'appliedFrom', plan.from); put(log + 'answerKey', rk);
     put(base + 'updatedAt', now);
     if (book) put(`pt_orderBook/${bid}/qty`, plan.to);
     Object.entries(trim.patch).forEach(([path, v]) => put(path, v));

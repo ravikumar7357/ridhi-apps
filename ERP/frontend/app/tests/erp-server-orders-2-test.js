@@ -96,9 +96,10 @@ function trial(action, db, lineOf) {
 }
 
 /* ---- the three saves ---- */
-const CLOSE = () => [cut('orders/close-lines.js', 'const ORD_CLOSE_WHY = [', '/* ---------- the dialog: every way in one place')];
-const DEL = () => [cut('orders/delete-requests.js', 'let ODR = {', "$('sxDelReqs').onclick").replace(/\$\('ptDlgBody'\)\.addEventListener[\s\S]*?\n\}\);\n/, '')];
-const QTY = () => [cut('orders/sales-orders.js', 'const soLines = o =>', '/** AIR / SEA'), cut('orders/raise-sales-order.js', 'function soDoneOn(', '/** AN APPROVED ORDER'), cut('orders/raise-sales-order.js', 'const soBookId = ', '\n'),
+const WINDOW = () => cut('production/job-work-corrections.js', 'const JW_SHUT = ', '/** Newly rejected pieces');   // is the window still the one Save was pressed in
+const CLOSE = () => [WINDOW(), cut('orders/close-lines.js', 'const ORD_CLOSE_WHY = [', '/* ---------- the dialog: every way in one place')];
+const DEL = () => [WINDOW(), cut('orders/delete-requests.js', 'let ODR = {', "$('sxDelReqs').onclick").replace(/\$\('ptDlgBody'\)\.addEventListener[\s\S]*?\n\}\);\n/, '')];
+const QTY = () => [WINDOW(), cut('orders/sales-orders.js', 'const soLines = o =>', '/** AIR / SEA'), cut('orders/raise-sales-order.js', 'function soDoneOn(', '/** AN APPROVED ORDER'), cut('orders/raise-sales-order.js', 'const soBookId = ', '\n'),
   cut('orders/raise-sales-order.js', 'const soQtyStage = ', '/**\n * ASK FOR A QUANTITY TO CHANGE'), file('orders/quantity-trim-papers.js'), file('orders/quantity-changes.js'), cut('orders/quantity-sheet.js', 'function soQtyBulkPlan(', "/* The export's columns")];
 
 const rowsOf = o => Object.keys(o || {}).map(k => Object.assign({ _key: k }, copy(o[k])));
@@ -165,7 +166,7 @@ const lineOfOf = (m, change) => async (no, sku) => { const l = (m.lines || []).f
 /** One save. `srv` changes what the SERVER sees; `during` runs in the page while the server is asked. */
 async function go(c, mode, act, o) {
   o = o || {};
-  const m = c.make(), theirs = copy(m.db); if (o.srv) o.srv(theirs);
+  const m = c.make(), theirs = copy(m.db); if (o.srv) o.srv(theirs); Object.assign(m.own, o.own);
   const w = world(c.parts(), mode, m.db, m.own, m.els, async (body, url) => { if (o.during) o.during(w); return act ? trial(act, theirs, m.lines ? lineOfOf(m, o.line) : undefined)(body, url) : { ok: true, dryRun: true, changes: [] }; });
   if (m.own.ordLines) w.ctx.ordLines = m.own.ordLines.bind(w.ctx);
   /* a vendor has no right to these screens at all, so only the check itself is told that a vendor is signed in */
@@ -209,8 +210,23 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
     ['a request to keep was answered by somebody else', by('delete-requests', 'keep'), w => { w.db.pt_obDeleteReqs[ODR_ID].status = 'deleted'; }, /no longer waiting/],
     ['the quantity change was answered by somebody else', by('quantity-changes', 'approve down, the printers'), w => w.run('SOX.rows = JSON.parse(JSON.stringify(SOX.rows)); SOX.rows[0].qtyAdjustments.adj_1.stage = "rejected"'), /changed in the meantime/],
     ['the order changed under a sheet', by('quantity-changes', 'a sheet'), w => w.run('SOX.rows = JSON.parse(JSON.stringify(SOX.rows)); SOX.rows[0].lines[0].qty = 1'), /changed in the meantime/],
+    ['more was cut than the new quantity', by('quantity-changes', 'approve down, the printers'), w => { w.db.pt_cuttingData.c9 = { orderNo: 'AMZ-1', sku: 'TC-BLUE-60', pieces: 40 }; }, /changed in the meantime/],
+    ['more was cut than a line of the sheet asks', by('quantity-changes', 'a sheet'), w => { w.db.pt_cuttingData.c9 = { orderNo: 'AMZ-1', sku: 'TC-BLUE-60', pieces: 60 }; }, /changed in the meantime/],
+    ['the printer sent more on the vendor order', by('quantity-changes', 'approve down, the printers'), w => w.run('VO.rows[0].vSent.s1.qty = 80'), /changed in the meantime/],
+    ['the plan in PPC got another cloth figure', by('quantity-changes', 'approve down, the printers'), w => w.run(`FLOW.ppc["${PLAN}"].fabric.perPc = 2`), /changed in the meantime/],
   ]) { const w = await go(c, 'server', null, { during }); ok(`${say}: nothing is written, and it says so`, w.writes().length === 0 && re.test(String(w.ret)), JSON.stringify([w.ret, w.writes()]).slice(0, 400)); }
   { const c = by('quantity-changes', 'approve down, the printers'), w = await go(c, 'server', null, { during: x => x.run('SOX.rows = JSON.parse(JSON.stringify(SOX.rows))') }); ok('the list was only read again, the same: it is saved', w.ret === '' && w.writes().length === c.writes, JSON.stringify(w.ret)); }
+
+  { const c = by('quantity-changes', 'approve down, the printers'), w = await go(c, 'server', null, { during: x => { x.db.pt_cuttingData.c9 = { orderNo: 'AMZ-1', sku: 'TC-BLUE-60', pieces: 5 }; } }); ok('a little more was cut, the plan is the same: it is saved', w.ret === '' && w.writes().length === c.writes, JSON.stringify(w.ret)); }
+
+  console.log('== the window was closed, or another one opened, while the server was asked ==');
+  for (const c of SAVES) for (const [say, next] of [['closed', null], ['another one is open', { title: 'other' }]]) {
+    const w = await go(c, 'server', null, { own: { PTD: { title: 'mine' } }, during: x => { x.ctx.PTD = next; } });
+    ok(`${c.name}, ${c.what}: ${say}: nothing is written, and it says so`, w.writes().length === 0 && w.asks().length === 1 && /window was closed/.test(JSON.stringify(w.ret)) && /window was closed/.test(w.E.odMsg.textContent), JSON.stringify([w.ret, w.writes()]).slice(0, 300)); }
+  { const c = by('quantity-changes', 'approve down, the printers'), w = await go(c, 'server', null, { own: { PTD: { title: 'mine' } } }); ok('the same window all the time: it is saved', w.ret === '' && w.writes().length === c.writes, JSON.stringify(w.ret)); }
+  { const two = { parts: QTY, state: 'SOX', call: 'ordQtyAnswerRun(["AMZ-1|adj_1", "AMZ-1|adj_2"], false)', make: qty(50, db => { db.pt_salesOrders['AMZ-1'].qtyAdjustments.adj_2 = { id: 'adj_2', sku: 'NAP-RED-18', from: 5, to: 8, why: 'more', by: 'm@example.test', at: 'x', stage: 'pending' }; }) };
+    const all = await go(two, 'server', null, { own: { PTD: { title: 'mine' } } }), w = await go(two, 'server', null, { own: { PTD: { title: 'mine' } }, during: x => { x.ctx.PTD = { title: 'other' }; } });
+    ok('two ticked: both are answered', all.ret === '' && all.asks().length === 2, JSON.stringify(all.ret)); ok('two ticked, the window closed at the first: neither is answered', w.writes().length === 0 && w.asks().length === 1, JSON.stringify([w.ret, w.asks().length])); }
 
   console.log('== a save the page itself stops is never asked about; the card without a filed request is not asked either ==');
   for (const [say, c, call, re] of [

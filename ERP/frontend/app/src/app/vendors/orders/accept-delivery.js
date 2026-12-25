@@ -209,13 +209,14 @@ async function vlAcceptWrite(rows, qtyFor, note, rejFor, ordersFor) {
 
   /* A CANCELLED ORDER TAKES NO MORE GOODS (test cycle 1 Dec, F17: 10 pcs were accepted against a cancelled VPO). Checked for every order
    * before the first write, so a bulk accept never half-saves. "Didn't arrive" (vlNoWrite) still answers such a delivery. */
-  const stop = vlCancelledStop([...byOrder.values()].map(list => (vlFind(list[0]) || {}).o).filter(Boolean));
+  const cancelled = () => vlCancelledStop([...byOrder.values()].map(list => (vlFind(list[0]) || {}).o).filter(Boolean));
+  const stop = cancelled();
   if (stop) return stop;
   /* What would the server write for this acceptance? Compared and logged only (core/erp-server.js); the loop below works every order out again
    * and saves as before. One question for all the orders, because the server saves them together. A single accept is held by its window's
    * button; "Accept ticked" has no such hold, so its button is off while the server is asked. */
   if (typeof srvOn === 'function' && srvOn('accept-printer-delivery')) {
-    const b = $('vlAccept'), off = !!(b && b.disabled), up = {};
+    const b = $('vlAccept'), off = !!(b && b.disabled), up = {}, shut = voWindow();
     if (b) b.disabled = true;
     await srvTry('accept-printer-delivery', () => {
       const items = [];
@@ -224,6 +225,7 @@ async function vlAcceptWrite(rows, qtyFor, note, rejFor, ordersFor) {
       return { note: String(note || ''), items };
     }, () => up, { ignore: ['staffUpdatedAt'] });
     if (b) b.disabled = off;
+    const now2 = shut() || cancelled(); if (now2) return now2;   // the window was closed, or an order was cancelled, during the wait: nothing is accepted
   }
   for (const [key, list] of byOrder) {
     const plan = vlAcceptPlan(list, now, qtyFor, note, rejFor, ordersFor);
@@ -378,7 +380,8 @@ async function vlNoWrite(r, note, undo) {
   const next = Object.assign({}, found.o, { lines, staffUpdatedAt: new Date().toISOString(), staffUpdatedBy: ME.email });
   delete next.vendorCode;
   if (typeof voAskOn === 'function' && voAskOn(found.o)) {
-    const stop = await voAskOrder(r.vendorCode, r.id, () => ({ op: undo ? 'arrived' : 'never', li: r.li, di: r.di, id: l.lineId, note: undo ? '' : String(note || '') }), next);
+    /* qty and date say which delivery was meant: the server refuses when another one stands in that place now. */
+    const stop = await voAskOrder(r.vendorCode, r.id, () => ({ op: undo ? 'arrived' : 'never', li: r.li, di: r.di, id: l.lineId, qty: parseFloat(d.qty) || 0, date: String(d.date == null ? '' : d.date), note: undo ? '' : String(note || '') }), next);
     if (stop) return stop;
   }
   await ptPut('pt_vendorOrders/' + r.vendorCode + '/' + r.id, next);

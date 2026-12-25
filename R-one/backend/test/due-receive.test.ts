@@ -21,6 +21,7 @@ function fakeDb(start: Record<string, any>, o: { changedBy?: string; counter?: n
         const eq = JSON.parse(p[2]);
         return [{ v: Object.fromEntries(Object.entries({ ...store, ...pending }).filter(([k, v]) => k.startsWith(p[0] + '/') && v && v[p[1]] === eq)) }];
       }
+      if (t.includes('rt_get') && p[0] === 'pt_flowChallans') return [{ v: Object.fromEntries(Object.entries({ ...store, ...pending }).filter(([k]) => k.startsWith('pt_flowChallans/')).map(([k, v]) => [k.split('/')[1], v])) }];
       if (t.includes('rt_get')) return [{ v: JSON.parse(JSON.stringify(read(p[0]))) }];
       if (t.includes('rt_cas')) {
         if (o.changedBy === p[0]) return [{ r: 'changed' }];
@@ -63,6 +64,23 @@ test('several challans in one save: every receipt written, a full one closes', a
   assert.deepEqual([out.received, out.closed, out.record], [['RFD-202611-001', 'RFD-202611-002'], ['RFD-202611-001'], null]);
   const r1 = db.store['pt_flowChallans/RFD-202611-001'].receipts.r1;
   assert.deepEqual([r1.items, r1.by, r1.note, r1.date, r1.via], [{ A: 10 }, 'staff@x.com', 'van 3', TODAY, 'printed fabric in']);
+});
+
+test('OVER THE LAST CHALLAN (25 Dec): judged on all challans of the line, as the page allows what the order still owes', async () => {
+  const A = 'RFD-202611-001', B = 'RFD-202611-002', at = (n: string) => 'pt_flowChallans/' + n, done = { closed: { at: 'x' } };
+  const go = async (first: any, second: any, q: number, record?: any) => { const db = fakeDb({ [at(A)]: first, [at(B)]: second }); await dueReceive('staff@x.com', { ...base, receipts: [{ no: B, items: { A: q } }], ...(record ? { record } : {}) }, deps(db)); return db.store[at(B)]; };
+  const c1 = () => ch(A, [cloth('A', 95)], { receipts: { r0: { items: { A: 95 } } }, ...done }), c2 = () => ch(B, [cloth('A', 5)]);
+  assert.equal((await go(c1(), c2(), 12)).closed.why, 'all received');                       // 100 m ordered: up to 110 may come
+  await assert.rejects(go(c1(), c2(), 16), /more than the order still owes/);
+  const p1 = () => ch(A, [pcs('A', 60)], { receipts: { r0: { items: { A: 40 } } }, ...done }), p2 = () => ch(B, [pcs('A', 40)]);
+  assert.deepEqual((await go(p1(), p2(), 60)).receipts.r1.items, { A: 60 });                  // 20 pieces were closed short on the first
+  await assert.rejects(go(p1(), p2(), 61), /more pieces/);
+  await assert.rejects(go({ ...p1(), cancelled: { at: 'x' } }, p2(), 41), /more pieces/);       // a cancelled challan gave nothing
+  await assert.rejects(go({ ...p1(), moved: { A: {} } }, p2(), 41), /more pieces/);
+  // 10 m given of an order of 100: 90 were never sent (the record) and 10 m come over
+  const rec = { orders: ['AMZ-1'], vendor: { code: 'P1', name: 'Printer' }, lines: [{ key: 'A', sku: 'A', metres: 90 }], items: { A: 90 } };
+  assert.deepEqual((await go(null, ch(B, [cloth('A', 10)]), 20, rec)).receipts.r1.items, { A: 20 });
+  await assert.rejects(go(null, ch(B, [cloth('A', 10)]), 21, rec), /more than the order/);
 });
 
 test('ALL OR NOTHING: the second challan refuses, so the first one is not saved either', async () => {
