@@ -58,6 +58,26 @@ test('rights: no screen, no right, vendor, delete is admin only', async () => {
   assert.equal(db.writes(), 0);
 });
 
+test('rights: the Cut button of the boards may add, as the page lets it; nothing else is opened by it', async () => {
+  const no = new RegExp(CUT_NO_SCREEN.slice(0, 25));
+  for (const p of [{ tabs: ['shpacc'], bdCut: true }, { tabs: ['ord'], bdCut: true, bdIssue: true }, { tabs: ['ord', 'flcut'] }, { replTabs: ['shopprod', 'flcut'] }, { tabs: ['pcut'], bdIssue: true }]) {
+    const db = fakeTxDb(START()), r = await cutting('m@x.com', ADD(), deps(db, p));
+    assert.equal(db.store['pt_cuttingData/' + r.id].pieces, 5, JSON.stringify(p));
+    await assert.rejects(cutting('m@x.com', EDIT(), deps(db, p)), new RegExp(CUT_NO_EDIT.slice(0, 25)));
+    await assert.rejects(cutting('m@x.com', DEL(), deps(db, p)), new RegExp(CUT_NO_DELETE.slice(0, 20)));
+  }
+  /* a board right for another step narrows it to that step; no board to open; a vendor */
+  for (const p of [{ tabs: ['ord', 'flcut'], bdIssue: true }, { tabs: ['ord'], bdQc: true }, { tabs: ['ord'] }, { bdCut: true }, { tabs: ['flcut'] }, { tabs: ['ord', 'flcut'], bdCut: true, vendor: true }]) {
+    const db = fakeTxDb(START()); await assert.rejects(cutting('m@x.com', ADD(), deps(db, p)), no, JSON.stringify(p)); assert.equal(db.writes(), 0);
+  }
+});
+
+test('a long remark is taken as the page takes it; only nonsense is refused', async () => {
+  const db = fakeTxDb(START()), long = 'x'.repeat(1200), r = await cutting('m@x.com', ADD({ remarks: long }), deps(db));
+  assert.equal(db.store['pt_cuttingData/' + r.id].remarks, long);
+  assert.match(checkCutting(ADD({ remarks: 'x'.repeat(5001) })), /too long/);
+});
+
 test('add: the entry is written with the master row, stamps and a request id; a repeat writes nothing', async () => {
   const db = fakeTxDb(START());
   const r = await cutting('m@x.com', ADD({ fabricUsed: '12.5', fabricWaste: 1, remarks: ' hello ' }), deps(db));
@@ -85,6 +105,22 @@ test('add: a Custom SKU, the SKU\'s own cloth, other cloth, qcDirect from the pa
   assert.equal(db.store['pt_cuttingData/' + oc.id].fabricWidth, 'Wastage fabric'); assert.equal(db.store['pt_cuttingData/' + oc.id].clothFrom, 'waste');
   const q = await cutting('m@x.com', ADD({ requestId: 'req-00000004' }), deps(db, undefined, { extra: { qcDirect: async () => true } }));
   assert.equal(db.store['pt_cuttingData/' + q.id].qcDirect, true);
+});
+
+test('add: the PPC plan\'s own cloth is taken where the master does not list it, on that line only', async () => {
+  const db = fakeTxDb({ ...START(), 'pt_ppc/ORD_1-A__RTC-6060': { fabric: { name: ' Plan Cloth ' } } });      // the page's flowKey: a dot in the order number is written _
+  const r = await cutting('m@x.com', ADD({ orderNo: 'ORD.1-A', fabric: 'Plan Cloth' }), deps(db));
+  assert.equal(db.store['pt_cuttingData/' + r.id].fabricWidth, 'Plan Cloth');
+  await assert.rejects(cutting('m@x.com', ADD({ requestId: 'req-00000006', fabric: 'Plan Cloth' }), deps(db)), /not in the Fabric Type master/);
+  await assert.rejects(cutting('m@x.com', ADD({ requestId: 'req-00000007', orderNo: 'ORD.1-A', fabric: 'Other Cloth' }), deps(db)), /not in the Fabric Type master/);
+});
+
+test('add: the minute of the entry may come from the page; the item fields are stored as the master row has them', async () => {
+  const db = fakeTxDb({ ...START(), 'pt_masterDB/m2': { sku: 'SP-1', articleType: 'Sheet', articleSubtype: 'Old field', color: 'Red ', size: 'Twin' } });
+  const r = await cutting('m@x.com', ADD({ sku: 'SP-1', cutTime: '09:05' }), deps(db)), rec = db.store['pt_cuttingData/' + r.id];
+  assert.deepEqual([rec.cutDate, rec.color, rec.articleSubtype], ['08/12/2026, 09:05', 'Red ', '']);
+  for (const cutTime of ['9:05', '24:00', '09:60', '09:05, x', 905]) assert.match(checkCutting(ADD({ cutTime })), /like 09:05/, String(cutTime));
+  assert.equal(checkCutting(ADD({ cutTime: undefined })), '');
 });
 
 test('add: bad input is refused and nothing is written', async () => {
@@ -156,6 +192,15 @@ test('edit: refusals — missing entry, pieces, order, guard, issued, waste, fro
   await cutting('adm@x.com', EDIT({ cutDate: '2026-12-01' }), deps(db, ADMIN));
   assert.equal(db.store['pt_cuttingData/cut_old'].cutDate, '01/12/2026, 09:15');                        // the admin's date keeps the entry's time
   await assert.rejects(cutting('adm@x.com', EDIT({ id: 'cut_nov', cutDate: '2026-12-01' }), deps(db, ADMIN)), /2026-11 is frozen/);   // not OUT of a frozen month either
+});
+
+test('edit: an older entry with waste and no cloth used still takes a remark; a changed cloth figure is checked', async () => {
+  const start: any = START(); delete start['pt_cuttingData/cut_old'].fabricUsed;
+  const db = fakeTxDb(start);
+  await cutting('m@x.com', EDIT({ remarks: 'late', fabricUsed: '', fabricWaste: '1', fabricWasteWidth: '' }), deps(db));
+  const rec = db.store['pt_cuttingData/cut_old'];
+  assert.deepEqual([rec.remarks, rec.fabricWaste, 'fabricUsed' in rec], ['late', 1, false]);
+  await assert.rejects(cutting('m@x.com', EDIT({ fabricUsed: '', fabricWaste: '2' }), deps(db)), /Type the cloth used/);
 });
 
 test('delete: admin only, refused below issued or when frozen, twice is fine', async () => {

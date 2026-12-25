@@ -20,15 +20,16 @@
  *               it is not, and no master row -> the new SKU is ADDED to the master from what was made on the custom code (article, subtype, size
  *                                                 from the first Job Work row), the rest from a master SKU of the same article, subtype and size
  *             all of it in ONE write, or none; one bad row refuses the whole sheet, said by row. A repeat of a sheet that went through writes nothing
- *             (read from the data: renamedFrom / mergedInto / createdFrom already say so). "preview" answers what would move and writes nothing.
+ *             (read from the data: renamedFrom / mergedInto / createdFrom already say so, and nothing is left on the custom code — a register row
+ *             entered on it since is moved, as the page's sheet moves it). "preview" answers what would move and writes nothing.
  * Rights: newItems — admin or the Sales Orders screen ('so'); fix — admin or "Can edit the master database" (mdbEdit), as the page's mdbCanEdit.
  *         Never a vendor.
  * LOOKUP (optional dep, refused in words when not given): guessOf — the page's soGuessOf (skuLookalike + ptCustomPrefixArt), for an ONLINE item.
  *
  * NOT PORTED / said plainly: the order itself (its own action; this one never reads or writes pt_salesOrders except to move a SKU in its lines);
  * the picture kept from a B2B sheet (Firestore b2bimg, not the ERP data); the other places that put a record on the Custom SKUs list — the Shopify
- * buckets and returns, the reserve screen and the Job Work custom issue (job-work-custom.ts). pt_baseDone (completed Job Work) is not moved by the
- * page's sheet fix either, so it is not moved here. Changes against the page: a sheet row repeated for one custom code, a merge that moves nothing,
+ * buckets and returns, the reserve screen and the Job Work custom issue (job-work-custom.ts). Completed Job Work moves too, as on the page (its Job
+ * Work list has the completed entries in it): at pt_baseDone/<day>/<id>, and that day gets a new version. Changes against the page: a sheet row repeated for one custom code, a merge that moves nothing,
  * and a custom code already merged into another are refused (the page let them through silently); at most 200 rows per sheet (the page's own
  * rename limit) so the write stays all-or-nothing; rows are addressed by their record key; a master row copied for a new SKU does not carry the
  * sibling's rename / merge stamps. */
@@ -36,7 +37,8 @@
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey } from './tx-kit.ts';
 import type { Tx } from './tx-kit.ts';
-import { MDB_NO_EDIT } from './master-database.ts';
+import { MDB_NO_EDIT, completedJobWork, dayVersions } from './master-database.ts';
+import { mdbYnFix } from '../rules-biz/master-data.ts';
 
 export const CSK_NO_SO = 'Putting new items on the Custom SKUs list needs the Sales Orders screen. Ask an admin to open it for your account.';
 export const CSK_MAX_ROWS = 200;
@@ -49,7 +51,7 @@ export interface CskDeps {
   /** the page's soGuessOf: what a SKU the master lacks probably is, from the master SKUs it looks like */
   guessOf?: (sql: Sql, sku: string) => Promise<CskGuess | null>;
 }
-export interface CskLine { sku?: string; qty?: number | string; brand?: string; img?: string; itemName?: string; color?: string; size?: string; label?: string; material?: string; customization?: string }
+export interface CskLine { sku?: string; qty?: number | string; brand?: string; img?: string; itemName?: string; subtype?: string; color?: string; size?: string; label?: string; material?: string; customization?: string }
 export interface CskFixRow { from: string; to: string; brand?: string }
 export interface CskInput { requestId: string; op: 'newItems' | 'fix'; channel?: string; orderId?: string; lines?: CskLine[]; rows?: CskFixRow[]; preview?: boolean }
 
@@ -95,14 +97,14 @@ export function checkCsk(x: any): string {
   if (!x || typeof x !== 'object') return 'Nothing was sent.';
   if (typeof x.requestId !== 'string' || x.requestId.length < 8 || x.requestId.length > 100) return 'The request has no id (requestId). Refresh the page and try again.';
   if (x.op !== 'newItems' && x.op !== 'fix') return 'Say what to do: put new order items on the Custom SKUs list, or move custom-order codes onto real SKUs.';
-  const long = (o: any) => Object.values(o).some(f => typeof f === 'string' && f.length > 500);
+  const long = (o: any) => Object.entries(o).some(([k, f]) => typeof f === 'string' && f.length > (k === 'img' || k === 'customization' ? 4000 : 500));   // a picture's link and what the buyer wants on it run long
   if (x.op === 'newItems') {
     if (!cskChannel(x.channel)) return 'Only a B2B or an Online order puts new items on the Custom SKUs list.';
     const id = s(x.orderId);
     if (!id) return 'Which order are these items from? (orderId)';
     if (id.length > 100 || id.includes('/')) return 'That order number is not valid.';
     if (!Array.isArray(x.lines) || !x.lines.length) return 'There are no order lines.';
-    if (x.lines.length > 500) return 'That is too many lines for one order.';
+    if (x.lines.length > 2000) return 'That is too many lines for one order.';
     for (const l of x.lines) {
       if (!l || typeof l !== 'object' || Array.isArray(l)) return 'A line is not valid.';
       if (long(l)) return 'A box is too long.';
@@ -125,7 +127,7 @@ async function newItems(email: string, x: CskInput, d: CskDeps, nowMs: number): 
   const channel = cskChannel(x.channel), b2b = channel === 'B2B', orderId = s(x.orderId);
   const nowIso = new Date(nowMs).toISOString(), d6 = ist(nowMs).toISOString().slice(2, 10).replace(/-/g, ''), rk = requestKey(email, 'custom-skus', x.requestId);
   const lines = (x.lines as CskLine[]).map(l => ({ sku: uc(l.sku), qty: parseFloat(s(l.qty)) || 0, brand: s(l.brand), img: s(l.img), itemName: s(l.itemName),
-    color: s(l.color), size: s(l.size), label: s(l.label), material: s(l.material), customization: s(l.customization) }));
+    subtype: s(l.subtype), color: s(l.color), size: s(l.size), label: s(l.label), material: s(l.material), customization: s(l.customization) }));
 
   return d.tx(async sql => {
     const t = txKit(sql);
@@ -137,9 +139,9 @@ async function newItems(email: string, x: CskInput, d: CskDeps, nowMs: number): 
 
     // 1 · a B2B line with no code is given one (soFormSave); a repeat of this request gets its earlier codes back
     const minted: { index: number; sku: string }[] = [];
-    if (b2b) {
+    if (b2b && lines.some(l => !l.sku && l.itemName && l.qty > 0)) {       // the Job Work registers are big: read only when a number has to be found
       const used = new Set<string>([...known, ...customBySku.keys()]);
-      const base = [...entriesOf(await t.get('pt_baseData')), ...entriesOf(await t.get('pt_baseDone'))];
+      const base = [...entriesOf(await t.get('pt_baseData')), ...entriesOf(await t.get('pt_baseDone')).flatMap(([, day]) => entriesOf(day))];   // completed ones are kept by day
       base.forEach(([, r]) => { if (r.sku) used.add(uc(r.sku)); });
       lines.forEach(l => { if (l.sku) used.add(l.sku); });
       lines.forEach((l, i) => {
@@ -170,8 +172,9 @@ async function newItems(email: string, x: CskInput, d: CskDeps, nowMs: number): 
       if (was && Object.keys(was).length) { kept.push(sku); continue; }
       let rec: any;
       if (b2b) {
-        const art = articles.get(norm(l.itemName)) || '', cut = tcCutReq(art || l.itemName, l.itemName);
-        rec = { sku, articleType: art, subtype: '', color: l.color, size: l.size, brand: l.brand, packOf: '', fabric: '', cuttingRequired: cut == null ? true : cut, consumption: 0,
+        // an article the master has never carried keeps the buyer's own words, and so does the subtype (Ravi, 9 Dec)
+        const art = articles.get(norm(l.itemName)) || l.itemName, cut = tcCutReq(art, l.subtype || l.itemName);
+        rec = { sku, articleType: art, subtype: l.subtype, color: l.color, size: l.size, brand: l.brand, packOf: '', fabric: '', cuttingRequired: cut == null ? true : cut, consumption: 0,
           isZip: false, chainLength: null, zipQty: null, isRuffle: false, ruffleMeters: null, ruffleFabric: '', fillerFabricRequired: false, standardFillingQty: null,
           inventoryValuationPrice: 0, imageUrl: l.img, isCustom: true, fromB2B: true, b2bOrder: orderId, shopName: l.itemName, material: l.material,
           label: l.label, customization: l.customization, addedBy: email, addedAt: nowIso };
@@ -212,6 +215,22 @@ async function fix(email: string, x: CskInput, d: CskDeps, nowMs: number): Promi
     const bySku = new Map<string, Row[]>();
     mdb.forEach(e => { const k = uc(e[1].sku); (bySku.get(k) || bySku.set(k, []).get(k)!).push(e); });
 
+    const completed = await completedJobWork(t, new Set(pairs.map(p => p.from).filter(Boolean)));
+
+    const inside = async (): Promise<Set<string>> => {                    // every code a sales order or vendor order line still names
+      const out = new Set<string>();
+      for (const [, o] of entriesOf(await t.get('pt_salesOrders'))) linesOf(o).forEach(([, l]) => out.add(uc(l.sku)));
+      for (const [, orders] of entriesOf(await t.get('pt_vendorOrders'))) for (const [, o] of entriesOf(orders)) linesOf(o).forEach(([, l]) => out.add(uc(l.sku)));
+      return out;
+    };
+    let onLines: Set<string> | null = null;
+    /** Does anything a merge would move still carry this code? (The Custom SKUs list is not moved by a merge, so it says nothing.) */
+    const stillUsed = async (from: string) => {
+      if (completed.some(e => e.sku === from)) return true;
+      for (const path of [...FLAT, 'pt_orderBook']) if ((await rowsOf(t, path, from)).length) return true;
+      return (onLines ??= await inside()).has(from);
+    };
+
     // ---- the plan (custFixPlan), from the master as it is now ----
     const errs: string[] = [], seenTo = new Map<string, string>(), seenFrom = new Map<string, number>(), moves: Move[] = [];
     let done = 0;
@@ -225,15 +244,21 @@ async function fix(email: string, x: CskInput, d: CskDeps, nowMs: number): Promi
       if (seenFrom.has(from)) { errs.push(`${at}${from} is on the sheet twice (also row ${seenFrom.get(from)! + 2}).`); continue; }
       seenFrom.set(from, i);
       const fromRows = bySku.get(from) || [], toRows = bySku.get(to) || [];
-      if (fromRows.some(([, m]) => uc(m.mergedInto) === to) || toRows.some(([, m]) => uc(m.renamedFrom) === from || uc(m.createdFrom) === from)) { done++; continue; }   // a sheet that already went through
+      if (fromRows.some(([, m]) => uc(m.mergedInto) === to) || toRows.some(([, m]) => uc(m.renamedFrom) === from || uc(m.createdFrom) === from)) {
+        // a sheet that already went through; rows entered on the old code since then are moved, as the page moves them
+        if (toRows.length && await stillUsed(from)) moves.push({ from, to, kind: 'merge' }); else done++;
+        continue;
+      }
       const into = fromRows.map(([, m]) => uc(m.mergedInto)).find(Boolean);
       if (into) { errs.push(`${at}${from} was already merged into ${into}.`); continue; }
       if (toRows.length) { moves.push({ from, to, kind: 'merge' }); continue; }
       if (seenTo.has(to)) { moves.push({ from, to, kind: 'merge' }); continue; }   // two custom codes onto one new code: the first becomes it, the rest merge into it
       if (!fromRows.length) {
         // no master row to rename: the new SKU is ADDED to the master from what was made on the custom code
-        const b = (await rowsOf(t, 'pt_baseData', from)).map(([, r]) => r).find(r => s(r.articleType) || s(r.subtype ?? r.articleSubtype) || s(r.size)) || {};
-        const art = { articleType: s(b.articleType), subtype: s(b.subtype ?? b.articleSubtype), color: s(b.color), size: s(b.size) };
+        // (the completed entries stand first in the page's list; an empty subtype is not a subtype: the other name of the field is read then)
+        const b = [...completed.filter(e => e.sku === from).map(e => e.r), ...(await rowsOf(t, 'pt_baseData', from)).map(([, r]) => r)]
+          .find(r => s(r.articleType) || s(r.subtype || r.articleSubtype) || s(r.size)) || {};
+        const art = { articleType: s(b.articleType), subtype: s(b.subtype || b.articleSubtype), color: s(b.color), size: s(b.size) };
         if (!art.articleType || !art.subtype || !art.size) { errs.push(`${at}${from} has no article, subtype and size to build ${to} from.`); continue; }
         seenTo.set(to, from); moves.push({ from, to, kind: 'create', brand, art });
         continue;
@@ -255,6 +280,7 @@ async function fix(email: string, x: CskInput, d: CskDeps, nowMs: number): Promi
       const was = m.kind !== 'rename';                           // a merge keeps the old code on the row (skuWas); a rename does not (except the order book)
       const regs = m.kind === 'rename' ? [...FLAT, 'pt_customSkus'] : FLAT;
       for (const path of regs) for (const [k] of await rowsOf(t, path, m.from)) { writes.push(put(`${path}/${k}/sku`, m.to)); if (was) writes.push(put(`${path}/${k}/skuWas`, m.from)); bump(m.from); }
+      for (const e of completed) if (e.sku === m.from) { writes.push(put(e.path + '/sku', m.to)); if (was) writes.push(put(e.path + '/skuWas', m.from)); bump(m.from); }
       for (const [k] of await rowsOf(t, 'pt_orderBook', m.from)) { writes.push(put(`pt_orderBook/${k}/sku`, m.to), put(`pt_orderBook/${k}/skuWas`, m.from)); bump(m.from); }
       for (const [k] of bySku.get(m.from) || []) {
         if (m.kind === 'rename') writes.push(put(`pt_masterDB/${k}/sku`, m.to), put(`pt_masterDB/${k}/renamedFrom`, m.from), put(`pt_masterDB/${k}/renamedAt`, nowIso), put(`pt_masterDB/${k}/renamedBy`, email));
@@ -269,13 +295,14 @@ async function fix(email: string, x: CskInput, d: CskDeps, nowMs: number): Promi
         const key = 'mdb_' + rk + '_c' + String(created.length).padStart(3, '0'), a = m.art;
         if (await t.get('pt_masterDB/' + key)) continue;       // (cannot happen in one request; a guard against writing over a record)
         const sib = mdb.map(e => e[1]).find(r => !CUST_RE.test(s(r.sku)) && norm(r.articleType) === norm(a.articleType) && norm(r.subtype) === norm(a.subtype) && norm(r.size) === norm(a.size));
-        const rec: any = sib ? { ...sib } : { cuttingRequired: true };
+        const rec: any = sib ? { ...mdbYnFix(sib) } : { cuttingRequired: true };   // copied as the page reads it: text "yes" is true, an embroidery article is not cut
         for (const f of ['_key', 'asin', 'parentAsin', 'renamedFrom', 'renamedAt', 'renamedBy', 'mergedInto', 'mergedAt', 'mergedBy']) delete rec[f];
         Object.assign(rec, { sku: m.to, articleType: a.articleType, subtype: a.subtype, color: a.color, size: a.size, brand: m.brand || s(rec.brand), imageUrl: '',
           isCustom: false, createdFrom: m.from, createdAt: nowIso, createdBy: email });
         writes.push(put('pt_masterDB/' + key, rec)); created.push(key);
       }
     }
+    writes.push(...dayVersions(completed.filter(e => to.has(e.sku)).map(e => e.day), nowMs, nowIso));
     // the lines inside sales orders and vendor orders: each addressed by its own place, read from the data
     for (const [key, o] of entriesOf(await t.get('pt_salesOrders')))
       for (const [i, l] of linesOf(o)) { const n = to.get(uc(l.sku)); if (n) { writes.push(put(`pt_salesOrders/${key}/lines/${i}/sku`, n)); bump(uc(l.sku)); } }

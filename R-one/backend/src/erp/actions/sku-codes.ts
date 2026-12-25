@@ -26,6 +26,7 @@ import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, CHANGED } from './tx-kit.ts';
 import { recipeFill, MDB_NO_EDIT } from './master-database.ts';
 import type { MdbDeps } from './master-database.ts';
+import { mdbYnFix } from '../rules-biz/master-data.ts';
 
 export type SkcDeps = MdbDeps;
 export interface SkcEntry { row?: number; article?: string; subtype?: string; size?: string; base?: string }
@@ -289,7 +290,8 @@ export async function skuCodes(email: string, x: SkcInput, d: SkcDeps): Promise<
     const masters: any = {};
     for (const k of ['articleType', 'articleSubtype', 'colour', 'size']) masters[k] = Object.fromEntries(await masterList(k));
     const stored = (await readStored()).map(([k, r]) => ({ _key: k, ...r }));
-    const mdb = entriesOf(await t.get('pt_masterDB')).sort(byKey).map(([k, r]) => ({ _key: k, ...r })).filter(r => r.sku && !r.mergedInto);
+    const mdb = entriesOf(await t.get('pt_masterDB')).sort(byKey).map(([k, r]) => ({ _key: k, ...r })).filter(r => r.sku && !r.mergedInto)
+      .map(mdbYnFix);                                          // as the page holds them: "yes" is true, so the row copied to a new colour is the page's row
     const custom = entriesOf(await t.get('pt_customSkus')).map(([, r]) => r);
     const recipes = (await masterList('recipe')).sort(byKey).map(([, r]) => r);
     const plan = skcPlanNew(s(x.colour), s(x.code), s(x.brand), { masters, stored, mdb, custom, recipes });

@@ -59,8 +59,13 @@ export function checkExcel(x: any): string {
   if (x.type !== 'RECEIVE' && x.type !== 'ISSUE') return 'Say whether this sheet receives or issues.';
   if (!Array.isArray(x.rows) || !x.rows.length) return x.type === 'ISSUE' ? 'The sheet has no rows to issue.' : 'The sheet has no rows to receive.';
   if (x.rows.length > XL_MAX_ROWS) return `The sheet has more than ${nf(XL_MAX_ROWS)} rows — split it.`;
+  /* a row's id is made from its line: two rows with one line would be written one over the other, and pieces would be lost without a word */
+  const seen = new Set<number>();
+  for (let i = 0; i < x.rows.length; i++) { const n = lineOf(x.rows[i], i); if (seen.has(n)) return `Line ${n} is in the sheet twice. Choose the sheet again.`; seen.add(n); }
   return '';
 }
+/** The sheet line of row i; a row sent without one is numbered as the page numbers a sheet with its heading on line 1. */
+const lineOf = (r: any, i: number) => Number(r && r.line) || i + 2;
 
 export async function fgExcel(email: string, x: XlInput, d: XlDeps): Promise<any> {
   const bad = checkExcel(x);
@@ -78,7 +83,7 @@ export async function fgExcel(email: string, x: XlInput, d: XlDeps): Promise<any
   return d.tx(async sql => {
     const t = txKit(sql);
     for (const k of skus) await t.lock('fg-sku:' + k);
-    const first = x.rows[0] || {}, firstId = pre + requestKey(email, 'fg-excel', x.requestId + '|' + (first.line ?? 0));
+    const firstId = pre + requestKey(email, 'fg-excel', x.requestId + '|' + lineOf(x.rows[0], 0));      // the very id the first row is written under
     if (await t.get('pt_fgiLedger/' + firstId)) return { ok: true, repeat: true, count: x.rows.length };
 
     const master = new Set(valuesOf(await t.get('pt_masterDB')).map(r => uc(r.sku)).filter(Boolean));
@@ -87,7 +92,7 @@ export async function fgExcel(email: string, x: XlInput, d: XlDeps): Promise<any
     const errors: { line: number; sku: string; why: string }[] = [], recs: any[] = [], warnings: { line: number; text: string }[] = [];
 
     for (let i = 0; i < x.rows.length; i++) {
-      const v = x.rows[i] || {}, line = Number(v.line) || i + 2, sku = uc(v.sku), who = s(v.who);
+      const v = x.rows[i] || {}, line = lineOf(v, i), sku = uc(v.sku), who = s(v.who);
       const fail = (why: string) => { errors.push({ line, sku, why }); };
       const date = s(v.date) ? xlDate(v.date) : today;
       const qtyTxt = s(v.qty).replace(/\.0+$/, ''), qty = /^\d+$/.test(qtyTxt) ? parseInt(qtyTxt, 10) : NaN;

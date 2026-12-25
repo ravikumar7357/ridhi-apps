@@ -244,6 +244,8 @@ test('service: moves from the flow join the shelf; a broken or failing flow is r
   const svc = new StoreShelfService({ cache: cacheOf({ pt_storeLedger: BOOK() }), flowMoves: async () => [mv] });
   const r: any = await svc.query({ pick: 'm' }); assert.equal(r.ok, true);
   assert.equal(r.rows[0].inStock, 486.75); assert.equal(r.rows[0].received, 646.75); assert.equal(r.rows[0].fromPrinter, 100);
+  const part: any = await svc.query({ pick: 'm', typedOnly: true });                             // the typed part is asked for (the page's check): the flow stays out of it, and the answer says so
+  assert.equal(part.flowIncluded, false); assert.equal(part.rows[0].inStock, 386.75); assert.equal(part.rows[0].fromPrinter, 0);
   const broken = new StoreShelfService({ cache: cacheOf({ pt_storeLedger: BOOK() }), flowMoves: async () => [{ nonsense: 1 }] as any });
   const b: any = await broken.query({}); assert.equal(b.ok, false); assert.match(b.error, /would not match the screen/);
   const failing = new StoreShelfService({ cache: cacheOf({ pt_storeLedger: BOOK() }), flowMoves: async () => { throw new Error('flow down'); } });

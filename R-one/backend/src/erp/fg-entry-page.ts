@@ -17,13 +17,18 @@ import type { Sql } from '../lib/pg.ts';
 import type { PageApp } from './page-code.ts';
 import { txKit, valuesOf } from './actions/tx-kit.ts';
 
+/** Pieces about to leave the store. `shoot`: they are for the photo shoot, which has pieces of its own (page: fgaIssueShortWhy). */
+export interface ShareWant { sku: string; qty: number; orders: { orderNo: string; qty: number }[]; shoot?: boolean }
 export interface FgEntryChecks {
   recvOrderCheck: (skuRows: any[], v: any) => Promise<any>;
   outOrderCheck: (skuRows: any[], v: any) => Promise<any>;
-  shareRefusal: (sql: Sql, skuRows: any[], wants: { sku: string; qty: number; orders: { orderNo: string; qty: number }[] }[]) => Promise<string>;
+  shareRefusal: (sql: Sql, skuRows: any[], wants: ShareWant[]) => Promise<string>;
 }
 
 const uc = (v: unknown) => String(v == null ? '' : v).trim().toUpperCase();
+
+/** The parts of pt_fgiSettings that fgaIssueRefusal reads (inventory/fg-shop-hold.js, fg-store-alloc.js, fba-lists.js, fg-photoshoot.js, fg-shoot-requests.js). */
+export const SHARE_PARTS = ['_shopHold', '_fbaNeed', '_fbaLists', '_photoshoot', '_photoshootAllot', '_shootReqs'] as const;
 
 export class FgEntryPage implements FgEntryChecks {
   private base: { ready(): Promise<PageApp> };
@@ -45,14 +50,17 @@ export class FgEntryPage implements FgEntryChecks {
   };
 
   /** '' = the issue may go ahead, else the page's own sentence. Throws only when the figures could not be read. */
-  shareRefusal = async (sql: Sql, skuRows: any[], wants: { sku: string; qty: number; orders: { orderNo: string; qty: number }[] }[]) => {
+  shareRefusal = async (sql: Sql, skuRows: any[], wants: ShareWant[]) => {
     const app = await this.base.ready();
     if (!app.has('fgaIssueRefusal')) throw new Error('this release of the page has no fgaIssueRefusal');
-    const settings = await txKit(sql).get('pt_fgiSettings');
+    /* The whole settings document can be some seconds old; the parts the shares are worked out from are read by their own paths, which are always fresh:
+     * the pieces kept for website orders and their releases, Replenishment's need, the FBA lists, and what is set aside for the photo shoot. */
+    const t = txKit(sql), held = await t.get('pt_fgiSettings'), settings: Record<string, any> = held && typeof held === 'object' ? { ...held } : {};
+    for (const k of SHARE_PARTS) { const v = await t.get('pt_fgiSettings/' + k); if (v == null) delete settings[k]; else settings[k] = v; }
     // every SKU's rows from the cache, except the SKUs of this issue, whose rows are the fresh ones
     const mine = new Set(wants.map(w => uc(w.sku)));
     const rest = valuesOf(this.data().pt_fgiLedger).filter(r => r && !mine.has(uc(r.sku)));
-    app.set('FGI', { rows: rest.concat(skuRows), set: settings && typeof settings === 'object' ? settings : {} });
+    app.set('FGI', { rows: rest.concat(skuRows), set: settings });
     app.set('FGA_SALES' as any, { rows: valuesOf(this.data().pt_salesOrders), err: '' });
     return String(app.call('fgaIssueRefusal', wants) || '');
   };

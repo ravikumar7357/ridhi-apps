@@ -99,6 +99,34 @@ test('receiving: a ledger row per fabric, its own lot, the date today', async ()
   assert.equal(db.store['pt_gdTest/fab/' + r2.rows[0]].pieces[0].than, '—');
 });
 
+test('as the page keeps it: typed figures stay as typed, a cleared description stays empty', async () => {
+  const db = fakeTxDb(START());
+  const r = await greigePo('g@x.com', poIn({ lines: [line({ metres: ' 1200 ', rate: '48.50', disc: '5', desc: '' }), line({ metres: 300, disc: '0' })] }), deps(db));
+  const ls = db.store['pt_gdTest/gpo/' + r.id].lines;
+  assert.equal(ls[0].metres, '1200'); assert.equal(ls[0].rate, '48.50'); assert.equal(ls[0].disc, '5'); assert.equal(ls[0].desc, '');
+  assert.equal(ls[1].metres, 300); assert.equal('disc' in ls[1], false); assert.equal(ls[1].desc, 'RFD ready: Sheeting 62');
+  assert.match(r.text, /1,500 m/);
+});
+
+test('every line still due has its own lot number, whichever of them came on this challan', async () => {
+  const s0: any = START();
+  s0['pt_gdTest/gpo/p1'].lines.push({ rfd: 'Poplin 44', greige: 'Greige Poplin 48', due: '2026-12-20', metres: 400, rate: 40 });
+  const db = fakeTxDb(s0);
+  const r = await greigePo('g@x.com', recIn({ lines: [{ li: 1, pieces: [{ m: 400 }] }] }), deps(db));
+  assert.deepEqual(r.lots, ['LOT-002']);   // LOT-001 is the first line's, still due
+  const r2 = await greigePo('g@x.com', recIn({ no: 'SBM/2' }), deps(db));
+  assert.deepEqual(r2.lots, ['LOT-003']);
+});
+
+test('the PO\'s history says metres as the page writes them: whole, Indian commas', async () => {
+  const s0: any = START(); s0['pt_gdTest/gpo/p1'].lines[0].metres = 123456.7;
+  const db = fakeTxDb(s0), acc = { tabs: ['gdesk', 'gdpo'] };
+  await greigePo('a@x.com', { op: 'close', poNo: 'RIDHI/PO/GREIG/001' }, deps(db, acc));
+  await greigePo('a@x.com', { op: 'reopen', poNo: 'RIDHI/PO/GREIG/001' }, deps(db, acc));
+  await greigePo('store@x.com', recIn({ close: true, lines: [{ li: 0, pieces: [{ m: 0.7 }] }] }), deps(db));
+  assert.deepEqual(db.store['pt_gdTest/gpo/p1'].log.map((l: any) => l.note), ['by hand · 1,23,457 m not supplied', '1,23,457 m due again', 'on challan SBM/1 · 1,23,456 m not come']);
+});
+
 test('a repeat of a receipt writes nothing twice', async () => {
   const db = fakeTxDb(START());
   const x = recIn();

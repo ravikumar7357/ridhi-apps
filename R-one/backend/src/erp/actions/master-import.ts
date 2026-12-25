@@ -57,10 +57,12 @@ const COLS: Record<string, string[]> = {
   image: ['image', 'image url', 'picture'], asin: ['asin', 'child asin'], parent: ['parent asin', 'parentasin', 'parent'],
   maker: ['manufacturer', 'manufacturer name', 'maker'], pipingfab: ['piping fabric'], packtype: ['packing type', 'packing', 'pack type'],
   packmat: ['packing material', 'polythene / box used', 'polythene', 'box', 'packing item'], listing: ['listing status', 'india status', 'status'],
+  printmode: ['printing', 'printing: running / cut piece'], embthread: ['embroidery thread number', 'embroidery thread', 'thread number'],
 };
 export const MIM_IMPORT_COLS = ['SKU', 'Brand', 'Article', 'Subtype', 'Color', 'Size', 'Fabric', 'Consumption', 'Pack of', 'Cutting required', 'Zip', 'Zips per piece',
   'Zip size', 'Ruffle', 'Ruffle metres', 'Ruffle fabric', 'Piping dori', 'Piping dori metres', 'Filler fabric', 'Filling qty', 'Valuation price', 'Image', 'ASIN',
-  'Parent ASIN', 'Manufacturer', 'Piping fabric', 'Packing type', 'Packing material', 'Listing status'];
+  'Parent ASIN', 'Manufacturer', 'Piping fabric', 'Packing type', 'Packing material', 'Listing status',
+  'Printing', 'Embroidery thread number'];
 
 /** One row of the file in the form's shape; a column the file does not have comes back undefined (page: mdbFromCsv). */
 function fromCsv(row: unknown[], ix: Record<string, number>): Record<string, any> {
@@ -78,6 +80,7 @@ function fromCsv(row: unknown[], ix: Record<string, number>): Record<string, any
     inventoryValuationPrice: g('valprice'), imageUrl: g('image'),
     asin: g('asin'), parentAsin: g('parent'),
     manufacturer: g('maker'), pipingFabric: g('pipingfab'), packType: g('packtype'), packMaterial: g('packmat'), listingStatus: g('listing'),
+    printMode: g('printmode'), embThreadNo: g('embthread'),
   };
 }
 
@@ -97,7 +100,8 @@ function formOf(r: any): Record<string, any> {
     chainLength: t(r.chainLength), isRuffle: yn(r.isRuffle), ruffleMeters: t(r.ruffleMeters), ruffleFabric: t(r.ruffleFabric), isPiping: yn(r.isPiping),
     pipingMeters: t(r.pipingMeters), fillerFabricRequired: yn(r.fillerFabricRequired), standardFillingQty: t(r.standardFillingQty),
     inventoryValuationPrice: t(r.inventoryValuationPrice), imageUrl: t(r.imageUrl), asin: t(r.asin), parentAsin: t(r.parentAsin),
-    manufacturer: t(r.manufacturer), pipingFabric: t(r.pipingFabric), packType: t(r.packType), packMaterial: t(r.packMaterial), listingStatus: t(r.listingStatus) };
+    manufacturer: t(r.manufacturer), pipingFabric: t(r.pipingFabric), packType: t(r.packType), packMaterial: t(r.packMaterial), listingStatus: t(r.listingStatus),
+    printMode: t(r.printMode), embThreadNo: t(r.embThreadNo) };
 }
 /** What the file says, over what the SKU already says (page: mdbMerge). */
 function merge(v: Record<string, any>, existing: any): Record<string, any> {
@@ -105,11 +109,13 @@ function merge(v: Record<string, any>, existing: any): Record<string, any> {
   for (const k of Object.keys(v)) if (v[k] !== undefined) out[k] = v[k];
   return out;
 }
-/** Same content whatever the order of the keys. */
+/** Same content whatever the order of the keys. A box that is not there, null and '' all say nothing: a row from before a box existed
+ *  (Printing, say) is not a changed row only because the form now has it. */
+const none = (v: any) => v === undefined || v === null || v === '';
 function same(a: any, b: any): boolean {
-  if (a === b) return true;
+  if (a === b || (none(a) && none(b))) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
-  const ka = Object.keys(a), kb = Object.keys(b);
+  const said = (o: any) => Object.keys(o).filter(k => !none(o[k])), ka = said(a), kb = said(b);
   return ka.length === kb.length && ka.every(k => k in b && same(a[k], b[k]));
 }
 
@@ -177,15 +183,16 @@ export async function masterImport(email: string, x: MimInput, d: MimDeps): Prom
     }
 
     /* what each new row would take from its recipe */
-    const planned = add.map(a => { const rec = recipeFill(mdbRecord(a.v, false), recipeOf(a.v)); if (a.v.imageUrl) rec.rec.imageUrl = a.v.imageUrl; return { ...a, rec: rec.rec, from: rec.from }; });
+    const planned = add.map(a => { const rec = recipeFill(mdbRecord(a.v, false), recipeOf(a.v)); if (a.v.imageUrl) rec.rec.imageUrl = a.v.imageUrl;
+      rec.rec.addedAt = nowIso; /* starts the new-product shoot pieces, as on the page */ return { ...a, rec: rec.rec, from: rec.from }; });
     const noRecipe = [...new Set(add.filter(a => !recipeOf(a.v)).map(a => [a.v.articleType, a.v.subtype, a.v.size].filter(Boolean).join(' · ')))];
     const updPlanned = upd.map(u => {
       const was = ynFix(u.cur);
       const rec = { ...u.cur, ...mdbRecord(u.v, was.isCustom === true) };
       rec.imageUrl = u.v.imageUrl || u.cur.imageUrl || '';
-      return { ...u, rec };
+      return { ...u, rec, was };
     });
-    const changed = updPlanned.filter(u => !same(u.rec, u.cur));
+    const changed = updPlanned.filter(u => !same(u.rec, u.was));       // against the row as the page reads it (text "yes" is yes)
     const base = { added: planned.length, updated: changed.length, unchanged: updPlanned.length - changed.length, repeated, noRecipe,
       refused: bad.slice(0, 20), refusedCount: bad.length, noCloth: planned.filter(a => !s(a.rec.fabric)).length };
 
@@ -199,12 +206,21 @@ export async function masterImport(email: string, x: MimInput, d: MimDeps): Prom
     }
 
     for (const a of [...planned, ...changed].map(a => a.sku).sort()) await t.lock('mdb-sku:' + a);
+    /* "new" was decided before the locks: look once more, or two imports (or an import and the form) would each add the same SKU under its own key.
+     * Before the writes below: a trial cannot read back what it has written. */
+    if (planned.length) {
+      const fresh = new Map(planned.map(a => [a.sku, a]));
+      for (const [k, r] of entriesOf(await t.get('pt_masterDB'))) {
+        const a = fresh.get(uc(r.sku));
+        if (a && k !== a.key) throw new Error(`Row ${a.row} (${a.sku}) was added by someone else just now — nothing was saved. Press Refresh and import again.`);
+      }
+    }
     /* an update only if the row is still what was read (a row somebody changed meanwhile stops the whole import); an add only if the key is still free */
     for (const u of changed) {
       if (await t.cas('pt_masterDB/' + u.key, u.cur, u.rec) === CHANGED)
         throw new Error(`Row ${u.row} (${u.sku}) was changed by someone else just now — nothing was saved. Press Refresh and import again.`);
     }
-    /* new rows: the key comes from the request + the SKU and the SKU lock is held, so nothing else can be writing the same row */
+    /* new rows: the key comes from the request + the SKU; the SKU lock is held and the SKU was just seen to be missing */
     await t.save(planned.map(a => ({ k: 'put', p: 'pt_masterDB/' + a.key, v: a.rec, t: nowIso })), 'server · master import');
     return { ok: true, repeat: false, ...base };
   }, email);

@@ -19,12 +19,14 @@
  * button (it has no handedQty, so the whole quantity looked owed again) — refused; an unknown line in a receipt was skipped in silence (named
  * and the whole receipt refused); a printer could be given a line that is not on the order book (so their copy showed 0 pieces) — refused;
  * saving the same figures again rewrote the time and the name (now it writes nothing).
- * Not ported: the printer's WhatsApp, the look-alike fill of an unknown SKU's article (the master, then the Custom SKUs list, is read),
- * and the PPC flow switch (FLOW_ON is a browser flag): `flowOwns` is a dep — without it the "planned in PPC" refusal is not made. */
+ * Not ported: the printer's WhatsApp, and the PPC flow switch (FLOW_ON is a browser flag): `flowOwns` is a dep — without it the "planned in
+ * PPC" refusal is not made. Two more optional deps are the page's own figures: `orderLine` (pieces in a pack nobody wrote down) and `guessOf`
+ * (what an unknown SKU looks like, for the printer's copy of the line). */
 
 import type { Sql } from '../../lib/pg.ts';
-import { txKit, requestKey, valuesOf } from './tx-kit.ts';
+import { txKit, requestKey, valuesOf, CHANGED } from './tx-kit.ts';
 import { PT_NO_EDIT } from './job-work-correction.ts';
+import { mergeBase } from '../order-alerts.ts';
 
 export const SP_NO_ASSIGN = 'Giving a line to a printer needs permission. Ask an admin to switch on "Can assign printers on Shopify orders" for your account.';
 export const BK_NO_ASSIGN = 'Giving a line to a printer needs permission. Ask an admin to switch on "Can assign printers on the order book" for your account.';
@@ -39,6 +41,11 @@ export interface ShopDeps {
   now: () => number;
   /** flowOwnsOrder: true when PPC's Production flow plans the printer of this order (then it is not given here). Optional. */
   flowOwns?: (sql: Sql, orderNo: string) => Promise<boolean>;
+  /** The Order Console's own line (page: ordLines; a copy up to half a minute old). Read only for the pieces in a pack of a SKU whose
+   *  row and master do not say them. Optional: without it such a row counts as typed, as before. */
+  orderLine?: (orderNo: string, sku: string) => Promise<any>;
+  /** soGuessOf: what a SKU the master lacks looks like. Only for the words on the printer's copy of the line. Optional. */
+  guessOf?: (sql: Sql, sku: string) => Promise<{ articleType?: string; subtype?: string; color?: string; size?: string } | null>;
 }
 export interface ShopInput {
   requestId: string; op: 'progress' | 'assign' | 'printed' | 'handover' | 'accept' | 'quilt';
@@ -69,12 +76,11 @@ const isShopNo = (no: unknown) => uc(no).indexOf('SHP-') === 0;
 const isMto = (no: unknown) => /^(SHP|ONL)-/.test(uc(no));
 const isShopRow = (r: any) => !!r && (s(r.src) === 'SHP' || isShopNo(r.orderNo));
 
+const rowOfSku = async (t: Tx, reg: string, k: string): Promise<any> => entriesOf(await t.get(reg, 'sku', k)).find(r => uc(r.sku) === k) || null;
 /** The master row of a SKU, else its Custom SKUs row, else {} (page: cutSkuOf without the look-alike fill). */
 export async function masterOf(t: Tx, sku: string): Promise<any> {
   const k = uc(sku);
-  const m = entriesOf(await t.get('pt_masterDB', 'sku', k)).find(r => uc(r.sku) === k)
-    || entriesOf(await t.get('pt_customSkus', 'sku', k)).find(r => uc(r.sku) === k);
-  return m || {};
+  return await rowOfSku(t, 'pt_masterDB', k) || await rowOfSku(t, 'pt_customSkus', k) || {};
 }
 
 /** One order-book row's quantity in PIECES (page: obPieces). A Shopify row says its pieces (pcs); else packs × the master's pack of; else as typed. */
@@ -86,16 +92,36 @@ export function piecesOf(r: any, packOf: number): number {
 }
 const packOfMaster = (m: any) => parseInt(String((m && m.packOf) || '').replace(/[^0-9]/g, ''), 10) || 0;
 
-export interface OrderLine { orderNo: string; sku: string; qty: number; fromStock: number; src: string; shopDoneAt: string; first: any; rows: any[]; master: any }
+/** Pieces in a pack when neither the rows nor the master say them. The page reads them from the SKU itself or its other colours
+ *  (obPcsPerPack); its own line has the total, so the pack is that total shared over the packs. The page's copy may be older than these
+ *  rows: it is believed only while both count the same packs, and only when the share comes out whole. 0 = not known. */
+function packFromPage(rows: any[], page: any): number {
+  if (!page) return 0;
+  const units = rows.reduce((a, r) => a + (parseInt(r.shopQty, 10) > 0 ? parseInt(r.shopQty, 10) : parseInt(r.qty, 10) || 0), 0);
+  if (Number(page.packs) !== units) return 0;
+  let said = 0, packs = 0;
+  for (const r of rows) { const pcs = parseInt(r.pcs, 10); if (pcs > 0) said += pcs; else packs += parseInt(r.qty, 10) || 0; }
+  const per = packs > 0 ? (Number(page.qty) - said) / packs : 0;
+  return per >= 1 && Number.isInteger(per) ? per : 0;
+}
+
+/** `own`: the Master Database row alone (null = not in it). `pack`: pieces in a pack, 0 = nobody says. */
+export interface OrderLine { orderNo: string; sku: string; qty: number; fromStock: number; src: string; shopDoneAt: string; first: any; rows: any[]; master: any; own: any; pack: number }
 /** The line of an order and SKU as the order book holds it: every row of the pair added up (page: ordLinesBuild). null = not on the book. */
-export async function lineOf(t: Tx, orderNo: string, sku: string): Promise<OrderLine | null> {
+export async function lineOf(t: Tx, orderNo: string, sku: string, pageLine?: ShopDeps['orderLine']): Promise<OrderLine | null> {
   const no = uc(orderNo), sk = uc(sku);
   const rows = entriesOf(await t.get('pt_orderBook', 'orderNo', no)).filter(r => uc(r.orderNo) === no && uc(r.sku) === sk);
   if (!rows.length) return null;
-  const master = await masterOf(t, sk), pack = packOfMaster(master);
+  const own = await rowOfSku(t, 'pt_masterDB', sk), master = own || await rowOfSku(t, 'pt_customSkus', sk) || {};
+  let pack = packOfMaster(master);
+  if (!pack && pageLine && rows.every(isShopRow) && rows.some(r => !(parseInt(r.pcs, 10) > 0))) {
+    pack = packFromPage(rows, await pageLine(no, sk));
+    /* a wrong pack would let the wrong number of pieces be taken or handed over: said, never guessed (asked again, the copy has caught up) */
+    if (!pack) throw new Error(`${sk} on ${no}: the pieces per pack are not known here yet. Try again in a minute.`);
+  }
   let qty = 0, fromStock = 0;
   for (const r of rows) { qty += piecesOf(r, pack); fromStock += parseInt(r.stockDone, 10) || 0; }
-  return { orderNo: no, sku: sk, qty, fromStock, src: s(rows[0].src), shopDoneAt: s((rows.find(r => r.shopDoneAt) || {}).shopDoneAt), first: rows[0], rows, master };
+  return { orderNo: no, sku: sk, qty, fromStock, src: s(rows[0].src), shopDoneAt: s((rows.find(r => r.shopDoneAt) || {}).shopDoneAt), first: rows[0], rows, master, own, pack };
 }
 /** page: spIsQuilt (article or subtype says quilt, on the line or in the master) */
 export const isQuilt = (l: OrderLine) => /quilt/i.test([l.first.articleType, l.first.articleSubtype].join(' ')) || /quilt/i.test([l.master.articleType, l.master.subtype].join(' '));
@@ -104,7 +130,8 @@ export const isQuilt = (l: OrderLine) => /quilt/i.test([l.first.articleType, l.f
  *  the larger; a quilt's own counters count when larger; pieces completed from stock count as pressed). */
 export async function figures(t: Tx, line: OrderLine, was: any) {
   const no = line.orderNo, sk = line.sku, same = (r: any) => !!r && uc(r.orderNo) === no && uc(r.sku) === sk;
-  const base = [...entriesOf(await t.get('pt_baseData', 'orderNo', no)), ...entriesOf(await t.get('pt_baseDone', 'orderNo', no))].filter(same);
+  /* pt_baseDone keeps the completed entries by DAY (pt_baseDone/<day>/<id>), so it cannot be asked by order; an entry in both places is one entry */
+  const base = entriesOf(mergeBase(await t.get('pt_baseData', 'orderNo', no), await t.get('pt_baseDone'))).filter(same);
   const recv = base.reduce((a, r) => a + (Number(r.receivedPieces) || 0), 0);
   const press = entriesOf(await t.get('pt_pressInventory', 'orderNo', no)).filter(same).reduce((a, r) => a + (parseInt(r.pieces, 10) || 0), 0);
   const qcOk = entriesOf(await t.get('pt_qcChecks', 'orderNo', no)).filter(same).reduce((a, r) => a + (Number(r.ok) || 0), 0);
@@ -172,8 +199,12 @@ export async function shopifyProduction(email: string, x: ShopInput, d: ShopDeps
       const was: any = (await t.get('pt_shopProd/' + key)) || {};
       return { orderNo, sku, key, path: 'pt_shopProd/' + key, was };
     };
+    /* several lines: every lock before any work, in one order, so two requests with the same lines never wait for each other */
+    const lockLines = async (list: { orderNo: string; sku: string }[]) => {
+      for (const k of [...new Set(list.map(l => spKey(l.orderNo, l.sku)).filter(spKeySafe))].sort()) await t.lock('shp-line:' + k);
+    };
     const needLine = async (orderNo: string, sku: string, msg = 'That line is no longer in the order book.') => {
-      const line = await lineOf(t, orderNo, sku);
+      const line = await lineOf(t, orderNo, sku, x.op === 'quilt' ? undefined : d.orderLine);   // a quilt's hand-over counts no pieces
       if (!line) throw new Error(msg);
       return line;
     };
@@ -269,6 +300,7 @@ export async function shopifyProduction(email: string, x: ShopInput, d: ShopDeps
     /* ============ accept (the shipping team takes pieces) ============ */
     if (x.op === 'accept') {
       const seen = new Set<string>(), plan: { key: string; path: string; was: any; line: OrderLine; q: number }[] = [];
+      await lockLines(x.items!);
       for (const it of x.items!) {
         const orderNo = uc(it.orderNo), sku = uc(it.sku), key = spKey(orderNo, sku);
         if (!spKeySafe(key)) throw new Error('That order and SKU cannot be made into a database key.');
@@ -276,8 +308,7 @@ export async function shopifyProduction(email: string, x: ShopInput, d: ShopDeps
         seen.add(key);
         const t0 = s(it.qty);
         if (!/^\d+$/.test(t0) || parseInt(t0, 10) < 1) throw new Error(`${sku} on ${orderNo}: ${t0 === '' ? 'put in how many arrived' : t0 + ' typed, in whole pieces, 1 or more'}. Nothing was saved.`);
-        await t.lock('shp-line:' + key);
-        const line = await lineOf(t, orderNo, sku);
+        const line = await lineOf(t, orderNo, sku, d.orderLine);
         if (!line) throw new Error(`${sku} on ${orderNo} is not on the order book. Nothing was saved.`);
         const was: any = (await t.get('pt_shopProd/' + key)) || { orderNo, sku };
         plan.push({ key, path: 'pt_shopProd/' + key, was, line, q: parseInt(t0, 10) });
@@ -306,24 +337,46 @@ export async function shopifyProduction(email: string, x: ShopInput, d: ShopDeps
     if (want && !(vendor.active !== false && /print/i.test(s(vendor.category))))
       throw new Error(`${vendorName(vendor, want)} is ${vendor.active === false ? 'no longer active' : 'a ' + (s(vendor.category) || 'vendor').toLowerCase()}, not a printer. Only a printer can be given a line to print.`);
     const mirrors = new Map<string, any>();      // printer code → their standing order for Shopify lines (null = none yet)
-    const hadOrder = new Map<string, boolean>(); // …and whether it existed before this request
+    const readAs = new Map<string, any>();       // …as it was read: it is written back only if it is still that
     const touched = new Set<string>();
+    const vpoPath = (code: string) => `pt_vendorOrders/${code}/vpo_shop_${code}`;
     const mirrorOf = async (code: string) => {
-      if (!mirrors.has(code)) { const v = (await t.get(`pt_vendorOrders/${code}/vpo_shop_${code}`)) ?? null; mirrors.set(code, v); hadOrder.set(code, v != null); }
-      return mirrors.get(code);
+      if (!code || !spKeySafe(code) || mirrors.has(code)) return;
+      const v = (await t.get(vpoPath(code))) ?? null;
+      mirrors.set(code, v); readAs.set(code, v);
     };
-    const mirror = async (orderNo: string, sku: string, code: string, add: boolean, key: string, line: OrderLine | null) => {
-      if (!code || !spKeySafe(code)) return;
-      const order = await mirrorOf(code);
+    /* A printer's standing order holds many lines and is written whole: the lines first, then every printer who may gain or lose one,
+     * are locked before any order is read, or two requests each add their line to the same old copy and one line is lost. */
+    await lockLines(x.lines!);
+    const wasOf = new Map<string, any>(), printers = new Set<string>([want]);
+    for (const l of x.lines!) {
+      const key = spKey(l.orderNo, l.sku);
+      if (!spKeySafe(key) || wasOf.has(key)) continue;
+      const was: any = (await t.get('pt_shopProd/' + key)) || {};
+      wasOf.set(key, was);
+      printers.add(s(was.printer));
+    }
+    for (const code of [...printers].filter(spKeySafe).sort()) await t.lock('shp-vpo:' + code);
+    /* page: skuLookalike. guessOf also guesses an article from the SKU's first letters alone, which the page does not put on the printer's
+     * line; a true look-alike's article always comes with its size, so an article without one is that second guess and is left out. */
+    const looksLike = async (sku: string): Promise<any> => {
+      const g = d.guessOf ? await d.guessOf(sql, sku) : null;
+      return !g ? {} : g.size ? g : { color: g.color };
+    };
+    /* what the printer reads, as the page writes it: the master row, else what the SKU looks like, else the order's own words */
+    const printerLine = async (orderNo: string, sku: string, key: string, line: OrderLine) => {
+      const m = line.own || await looksLike(sku), ob = line.first, words = (a: unknown, b?: unknown) => String(a || b || '');
+      return { lineId: 'ln_shop_' + key, shopKey: key, shopOrderNo: orderNo, shopRef: words(ob.shopOrderNo, ob.brand), img: words(ob.shopImg), kind: 'cut', sku,
+        qty: Math.max(0, piecesOf(ob, line.pack)),
+        articleType: words(m.articleType, ob.articleType), articleSubtype: words(m.subtype, ob.articleSubtype), color: words(m.color, ob.color), size: words(m.size, ob.size), brand: words(m.brand, ob.brand),
+        itemName: words(ob.itemName), priority: 'P1', deliveryDate: '', dispatchedQty: 0,
+        notes: (isShopRow(ob) ? 'Shopify order ' : 'Sales order ') + orderNo + (ob.itemName ? ' · ' + words(ob.itemName) : '') };
+    };
+    const mirror = (code: string, key: string, add: object | null) => {
+      if (!mirrors.has(code)) return;
+      const order = mirrors.get(code);
       const lines = arr(order && order.lines).filter(l => l.shopKey !== key);
-      if (add && line) {
-        const m = line.master, ob = line.first;
-        lines.push({ lineId: 'ln_shop_' + key, shopKey: key, shopOrderNo: orderNo, shopRef: s(ob.shopOrderNo || ob.brand), img: s(ob.shopImg), kind: 'cut', sku,
-          qty: Math.max(0, piecesOf(ob, packOfMaster(m))),
-          articleType: s(m.articleType || ob.articleType), articleSubtype: s(m.subtype || ob.articleSubtype), color: s(m.color || ob.color), size: s(m.size || ob.size), brand: s(m.brand || ob.brand),
-          itemName: s(ob.itemName), priority: 'P1', deliveryDate: '', dispatchedQty: 0,
-          notes: (isShopRow(ob) ? 'Shopify order ' : 'Sales order ') + orderNo + (ob.itemName ? ' · ' + s(ob.itemName) : '') });
-      }
+      if (add) lines.push(add);
       mirrors.set(code, { ...(order || {}), lines });
       touched.add(code);
     };
@@ -339,31 +392,38 @@ export async function shopifyProduction(email: string, x: ShopInput, d: ShopDeps
         if (!spKeySafe(key)) throw new Error('That order and SKU cannot be made into a database key.');
         if (want && d.flowOwns && await d.flowOwns(sql, orderNo))
           throw new Error(`${orderNo} is a Production flow order: its printer is planned in PPC · Production flow, not given here.`);
-        await t.lock('shp-line:' + key);
-        const was: any = (await t.get('pt_shopProd/' + key)) || {};
-        const line = want ? await lineOf(t, orderNo, sku) : null;
+        const was: any = wasOf.get(key);
+        const line = want ? await lineOf(t, orderNo, sku, d.orderLine) : null;
         if (want && !line) throw new Error('That line is not in the order book, so there is nothing to give a printer.');
         if (s(was.printer) === want) { same.push(key); continue; }
         /* TAKING A PRINTER OFF A LINE THEY HAVE PRINTED loses the only record of who did it */
         if (!want && spNum(was.printed) > 0)
           throw new Error(`${nf(spNum(was.printed))} piece(s) are already recorded as printed by ${await voName(t, was.printer)}. Change the printer instead of removing one, so the work still has a name on it.`);
         const rec = { ...was, orderNo, sku, printer: want, assignedAt: want ? nowIso : '', assignedBy: want ? email : '' };
+        /* everything that can still fail comes first: a line reported as refused is not written at all, here or on a printer's order */
+        const from = s(was.printer), copy = want ? await printerLine(orderNo, sku, key, line!) : null;
+        await mirrorOf(from);
+        await mirrorOf(want);
         changes.push(put('pt_shopProd/' + key, rec));
-        if (s(was.printer)) await mirror(orderNo, sku, s(was.printer), false, key, null);
-        if (want) await mirror(orderNo, sku, want, true, key, line);
+        mirror(from, key, null);
+        mirror(want, key, copy);
         done.push(key);
       } catch (e: any) { left.push(`${tag}: ${e.message}`); }
     }
     if (!done.length && !same.length) throw new Error(left.slice(0, 3).join(' · ') + (left.length > 3 ? ` And ${nf(left.length - 3)} more.` : ''));
+    /* The printer (and the page) writes these orders without our locks, so each is written only if it is still what was read. */
     for (const code of touched) {
-      const o = mirrors.get(code), had = hadOrder.get(code) === true;
+      const o = mirrors.get(code), before = readAs.get(code), had = before != null;
       const lines = arr(o.lines);
-      if (!lines.length) { if (had) changes.push(put(`pt_vendorOrders/${code}/vpo_shop_${code}`, null)); continue; }
-      const name = vendorName(entriesOf(await t.get('pt_masters/vendor')).find(v => s(v.code) === code), code);
-      const day = new Date(nowMs + 330 * 60000).toISOString().slice(0, 10).split('-').reverse().join('-');
-      changes.push(put(`pt_vendorOrders/${code}/vpo_shop_${code}`, { id: 'vpo_shop_' + code, orderNo: 'VPO-SHOP-' + code, orderType: 'cut', status: 'Placed', orderDate: day,
-        vendorName: name, demandSource: 'shopify', notes: 'Orders assigned to you for printing.', createdAt: nowIso, createdBy: email,
-        ...(had ? o : {}), lines, staffUpdatedAt: nowIso, staffUpdatedBy: email }));
+      let next: object | null = null;
+      if (lines.length) {
+        const name = vendorName(entriesOf(await t.get('pt_masters/vendor')).find(v => s(v.code) === code), code);
+        const day = new Date(nowMs + 330 * 60000).toISOString().slice(0, 10).split('-').reverse().join('/');   // DD/MM/YYYY, as every vendor order has it (page: voTodayDMY)
+        next = { id: 'vpo_shop_' + code, orderNo: 'VPO-SHOP-' + code, orderType: 'cut', status: 'Placed', orderDate: day,
+          vendorName: name, demandSource: 'shopify', notes: 'Orders assigned to you for printing.', createdAt: nowIso, createdBy: email,
+          ...(had ? o : {}), lines, staffUpdatedAt: nowIso, staffUpdatedBy: email };
+      } else if (!had) continue;
+      if (await t.cas(vpoPath(code), before, next) === CHANGED) throw new Error(`${await voName(t, code)}'s order was changed just now. Nothing was saved. Try again.`);
     }
     await t.save(changes, SCREEN + 'assign');
     return { ok: true, repeat: done.length === 0, done: done.length, same: same.length, left, printer: want };

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { join } from 'node:path';
-import { checkListsQuery, buildRateList, buildExtraHours, buildSlip, employeeList, extraHoursList, extraHoursFreezes, PayoutListsService, payoutListsPaths, MAX_LIMIT, type ListsQuery } from '../src/erp/reads/payout-lists.ts';
+import { checkListsQuery, buildEmployees, buildAdvances, buildRateList, buildExtraHours, buildSlip,employeeList, extraHoursList, extraHoursFreezes, PayoutListsService, payoutListsPaths, MAX_LIMIT, type ListsQuery } from '../src/erp/reads/payout-lists.ts';
 import { payoutRegisters } from '../src/erp/reads/payouts.ts';
 import { mergeBase } from '../src/erp/order-alerts.ts';
 
@@ -79,6 +79,7 @@ function pageEngine(raw: Record<string, any>, ehMonth: string) {
   vm.runInContext(readFileSync(join(PAGE, 'people-pay/finance-hr.js'), 'utf8'), ctx);
   vm.runInContext(readFileSync(join(PAGE, 'people-pay/payouts.js'), 'utf8'), ctx);
   const vp = readFileSync(join(PAGE, 'people-pay/vendor-payout.js'), 'utf8');
+  vm.runInContext(vp.slice(vp.indexOf('function renderAdvance()'), vp.indexOf('function hrSetAdvance(')), ctx);
   vm.runInContext(vp.slice(vp.indexOf('function renderSlip()'), vp.indexOf("$('hrSlipPrint').onclick")), ctx);
   // ensureHr, lines 81-94, with what the cache holds (extra hours of one month, as the server's month filter)
   vm.runInContext(`var PT = { base: ptList(${JSON.stringify(mergeBase(raw.pt_baseData, raw.pt_baseDone))}) };
@@ -90,8 +91,8 @@ function pageEngine(raw: Record<string, any>, ehMonth: string) {
     HR.busy = false; HR.err = '';`, ctx);
   const metrics = (html: string) => Object.fromEntries([...html.matchAll(/<div class="v"[^>]*>([^<]*)<\/div><div class="l">([^<]*)<\/div>/g)].map(m => [m[2]!, m[1]!]));
   return {
-    list(view: 'rate' | 'eh', search: string, status: string) {
-      els.hrView.value = view; els.hrQ.value = search; els.hrEhStatus.value = status;
+    list(view: 'emp' | 'rate' | 'eh' | 'adv', search: string, status: string) {
+      els.hrView.value = view; els.hrQ.value = search; els.hrEhStatus.value = status; els.hrMonth.value = ehMonth;
       vm.runInContext('renderHr()', ctx);
       return { rows: JSON.parse(vm.runInContext('JSON.stringify(HR.rows)', ctx)), tiles: metrics(els.hrKpis.innerHTML) };
     },
@@ -209,8 +210,45 @@ test('the page\'s floating-point result is kept on the slip (3 * 10.1 is not rou
   assert.equal(s.display.gross, 'Rs.30.30');
 });
 
+/* ---- the employee list and the advances of a month, worked by hand ---- */
+test('employees by hand: rows with a name, their place kept, departments / types / no phone over everybody and not over the search', () => {
+  const emps = (q = '') => buildEmployees(employeeList(RAW().pt_empList), lq({ view: 'emp', q }));
+  assert.deepEqual(emps().rows, [{ index: 0, name: 'Pradeep', type: CC, department: 'Stitching', phone: '98000 11111' },
+    { index: 1, name: 'Sunita', type: CC, department: 'Finishing', phone: '' }, { index: 2, name: 'Vendor X', type: EC, department: 'Outside', phone: '' }]);
+  assert.deepEqual(emps().summary, { people: 3, departments: 3, types: 2, noPhone: 2 });
+  assert.deepEqual([emps('finish').rows.map(r => r.index), emps('finish').summary], [[1], { people: 1, departments: 3, types: 2, noPhone: 2 }]);
+  assert.match((checkListsQuery({ view: 'emp', month: '2026-11' }) as any).error, /employee list is not by month/);
+  assert.match((checkListsQuery({ view: 'emp', status: 'pending' }) as any).error, /extra-hours list only/);
+});
+
+test('advances by hand: everybody paid or advanced in the month, net never below 0, the total net from the totals', async () => {
+  const adv = (q = '', raw = RAW()) => buildAdvances(payoutRegisters(raw), lq({ view: 'adv', month: '2026-11', q }));
+  const a = adv();
+  assert.deepEqual(a.rows.map(r => [r.name, r.pay, r.advance, r.net]), [[' pradeep ', 0, 150.5, 0], ['Meera', 0, 0, 0], ['Pradeep', 168, 150.5, 17.5], ['Ravi', 29, 100, 0], ['Sunita', 27, 25, 2]]);
+  assert.deepEqual(a.summary, { people: 5, payout: 224, advance: 426, net: 0 });
+  assert.deepEqual(adv('sun').summary, { people: 1, payout: 27, advance: 25, net: 2 });
+  assert.match((checkListsQuery({ view: 'adv' }) as any).error, /month is needed/); assert.match((checkListsQuery({ view: 'adv', month: 'all' }) as any).error, /2026-11/);
+  const p: any = await svc(RAW()).query({ view: 'adv', month: '2026-11', offset: 1, limit: 2 });
+  assert.deepEqual([p.ok, p.total, p.rows.map((r: any) => r.name), p.summary.people], [true, 5, ['Meera', 'Pradeep'], 5]);
+  const bad: any = await svc(RAW({ pt_advances: [{ empName: 'Ravi', ym: '2026-11', amount: 'Infinity' }] })).query({ view: 'adv', month: '2026-11' });
+  assert.equal(bad.ok, false); assert.match(bad.error, /not a number/); assert.equal(bad.rows, undefined);
+});
+
 /* ---- equal to the page's own functions ---- */
 for (const [what, mkRaw] of [['live', RAW], ['frozen', FREEZE_RAW]] as const) {
+  for (const search of ['', 'pradeep', 'nobody']) {
+    test(`same as the page's own renderHr and renderAdvance, employees and advances (${what}), search "${search}"`, { skip: !havePage && 'page source not beside the backend' }, () => {
+      const raw = mkRaw(), eng = pageEngine(raw as any, '2026-11'), e = eng.list('emp', search, '');
+      const mine = buildEmployees(employeeList(raw.pt_empList), lq({ view: 'emp', q: search }));
+      assert.deepEqual(mine.rows.map(r => [r.index, r.type, r.name, r.department, r.phone]), e.rows.map((x: any) => [x.i, ...x.e]));
+      assert.deepEqual(['People', 'Departments', 'Employment types', 'No phone number'].map(k => e.tiles[k]), Object.values(mine.summary).map(nf));
+      const a = eng.list('adv', search, ''), adv = buildAdvances(payoutRegisters(raw), lq({ view: 'adv', month: '2026-11', q: search }));
+      assert.deepEqual(adv.rows.map(r => ({ name: r.name, pay: r.pay, adv: r.advance, net: r.net })), a.rows);
+      const rs = (v: number) => 'Rs.' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      assert.deepEqual([a.tiles['People'], a.tiles['Full-month payout'], a.tiles['Advance paid'], a.tiles['Net payable']],
+        [nf(adv.summary.people), rs(adv.summary.payout), rs(adv.summary.advance), rs(adv.summary.net)]);
+    });
+  }
   for (const search of ['', 'cotton', 'shirt']) {
     test(`same as the page's own renderHr, rate list (${what}), search "${search}"`, { skip: !havePage && 'page source not beside the backend' }, () => {
       const raw = mkRaw();
@@ -265,6 +303,26 @@ test('paging works over the filtered lines; the tiles cover every filtered line'
   assert.deepEqual([h.ok, h.total, h.rows.map((x: any) => x.id), h.summary.entries, h.summary.hours], [true, 4, ['e2'], 4, 8]);
   const sl: any = await s.query({ view: 'slip', month: '2026-11', employee: 'Pradeep' });
   assert.equal(sl.ok, true); assert.equal(sl.slip.net, 17.5);
+});
+
+test('extra hours of every month (month "all"): the page\'s own list; the other views still refuse it, and a month left out is still refused', async () => {
+  const s = svc(RAW());
+  const h: any = await s.query({ view: 'eh', month: 'all' });
+  assert.equal(h.ok, true); assert.equal(h.total, 5); assert.equal(h.summary.entries, 5); assert.equal(h.summary.hours, 12);
+  assert.deepEqual(h.rows.map((x: any) => x.id), ['e5', 'e3', 'e2', 'e1', 'e4']);
+  assert.deepEqual(h.rows.map((x: any) => x.frozen), [false, false, false, false, true]);
+  assert.match((checkListsQuery({ view: 'slip', month: 'all', employee: 'A' }) as any).error, /2026-11/);
+  assert.match((checkListsQuery({ view: 'rate', month: 'all' }) as any).error, /not by month/);
+  assert.match((checkListsQuery({ view: 'eh' }) as any).error, /month is needed/);
+});
+
+test('the slip also gives its lines as total and rows, paged; `slip` itself is unchanged', async () => {
+  const s = svc(RAW());
+  const a: any = await s.query({ view: 'slip', month: '2026-11', employee: 'Pradeep' });
+  assert.equal(a.total, a.slip.lines.length); assert.equal(a.total, 2); assert.deepEqual(a.rows, a.slip.lines); assert.equal(a.offset, 0);
+  const b: any = await s.query({ view: 'slip', month: '2026-11', employee: 'Pradeep', offset: 1, limit: 1 });
+  assert.deepEqual([b.total, b.offset, b.rows], [2, 1, a.slip.lines.slice(1)]);
+  assert.deepEqual(b.slip, a.slip);
 });
 
 /* ---- broken figures refuse the whole answer ---- */

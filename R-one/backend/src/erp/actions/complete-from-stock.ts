@@ -23,6 +23,7 @@
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, valuesOf } from './tx-kit.ts';
 import { fgStock } from './fg-store.ts';
+import { masterRow } from './goods-reads.ts';
 import { FGI_NO_ENTRY } from './fg-entry.ts';
 import { FGC_REASON, type CiDeps } from './fg-custom-issue.ts';
 
@@ -145,7 +146,7 @@ async function one(t: ReturnType<typeof txKit>, sql: Sql, d: CfsDeps, c: Ctx, sk
   const id = 'ISS-' + requestKey(c.email, 'complete-from-stock', c.reqId + '|' + orderNo + '|' + sku);
   const had: any = await t.get('pt_fgiLedger/' + id);
   if (had && had.txnType) return { id, row: had, changes: [], credited: 0, handedOver: 0, repeat: true, sku, stockNow: 0 };
-  if (!valuesOf(await t.get('pt_masterDB', 'sku', sku)).some(r => uc(r.sku) === sku)) throw new Error(`${sku} is not in the master database.`);
+  if (!(await masterRow(t, sku))) throw new Error(`${sku} is not in the master database.`);
   const line = await d.lineOf!(orderNo, sku);
   if (!line || uc(line.orderNo) !== orderNo || uc(line.sku) !== sku) throw new Error(`${orderNo} has no line for ${sku} on the order book — press Refresh. Nothing was saved.`);
   const qty = int(line.qty);
@@ -174,9 +175,12 @@ async function one(t: ReturnType<typeof txKit>, sql: Sql, d: CfsDeps, c: Ctx, sk
 
   if (!mto) {
     /* ---- Order Console (ordStockWrite): the order-book row is credited with what the line still owed ---- */
-    const ob = entriesOf(await t.get('pt_orderBook', 'orderNo', orderNo)).filter(([, r]) => uc(r.orderNo) === orderNo && uc(r.sku) === sku);
+    /* The list only says WHICH rows: it can be some seconds old. What a row says (the credit already given) is read by its own path, which is always
+     * fresh, and the lock on this SKU (taken before) keeps another completion of the same line out until this one is saved. */
+    const mine = (r: any) => !!r && uc(r.orderNo) === orderNo && uc(r.sku) === sku, ob: [string, any][] = [];
+    for (const [key, r] of entriesOf(await t.get('pt_orderBook', 'orderNo', orderNo))) if (mine(r)) { const now = await t.get('pt_orderBook/' + key); if (mine(now)) ob.push([key, now]); }
     if (!ob.length) throw new Error('Its order-book row is gone — press Refresh. Nothing was saved.');
-    const stkFresh = Math.min(qty, ob.reduce((a, [, r]) => a + Math.max(0, int(r.stockDone)), 0));   // read fresh: the cached line may be 30 s old
+    const stkFresh = Math.min(qty, ob.reduce((a, [, r]) => a + Math.max(0, int(r.stockDone)), 0));   // the line of d.lineOf may be 30 s old
     const owed = Math.max(0, qty - Math.max(regMade, pressedReg) - stkFresh);
     if (pcs > owed && c.strict) throw new Error(`Only ${nf(owed)} piece(s) of this line are still owed.`);   // the Order Console's button; Finished Goods and Approve may issue more
     if (pcs > have) throw new Error(shortWords(sku, have, pcs));

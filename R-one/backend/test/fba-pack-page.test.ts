@@ -21,25 +21,33 @@ test('fbaPlan: the open list\'s account and lines; null when it is not open, mis
   assert.equal(db.writes(), 0);
 });
 
-test('boxesChanged: the boxes\' totals become the list\'s packed figures; the list is packed, and open again when the boxes are empty', async () => {
-  const db = fakeTxDb({ [FBL_PATH + '/L1']: LIST });
-  await run(db, sql => boxesChanged(sql, 'L1', { 'sku-a': 6, 'SKU-B': 4 }));
-  let l = db.store[FBL_PATH + '/L1'];
-  assert.deepEqual([l.status, l.lines.A.packed, l.lines.B.packed, l.account], ['packed', 6, 4, 'Ridhi FBA']);
-  await run(db, sql => boxesChanged(sql, 'L1', {}));
-  l = db.store[FBL_PATH + '/L1'];
-  assert.deepEqual([l.status, l.lines.A.packed, l.lines.B.packed], ['open', 0, 0]);
+const PACKED = { ...LIST, status: 'packed', lines: { A: { sku: 'SKU-A', qty: 10, packed: 6 }, B: { sku: 'SKU-B', qty: 4, packed: 4 } } };
+test('boxesChanged: a finished list whose boxes no longer hold what it says is packed goes back to open, with nothing packed', async () => {
+  for (const totals of [{ 'SKU-A': 5, 'SKU-B': 4 }, {}, { 'SKU-A': 6, 'SKU-B': 4, 'SKU-Z': 1 }] as Record<string, number>[]) {
+    const db = fakeTxDb({ [FBL_PATH + '/L1']: PACKED });
+    await run(db, sql => boxesChanged(sql, 'L1', totals));
+    const l = db.store[FBL_PATH + '/L1'];
+    assert.deepEqual([l.status, l.lines.A.packed, l.lines.B.packed, l.lines.A.qty, l.account], ['open', 0, 0, 10, 'Ridhi FBA']);
+  }
 });
 
-test('boxesChanged refuses, saving nothing: a SKU not on the list, more than the list has, a fraction, a list that is not open', async () => {
-  const db = fakeTxDb({ [FBL_PATH + '/L1']: LIST, [FBL_PATH + '/L2']: { ...LIST, id: 'L2', status: 'shipping' } });
-  await assert.rejects(run(db, sql => boxesChanged(sql, 'L1', { 'SKU-Z': 1 })), /is not on this FBA list/);
-  await assert.rejects(run(db, sql => boxesChanged(sql, 'L1', { 'SKU-A': 11 })), /pack no more than that/);
-  await assert.rejects(run(db, sql => boxesChanged(sql, 'L1', { 'SKU-A': 2.5 })), /whole pieces/);
-  await assert.rejects(run(db, sql => boxesChanged(sql, 'L2', { 'SKU-A': 1 })), /no longer open for packing/);
-  await assert.rejects(run(db, sql => boxesChanged(sql, 'L9', { 'SKU-A': 1 })), /no longer open for packing/);
+test('boxesChanged leaves alone: an open list, one that is gone, and one the boxes still agree with', async () => {
+  const db = fakeTxDb({ [FBL_PATH + '/L1']: LIST, [FBL_PATH + '/L2']: { ...PACKED, id: 'L2' } });
+  await run(db, sql => boxesChanged(sql, 'L1', { 'SKU-A': 3 }));
+  await run(db, sql => boxesChanged(sql, 'L2', { 'sku-a': 6, 'SKU-B': 4 }));
+  await run(db, sql => boxesChanged(sql, 'L9', { 'SKU-A': 1 }));
+  assert.equal(db.writes(), 0);
+});
+
+test('boxesChanged: a list being shipped this minute refuses; an old claim does not, and is dropped; a bad list number refuses', async () => {
+  const claimed = (agoMs: number) => ({ ...PACKED, status: 'shipping', claimBy: 'asha@x.com', claimAt: new Date(Date.now() - agoMs).toISOString() });
+  const db = fakeTxDb({ [FBL_PATH + '/L1']: claimed(60_000), [FBL_PATH + '/L2']: claimed(6 * 60_000) });
+  await assert.rejects(run(db, sql => boxesChanged(sql, 'L1', {})), /asha is working on this list just now/);
   await assert.rejects(run(db, sql => boxesChanged(sql, '../x', {})), /not valid/);
   assert.equal(db.writes(), 0);
+  await run(db, sql => boxesChanged(sql, 'L2', {}));
+  const l = db.store[FBL_PATH + '/L2'];
+  assert.deepEqual([l.status, 'claimBy' in l, 'claimAt' in l], ['open', false, false]);
 });
 
 const PAGE = resolve(import.meta.dirname, '../../../ERP/frontend/app/public/index.html');

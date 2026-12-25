@@ -3,7 +3,7 @@
  * since the last read, and patches them in. A list the feed cannot describe (a whole-list save, or very many changes) is
  * read whole again. READ ONLY: this never writes. */
 
-import type { PgDb } from '../lib/pg.ts';
+import type { ListsLink } from '../lib/lists-by-key.ts';   // PgDb, or the PC check's link without the database password
 
 type Obj = Record<string, any>;
 
@@ -35,12 +35,15 @@ const MIN_MS = 5_000;             // with less than this left of it a list is no
 interface Watch { asked: boolean; over: boolean; stop: () => void }
 
 export class RegistersCache {
-  db: PgDb;
+  db: ListsLink;
   regs: string[];
   data: Record<string, Obj | null> = {};
   upto: Record<string, number> = {};
   /** what the last refresh did, per list */
   last: Record<string, RegStat> = {};
+  /** when the last refresh that read every list BEGAN: every save finished before it is in `data`. 0 = cannot be said
+   *  (nothing read yet, or a list still waits to be read whole again) */
+  readFrom = 0;
   /** true once every list has been read whole at least once (a job must not work on half the registers) */
   get complete(): boolean { return this.regs.every(r => this.data[r] !== undefined); }
 
@@ -63,7 +66,7 @@ export class RegistersCache {
   }
   private limits: { listMs: number; refreshMs: number; minMs: number; settleMs: number };
 
-  constructor(db: PgDb, regs: string[], limits: { listMs?: number; refreshMs?: number; minMs?: number; settleMs?: number } = {}) {
+  constructor(db: ListsLink, regs: string[], limits: { listMs?: number; refreshMs?: number; minMs?: number; settleMs?: number } = {}) {
     const bad = regs.filter(r => !LIST_NAME.test(r));
     if (bad.length) throw new Error(`registers-cache: not list names: ${bad.join(', ')}`);
     this.db = db; this.regs = [...new Set(regs)];
@@ -166,7 +169,7 @@ export class RegistersCache {
   refresh(): Promise<string[]> {
     if (!this.running) {
       this.running = (async () => {
-        const failed: string[] = [], until = Date.now() + this.limits.refreshMs;
+        const from = Date.now(), failed: string[] = [], until = from + this.limits.refreshMs;
         for (const r of this.regs) {
           const left = until - Date.now();
           // out of time: a list not asked keeps its copy AND its mark, so nothing is lost and nothing is read whole for it
@@ -174,6 +177,7 @@ export class RegistersCache {
           this.last[r] = s;
           if (s.mode === 'failed') failed.push(r);
         }
+        if (!failed.length) this.readFrom = Object.keys(this.again).length ? 0 : from;
         return failed;
       })().finally(() => { this.running = null; });
     }

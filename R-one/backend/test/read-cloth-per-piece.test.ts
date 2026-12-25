@@ -81,7 +81,7 @@ test('cards, rows, paging (hand-checked)', () => {
   assert.equal(r4.stored, 5); assert.equal(r4.bigChange, true);
   assert.equal(a.marginIn, 2);
   const p = buildClothPerPiece(REGS(), Q({ offset: 3, limit: 1 }));
-  assert.equal(p.total, 5); assert.deepEqual(p.rows.map(r => r.sku), ['A4']);
+  assert.equal(p.total, 5); assert.deepEqual(p.rows.map(r => [r.key, r.sku]), [['d', 'A4']]);   // the row's own key: two rows may carry one SKU
   assert.deepEqual(p.kpis, a.kpis);                       // the cards cover every filtered SKU, not just the page
 });
 
@@ -93,6 +93,7 @@ test('filters: brand, article, cutting required (plain true/false), maker, searc
   assert.deepEqual(ids({ cut: 'n' }), ['A3', 'A4', 'A5']);
   assert.deepEqual(ids({ maker: 'ready' }), ['A4']); assert.deepEqual(ids({ maker: 'ridhi' }), ['A1', 'A2', 'A3', 'A5']);
   assert.deepEqual(ids({ q: 'acme' }), ['A4']);
+  assert.deepEqual(pmdbApply([{ sku: 'E1', embThreadNo: 'TH-7012' }, { sku: 'E2' }], Q({ q: 'th-70' })).map(r => r.sku), ['E1']);   // the thread number is searched, as on the page
   const a = buildClothPerPiece(REGS(), Q({ brand: 'SP' }));
   assert.deepEqual(a.options.brand, ['CPC', 'SP']); assert.deepEqual(a.options.art, ['Pillow', 'Quilt']);
   assert.equal(a.total, 2);

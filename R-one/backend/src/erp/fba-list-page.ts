@@ -18,7 +18,8 @@ import { txKit, valuesOf } from './actions/tx-kit.ts';
 const uc = (v: unknown) => String(v == null ? '' : v).trim().toUpperCase();
 
 export interface NewListCheck { err?: string; lines?: Record<string, any>; wants?: any[]; plan?: { next: any; used: Record<string, number> } }
-export interface ShipCheck { err?: string; orders?: Record<string, any[]>; split?: { back: Record<string, number>; kept: Record<string, number> }; releasesNext?: any }
+/** lines: the list's lines with the approver noted (repeatBy) on each repeat line that ships */
+export interface ShipCheck { err?: string; lines?: Record<string, any>; orders?: Record<string, any[]>; split?: { back: Record<string, number>; kept: Record<string, number> }; releasesNext?: any }
 
 export interface BackCheck { err?: string; plan?: { next: any; used: Record<string, number> } }
 
@@ -26,7 +27,7 @@ export interface FbaChecks {
   /** pieces going BACK to the FBA team (undoing a part shipment): the page's release rules (fgiFbaReturnWants → fgiFbaWrite) */
   backCheck: (sql: Sql, freshRows: any[], backs: { sku: string; qty: number }[], x: { email: string; nowIso: string }) => Promise<BackCheck>;
   makeCheck: (sql: Sql, freshRows: any[], x: { store: string; lane: string; lines: { sku: string; qty: number }[]; mayRepeat: boolean; email: string; nowIso: string }) => Promise<NewListCheck>;
-  shipCheck: (sql: Sql, freshRows: any[], x: { id: string; list: any; qty: Record<string, number>; email: string; nowIso: string }) => Promise<ShipCheck>;
+  shipCheck: (sql: Sql, freshRows: any[], x: { id: string; list: any; qty: Record<string, number>; mayRepeat: boolean; email: string; nowIso: string }) => Promise<ShipCheck>;
 }
 
 export class FbaListPage implements FbaChecks {
@@ -89,16 +90,27 @@ export class FbaListPage implements FbaChecks {
     if (short) return { err: 'Not shipped — ' + short };
     const unlisted = String(app.call('fblListingShipWhy', x.id, x.list, x.qty) || '');
     if (unlisted) return { err: 'Not shipped — ' + unlisted };
+    /* The 7-day rule asked again as the list ships (the page's fblRepeatShip; its fapMayApprove reads the signed-in browser, so who may
+     * approve is passed in): a SKU another list sent after this one was made. This list's own movements are not "before". */
+    const lines: Record<string, any> = {};
+    for (const [key, line] of Object.entries<any>(x.list.lines)) {
+      const repeat = x.qty[key] > 0 && !line.repeatBy && (app.call('fapRecent', line.sku) as any[]).some(r => r.fbaListId !== x.id);
+      if (repeat && !x.mayRepeat) return { err: `Not shipped — ${line.sku} went to FBA in the past 7 days (another list shipped it after this one was made): `
+        + 'the FBA repeat approver or an admin has to ship this list, or take that SKU out of the boxes in Pack and press Finish.' };
+      lines[key] = repeat ? { ...line, repeatBy: x.email } : line;
+    }
     const orders: Record<string, any[]> = {};
     for (const [key, line] of Object.entries<any>(x.list.lines)) {
       if (!(x.qty[key] > 0)) continue;
-      const a: any = app.call('fgiOutAlloc', line.sku, x.qty[key], 'FBA', '');
+      // a list made for one sales order ships against that order first, while it has pieces of the SKU in the store; else Auto
+      const own = x.list.orderNo && !(app.call('fgiOutAlloc', line.sku, x.qty[key], 'FBA', x.list.orderNo) as any).err ? x.list.orderNo : '';
+      const a: any = app.call('fgiOutAlloc', line.sku, x.qty[key], 'FBA', own);
       orders[key] = a && Array.isArray(a.orders) ? a.orders : [];
     }
     const hold = (settings as any)._shopHold || {};
     const split: any = app.call('fblReleaseSplit', x.list, x.qty, hold.releases);
     const back = split.back || {};
     const releasesNext = Object.keys(back).length ? app.call('fgiReleaseReturned', hold.releases || {}, back, { by: x.email, at: x.nowIso }) : undefined;
-    return { orders, split: { back, kept: split.kept || {} }, releasesNext };
+    return { lines, orders, split: { back, kept: split.kept || {} }, releasesNext };
   };
 }

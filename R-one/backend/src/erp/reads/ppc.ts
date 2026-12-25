@@ -7,7 +7,6 @@
  * Vendor orders (VO) are read here too: the page reads them right behind the board and draws again with them.
  * The tables' HTML, buttons, history card and dialogs stay in the browser. */
 
-import { statSync } from 'node:fs';
 import type { PageApp } from '../page-code.ts';
 import { SOURCES, CONSOLE_SOURCES, mergeBase } from '../order-alerts.ts';
 import type { RegistersCache } from '../registers-cache.ts';
@@ -92,7 +91,13 @@ export function slimLot(r: any) {
     lines: (r.lines || []).length, stg, D, at: r.at || '', due: r.due || '', over: r.over || 0, stuck: r.stuck || 0,
     chans: r.chans || [], printers: r.printers || [], kars: r.kars || [] };
 }
-export const slimDone = (r: any) => ({ gk: r.gk, lot: r.lot ? { id: r.lot.id, no: r.lot.no } : null, sku: r.sku, what: r.what, ordered: r.ordered,
+/** A lot as it waits for the next question: all of it but its order lines and what hangs on them (the page's own objects); of the lines only
+ *  how many there are (slimLot). The filters and the search read none of what is left out. */
+export function keepLot(r: any) {
+  const { lines, wl: _w, ln: _n, holds: _h, ...rest } = r || {};
+  return { ...rest, lines: { length: (lines || []).length } };
+}
+export const slimDone =(r: any) => ({ gk: r.gk, lot: r.lot ? { id: r.lot.id, no: r.lot.no } : null, sku: r.sku, what: r.what, ordered: r.ordered,
   orders: [...(r.orders || [])], day: r.day || '', printer: r.printer || '', chans: [...(r.chans || [])] });
 
 export interface PpcDeps {
@@ -106,7 +111,6 @@ export interface PpcDeps {
 
 export class PpcBoardService {
   private d: PpcDeps;
-  private app: { app: PageApp; key: string; sha: string } | null = null;
   private state: { all: any[]; done: any[] } | null = null;
   private at = 0;
   private release = '';
@@ -114,12 +118,11 @@ export class PpcBoardService {
   lastError = '';
   constructor(d: PpcDeps) { this.d = d; }
 
-  private pageNow() {
+  /** A new page for each refresh, and none kept afterwards (24 Dec): the answers need only the lots (keepLot), and the page with its own
+   *  copies of the lists filled ~140 MB between two questions. */
+  private pageNow(): { app: PageApp; sha: string } {
     const src = this.d.page();
-    let key = src.path;
-    try { key += '|' + statSync(src.path).mtimeMs; } catch { /* a test page */ }
-    if (!this.app || this.app.key !== key) this.app = { app: (this.d.load || loadFlowPage)(src.path, this.d.storage || {}), key, sha: src.sha || '' };
-    return this.app;
+    return { app: (this.d.load || loadFlowPage)(src.path, this.d.storage || {}), sha: src.sha || '' };
   }
 
   private async refresh(): Promise<void> {
@@ -143,7 +146,7 @@ export class PpcBoardService {
     const all = app.call<any[]>('p1Board');
     if (!Array.isArray(all)) throw new Error('the page code gave no PPC lots');
     const done = app.has('p1DoneRead') ? app.call<any[]>('p1DoneRead') : [];
-    this.state = { all, done: Array.isArray(done) ? done : [] };
+    this.state = { all: all.map(keepLot), done: Array.isArray(done) ? done : [] };
     this.at = (this.d.now || Date.now)(); this.release = p.sha;
   }
 

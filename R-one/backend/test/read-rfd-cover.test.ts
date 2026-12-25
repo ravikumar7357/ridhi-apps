@@ -69,6 +69,7 @@ test('filters and paging', () => {
   assert.deepEqual(o.lines.map((l: any) => l.key), ['L1001']); assert.equal(o.fabrics.length, 1);
   const p: any = buildRfdCover(input(), (checkQuery({ offset: 1, limit: 1 }) as any).q);
   assert.deepEqual(p.lines.map((l: any) => l.key), ['L450']); assert.equal(p.total, 3);
+  assert.deepEqual(p.rows, p.lines); assert.equal(p.offset, 1);          // `rows`: the name every paged read uses
   // paging does not change the cover: figures are over every line
   assert.equal(p.fabrics[0].need, 446);
 });

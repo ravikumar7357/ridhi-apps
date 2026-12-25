@@ -191,8 +191,8 @@ export async function reportSavesB(email: string, x: RsbInput, d: RsbDeps): Prom
       const levelOf = (r: any) => { const l = r && (typeof r === 'object' ? r.level : r); return LEVELS.includes(l) ? l : ''; };
       const changes: object[] = [];
       for (const [key, w] of want) {
-        const had = levelOf(cur.get(key));
-        if (had === w.level) continue;
+        /* the list can be some seconds old: "it already says that" is only believed when the row itself, always read fresh, says so too */
+        if (levelOf(cur.get(key)) === w.level && levelOf(await t.get(`${REG_LEVEL}/${key}`)) === w.level) continue;
         changes.push(put(`${REG_LEVEL}/${key}`, w.level ? stamp({ articleType: w.at, subtype: w.sub, level: w.level }) : null));
       }
       return done(changes, 'article levels', `${nf(want.size)} article(s) checked, ${nf(changes.length)} level(s) changed`, { changed: changes.length });
@@ -213,10 +213,12 @@ export async function reportSavesB(email: string, x: RsbInput, d: RsbDeps): Prom
     const clash: { line: number; why: string }[] = [];
     const changes: object[] = [];
     for (const r of plan!.rows) {
-      const old = cur.get(r.id);
+      const says = (o: any) => !!o && ['date', 'no', 'mode', 'carrier', 'cartons', 'kg', 'pcs', 'amount', 'cur', 'notes'].every(f => o[f] === r[f]);
+      let old = cur.get(r.id);
+      /* the list can be some seconds old: before a line is left out or refused because of it, the line itself is read, which is always fresh */
+      if (old && (s(old.no) !== r.no || says(old))) old = await t.get(`${REG_FREIGHT}/${r.id}`);
       if (old && s(old.no) !== r.no) { clash.push({ line: 0, why: `${r.date} / ${r.no} would replace the stored line for "${s(old.no)}" (same id ${r.id}) - give one of them a different number.` }); continue; }
-      const same = !!old && ['date', 'no', 'mode', 'carrier', 'cartons', 'kg', 'pcs', 'amount', 'cur', 'notes'].every(f => old[f] === r[f]);
-      if (!same) changes.push(put(`${REG_FREIGHT}/${r.id}`, stamp(r)));
+      if (!says(old)) changes.push(put(`${REG_FREIGHT}/${r.id}`, stamp(r)));
     }
     if (clash.length) throw badError('line', clash);
     return done(changes, 'freight sheet', `${nf(plan!.rows.length)} freight line(s) read, ${nf(changes.length)} saved`, { lines: plan!.rows.length, changed: changes.length });

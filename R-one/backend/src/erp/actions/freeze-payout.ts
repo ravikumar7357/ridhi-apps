@@ -63,7 +63,8 @@ export function checkFreezeInput(x: any): string {
     for (const r of x.rows) {
       if (!num(r.amount)) return 'A line has no amount — refresh and try again.';
       if (r.rate != null && !num(r.rate)) return 'A line has a rate that is not a number.';
-      if (x.kind !== 'vpay' && (!num(r.recvPcs) || !str(r.empName).trim())) return 'A line has no person or pieces — refresh and try again.';
+      // no name is asked for: the page copies it from the first Job Work row of a line and freezes it blank when that row has none
+      if (x.kind !== 'vpay' && !num(r.recvPcs)) return 'A line has no pieces — refresh and try again.';
     }
   }
   return '';

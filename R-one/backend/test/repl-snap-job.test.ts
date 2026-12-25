@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import type { SinkDoc, DocSink } from '../src/lib/doc-sink.ts';
 import { makeReplSnapJob, replSnapMode, currentFromFeed, BUDGET_MS, LOAD_TIMEOUT_MS, type CurrentSnapshots, type ReplSnapDeps } from '../src/jobs/repl-snap-job.ts';
 import { replFeedProvider } from '../src/erp/reads/repl-feed.ts';
-import { diffRows, type BrandInputs, type Brand, type SnapshotInputs } from '../src/erp/rules-biz/repl-snap.ts';
+import { buildBrandSnapshot, diffRows, type BrandInputs, type Brand, type SnapshotInputs } from '../src/erp/rules-biz/repl-snap.ts';
 
 const NOW = Date.UTC(2026, 11, 12, 6, 30);
 const KEY = 'sb_secret_0123456789abcdefghij';
@@ -298,12 +298,59 @@ test('dry: the decision fields are always counted, and the header lists are comp
   assert.deepEqual(d.header.recCols, { equal: false, new: [], stored: ["Jan '27 Rec."] });
 });
 
-test('diffRows: a decision field outside the 15 most frequent is still reported', () => {
+test('diffRows: every differing field is counted, not only the 15 most frequent', () => {
   const many = Object.fromEntries(Array.from({ length: 16 }, (_, i) => ['f' + i, 1]));
   const next = [{ sku: 'A', ...many, decision: 'Air' }, { sku: 'B', ...many, decision: 'OK' }], stored = [{ sku: 'A', decision: 'Sea' }, { sku: 'B', decision: 'OK' }];
   const d = diffRows(next, stored);
-  assert.ok(!('decision' in d.byField) && Object.keys(d.byField).length === 15);
+  assert.equal(Object.keys(d.byField).length, 17); assert.equal(d.byField.decision, 1);
   assert.equal(d.decisions.decision, 1);
+});
+
+/* A year ago, two orders an hour apart: one lies in "the 30 days that ended a year ago" when the window ends now, the other one only when it
+   ends at the moment Apps Script built its history, 6 hours before. */
+const HOUR = 3600_000, YEAR = 365 * 24 * HOUR, D30 = 30 * 24 * HOUR;
+const histInputs = (): BrandInputs => {
+  const o = (id: string, ms: number, units: number) => [id, new Date(ms).toISOString(), new Date(ms).toISOString().slice(0, 10), 'S0', 'A', units, 1, 'Shipped', 'Amazon.com', ''];
+  const all = [o('edge-old', NOW - YEAR - D30 - 3 * HOUR, 5), o('edge-new', NOW - YEAR - 3 * HOUR, 7), o('recent', NOW - 40 * HOUR, 1), o('late', NOW - HOUR, 2)];
+  const by = new Map<string, unknown[][]>();
+  for (const r of all) { const ym = String(r[2]).slice(0, 7); by.set(ym, [...(by.get(ym) || []), r]); }
+  return { ...inputsFor(1), orders: { at: NOW, months: [...by.keys()], read: async ym => by.get(ym) || [] } };
+};
+const liveDiag = { builtAt: new Date(NOW - 6 * HOUR).toISOString(), histEnd: new Date(NOW - 40 * HOUR).toISOString() };
+
+test('dry: the year history is built as of the live snapshot\'s own, so its age alone makes no difference; write never does that', async () => {
+  const { rows } = await buildBrandSnapshot('SP', histInputs(), NOW, { at: NOW - 6 * HOUR, until: NOW - 40 * HOUR });          // what Apps Script holds
+  const report = async (histDiag: unknown) => (await run(setup({ mode: 'dry', over: { SP: histInputs() }, current: async () => ({ SP: { rows: JSON.parse(JSON.stringify(rows)), histDiag } }) }).job, { job: 'repl-snap', brand: 'SP' })).details.brands[0];
+  const fair = await report(liveDiag);
+  assert.deepEqual([fair.compare.same, fair.compare.byField, fair.histAsOf], [1, {}, liveDiag.builtAt]);
+  assert.equal(fair.ordersTo, new Date(NOW - HOUR).toISOString());
+  for (const bad of [undefined, null, 'x', {}, { ...liveDiag, builtAt: 'soon' }, { ...liveDiag, histEnd: '' }, { ...liveDiag, builtAt: new Date(NOW + HOUR).toISOString() }, { ...liveDiag, builtAt: new Date(NOW - 25 * HOUR).toISOString() }]) {
+    const b = await report(bad);
+    assert.equal(b.histAsOf, undefined);
+    assert.equal(b.compare.byField.lyw30, 1);
+    assert.deepEqual(b.compare.examples.lyw30, [{ sku: 'S0', new: '7', stored: '5' }]);
+  }
+  const m = memSink();
+  await run(makeReplSnapJob({ mode: 'write', inputs: provider(1, { SP: histInputs() }), sink: m.sink, now: () => NOW, current: async () => ({ SP: { rows, histDiag: liveDiag } }) }), { job: 'repl-snap', brand: 'SP' });
+  assert.equal(m.store.get('replrows/SP_0').r[0].lyw30, 7);
+});
+
+test('diffRows: both values per field, and worked-out figures split by the inputs that differ on the same row', () => {
+  const base = { last90: 90, warehouse: 10, avgSale: 1, seaQty: 90, subcat: 'Quilt', airExcluded: true, airReq: 0 };
+  const mk = (over: Record<string, object>) => Object.entries(over).map(([sku, o]) => ({ sku, ...base, ...o }));
+  const next = mk({ SALES: { last90: 91, seaQty: 91 }, BOTH: { last90: 91, warehouse: 9, seaQty: 91 }, TEXT: { subcat: 'Comforters', airExcluded: false, airReq: 5 }, RULE: { avgSale: 2, subcat: 'Comforters' }, SAME: {}, ONLYIN: { last90: 91 } });
+  const d = diffRows(next, mk(Object.fromEntries(next.map(r => [r.sku, {}]))));
+  assert.deepEqual(d.results, { rows: 4, by: { sales: 1, 'sales+stock': 1, subcat: 1 }, noInput: 1, noInputSamples: [{ sku: 'RULE', fields: { avgSale: ['2', '1'] } }] });
+  assert.deepEqual(d.examples.last90, ['SALES', 'BOTH', 'ONLYIN'].map(sku => ({ sku, new: '91', stored: '90' })));
+  assert.deepEqual(d.examples.subcat, [{ sku: 'TEXT', new: 'Comforters', stored: 'Quilt' }]);                       // one is enough for a text
+  // lyw30 / lyw90 are only shown, no figure comes from them: a wrong average beside them still points at the rules; lym moves with the year's orders
+  const hist = diffRows([{ sku: 'LYW', avgSale: 2, lyw30: 7, lyw90: 9 }, { sku: 'LYM', avgSale: 2, lym: [1] }], [{ sku: 'LYW', avgSale: 1, lyw30: 5, lyw90: 8 }, { sku: 'LYM', avgSale: 1, lym: [2] }]);
+  assert.deepEqual(hist.results, { rows: 2, by: { history: 1 }, noInput: 1, noInputSamples: [{ sku: 'LYW', fields: { avgSale: ['2', '1'] } }] });
+  const long = diffRows([{ sku: 'L', image: 'x'.repeat(500), last7: 1 }], [{ sku: 'L' }]);
+  assert.equal(long.examples.image[0].new.length, 101); assert.equal(long.examples.last7[0].stored, '(none)');
+  const many = Array.from({ length: 9 }, (_, i) => ({ sku: 'M' + i, avgSale: 1 }));
+  const m = diffRows(many, many.map(r => ({ ...r, avgSale: 2 })));
+  assert.deepEqual([m.examples.avgSale.length, m.results.noInput, m.results.noInputSamples.length], [3, 9, 5]);
 });
 
 test('currentFromFeed: "no snapshot" is an answer, any other failure is passed on; nothing secret in the logs', async () => {

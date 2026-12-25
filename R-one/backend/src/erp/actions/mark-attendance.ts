@@ -12,7 +12,7 @@
  *   4. written with compare-and-set (a change in between saves nothing). Record shape and words are the page's. */
 
 import type { Sql } from '../../lib/pg.ts';
-import { txKit, CHANGED } from './tx-kit.ts';
+import { txKit, valuesOf, CHANGED } from './tx-kit.ts';
 
 export const ATT_NO_MARK = 'Marking attendance needs permission. Ask an admin to switch on "Can mark attendance" for your account.';
 const DAY_OK = /^\d{4}-\d{2}-\d{2}$/;
@@ -43,7 +43,7 @@ export function checkAttInput(x: any): string {
   if (x.punch && !TIME_OK.test(String(x.punch === 'in' ? x.inAt : x.outAt || ''))) return 'The time is wrong.';
   for (const k of ['inAt', 'outAt'] as const) if (x[k] != null && x[k] !== '' && !TIME_OK.test(String(x[k]))) return 'Enter times as HH:MM.';
   if (x.status != null && x.status !== 'P' && x.status !== 'A') return 'The status is present or absent.';
-  if (String(x.remarks || '').length > 300) return 'Remarks are too long.';
+  if (String(x.remarks || '').length > 2000) return 'Remarks are too long.';   // the page sets no limit: only junk is refused
   return '';
 }
 
@@ -57,8 +57,9 @@ export async function markAttendance(email: string, x: AttInput, d: AttDeps): Pr
   return d.tx(async sql => {
     const t = txKit(sql);
     const emp = (await t.get('pt_empList')) as any;
-    const list: any[] = Array.isArray(emp) ? emp : (emp && Array.isArray(emp.value) ? emp.value : []);
-    const e = list.find(r => Array.isArray(r) && attNameKey(r[1]) === attNameKey(x.name));
+    /* every shape the page reads: an array, { value: [...] }, or keyed ({ "0": row, "2": row }) after a gap; a row may be keyed too */
+    const list: any[] = valuesOf(emp && Array.isArray(emp.value) ? emp.value : emp).map((r: any) => (Array.isArray(r?.value) ? r.value : r));
+    const e = list.find(r => r && typeof r === 'object' && attNameKey(r[1]) === attNameKey(x.name));
     if (!e) throw new Error('That person is not on the employee list any more.');
     const was: any = await t.get('pt_attend/' + id);
 
@@ -74,7 +75,7 @@ export async function markAttendance(email: string, x: AttInput, d: AttDeps): Pr
       if (x.inAt !== undefined) patch.inAt = x.inAt;
       if (x.outAt !== undefined) patch.outAt = x.outAt;
       if (x.status !== undefined) patch.status = x.status;
-      if (x.remarks !== undefined) patch.remarks = String(x.remarks).trim();
+      if (x.remarks !== undefined) patch.remarks = String(x.remarks);          // as typed, as the page writes it
     }
     const next: any = Object.assign({
       id, day, empName: String(e[1]).trim(), empType: String(e[0] || '').trim(), dept: String(e[2] || '').trim(),

@@ -35,6 +35,7 @@ import { txKit, requestKey, valuesOf } from './tx-kit.ts';
 import { PT_NO_EDIT, ptStampFrom } from './job-work-correction.ts';
 import { PT_DATE_BACK_DAYS } from './job-work.ts';
 import { cutDateErr } from './cutting.ts';
+import { mergeBase } from './report-reads.ts';
 import { s, uc, nf, spKey, spKeySafe, spNum, entriesOf, lineOf, masterOf, mayEdit, type ShopPerms, type Tx } from './shopify-production.ts';
 
 export const BULK_MAX_ENTRIES = 300;
@@ -377,7 +378,7 @@ async function openProduction(c: Ctx, x: BulkInput): Promise<any> {
   const { t } = c, mode = x.mode === 'sync' ? 'sync' : 'open';
   const changes: object[] = [], report: any[] = [];
   const put = (p: string, v: unknown) => changes.push({ k: 'put', p, v, t: c.nowIso });
-  const customHave = new Set<string>(), seenNos = new Set<string>();
+  const customHave = new Set<string>(), seenNos = new Set<string>(), doneOf = doneReader(t);
   let lineCount = 0;
 
   for (const o of x.orders!) {
@@ -441,7 +442,7 @@ async function openProduction(c: Ctx, x: BulkInput): Promise<any> {
       const keep = new Set(good.map(g => g.sku));
       for (const [k, r] of had) {
         if (keep.has(k)) continue;
-        if (await workDone(t, no, k) > 0) { out.kept.push(k); continue; }
+        if (await workDone(t, no, k, doneOf) > 0) { out.kept.push(k); continue; }
         put('pt_orderBook/' + (s(r.id) || obKey(k)), null); out.removed++;
       }
     }
@@ -499,15 +500,28 @@ async function openProduction(c: Ctx, x: BulkInput): Promise<any> {
 
 const arrOf = (v: any): any[] => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []).filter(Boolean);
 
+/** Completed Job Work, pieces by ORDER__SKU, read ONCE for the whole request and only when a line first needs it: it is kept by day,
+ *  pt_baseDone/<day>/<id> (the page: core/job-work-split.js), so it cannot be asked by order, and it is the biggest register there is. */
+function doneReader(t: Tx): () => Promise<Map<string, number>> {
+  let all: Promise<Map<string, number>> | null = null;
+  return () => all || (all = (async () => {
+    const by = new Map<string, number>();
+    for (const r of entriesOf(mergeBase(null, await t.get('pt_baseDone')))) { const k = spKey(r.orderNo, r.sku); by.set(k, (by.get(k) || 0) + (Number(r.issuePieces) || 0) + (Number(r.receivedPieces) || 0)); }
+    return by;
+  })());
+}
+
 /** How much production has already happened against one order line (page: shpWorkDone). */
-async function workDone(t: Tx, no: string, sku: string): Promise<number> {
+async function workDone(t: Tx, no: string, sku: string, doneOf: () => Promise<Map<string, number>>): Promise<number> {
   const same = (r: any) => !!r && uc(r.orderNo) === no && uc(r.sku) === sku;
   const sp: any = await t.get('pt_shopProd/' + spKey(no, sku));
   let n = sp ? spNum(sp.cut) + spNum(sp.issued) + spNum(sp.received) + spNum(sp.pressed) : 0;
   n += entriesOf(await t.get('pt_cuttingData', 'orderNo', no)).filter(same).reduce((a, r) => a + Math.max(0, (parseInt(r.pieces, 10) || 0) - (r.rejected === true ? parseInt(r.rejPieces, 10) || 0 : 0)), 0);
   n += entriesOf(await t.get('pt_pressInventory', 'orderNo', no)).filter(same).reduce((a, r) => a + (parseInt(r.pieces, 10) || 0), 0);
   n += entriesOf(await t.get('pt_qcChecks', 'orderNo', no)).filter(same).reduce((a, r) => a + (Number(r.ok) || 0), 0);
-  for (const reg of ['pt_baseData', 'pt_baseDone']) n += entriesOf(await t.get(reg, 'orderNo', no)).filter(same).reduce((a, r) => a + (Number(r.issuePieces) || 0) + (Number(r.receivedPieces) || 0), 0);
-  return n;
+  const worked = (rows: any[]) => rows.filter(same).reduce((a, r) => a + (Number(r.issuePieces) || 0) + (Number(r.receivedPieces) || 0), 0);
+  n += worked(entriesOf(await t.get('pt_baseData', 'orderNo', no)));
+  if (n > 0) return n;   // the caller only asks whether there is any: the big register of completed work is not read for nothing
+  return (await doneOf()).get(spKey(no, sku)) || 0;
 }
 void ID_OK;

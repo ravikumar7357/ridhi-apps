@@ -36,7 +36,7 @@ test('typed times: out needs an in, out must be after in; absent clears both tim
   await assert.rejects(markAttendance('m@x.com', { requestId: rid, day: '2026-12-09', name: 'Ravi', outAt: '17:00' }, deps(db)), /Punch in first/);
   await assert.rejects(markAttendance('m@x.com', { requestId: rid, day: '2026-12-09', name: 'Ravi', inAt: '10:00', outAt: '10:00' }, deps(db)), /after the in time/);
   await markAttendance('m@x.com', { requestId: rid, day: '2026-12-09', name: 'Ravi', inAt: '09:00', outAt: '17:30', remarks: ' late bus ' }, deps(db));
-  assert.equal(db.store['pt_attend/2026-12-09__RAVI'].remarks, 'late bus');
+  assert.equal(db.store['pt_attend/2026-12-09__RAVI'].remarks, ' late bus ');   // as typed, as the page writes it
   const ab = await markAttendance('m@x.com', { requestId: rid, day: '2026-12-09', name: 'Ravi', status: 'A' }, deps(db));
   assert.deepEqual([ab.row.status, ab.row.inAt, ab.row.outAt], ['A', '', '']);
   const back = await markAttendance('m@x.com', { requestId: rid, day: '2026-12-09', name: 'Ravi', status: 'P' }, deps(db));
@@ -53,6 +53,21 @@ test('rights: admin or "Can mark attendance"; never a vendor; the person must be
   assert.equal(db.writes(), 0);
   await markAttendance('a@x.com', ok, deps(db, { admin: true }));
   assert.equal(db.writes(), 1);
+});
+
+test('the employee list is found in every shape the page reads: keyed after a gap, wrapped, rows keyed', async () => {
+  const row = ['External Contractor', 'Ravi', 'Cutting', ''];
+  for (const list of [{ 0: ['Company Contractor', 'Rinku Koli', 'Stitching', '1'], 2: row }, { value: [row] }, { 0: { value: row } }, [null, { 0: 'External Contractor', 1: 'Ravi', 2: 'Cutting' }]]) {
+    const out = await markAttendance('m@x.com', { requestId: rid, day: '2026-12-09', name: 'Ravi', punch: 'in', inAt: '09:00' }, deps(fakeTxDb({ pt_empList: list })));
+    assert.deepEqual([out.row.empName, out.row.empType, out.row.dept], ['Ravi', 'External Contractor', 'Cutting'], JSON.stringify(list));
+  }
+});
+
+test('a remark longer than a line or two is the page\'s to allow', async () => {
+  const db = fakeTxDb(EMP), long = 'x'.repeat(900);
+  const out = await markAttendance('m@x.com', { requestId: rid, day: '2026-12-09', name: 'Ravi', remarks: long }, deps(db));
+  assert.equal(out.row.remarks, long);
+  await assert.rejects(markAttendance('m@x.com', { requestId: rid, day: '2026-12-09', name: 'Ravi', remarks: 'x'.repeat(2001) }, deps(db)), /too long/);
 });
 
 test('a change in between saves nothing', async () => {

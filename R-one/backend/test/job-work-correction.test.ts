@@ -167,6 +167,44 @@ test('APPROVE a delete (admin): the entry, its ledger lines and the request in o
   assert.equal(db.store['pt_jwCorrReqs/jwc_q3'].status, 'approved');
 });
 
+/* a completed entry lives at pt_baseDone/<day>/<id>; the page names the day, and the day's version must move with every write */
+const DONE = 'pt_baseDone/2026-12-01/b1', VER = 'pt_baseDone/_ver/2026-12-01', DAY = { doneDay: '2026-12-01', lineHold: true };
+const doneRow = (extra: object = {}) => row({ receivedPieces: 10, pendingPieces: 0, frozen: true, receivingDate: '01/12/2026, 16:40', ...extra });
+
+test('a COMPLETED entry: asked about, approved and closed where it lives, and its day gets a new version', async () => {
+  const db = fakeDb({ [DONE]: doneRow(), [VER]: 5 });
+  await assert.rejects(jobWorkCorrection('staff@x.com', { requestId: RID, op: 'ask', rowId: 'b1', why: 'w', change: { receivedPieces: 8 } }, deps(db)), /entry is gone/);
+  const a = await jobWorkCorrection('staff@x.com', { requestId: RID, op: 'ask', rowId: 'b1', why: 'w', change: { receivedPieces: 8, rejectionPieces: 2, rejWhy: 'Stain' }, ...DAY }, deps(db));
+  assert.deepEqual(db.store['pt_jwCorrReqs/' + a.id].snapshot, doneRow());
+  assert.equal(db.store[VER], 5);                                        // asking changes no entry
+  await jobWorkCorrection('boss@x.com', { requestId: RID, op: 'approve', id: a.id, rejId: 'rej_mj2k4x9aq7w3', ...DAY }, deps(db));
+  assert.deepEqual([db.store[DONE].receivedPieces, db.store[DONE].rejections.rej_mj2k4x9aq7w3.pcs, db.store[VER]], [8, 2, NOW]);
+  assert.equal(db.store['pt_baseData/b1'], undefined);                   // not brought back among the open entries
+  const c = fakeDb({ [DONE]: doneRow(), [VER]: 5, 'pt_jwCorrReqs/jwc_q1': pend({ change: { receivedPieces: '7' } }), 'pt_rateList': [['Cushion', 'Plain', 'M', 'Karigar', '10']] });
+  await jobWorkCorrection('boss@x.com', { requestId: RID, op: 'close', id: 'jwc_q1', ...DAY }, deps(c));
+  assert.deepEqual([c.store['pt_jwCorrReqs/jwc_q1'].debit.pcs, c.store['pt_jwCorrReqs/jwc_q1'].debit.amount, c.store[VER]], [-3, -30, 5]);
+});
+
+test('a COMPLETED entry deleted: the recycle copy and the delete name its real place; its day changed meanwhile = nothing saved', async () => {
+  const start = { [DONE]: doneRow(), [VER]: 5, 'pt_jwCorrReqs/jwc_q3': pend({ id: 'jwc_q3', change: {}, kind: 'delete' }) }, seen: string[] = [];
+  const x = { requestId: RID, op: 'approve' as const, id: 'jwc_q3', ...DAY };
+  const lost = fakeDb(start, { changedBy: VER });
+  await assert.rejects(jobWorkCorrection('admin@x.com', x, deps(lost)), /completed day of this entry was changed/);
+  assert.deepEqual([lost.commits(), lost.store[DONE].id], [0, 'b1']);
+  const db = fakeDb(start);
+  await jobWorkCorrection('admin@x.com', x, deps(db, { recycle: async (_s: any, p: string) => { seen.push(p); } }));
+  assert.deepEqual([seen, db.store[DONE], db.store[VER], db.store['pt_jwCorrReqs/jwc_q3'].status], [[DONE], undefined, NOW, 'approved']);
+});
+
+test('the page\'s two helpers are checked; a date left as it was is not', () => {
+  assert.match(checkJwcInput({ requestId: RID, op: 'approve', id: 'jwc_q1', doneDay: '2026-12-01/x' }), /must look like/);
+  assert.match(checkJwcInput({ requestId: RID, op: 'approve', id: 'jwc_q1', rejId: 'a/b' }), /rejection id/);
+  const o = { lineHold: true, today: '2026-12-03', nowMs: NOW, nowIso: new Date(NOW).toISOString(), rejId: 'rej_x' };
+  const ahead = row({ issueDate: '20/12/2026, 09:15' });                  // an old slip of the pen: a remark can still be put right
+  assert.equal((planJwc(ahead, { issueDate: '2026-12-20', remarks: 'x' }, o) as any).next.remarks, 'x');
+  assert.match((planJwc(ahead, { issueDate: '2026-12-21' }, o) as any).err, /in the future/);
+});
+
 test('REJECT needs a note; CLOSE records the pay difference on the request only', async () => {
   const db = fakeDb({ 'pt_baseData/b1': row(), 'pt_jwCorrReqs/jwc_q1': pend(), 'pt_jwCorrReqs/jwc_q5': pend({ id: 'jwc_q5', change: { receivedPieces: '2' } }),
     'pt_rateList': [['Cushion', 'Plain', 'M', 'Karigar', '12.5']] });

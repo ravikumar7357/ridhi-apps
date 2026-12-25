@@ -24,11 +24,14 @@ export const printerAllocationPaths: string[] = ['pt_printers', 'pt_masters', 'p
 
 export const MAX_PRINTERS = 200;
 export const MAX_GROUPS = 300;
+/** Rows in one page when the question says `paged: true` (the page's own server check always asks for this many). */
+export const MAX_PAGE = 600;
 const MAX_NAMES = 50, MAX_DESIGNS = 500, MAX_TEXT = 120, MAX_ANSWER_CHARS = 2_000_000, MAX_PCS = 1e9;
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 export interface PaGroupIn { name: string; toMake: number; now: string[]; designs: string[] }
-export interface PaQuery { month: string; printer: string; groups: PaGroupIn[]; limit: number }
+/** `paged`: the answer also carries { total, offset, rows } as every paged read does. Left out: the answer is as it always was. */
+export interface PaQuery { month: string; printer: string; groups: PaGroupIn[]; limit: number; paged?: boolean; offset?: number }
 type Obj = Record<string, any>;
 const isObj = (x: unknown): x is Obj => !!x && typeof x === 'object' && !Array.isArray(x);
 
@@ -41,8 +44,12 @@ export function checkQuery(x: unknown): { q: PaQuery } | { error: string } {
   const printer = o.printer == null ? '' : o.printer;
   if (typeof printer !== 'string') return { error: 'printer must be text (a printer name or key).' };
   if (printer.length > MAX_TEXT) return { error: 'The printer name is too long.' };
-  const limit = o.limit == null ? MAX_PRINTERS : Number(o.limit);
-  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PRINTERS) return { error: `limit must be a whole number from 1 to ${MAX_PRINTERS}.` };
+  if (o.paged != null && typeof o.paged !== 'boolean') return { error: 'paged must be true or false.' };
+  const paged = o.paged === true, most = paged ? MAX_PAGE : MAX_PRINTERS;
+  const limit = o.limit == null ? most : Number(o.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > most) return { error: `limit must be a whole number from 1 to ${most}.` };
+  const offset = paged && o.offset != null ? Number(o.offset) : 0;
+  if (!Number.isInteger(offset) || offset < 0) return { error: 'offset must be a whole number, 0 or more.' };
   const gin = o.groups == null ? [] : o.groups;
   if (!Array.isArray(gin)) return { error: 'groups must be a list.' };
   if (gin.length > MAX_GROUPS) return { error: `Too many groups (most ${MAX_GROUPS}).` };
@@ -63,7 +70,7 @@ export function checkQuery(x: unknown): { q: PaQuery } | { error: string } {
     if (!textList(designs, MAX_DESIGNS)) return { error: `${at}: designs must be a list of design keys (at most ${MAX_DESIGNS}).` };
     groups.push({ name: g.name, toMake, now: names as string[], designs: designs as string[] });
   }
-  return { q: { month, printer: printer.trim().toLowerCase(), groups, limit } };
+  return { q: { month, printer: printer.trim().toLowerCase(), groups, limit, ...(paged ? { paged, offset } : {}) } };
 }
 
 /** The registers as plain lists, or a plain reason one has a shape that cannot be read. */
@@ -179,15 +186,17 @@ export function buildPrinterAllocation(regs: PaRegisters, q: PaQuery, now: Date)
       if (!r || Math.abs(placed + r.short - Math.round(g.toMake)) > 1e-6) throw new Error(`group ${g.name}: pieces placed and short do not add up`);
     });
 
-    const shown = (q.printer ? rows.filter(r => r.key.toLowerCase() === q.printer || r.name.toLowerCase() === q.printer) : rows).slice(0, q.limit);
-    if (q.printer && !shown.length) return { ok: false, error: `No printer called "${q.printer}".` };
+    const matched = q.printer ? rows.filter(r => r.key.toLowerCase() === q.printer || r.name.toLowerCase() === q.printer) : rows;
+    const from = q.paged ? q.offset || 0 : 0, shown = matched.slice(from, from + q.limit);
+    if (q.printer && !matched.length) return { ok: false, error: `No printer called "${q.printer}".` };
     const shownKeys = new Set(shown.map(r => r.key));
     const planShown = q.printer ? planRows.filter(r => r.picks.some(pk => shownKeys.has(pk.key))) : planRows;
     const act = rows.filter(r => r.active);
     const out = { ok: true as const, month, today: dayOf(today), sharedPerTable: Math.round(shared),
       totals: { printers: rows.length, active: act.length, capacity: act.reduce((s, r) => s + r.cap.pcs, 0),
         load: act.reduce((s, r) => s + (r.load || 0), 0), short: planRows.reduce((s, r) => s + r.short, 0) },
-      printers: shown, truncated: !q.printer && rows.length > shown.length, plan: planShown };
+      printers: shown, truncated: !q.printer && rows.length > from + shown.length, plan: planShown,
+      ...(q.paged ? { total: matched.length, offset: from, rows: shown } : {}) };
     if (JSON.stringify(out).length > MAX_ANSWER_CHARS) return { ok: false, error: 'The answer is too large; ask for one printer or fewer groups.' };
     return out;
   } catch (e) {

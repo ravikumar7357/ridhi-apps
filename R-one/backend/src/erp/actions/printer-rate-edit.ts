@@ -49,11 +49,12 @@ export interface PreInput {
   sheet?: any[][];
 }
 
-/* ===================== the page's reading of words (the page's own functions, kept in the same order) ===================== */
-const hrN = (x: unknown) => String(x == null ? '' : x).trim().toLowerCase();
+/* ===================== the page's reading of words (the page's own functions, kept in the same order) =====================
+ * Exported ones are read by reads/vendor-pay.ts too (the vendor rate list and payout): one copy of what makes two names the same. */
+export const hrN = (x: unknown) => String(x == null ? '' : x).trim().toLowerCase();
 const nf = (v: unknown) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-US'));
 
-const PR_SERVICES: { key: string; kinds: string[]; fill?: boolean }[] = [
+export const PR_SERVICES: { key: string; kinds: string[]; fill?: boolean }[] = [
   { key: 'Block print', kinds: ['running', 'cut'] },
   { key: 'Digital print', kinds: ['running', 'cut'] },
   { key: 'Screen print', kinds: ['running', 'cut'] },
@@ -63,7 +64,7 @@ const PR_SERVICES: { key: string; kinds: string[]; fill?: boolean }[] = [
   { key: 'Stitching', kinds: ['cut'] },
   { key: 'Filling', kinds: ['cut'], fill: true },
 ];
-const prSvc = (k: unknown) => PR_SERVICES.find(s => hrN(s.key) === hrN(k)) || null;
+export const prSvc = (k: unknown) => PR_SERVICES.find(s => hrN(s.key) === hrN(k)) || null;
 const PR_SVC_ALIAS: Record<string, string> = {
   'printer': 'Block print', 'block printer': 'Block print', 'hand block printer': 'Block print',
   'block printing': 'Block print', 'printing': 'Block print',
@@ -71,15 +72,15 @@ const PR_SVC_ALIAS: Record<string, string> = {
   'screen printer': 'Screen print', 'screen printing': 'Screen print',
   'marble printer': 'Marble print', 'marble printing': 'Marble print',
 };
-const PR_SVC_AMBIGUOUS: Record<string, string[]> = { 'fabricator': ['Cutting', 'Stitching'], 'fabrication': ['Cutting', 'Stitching'] };
-const prSvcKey = (t: unknown) => { const s = prSvc(t); return s ? s.key : (PR_SVC_ALIAS[hrN(t)] || ''); };
+export const PR_SVC_AMBIGUOUS: Record<string, string[]> = { 'fabricator': ['Cutting', 'Stitching'], 'fabrication': ['Cutting', 'Stitching'] };
+export const prSvcKey = (t: unknown) => { const s = prSvc(t); return s ? s.key : (PR_SVC_ALIAS[hrN(t)] || ''); };
 
-function prIsRunning(r: any): boolean {
+export function prIsRunning(r: any): boolean {
   const s = prSvc(r && r.service);
   if (s && s.kinds.length === 1) return s.kinds[0] === 'running';
   return String(r && r.kind) === 'running';
 }
-const prIsFill = (r: any) => { const s = prSvc(r && r.service); return !!(s && s.fill); };
+export const prIsFill = (r: any) => { const s = prSvc(r && r.service); return !!(s && s.fill); };
 const prIsPrinting = (svc: unknown) => /print$/i.test(String(((prSvc(svc) || {}) as any).key || svc || '').trim());
 const PR_SPELL = [['rectangular', 'rectangle']];
 
@@ -89,19 +90,19 @@ function prNorm(v: unknown): string {
     .replace(new RegExp(String.fromCharCode(0x00D7) + '|\\*', 'g'), 'x')
     .replace(/\s+/g, ' ').trim();
 }
-function prNameKey(v: unknown): string {
+export function prNameKey(v: unknown): string {
   let t = prNorm(v);
   PR_SPELL.forEach(([a, b]) => { t = t.split(a).join(b); });
   return t;
 }
-function prSizeKey(v: unknown): string {
+export function prSizeKey(v: unknown): string {
   const t = prNorm(v).replace(/\s*\b(round|rd)$/, '').trim();
   const p = t.match(/^(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)$/);
   if (p) return [parseFloat(p[1]), parseFloat(p[2])].sort((a, b) => a - b).join('x');
   return t;
 }
 
-function prColSpec(v: unknown): { from: number; to: number } | null {
+export function prColSpec(v: unknown): { from: number; to: number } | null {
   const s = String(v == null ? '' : v).trim().toLowerCase();
   if (!s) return null;
   if (/^(\d+)\s*(\+|or more|or above|and above|and more|up|onwards|–|-)?\s*(more|above)?$/.test(s)
@@ -120,12 +121,12 @@ function prColSpec(v: unknown): { from: number; to: number } | null {
   return null;
 }
 const PR_COL_ANY = ['all', 'any', 'all colours', 'all colors', 'any colours', 'any colors', 'na', 'n/a', '-'];
-const prColLabel = (v: unknown): string => {
+export const prColLabel = (v: unknown): string => {
   const t = String(v == null ? '' : v).trim();
   if (PR_COL_ANY.indexOf(t.toLowerCase()) >= 0) return '';      // "All" means what a blank means
   return (!t || /\d/.test(t)) ? '' : t;                          // a label has no digits; a number that cannot be read is refused by prCheck
 };
-const prCols = (r: any): string => {
+export const prCols = (r: any): string => {
   const sp = prColSpec(r && r.colours);
   if (!sp) return hrN(prColLabel(r && r.colours));
   if (sp.to === Infinity) return sp.from + '+';
@@ -142,7 +143,7 @@ const prKey = (r: any) => [r.vendor, hrN(r.service), prIsRunning(r) ? 'running' 
   prNameKey(r.fabric), prNameKey(r.print), prNameKey(r.articleType), prNameKey(r.subtype),
   prSizeKey(r.size), prNameKey(r.filler), hrN(r.weight), prCols(r)].join('|');
 
-function prWhat(r: any): string {
+export function prWhat(r: any): string {
   const what = prIsRunning(r)
     ? [r.fabric, r.print].filter(Boolean).join(' · ')
     : [r.articleType, r.subtype, r.size].filter(Boolean).join(' · ');
@@ -185,7 +186,7 @@ function prVendorCode(c: Ctx, txt: unknown): string {
   return byName ? String(byName.code) : '';
 }
 /** The list in whatever shape the node is in: an array keeps each row's index as its key; an object has its own keys (page: prRowsOf). */
-function rowsOf(raw: any): any[] {
+export function rowsOf(raw: any): any[] {
   const rows = Array.isArray(raw)
     ? raw.map((v, i) => (v && typeof v === 'object' ? { _key: String(i), ...v } : null))
     : (raw && typeof raw === 'object' ? Object.entries(raw).map(([k, v]) => (v && typeof v === 'object' ? { _key: k, ...(v as object) } : null)) : []);

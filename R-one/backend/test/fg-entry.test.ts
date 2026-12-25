@@ -97,7 +97,7 @@ test('the store shares, the page\'s own: with the website-hold figure missing an
 test('the store shares, with the figures noted: Custom keeps the order\'s pieces, only Excess is free for "not for an order"', { skip }, async () => {
   const opening = { _id: 'o1', txnType: 'OPENING', sku: 'BS-K-RED', qty: 8, date: '01/11/2026' };
   // 14 in store; the book still waits for 13 (ORD1 10, ORD2 3), so 1 is Excess
-  const db = fakeTxDb({ ...STOCKED, 'pt_fgiLedger/o1': opening, pt_fgiSettings: FIGURES() });
+  const db = fakeTxDb({ ...STOCKED, 'pt_fgiLedger/o1': opening, ...Object.fromEntries(Object.entries(FIGURES()).map(([k, v]) => ['pt_fgiSettings/' + k, v])) });   // each part is read by its own path
   const none = (qty: number, who: string) => I({ qty, order: '__none', why: 'sample', who });
   assert.equal((await stockEntry('s@x.com', none(1, 'Studio'), deps(db, { fgiEntry: true }, real))).stockNow, 13);
   await assert.rejects(stockEntry('s@x.com', none(1, 'Shoot'), deps(db, { fgiEntry: true }, real)),

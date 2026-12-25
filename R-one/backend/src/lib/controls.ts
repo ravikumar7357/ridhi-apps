@@ -5,12 +5,15 @@
  *   owner:<dataset>      'apps-script' | 'backend' → who may ask Amazon for that data. ONE owner at a time: while a
  *                        dataset belongs to Apps Script, the gateway refuses to fetch it (25 Nov audit: the live Ads
  *                        reports were asked for by two systems all day).
+ *   old_way              anything but false → THE GO-BACK SWITCH (old-way.ts): every dataset reads as Apps Script's, whatever its own
+ *                        owner row says; those rows are not changed, so switching it off again restores them exactly.
  *   share                0.05–1 → the part of Amazon's limits this backend may use. 0.5 while Apps Script still calls
  *                        Amazon with the same app; 1 when Apps Script is at zero.
  *
  * Anything missing reads as the SAFE answer: not ours, half the limit. */
 
 import type { DbLike } from './db.ts';
+import { isOldWay } from './old-way.ts';
 
 export const DATASETS = [
   // 'ads-profiles' is listing the advertising profiles a login can see. It has its own switch, apart from the Ads
@@ -34,11 +37,11 @@ export interface Controls {
 
 export function controlsFrom(rows: { key: string; value: unknown }[]): Controls {
   const m = new Map(rows.map(r => [r.key, r.value]));
-  const share = Number(m.get('share'));
+  const share = Number(m.get('share')), back = isOldWay(rows);
   return {
     pausedAll: m.get('pause_all') === true,
     paused: (job) => m.get('pause:' + job) === true,
-    owner: (d) => String(m.get('owner:' + d) || 'apps-script'),
+    owner: (d) => (back ? 'apps-script' : String(m.get('owner:' + d) || 'apps-script')),
     share: share > 0 && share <= 1 ? share : 0.5,
   };
 }

@@ -12,7 +12,6 @@
  * What is NOT here: the table's buttons (Edit / Review depend on who is signed in), the channel names (soChannels reads
  * the masters in the browser) and the "sent back by PPC" card. The page keeps doing those. */
 
-import { statSync } from 'node:fs';
 import { loadPage, type PageApp } from '../page-code.ts';
 import { SOURCES, CONSOLE_SOURCES, mergeBase } from '../order-alerts.ts';
 import { ptDtMs } from '../rules-biz/vendor-holdings.ts';
@@ -140,7 +139,7 @@ export interface SoDeps {
 
 export class SalesOrdersService {
   private d: SoDeps;
-  private app: { app: PageApp; key: string; sha: string } | null = null;
+  private app: { app: PageApp; sha: string } | null = null;
   private state: { orders: any[]; w: SoWork; ob: any[]; sums: WeakMap<object, any> } | null = null;
   private at = 0;
   private release = '';
@@ -148,11 +147,10 @@ export class SalesOrdersService {
   lastError = '';
   constructor(d: SoDeps) { this.d = d; }
 
+  /** A new page for each refresh (24 Dec): the last one and its copies of the lists go before the new ones are made (as order-lines.ts). */
   private pageNow() {
     const src = this.d.page();
-    const key = src.path + '|' + statSync(src.path).mtimeMs;
-    if (!this.app || this.app.key !== key) this.app = { app: loadPage(src.path, { storage: this.d.storage || {} }), key, sha: src.sha || '' };
-    return this.app;
+    return (this.app = { app: loadPage(src.path, { storage: this.d.storage || {} }), sha: src.sha || '' });
   }
 
   private async refresh(): Promise<void> {

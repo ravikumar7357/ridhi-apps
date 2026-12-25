@@ -63,7 +63,20 @@ test('add: recipe fills the blanks, repeat writes nothing, a duplicate SKU is re
   await assert.rejects(masterDatabase('m@x.com', X('add', { requestId: 'req-33333333', values: form({ size: '' }) }), deps(db)), /Size is required/);
 });
 
-test('edit: whole row, unknown fields kept; the code is not renamed while in use', async () => {
+test('Printing and Embroidery thread number are stored as the page stores them; a new SKU says when it was added; the last recipe of a key wins', async () => {
+  const r = mdbRecord(form({ printMode: 'Cut Piece', embThreadNo: ' 7012 ' }), false);
+  assert.equal(r.printMode, 'cutpiece'); assert.equal(r.embThreadNo, '7012');
+  assert.equal(mdbRecord(form({ printMode: 'digital' }), false).printMode, ''); assert.equal(mdbRecord(form(), false).embThreadNo, '');
+  const db = fakeTxDb({ ...START(), 'pt_masters/recipe/z2': { articleType: 'tablecloth', subtype: 'square', size: '60x60', fabric: 'Second Cloth' } });
+  const a = await masterDatabase('m@x.com', X('add', { values: form({ printMode: 'running' }) }), deps(db));
+  const rec = db.store['pt_masterDB/' + a.key];
+  assert.equal(rec.addedAt, new Date(NOW).toISOString()); assert.equal(rec.printMode, 'running'); assert.equal(rec.fabric, 'Second Cloth');
+  await masterDatabase('m@x.com', X('edit', { key: a.key, values: form({ embThreadNo: 'T-9', printMode: '' }) }), deps(db));
+  assert.equal(db.store['pt_masterDB/' + a.key].embThreadNo, 'T-9'); assert.equal(db.store['pt_masterDB/' + a.key].printMode, '');
+  assert.equal(db.store['pt_masterDB/' + a.key].addedAt, new Date(NOW).toISOString());   // an edit keeps what the form does not show
+});
+
+test('edit: whole row, unknown fields kept;the code is not renamed while in use', async () => {
   const db = fakeTxDb(START());
   await masterDatabase('m@x.com', X('edit', { key: 'mdb_1', values: form({ sku: 'RTC-6060', color: 'Navy' }) }), deps(db));
   const rec = db.store['pt_masterDB/mdb_1']; assert.equal(rec.color, 'Navy'); assert.equal(rec.extra, 'keep me');
@@ -75,10 +88,27 @@ test('edit: whole row, unknown fields kept; the code is not renamed while in use
   await assert.rejects(masterDatabase('m@x.com', X('edit', { key: 'zzz', values: form() }), deps(db)), /not in the master database any more/);
 });
 
+test('edit and custom: a change that finished while this waited for the lock is never undone', async () => {
+  /** somebody else's save is committed just before this one gets its first lock */
+  const meanwhile = (db: any, act: (st: any) => void) => { let done = false; return { ...db, tx: (work: any, e: string) => db.tx((sql: any) => work({ query: async (t: string, p: any[]) => {
+    if (!done && t.includes('advisory')) { done = true; act(db.store); } return sql.query(t, p); } }), e) }; };
+  const db = fakeTxDb(START());
+  await assert.rejects(masterDatabase('m@x.com', X('edit', { key: 'mdb_1', values: form({ sku: 'RTC-6060' }) }), deps(meanwhile(db, st => { Object.assign(st['pt_masterDB/mdb_1'], { sku: 'RTC-7070', renamedFrom: 'RTC-6060' }); }))), /changed by someone else just now/);
+  assert.equal(db.writes(), 0); assert.equal(db.store['pt_masterDB/mdb_1'].sku, 'RTC-7070');
+  await masterDatabase('m@x.com', X('edit', { key: 'mdb_2', values: form({ sku: 'DUP-1' }) }), deps(meanwhile(db, st => { st['pt_masterDB/mdb_2'].addedBySomebody = 'yes'; })));
+  assert.equal(db.store['pt_masterDB/mdb_2'].addedBySomebody, 'yes'); assert.equal(db.store['pt_masterDB/mdb_2'].color, 'Green');
+  const cu = fakeTxDb(START());
+  await assert.rejects(masterDatabase('m@x.com', X('custom', { key: 'c1', values: form() }), deps(meanwhile(cu, st => { st['pt_customSkus/c1'].sku = 'RCC-1'; }))), /changed by someone else just now/);
+  assert.equal(cu.writes(), 0);
+});
+
 test('delete: refused where used, otherwise every row of the SKU goes; twice is fine', async () => {
-  const used = fakeTxDb({ ...START(), 'pt_orderBook/o1': { sku: 'dup-1' }, 'pt_qcChecks/q1': { sku: 'DUP-1' }, 'pt_baseDone/b1': { sku: 'DUP-1' } });
+  const used = fakeTxDb({ ...START(), 'pt_orderBook/o1': { sku: 'dup-1' }, 'pt_qcChecks/q1': { sku: 'DUP-1' }, 'pt_baseDone/2026-11-02/b1': { sku: 'DUP-1' }, 'pt_baseDone/_ver/2026-11-02': 1 });
   await assert.rejects(masterDatabase('m@x.com', X('delete', { sku: 'dup-1' }), deps(used)), (e: any) => /DUP-1 cannot be deleted/.test(e.message) && /Order Book: 1/.test(e.message) && /Quality Control: 1/.test(e.message) && /Job Work Register: 1/.test(e.message));
   assert.equal(used.writes(), 0);
+  // used in completed Job Work alone (pt_baseDone/<day>/<id>, which no filtered read finds): refused all the same
+  const done = fakeTxDb({ ...START(), 'pt_baseDone/2026-11-02/b1': { sku: 'DUP-1' } });
+  await assert.rejects(masterDatabase('m@x.com', X('delete', { sku: 'DUP-1' }), deps(done)), /Job Work Register: 1\. /);
   const db = fakeTxDb(START());
   const r = await masterDatabase('m@x.com', X('delete', { sku: 'DUP-1' }), deps(db));
   assert.equal(r.removed, 2); assert.equal(db.store['pt_masterDB/mdb_2'], undefined); assert.equal(db.store['pt_masterDB/mdb_3'], undefined); assert.ok(db.store['pt_masterDB/mdb_1']);

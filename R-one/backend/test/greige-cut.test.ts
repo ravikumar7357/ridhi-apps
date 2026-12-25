@@ -57,11 +57,20 @@ test('send to cutting: thans off the shelf, the lines marked ready in the same w
   await assert.rejects(greigeCut('g@x.com', cut({ thans: ['B'] }), deps(db)), /already has its cloth \(cutting entry\)/);
 });
 
-test('send to cutting: the thans must cover the lines, lines must exist and be free', async () => {
+test('as the page keeps it: a line nothing was ever marked on, its metres to the centimetre, and whole pieces in the words', async () => {
+  const db = fakeTxDb(START());
+  const r = await greigeCut('g@x.com', cut({ lines: [{ key: 'L9', orderNo: 'ORD-9', metres: 250.57 }] }), deps(db));
+  assert.deepEqual(db.store['pt_gdTest/fab/' + r.id].lineWas, { L9: null });
+  assert.equal(db.store['pt_flowDemand/L9/fabricReady'].metres, 250.57);
+  const db2 = fakeTxDb({ ...START(), 'pt_gdTest/fab/r9': { id: 'r9', lot: 'LOT-002', fabricType: 'Sheeting 62', txnType: 'OPENING_RFD', qty: 900000, date: '2026-12-01' } });
+  const z = await greigeCut('g@x.com', size({ lot: 'LOT-002', l: 10, pcs: 123456 }), deps(db2));
+  assert.match(db2.store['pt_gdTest/fab/' + z.id].approval.ask, /^Cut 1,23,456 pcs of 60 × 10 /);
+});
+
+test('send to cutting: the thans must cover the lines, and the lines must be free', async () => {
   const db = fakeTxDb(START());
   await assert.rejects(greigeCut('g@x.com', cut({ lines: [{ key: 'L1', orderNo: 'O', metres: 400 }] }), deps(db)), /thans come to 300 m; the ticked products need 400 m/);
   await assert.rejects(greigeCut('g@x.com', cut({ thans: [] }), deps(db)), /Tick the thans/);
-  await assert.rejects(greigeCut('g@x.com', cut({ lines: [{ key: 'L9', metres: 1 }] }), deps(db)), /not on the flow any more/);
   await assert.rejects(greigeCut('g@x.com', cut({ lines: [{ key: 'L3', orderNo: 'ORD-3', metres: 1 }] }), deps(db)), /already has its cloth \(RFD challan CH-9\)/);
   await assert.rejects(greigeCut('g@x.com', cut({ lot: 'LOT-077' }), deps(db)), /no RFD on the shelf/);
   assert.equal(db.writes(), 0);
@@ -98,11 +107,13 @@ test('cut to size: asked, waits, counts nowhere until approved', async () => {
   await assert.rejects(greigeCut('g@x.com', size(), deps(noW)), /RFD width of Sheeting 62/);
 });
 
-test('deciding a cut to size: gdcut only, refusal needs a reason, approval looks at the shelf again', async () => {
+test('deciding a cut to size: gdcut only, a refusal keeps its reason (or none, as the page), approval looks at the shelf again', async () => {
   const db = fakeTxDb(START());
   const r = await greigeCut('g@x.com', size(), deps(db));
   const head = { tabs: ['gdcut'] };
-  await assert.rejects(greigeCut('h@x.com', { op: 'size-decide', id: r.id, approve: false, reason: ' ' }, deps(db, head)), /why the cut is refused/);
+  const r0 = await greigeCut('g@x.com', size({ pcs: 1 }), deps(db));
+  await greigeCut('h@x.com', { op: 'size-decide', id: r0.id, approve: false, reason: ' ' }, deps(db, head));
+  assert.equal(fabRows(db).find(f => f.id === r0.id).approval.why, '');
   const ok = await greigeCut('h@x.com', { op: 'size-decide', id: r.id, approve: true }, deps(db, head));
   assert.match(ok.text, /^Approved: Cut 100 pcs.*left the RFD shelf/);
   const row = fabRows(db).find(f => f.id === r.id);

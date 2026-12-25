@@ -20,9 +20,11 @@ process.env.TZ = process.env.TZ || 'Asia/Kolkata';
 import { processEnv, SUPABASE_URL } from './lib/env.ts';
 import { Db } from './lib/db.ts';
 import { pgFromEnv } from './lib/pg.ts';
+import { ListsByKey } from './lib/lists-by-key.ts';
 import { AmazonGateway } from './lib/gateway.ts';
 import { DbLimiter } from './lib/limiter.ts';
 import { loadControls } from './lib/controls.ts';
+import { OldWay, withOldWay } from './lib/old-way.ts';
 import { runTask, type Task } from './lib/tasks.ts';
 import { PgQueue } from './lib/pg-queue.ts';
 import { LocalQueue, startTimers, type StopResult } from './lib/local-queue.ts';
@@ -53,6 +55,7 @@ import { FbaDispatchService, fbaDispatchPaths } from './erp/reads/fba-dispatch.t
 import { VendorOrdersService, vendorOrdersPaths } from './erp/reads/vendor-orders.ts';
 import { VendorOrderRequestsService, vendorOrderRequestsPaths } from './erp/reads/vendor-order-requests.ts';
 import { VendorDeliveriesService, vendorDeliveriesPaths } from './erp/reads/vendor-deliveries.ts';
+import { VendorPayService, vendorPayPaths } from './erp/reads/vendor-pay.ts';
 import { VendorPortalService, vendorPortalPaths } from './erp/reads/vendor-portal.ts';
 import { IndiaProjectionService, indiaProjectionPaths } from './erp/reads/india-projection.ts';
 import { ReplenishmentService, replenishmentPaths } from './erp/reads/replenishment.ts';
@@ -114,6 +117,8 @@ if (!env('SUPABASE_SERVICE_KEY')) {
 const db = new Db(SUPABASE_URL, env('SUPABASE_SERVICE_KEY'), 'backend');
 const unverifiedSeen = new Map<string, number>();   // sign-ins with an unverified email, last reported (EMAIL_VERIFIED)
 const pgdb = pgFromEnv(env);   // direct database link for all-or-nothing saves (DATABASE_URL in .env)
+// what the screens read the lists through: the direct link, or on the owner's PC (tools/pc-check.mjs) the server key, which cannot save here
+const listsLink = pgdb || (env('LISTS_BY_KEY') === 'on' ? new ListsByKey(SUPABASE_URL, env('SUPABASE_SERVICE_KEY')) : null);
 // optional TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID: alerts go to Telegram; without them they are only logged
 const sendAlert = makeAlerter({ env, log });
 const alerts = alertsOn(env);
@@ -139,13 +144,16 @@ onStopSignals(() => { startGate.close(); return shutdown({
 }); }, { on: (signal, fn) => process.on(signal, fn), exit, log });
 
 // public health shows only ok + ms; the error text goes to the log
-const dbWatch = pgdb ? makeDbWatch({ ping: () => pgdb.ping(), alert: text => sendAlert(text), log }) : null;
+const dbWatch = listsLink ? makeDbWatch({ ping: () => listsLink.ping(), alert: text => sendAlert(text), log }) : null;
 if (dbWatch) {
   await dbWatch.check();
   const dbTimer = setInterval(() => { void dbWatch.check(); }, 60_000);
   dbTimer.unref();
   cancelTimers.push(() => clearInterval(dbTimer));
 }
+/* THE GO-BACK SWITCH (lib/old-way.ts, GO-BACK.md): the row old_way in backend.controls puts every screen, save and job on the old way at once. */
+const oldWay = new OldWay(db, { log });
+await oldWay.state();
 const gateway = async () => new AmazonGateway({ env, limiter: new DbLimiter(db), controls: await loadControls(db) });
 const projectId = env('FIREBASE_PROJECT_ID') || 'price-research-48ff3';
 const startedAt = new Date().toISOString();
@@ -187,7 +195,15 @@ interface MoreRead {
 const MORE_READS: MoreRead[] = [
   { name: 'acc-desk', switch: 'READ_ACC_DESK', paths: accDeskPaths, guard: 'Accessories is not open to you.', make: cache => new AccDeskService({ cache }) },
   { name: 'store-shelf', switch: 'READ_STORE_SHELF', paths: storeShelfPaths, guard: 'The store desk is not open to you.', make: cache => new StoreShelfService({ cache }) },   // production-flow moves: no provider yet → typedOnly answers only
-  { name: 'customer-orders', switch: 'READ_CUSTOMER_ORDERS', paths: customerOrdersPaths, guard: 'Customer orders are not open to you.', make: cache => new CustomerOrdersService({ cache }) },   // no Amazon snapshot on the server → Amazon columns come back empty, never guessed
+  { name: 'customer-orders', switch: 'READ_CUSTOMER_ORDERS', paths: customerOrdersPaths, guard: 'Customer orders are not open to you.',
+    guardExtra: ['repl/SP', 'replrows/SP_0'],                // the Amazon column comes from the replenishment snapshot; none there = the column stays empty, never guessed
+    make: (cache, x) => {
+      const feed = replFeedProvider({ fsDoc: x.fsDoc });
+      return new CustomerOrdersService({ cache, amazon: async () => {
+        const f = await feed(), sp = f.snapshot.SP?.rows, cpc = f.snapshot.CPC?.rows;
+        return sp || cpc ? [...(sp || []), ...(cpc || [])] : null;
+      } });
+    } },
   { name: 'cutting-issue', switch: 'READ_CUTTING_ISSUE', paths: cuttingIssuePaths, guard: 'Cutting is not open to you.', make: cache => new CuttingIssueService({ cache }) },
   { name: 'masters-usage', switch: 'READ_MASTERS_USAGE', paths: mastersUsagePaths, guard: 'Masters are not open to you.', make: cache => new MastersUsageService({ cache }) },
   { name: 'cloth-per-piece', switch: 'READ_CLOTH_PER_PIECE', paths: clothPerPiecePaths, guard: 'Cloth per piece is not open to you.', make: cache => new ClothPerPieceService({ cache }) },
@@ -199,6 +215,7 @@ const MORE_READS: MoreRead[] = [
   { name: 'vendor-orders', switch: 'READ_VENDOR_ORDERS', paths: vendorOrdersPaths, guard: 'Vendor orders are not open to you.', make: cache => new VendorOrdersService({ cache }) },
   { name: 'vendor-order-requests', switch: 'READ_VENDOR_ORDER_REQUESTS', paths: vendorOrderRequestsPaths, guard: 'Vendor order requests are not open to you.', make: cache => new VendorOrderRequestsService({ cache }) },
   { name: 'vendor-deliveries', switch: 'READ_VENDOR_DELIVERIES', paths: vendorDeliveriesPaths, guard: 'Vendor history is not open to you.', make: cache => new VendorDeliveriesService({ cache }) },
+  { name: 'vendor-pay', switch: 'READ_VENDOR_PAY', paths: vendorPayPaths, guard: 'Vendor rates and payouts are not open to you.', make: cache => new VendorPayService({ cache }) },
   { name: 'vendor-portal', switch: 'READ_VENDOR_PORTAL', paths: vendorPortalPaths, make: cache => new VendorPortalService({ cache }) },
 ];
 /* The replenishment snapshot (repl/SP, repl/CPC + replrows, the typed notes repl/prodstatus, the US listings health) is read from ERP data's
@@ -217,8 +234,8 @@ const jobs = { ...JOBS };
 const timerList = timersOff ? [] : [...TIMERS];
 const fsPath = (rel: string) => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 // ONE copy of the registers and ONE live-page source, shared by the alert job and the Order Console read
-const erpCache = pgdb && (alertsMode !== 'off' || linesOn || anyRead || actionPagesOn)
-  ? new RegistersCache(pgdb, [...new Set([...SOURCES.map(s => s.path), 'pt_baseDone',
+const erpCache = listsLink && (alertsMode !== 'off' || linesOn || anyRead || actionPagesOn)
+  ? new RegistersCache(listsLink,[...new Set([...SOURCES.map(s => s.path), 'pt_baseDone',
     ...(alertsMode !== 'off' ? ['pt_orderAlerts'] : []),   // only the alert job reads it: not kept in memory for the screens
     ...(linesOn ? CONSOLE_SOURCES.map(s => s.path) : []),
     ...(actionPagesOn ? actionPageSources : []),
@@ -239,13 +256,13 @@ const erpPageFn = () => (typeof erpPage === 'string' ? { path: erpPage, sha: '' 
 const erpStorage: Record<string, string> = env('ALERTS_LINE_HOLD') === '1' ? { lineHold: '1' } : {};
 /* ORDER CONSOLE READ (erp/order-lines.ts): POST /erp/read/order-lines answers only when ORDER_LINES=on. Read only. */
 const copies = new Copies();   // what the screen reads keep between two questions; let go when the memory is nearly full
-const readLane = new ReadLane({ log, letGo: () => copies.letGo() });
+const readLane = new ReadLane({ log, letGo: () => { copies.letGo(); jobWorkPage?.letGo(); } });
 const orderLinesSvc = erpCache && linesOn ? copies.keep(() => new OrderLinesService({ cache: erpCache, page: erpPageFn, storage: erpStorage })) : undefined;
 const readDeps = erpCache ? { cache: erpCache, page: erpPageFn, storage: erpStorage } : null;
 // the door's page lookups, one shared page + registers copy (erp/job-work-page.ts); none when the switch is off
 const jobWorkPage = readDeps && actionPagesOn ? new JobWorkPage(readDeps) : null;
 const erpPages = jobWorkPage && erpCache ? {
-  jobWorkPage: { skuOf: jobWorkPage.skuOf, orderCapErr: jobWorkPage.orderCapErr, materials: jobWorkPage.materials,
+  jobWorkPage: { ready: async () => { await jobWorkPage.ready(); }, skuOf: jobWorkPage.skuOf, orderCapErr: jobWorkPage.orderCapErr, materials: jobWorkPage.materials,
     cutGuard: jobWorkPage.cutGuard, cutGuardExtra: jobWorkPage.cutGuardExtra, belowIssued: jobWorkPage.belowIssued,
     issueGuard: jobWorkPage.issueGuard, qcDirect: jobWorkPage.qcDirect,
     lineState: jobWorkPage.lineState, printerSku: jobWorkPage.printerSku, scrapOrderOf: jobWorkPage.scrapOrderOf, employeeOf: jobWorkPage.employeeOf,
@@ -387,6 +404,7 @@ if (!timersOff && env('MIS_FEEDS') === 'on') {
 if (!timersOff && env('MIS_LIVE') === 'on' && env('MIS_SALES') !== 'off') {
   timerList.push({ name: 'missales', schedule: 'every 5 minutes', tasks: () => [{ job: 'mis-sales' }] });
 }
+for (const [name, job] of Object.entries(jobs)) jobs[name] = withOldWay(job, oldWay);     // after the last job is added: each asks the go-back switch first
 const runOne = runningTasks.wrap((t: Task) => runTask(t, { jobs, env, db, gateway }));   // remembered while it runs, for the clean stop
 const qOpts = { concurrency: Number(env('QUEUE_CONCURRENCY')) || 2, log };
 const runAtStart = env('RUN_AT_START') !== 'no';
@@ -459,6 +477,7 @@ stopServer = await startServer({
   erpActionsOpen: env('ERP_ACTIONS_OPEN') === 'on',
   erpDry: env('ERP_DRY') === 'on',
   erpSavesOff: env('ERP_SAVES') === 'off',
+  oldWay: () => oldWay.on(),
   apiRoutes: [...ROUTES, ...ageRoutes, ...invPieces.routes, ...mcfRoutes],
   saveRoutes: SAVE_ROUTES,
   orderLines,
@@ -470,8 +489,9 @@ stopServer = await startServer({
   health: () => {
     const queue = queueStats();
     const link = dbWatch?.state();
-    const ok = isHealthy({ dbConfigured: !!pgdb, lastOk: !!link?.last.ok, lastOkAt: link?.lastOkAt ?? null, now: Date.now() });
-    return { ok, startedAt, timers, timersSkipped, alerts, queue, reads: readLane.state(), database: link ? link.last : { ok: false, configured: false } };
+    void oldWay.state();   // looked at again for the next caller: /health itself never waits for the database
+    const ok = isHealthy({ dbConfigured: !!listsLink, lastOk: !!link?.last.ok, lastOkAt: link?.lastOkAt ?? null, now: Date.now() });
+    return { ok, startedAt, oldWay: oldWay.lastKnown(), timers, timersSkipped, alerts, queue, reads: readLane.state(), database: link ? link.last : { ok: false, configured: false } };
   },
 }, port, host);
 

@@ -21,6 +21,7 @@ function fakeDb(start: Record<string, any>, o: { changedBy?: string; counter?: n
         const eq = JSON.parse(p[2]);
         return [{ v: Object.fromEntries(Object.entries({ ...store, ...pending }).filter(([k, v]) => k.startsWith(p[0] + '/') && v && v[p[1]] === eq)) }];
       }
+      if (t.includes('rt_get') && p[0] === 'pt_flowChallans') return [{ v: Object.fromEntries(Object.entries({ ...store, ...pending }).filter(([k]) => k.startsWith('pt_flowChallans/')).map(([k, v]) => [k.split('/')[1], v])) }];
       if (t.includes('rt_get')) return [{ v: JSON.parse(JSON.stringify(read(p[0]))) }];
       if (t.includes('rt_cas')) {
         if (o.changedBy === p[0]) return [{ r: 'changed' }];
@@ -65,6 +66,23 @@ test('several challans in one save: every receipt written, a full one closes', a
   assert.deepEqual([r1.items, r1.by, r1.note, r1.date, r1.via], [{ A: 10 }, 'staff@x.com', 'van 3', TODAY, 'printed fabric in']);
 });
 
+test('OVER THE LAST CHALLAN (25 Dec): judged on all challans of the line, as the page allows what the order still owes', async () => {
+  const A = 'RFD-202611-001', B = 'RFD-202611-002', at = (n: string) => 'pt_flowChallans/' + n, done = { closed: { at: 'x' } };
+  const go = async (first: any, second: any, q: number, record?: any) => { const db = fakeDb({ [at(A)]: first, [at(B)]: second }); await dueReceive('staff@x.com', { ...base, receipts: [{ no: B, items: { A: q } }], ...(record ? { record } : {}) }, deps(db)); return db.store[at(B)]; };
+  const c1 = () => ch(A, [cloth('A', 95)], { receipts: { r0: { items: { A: 95 } } }, ...done }), c2 = () => ch(B, [cloth('A', 5)]);
+  assert.equal((await go(c1(), c2(), 12)).closed.why, 'all received');                       // 100 m ordered: up to 110 may come
+  await assert.rejects(go(c1(), c2(), 16), /more than the order still owes/);
+  const p1 = () => ch(A, [pcs('A', 60)], { receipts: { r0: { items: { A: 40 } } }, ...done }), p2 = () => ch(B, [pcs('A', 40)]);
+  assert.deepEqual((await go(p1(), p2(), 60)).receipts.r1.items, { A: 60 });                  // 20 pieces were closed short on the first
+  await assert.rejects(go(p1(), p2(), 61), /more pieces/);
+  await assert.rejects(go({ ...p1(), cancelled: { at: 'x' } }, p2(), 41), /more pieces/);       // a cancelled challan gave nothing
+  await assert.rejects(go({ ...p1(), moved: { A: {} } }, p2(), 41), /more pieces/);
+  // 10 m given of an order of 100: 90 were never sent (the record) and 10 m come over
+  const rec = { orders: ['AMZ-1'], vendor: { code: 'P1', name: 'Printer' }, lines: [{ key: 'A', sku: 'A', metres: 90 }], items: { A: 90 } };
+  assert.deepEqual((await go(null, ch(B, [cloth('A', 10)]), 20, rec)).receipts.r1.items, { A: 20 });
+  await assert.rejects(go(null, ch(B, [cloth('A', 10)]), 21, rec), /more than the order/);
+});
+
 test('ALL OR NOTHING: the second challan refuses, so the first one is not saved either', async () => {
   const db = fakeDb({ 'pt_flowChallans/RFD-202611-001': ch('RFD-202611-001', [cloth('A', 10)]), 'pt_flowChallans/RFD-202611-002': ch('RFD-202611-002', [pcs('P', 3)]) });
   await assert.rejects(dueReceive('staff@x.com', { ...base, receipts: [{ no: 'RFD-202611-001', items: { A: 10 } }, { no: 'RFD-202611-002', items: { P: 9 } }] }, deps(db)), /more pieces/);
@@ -91,6 +109,26 @@ test('cloth with no challan: a record under the next free number, closed, in the
   assert.equal(out.record, 'RFD-202611-002');                                     // 001 exists, so the next one
   const rec = db.store['pt_flowChallans/RFD-202611-002'];
   assert.deepEqual([rec.recordOnly, rec.noChallan, rec.closed.why.startsWith('received with no RFD'), rec.receipts.r0.items], [true, true, true, { L1: 3 }]);
+});
+
+test('without the printer\'s entry (25 Dec): every receipt and the record say who and why; a reason is needed; an ordinary receipt has no mark', async () => {
+  const db = fakeDb({ 'pt_flowChallans/RFD-202611-001': ch('RFD-202611-001', [cloth('A', 10)]) });
+  const req = { ...base, receipts: [{ no: 'RFD-202611-001', items: { A: 4 } }], record: { orders: ['AMZ-1'], vendor: { code: 'P1', name: 'Printer' }, lines: [{ key: 'L1', sku: 'S1', metres: 3 }], items: { L1: 3 } } };
+  const out = await dueReceive('staff@x.com', { ...req, noPrinterEntry: { why: ' the goods are here ' } }, deps(db));
+  for (const rc of [db.store['pt_flowChallans/RFD-202611-001'].receipts.r1, db.store['pt_flowChallans/' + out.record].receipts.r0])
+    assert.deepEqual(rc.noPrinterEntry, { at: '2026-11-30T06:00:00.000Z', by: 'staff@x.com', why: 'the goods are here' });
+  assert.match(checkDueInput({ ...req, noPrinterEntry: { why: ' ' } }, TODAY), /Say why/);
+  assert.match(checkDueInput({ ...req, noPrinterEntry: true }, TODAY), /Say why/);
+  const plain = fakeDb({ 'pt_flowChallans/RFD-202611-001': ch('RFD-202611-001', [cloth('A', 10)]) });
+  await dueReceive('staff@x.com', { ...base, receipts: req.receipts }, deps(plain));
+  assert.equal('noPrinterEntry' in plain.store['pt_flowChallans/RFD-202611-001'].receipts.r1, false);
+});
+
+test('a long note is kept whole, as the page keeps it; a far too long one is refused', async () => {
+  const db = fakeDb({ 'pt_flowChallans/RFD-202611-001': ch('RFD-202611-001', [cloth('A', 10)]) }), req = { ...base, receipts: [{ no: 'RFD-202611-001', items: { A: 4 } }] };
+  await dueReceive('staff@x.com', { ...req, note: 'x'.repeat(900) }, deps(db));
+  assert.equal(db.store['pt_flowChallans/RFD-202611-001'].receipts.r1.note.length, 900);
+  assert.match(checkDueInput({ ...req, note: 'x'.repeat(5001) }, TODAY), /too long/);
 });
 
 test('SAFE TO REPEAT FOR GOOD (3 Dec): the same request again — as after a server restart — saves nothing the second time', async () => {

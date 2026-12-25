@@ -18,6 +18,7 @@
 
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, valuesOf, CHANGED } from './tx-kit.ts';
+import { masterRow } from './goods-reads.ts';
 
 export const FGI_NO_EDIT = 'Only somebody with "Can edit finished goods" (or an admin) can change the store. Ask an admin to switch it on for your account.';
 export const FGI_NO_SEND = 'Only an admin can send finished pieces to the store.';
@@ -197,13 +198,15 @@ export async function addOpeningStock(email: string, x: OpeningInput, d: FgDeps)
   const nowIso = new Date(d.now()).toISOString(), key = requestKey(email, 'fg-opening', x.requestId);
   return d.tx(async sql => {
     const t = txKit(sql);
-    if (await t.get('pt_fgiLedger/OPN-' + key + '-0')) return { ok: true as const, repeat: true, lines: 0, pieces: 0 };
     const skus = [...new Set(x.lines.map(l => uc(l.sku)))];
+    /* the same locks as every other action that counts a SKU's stock (fg-entry, fg-change ...), in the same order, or an issue going on at the same moment
+     * is not seen by the check below zero; before the look for a repeat, so the same request sent twice at once writes once */
+    for (const k of [...skus].sort()) await t.lock('fg-sku:' + k);
+    if (await t.get('pt_fgiLedger/OPN-' + key + '-0')) return { ok: true as const, repeat: true, lines: 0, pieces: 0 };
     // a SKU the master does not know would sit in the store with no name, size or picture for ever
     const unknown: string[] = [];
     for (const k of skus) {
-      const m = valuesOf(await t.get('pt_masterDB', 'sku', k)).find(r => uc(r.sku) === k);
-      if (!m) unknown.push(k);
+      if (!(await masterRow(t, k))) unknown.push(k);
     }
     if (unknown.length) throw new Error(`Not in the master database: ${unknown.slice(0, 6).join(', ')}${unknown.length > 6 ? ` and ${unknown.length - 6} more` : ''}. Add them there first, or take those lines out.`);
     // a negative line (a miscount correction) must not sink a SKU below nothing where it was not already

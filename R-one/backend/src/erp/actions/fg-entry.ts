@@ -20,6 +20,7 @@
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, valuesOf } from './tx-kit.ts';
 import { fgStock } from './fg-store.ts';
+import { masterRow, isRealDay } from './goods-reads.ts';
 import type { FgEntryChecks } from '../fg-entry-page.ts';
 
 export const FGI_NO_ENTRY = 'Only somebody with "Can add stock entries" or "Can edit finished goods" (or an admin) can enter stock. Ask an admin to tick it in Sellora → Settings → Access.';
@@ -53,6 +54,7 @@ export function checkEntry(x: any): string {
   if (uc(x.sku).length > 60) return 'The SKU is too long.';
   if (!Number.isInteger(x.qty) || x.qty < 1 || x.qty > 1_000_000) return 'Put in how many pieces.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s(x.date))) return 'Put in the date.';
+  if (!isRealDay(s(x.date))) return `"${s(x.date)}" is not a date.`;
   if (!s(x.who)) return x.type === 'ISSUE' ? 'Say who or what these are for — a movement with nobody on it cannot be traced.' : 'Say where these came from.';
   for (const k of ['who', 'reason', 'remarks', 'orderNo', 'extFrom', 'over', 'order', 'why', 'inv', 'trans', 'lr']) if (s((x as any)[k]).length > 300) return `${k} is too long.`;
   return '';
@@ -74,7 +76,7 @@ export async function stockEntry(email: string, x: EntryInput, d: EntryDeps): Pr
     const id = (x.type === 'ISSUE' ? 'ISS-' : 'RCP-') + requestKey(email, 'fg-entry', x.requestId);
     const had: any = await t.get('pt_fgiLedger/' + id);
     if (had) return { ok: true as const, id, repeat: true, row: had };
-    if (!valuesOf(await t.get('pt_masterDB', 'sku', sku)).some(r => uc(r.sku) === sku)) throw new Error(`${sku} is not in the master database.`);
+    if (!(await masterRow(t, sku))) throw new Error(`${sku} is not in the master database.`);
     const rows = valuesOf(await t.get('pt_fgiLedger', 'sku', sku)).filter(r => uc(r.sku) === sku);
 
     let extra: any = {}, out: any = null, warning = '';

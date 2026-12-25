@@ -70,6 +70,14 @@ test('week on week: hand-checked, QC passed by default', () => {
   assert.equal(r.undatedPieces, 0);
 });
 
+test('week on week is answered as a list: total, offset, one page at a time (what the page\'s compare check asks)', () => {
+  const all: any = buildReportsWeekly(R0(), q({ view: 'wow', week: '2026-11-15', offset: 0, limit: 600 }), NOW);
+  assert.deepEqual([all.total, all.offset, all.rows.length], [all.rows.length, 0, all.total]);
+  assert.ok(all.total > 0);
+  const past: any = buildReportsWeekly(R0(), q({ view: 'wow', week: '2026-11-15', offset: all.total, limit: 600 }), NOW);
+  assert.deepEqual([past.total, past.rows], [all.total, []]);
+});
+
 test('manpower and gap, hand-checked', () => {
   const m: any = buildReportsWeekly(R0(), q({ view: 'manpower', week: '2026-11-15' }), NOW);
   assert.deepEqual([m.insert, m.unknown, m.people, m.inPcs, m.avg, m.days], [10, 0, 1, 50, 50, 6]);

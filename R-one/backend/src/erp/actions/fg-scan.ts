@@ -69,17 +69,17 @@ export async function fgScan(email: string, x: ScanInput, d: ScanDeps): Promise<
   const nowIso = new Date(d.now()).toISOString();
 
   if (x.op === 'fnsku') {
-    const seen = new Map<string, string>();
-    for (const l of x.lines) { const f = uc(l && l.fnsku), k = uc(l && l.sku); if (f && k) seen.set(f, k); }
-    if (!seen.size) throw new Error('No row carried both an FNSKU and a SKU.');
-    const list = [...seen].map(([f, k]) => f + '\t' + k).join('\n');
+    // the lines as sent, a code named twice kept twice, as the page saves them (a lookup takes the last one)
+    const seen = x.lines.map(l => [uc(l && l.fnsku), uc(l && l.sku)]).filter(([f, k]) => f && k);
+    if (!seen.length) throw new Error('No row carried both an FNSKU and a SKU.');
+    const list = seen.map(([f, k]) => f + '\t' + k).join('\n');
     return d.tx(async sql => {
       const t = txKit(sql);
       const old: any = await t.get(FN_PATH);
       const was = Number(old && old.n) || 0;
-      if (was > 100 && seen.size < was / 2 && x.shrinkOk !== true) throw new Error(`The new list has ${nf(seen.size)} codes, the one it replaces has ${nf(was)}. If that is right, send it again with "shrinkOk" — nothing was saved.`);
-      await t.save([{ k: 'put', p: FN_PATH, v: { at: nowIso, by: email, n: seen.size, src: s(x.src).slice(0, 80) || 'saved', list }, t: nowIso }], 'server · finished goods FNSKU list');
-      return { ok: true, op: 'fnsku', n: seen.size, was };
+      if (was > 100 && seen.length < was / 2 && x.shrinkOk !== true) throw new Error(`The new list has ${nf(seen.length)} codes, the one it replaces has ${nf(was)}. If that is right, send it again with "shrinkOk" — nothing was saved.`);
+      await t.save([{ k: 'put', p: FN_PATH, v: { at: nowIso, by: email, n: seen.length, src: s(x.src).slice(0, 300) || 'saved', list }, t: nowIso }], 'server · finished goods FNSKU list');
+      return { ok: true, op: 'fnsku', n: seen.length, was };
     }, email);
   }
 
@@ -119,12 +119,14 @@ export async function fgScan(email: string, x: ScanInput, d: ScanDeps): Promise<
       const fail = (m: string) => new Error(`${sku}: ${m}`);
       let extra: any = {}, orders: any[] = [];
       if (x.type === 'RECEIVE') {
-        const r = await d.recvOrderCheck!(rows, { sku, qty: n, orderNo: x.orderNo, pick: x.orderPick || '', extFrom: x.extFrom, over: line.over });
+        // A scan never counts an external order against an ordered quantity (the page does not): nothing is asked and nothing is flagged.
+        const ext = x.orderPick === 'external';
+        const r = await d.recvOrderCheck!(rows, { sku, qty: n, orderNo: x.orderNo, pick: x.orderPick || '', extFrom: x.extFrom, over: line.over || (ext ? 'scanned' : '') });
         if (r.err) throw fail(r.err);
-        const { orderNo, orderSource, overQty, overReason, overOrdered, extFrom, extQty } = r;
+        const { orderNo, orderSource, overQty, overReason, overOrdered, extFrom } = r;
         extra = { ...(orderNo ? { orderNo, orderSource } : {}),
-          ...(orderSource === 'external' ? { extOrderFrom: extFrom, ...(extQty ? { extOrderQty: extQty } : {}) } : {}),
-          ...(overQty ? { overQty, overReason, overOrdered, overStatus: 'open' } : {}) };
+          ...(orderSource === 'external' ? { extOrderFrom: extFrom } : {}),
+          ...(overQty && !ext ? { overQty, overReason, overOrdered, overStatus: 'open' } : {}) };
       } else {
         const stock = fgStock(rows, sku).current;
         if (n > stock) throw fail(`You don't have enough stock — it has ${nf(Math.max(0, stock))} piece(s) in the India Store and this scan asks for ${nf(n)}.`);

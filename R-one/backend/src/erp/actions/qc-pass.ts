@@ -15,9 +15,15 @@
  *      every receipt, capped at receivedPieces, minus checks against the row, minus old-form checks oldest row first)
  *   4. if a record of this request is already there, it is a repeat: nothing is written twice
  *   5. each record is written with compare-and-set on an empty path (core.rt_cas): 'changed' undoes the whole action
- * Any failure anywhere: nothing at all is saved. Record shapes are exactly the page's. */
+ * Any failure anywhere: nothing at all is saved. Record shapes are exactly the page's.
+ *
+ * COMPLETED ENTRIES (24 Dec): the day after it is complete a Job Work entry is moved to pt_baseDone/<day>/<id> (the page's
+ * core/job-work-split.js), and most pieces waiting for QC are on such entries. rt_get's filter looks at the first level only, so
+ * pt_baseDone cannot be asked by SKU: the entry is read by its own path (doneDay, which the page knows), and the whole completed
+ * part only when it is needed: the day was not sent, or old-form checks of this order line have to be shared out over its entries. */
 
 import type { Sql } from '../../lib/pg.ts';
+import { mergeBase } from '../order-alerts.ts';
 
 export interface QcPassInput {
   requestId: string;
@@ -27,7 +33,8 @@ export interface QcPassInput {
   passed?: number | string; forAlteration?: number | string; rejected?: number | string;
   spotting?: number | string; touching?: number | string;
   checkedBy?: string; remarks?: string; rejWhy?: string; rejNote?: string;
-  date?: string;                        // admin only, YYYY-MM-DD
+  date?: string;                        // YYYY-MM-DD: today, or (admin only) another day
+  doneDay?: string;                     // YYYY-MM-DD: the entry is completed and lives in pt_baseDone/<doneDay>/<baseId>
 }
 
 export const REJ_REASONS = ['Stitching fault', 'Fabric fault or hole', 'Print fault', 'Stain', 'Wrong size', 'Torn or burnt', 'Other'];
@@ -37,7 +44,7 @@ const IST = 5.5 * 3600_000;
 const SPLIT = ['passed', 'forAlteration', 'rejected', 'spotting', 'touching'] as const;
 const DEPTS = ['spotting', 'touching'] as const;
 const KEY_OK = /^[^/\s.#$[\]][^/.#$[\]]{0,199}$/;
-const ID_OK = /^qc_[a-z0-9]{4,40}$/;
+const ID_OK = /^qc_[a-z0-9_]{4,40}$/;                                    // the page's draft id has a "_" inside: qc_<time>_<random>
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const pcs = (v: unknown) => parseInt(String(v ?? ''), 10) || 0;          // qcPcs
@@ -101,7 +108,7 @@ export function inboxEntries(base: Record<string, any>, cut: Record<string, any>
     const n = num(c.pieces), accepted = took.get(id) || 0, wait = Math.max(0, n - accepted);
     if (!(n > 0)) continue;
     out.push({ r: { id, sku: c.sku, orderNo: c.orderNo, articleType: c.articleType || '', articleSubtype: c.articleSubtype || '', color: c.color || '', size: c.size || '',
-      empName: 'Cut after embroidery', receivedPieces: n, fromCut: true, ...(c.test ? { test: true } : {}) }, since: n, accepted, wait, last: ms || nowMs });
+      empName: 'Cut after embroidery', receivedPieces: n, fromCut: true }, since: n, accepted, wait, last: ms || nowMs });
   }
   out.sort((a, b) => a.last - b.last);
   const free = new Map<string, number>();
@@ -119,6 +126,7 @@ export function checkQcInput(x: any): string {
   if (!KEY_OK.test(String(x.baseId || ''))) return 'Which entry is this? Press Refresh and try again.';
   if (x.id !== undefined && !ID_OK.test(String(x.id))) return 'The check id looks wrong. Refresh the page and try again.';
   if (x.date !== undefined && x.date !== '' && !DAY.test(String(x.date))) return 'The date must look like 2026-12-03.';
+  if (x.doneDay !== undefined && x.doneDay !== '' && !DAY.test(String(x.doneDay))) return 'The day the entry was completed must look like 2026-12-03.';
   for (const k of SPLIT) { const v = x[k]; if (v !== undefined && v !== null && v !== '' && !Number.isFinite(Number(v))) return 'Passed, alteration, rejected, spotting and touching must be whole numbers.'; }
   for (const k of ['checkedBy', 'remarks', 'rejNote']) if (x[k] !== undefined && String(x[k]).length > 500) return 'A text box is too long (500 letters at most).';
   return '';
@@ -181,6 +189,21 @@ export interface QcDeps {
   perms: (email: string) => Promise<QcPerms | null>;
   /** the cutting SKU master's parts for a SKU (cutSkuOf), or null — the base row is used then, brand '' */
   skuParts?: (sql: Sql, sku: string) => Promise<SkuParts | null>;
+  /** cutSkuOf itself: the SKU's master row, a custom SKU filled from its look-alike. Without either the two lists are read here, with no fill. */
+  skuOf?: (sql: Sql, sku: string) => Promise<any>;
+}
+const partsOf = (m: any): SkuParts | null => (m && typeof m === 'object'
+  ? { at: m.articleType || '', sub: m.subtype || '', col: m.color || '', size: m.size || '', brand: m.brand || '' } : null);
+
+/** qcParts for the other QC saves: the master (skuOf when given, else the two lists read here), else the SKU's first Job Work entry, open or completed. */
+export async function skuPartsOf(sql: Sql, sku: string, skuOf?: (sql: Sql, sku: string) => Promise<any>): Promise<SkuParts> {
+  const SKU = norm(sku), rows = async (path: string, by: string | null) =>
+    (await sql.query('select core.rt_get($1, $2, $3::jsonb, null) as v', [path, by, by ? JSON.stringify(SKU) : null]))[0]?.v ?? null;
+  const first = (v: any) => Object.values(v && typeof v === 'object' ? v : {}).find((r: any) => r && norm(r.sku) === SKU) as any;
+  const m = skuOf ? await skuOf(sql, SKU) : first(await rows('pt_masterDB', 'sku')) || first(await rows('pt_customSkus', 'sku'));
+  if (m) return partsOf(m)!;
+  const b = first(await rows('pt_baseData', 'sku')) || first(mergeBase(null, await rows('pt_baseDone', null)));
+  return { at: b?.articleType || '', sub: b?.articleSubtype || '', col: b?.color || '', size: b?.size || '', brand: '' };
 }
 
 export async function qcPass(email: string, x: QcPassInput, d: QcDeps): Promise<{ ok: true; ids: string[]; repeat: boolean }> {
@@ -188,8 +211,9 @@ export async function qcPass(email: string, x: QcPassInput, d: QcDeps): Promise<
   if (bad) throw new Error(bad);
   const p = await d.perms(email);
   if (!mayQc(p)) throw new Error(NO_RIGHT);
-  if (x.date && !p!.admin) throw new Error('Only an admin can save a QC check on another day.');
   const nowMs = d.now(), nowIso = new Date(nowMs).toISOString();
+  // the window sends its date box for everybody; for a person who cannot change it, it says today
+  if (x.date && !p!.admin && x.date !== new Date(nowMs + IST).toISOString().slice(0, 10)) throw new Error('Only an admin can save a QC check on another day.');
   const id = x.id || idFromRequest(x.requestId);
 
   return d.tx(async sql => {
@@ -198,8 +222,16 @@ export async function qcPass(email: string, x: QcPassInput, d: QcDeps): Promise<
     const cas = async (path: string, expect: unknown, next: unknown) =>
       String((await sql.query('select core.rt_cas($1, $2::jsonb, $3::jsonb) as r', [path, JSON.stringify(expect), JSON.stringify(next)]))[0]?.r ?? '');
 
-    const row = await get((x.fromCut ? 'pt_cuttingData/' : 'pt_baseData/') + x.baseId);
-    if (!row || typeof row !== 'object') throw new Error('That entry is no longer waiting — press Refresh.');
+    const isRow = (v: any) => !!v && typeof v === 'object';
+    let doneAll: Record<string, any> | null = null;               // every completed entry by id; read once, and only when needed
+    const completed = async () => (doneAll = doneAll || mergeBase(null, await get('pt_baseDone')) as Record<string, any>);
+    let row = await get((x.fromCut ? 'pt_cuttingData/' : 'pt_baseData/') + x.baseId);
+    if (!x.fromCut && (x.doneDay || !isRow(row))) {
+      const done = x.doneDay ? await get(`pt_baseDone/${x.doneDay}/${x.baseId}`) : null;
+      const kept = isRow(done) ? done : isRow(row) ? null : (await completed())[x.baseId];
+      if (isRow(kept)) row = { ...kept, ...(isRow(row) ? row : {}) };       // in both places: the open part's fields win, as on the page
+    }
+    if (!isRow(row)) throw new Error('That entry is no longer waiting — press Refresh.');
     const SKU = norm(row.sku);
     if (!SKU) throw new Error('That entry has no SKU — it cannot be checked here.');
     await sql.query('select pg_advisory_xact_lock(hashtext($1))', ['qc|' + SKU]);   // one QC save per SKU at a time
@@ -216,12 +248,19 @@ export async function qcPass(email: string, x: QcPassInput, d: QcDeps): Promise<
     const skus = Array.from(new Set([SKU, String(row.sku)]));
     const base: Record<string, any> = {}, cut: Record<string, any> = {};
     for (const s of skus) { Object.assign(base, asMap(await get('pt_baseData', 'sku', s))); Object.assign(cut, asMap(await get('pt_cuttingData', 'sku', s))); }
+    // old-form checks (no entry named) come off the order line's entries oldest first, the completed ones too: only then are those needed
+    if (checks.some(c => c && !c.baseId && c.orderNo && norm(c.orderNo) === norm(row.orderNo) && dtMs(c.date) >= fromMs())) {
+      for (const [k, r] of Object.entries(await completed())) if (norm(r.sku) === SKU) base[k] = { ...r, ...(base[k] || {}) };
+    }
     (x.fromCut ? cut : base)[x.baseId] = row;                     // the row as just read, whatever its SKU spelling
     const e = inboxEntries(base, cut, checks, nowMs).find(y => y.r.id === x.baseId && !!y.r.fromCut === !!x.fromCut);
     const why = qcRefusal(e, x);
     if (why) throw new Error(why);
 
-    const parts = d.skuParts ? await d.skuParts(sql, SKU) : null;
+    // what the SKU is, as the page has it (qcParts): the master, else the Custom SKUs list, else the entry's own fields
+    const listed = async (path: string) => Object.values(asMap(await get(path, 'sku', SKU))).find((m: any) => m && norm(m.sku) === SKU) || null;
+    const parts = d.skuParts ? await d.skuParts(sql, SKU)
+      : partsOf(d.skuOf ? await d.skuOf(sql, SKU) : await listed('pt_masterDB') || await listed('pt_customSkus'));
     const date = x.date ? istStamp(nowMs, x.date) : istStamp(nowMs);
     const recs = planQcRecords(e!.r, x, id, date, email, nowIso, parts);
     for (const rec of recs) {

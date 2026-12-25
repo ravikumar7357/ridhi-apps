@@ -76,6 +76,16 @@ test('book view: pending vs complete, dropdowns, tiles, the picked tile, and per
   assert.equal(bad.ok, false);
 });
 
+test('the book says when its lists began to be read, as it was at that refresh; a cache that cannot say = 1970', async () => {
+  const cache: any = { data: { pt_orderBook: OB }, complete: true, readFrom: 5_000, refresh: async () => [] };
+  const s = new OrderLinesService({ cache, page: () => ({ path: pagePath(), sha: 'a' }), now: () => 9_000 });
+  const b: any = await s.book({ book: true });
+  assert.deepEqual([b.readFrom, b.now], [new Date(5_000).toISOString(), new Date(9_000).toISOString()]);
+  cache.readFrom = 8_000;                                                                         // read again by another screen: these lines are still the old ones
+  assert.equal(((await s.book({ book: true })) as any).readFrom, new Date(5_000).toISOString());
+  assert.equal(((await service().s.book({ book: true })) as any).readFrom, new Date(0).toISOString());
+});
+
 test('registers that could not be read: no lines at all is an error, never an empty list', async () => {
   const { s } = service({ failed: ['pt_baseData'] });
   await assert.rejects(s.query({}), /not ready yet: registers not read: pt_baseData/);

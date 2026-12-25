@@ -15,6 +15,7 @@ const START = () => ({
   'pt_baseData/b1': { id: 'b1', sku: 'CUSH-RED-S', receivedPieces: 20, orderNo: 'AMZ-1' },
 });
 const deps = (db: any, perms: any = { prodEdit: true }, more: any = {}) => ({ tx: db.tx, perms: async () => perms, now: () => NOW, ...more });
+const binOf = (db: any) => Object.keys(db.store).filter(k => k.startsWith('pt_trash/')).map(k => db.store[k]);
 const X = (op: string, o: any = {}) => ({ requestId: 'req-12345678', op: op as any, ...o });
 const ISS = (o: any = {}) => X('issue', { sku: 'cush-red-s', employmentType: 'Karigar', employee: 'Pradeep', pieces: 3, ...o });
 const withIssue = (extra: any = {}) => ({ ...START(), 'pt_qcIssuance/qci_1': { id: 'qci_1', sku: 'CUSH-RED-S', employee: 'Pradeep', employmentType: 'Karigar', pieces: 3,
@@ -31,7 +32,7 @@ test('input words', () => {
 });
 
 test('issue: writes the page record, under the request id, and a repeat writes nothing twice', async () => {
-  const db = fakeTxDb(START());
+  const db = fakeTxDb({ ...START(), 'pt_masterDB/m1': { sku: 'CUSH-RED-S', articleType: 'Cushion', subtype: 'Sq', color: 'Red', size: 'S', brand: 'Ridhi' } });
   const r = await qcAlteration(ME, ISS(), deps(db));
   const id = 'qci_' + requestKey(ME, 'qc-alteration', 'req-12345678');
   assert.equal(r.ok, true); assert.equal(r.repeat, false); assert.equal(r.id, id); assert.equal(r.left, 1);
@@ -100,6 +101,7 @@ test('delete an issue: admin only, safe to press twice, refused once pieces came
   const D = X('delete', { target: 'issue', id: 'qci_1' });
   const r = await qcAlteration(ME, D, deps(db, { admin: true }));
   assert.equal(r.removed, 1); assert.equal(db.store['pt_qcIssuance/qci_1'], undefined);
+  assert.deepEqual(binOf(db), [{ path: 'pt_qcIssuance/qci_1', value: withIssue()['pt_qcIssuance/qci_1'], at: new Date(NOW).toISOString(), by: ME, tab: 'server · QC alteration delete issue', why: 'delete' }]);
   const again = await qcAlteration(ME, D, deps(db, { admin: true }));
   assert.equal(again.repeat, true); assert.equal(again.removed, 0);
   const db2 = fakeTxDb({ ...withIssue(), 'pt_qcReturns/qcr_1': { id: 'qcr_1', issuanceId: 'qci_1', received: 1 } });
@@ -141,6 +143,17 @@ test('edit / delete a check cannot leave issued pieces standing on nothing', asy
   const free = fakeTxDb(START());
   const d = await qcAlteration(ME, X('delete', { target: 'check', id: 'qc_a' }), deps(free, { admin: true }));
   assert.equal(d.removed, 1); assert.equal(free.store['pt_qcChecks/qc_a'], undefined);
+  assert.deepEqual(binOf(free).map((l: any) => [l.path, l.value.forAlteration]), [['pt_qcChecks/qc_a', 4]]);      // the recycle bin has it
+});
+
+test('receive back: the issue is read again under the lock', async () => {
+  const db = fakeTxDb(withIssue());
+  /* somebody else's change lands while this request waits for the lock */
+  const racing = (change: () => void) => (work: any, who: string) => db.tx(sql => work({ query: async (t: string, a: any[]) => { if (t.includes('advisory')) change(); return sql.query(t, a); } }), who);
+  const R = X('receive', { issuanceId: 'qci_1', receivedBy: 'Anil', received: 3 });
+  await assert.rejects(qcAlteration(ME, R, { ...deps(db), tx: racing(() => { db.store['pt_qcIssuance/qci_1'].pieces = 1; }) as any }), /Only 1 piece\(s\) are still out/);
+  await assert.rejects(qcAlteration(ME, R, { ...deps(db), tx: racing(() => { delete db.store['pt_qcIssuance/qci_1']; }) as any }), /not on the list any more/);
+  assert.equal(db.writes(), 0);
 });
 
 test('receive back: against one issue, mended + still wrong = back, scrap with its reason, all or none, repeat safe', async () => {
@@ -185,6 +198,46 @@ test('receive back: refused in words, nothing written', async () => {
   // still wrong, but no order of the SKU is unfinished: the return is kept, nothing is scrapped
   const r2 = await qcAlteration(ME, R({ requestId: 'req-44444444', received: 1, reworkedOk: 0, stillRejected: 1, rejWhy: 'Stain' }), deps(db, { prodEdit: true }, { scrapOrderOf: async () => '' }));
   assert.equal(r2.scrappedOn, ''); assert.equal(r2.stillWrong, 1);
+});
+
+/* ---- 25 Dec: as the page has it ---- */
+test('the date box of a person who is not an admin says the entry\'s own day: that is no change', async () => {
+  const db = fakeTxDb(withIssue()), E = (date: string) => X('edit', { target: 'issue', id: 'qci_1', employee: 'Pradeep', pieces: 2, date });
+  assert.equal((await qcAlteration(ME, E('2026-12-05'), deps(db))).ok, true);
+  assert.equal(db.store['pt_qcIssuance/qci_1'].date, '05/12/2026, 09:15'); assert.equal(db.store['pt_qcIssuance/qci_1'].pieces, 2);
+  await assert.rejects(qcAlteration(ME, E('2026-12-06'), deps(db)), /Only an admin can change the date/);
+  assert.equal((await qcAlteration(ME, ISS({ pieces: 1, date: '2026-12-09' }), deps(db))).ok, true);
+  await assert.rejects(qcAlteration(ME, ISS({ requestId: 'req-55555555', pieces: 1, date: '2026-12-08' }), deps(db)), /Only an admin can change the date/);
+});
+
+test('what the item is: skuOf, else the master, else the Custom SKUs, else its first Job Work entry (open or completed); never its checks', async () => {
+  const get = async (rows: any, more: any = {}) => { const db = fakeTxDb({ ...START(), ...rows }), r = await qcAlteration(ME, ISS(), deps(db, { prodEdit: true }, more)), v = db.store['pt_qcIssuance/' + r.id]; return [v.brand, v.articleType, v.subtype, v.color, v.size]; };
+  const row = (k: string) => ({ sku: 'cush-red-s', articleType: 'A' + k, subtype: 'B' + k, color: 'C' + k, size: 'D' + k, brand: 'E' + k });
+  assert.deepEqual(await get({ 'pt_masterDB/m1': row('1') }, { skuOf: async (_s: any, sku: string) => ({ ...row('9'), sku }) }), ['E9', 'A9', 'B9', 'C9', 'D9']);
+  assert.deepEqual(await get({ 'pt_masterDB/m1': row('1'), 'pt_customSkus/c1': row('2') }), ['E1', 'A1', 'B1', 'C1', 'D1']);
+  assert.deepEqual(await get({ 'pt_customSkus/c1': row('2') }), ['E2', 'A2', 'B2', 'C2', 'D2']);
+  assert.deepEqual(await get({ 'pt_baseData/b1': { id: 'b1', sku: 'CUSH-RED-S', articleType: 'Cushion', articleSubtype: 'Round', color: 'Rust', size: 'M', brand: 'not used' } }), ['', 'Cushion', 'Round', 'Rust', 'M']);
+  const db = fakeTxDb({ ...START(), 'pt_baseDone/2026-12-02/b9': { id: 'b9', sku: 'CUSH-RED-S', articleType: 'Cushion', articleSubtype: 'Oval', color: 'Red', size: 'L' } });
+  delete db.store['pt_baseData/b1'];
+  const r = await qcAlteration(ME, ISS(), deps(db)); assert.equal(db.store['pt_qcIssuance/' + r.id].subtype, 'Oval');
+});
+
+test('a check\'s ceiling counts the completed Job Work entries, once each', async () => {
+  const E = (checked: number) => X('edit', { target: 'check', id: 'qc_a', checkedBy: 'Anil', checked, forAlteration: 4, rejected: 1, rejWhy: 'Stain' });
+  const db = fakeTxDb({ ...START(), 'pt_baseDone/_ver': { '2026-12-02': 5 }, 'pt_baseDone/2026-12-02/b9': { id: 'b9', sku: 'CUSH-RED-S', receivedPieces: 7 }, 'pt_baseDone/2026-12-02/b1': { id: 'b1', sku: 'CUSH-RED-S', receivedPieces: 20 }, 'pt_baseDone/2026-12-02/bx': { id: 'bx', sku: 'OTHER-1', receivedPieces: 50 } });
+  await assert.rejects(qcAlteration(ME, E(28), deps(db)), /Only 27 piece\(s\) available to check/);
+  assert.equal((await qcAlteration(ME, E(27), deps(db))).checked, 27);
+});
+
+test('the page\'s own ids, and its switch lineHold off', async () => {
+  assert.match(checkQca(ISS({ id: 'qcr_abc123' })), /id of the new entry/); assert.match(checkQca(X('receive', { issuanceId: 'qci_1', id: '../x' })), /id of the new entry/);
+  assert.match(checkQca(ISS({ lineHold: 'no' })), /lineHold/);
+  const db = fakeTxDb(withIssue());
+  assert.equal((await qcAlteration(ME, ISS({ id: 'qci_page_1', pieces: 1 }), deps(db))).id, 'qci_page_1');
+  const w = db.writes(); assert.equal((await qcAlteration(ME, ISS({ requestId: 'req-99999999', id: 'qci_page_1', pieces: 1 }), deps(db))).repeat, true); assert.equal(db.writes(), w);
+  // switch off: still-wrong pieces need no reason and nothing is scrapped
+  const r = await qcAlteration(ME, X('receive', { issuanceId: 'qci_1', id: 'qcr_page_1', receivedBy: 'Anil', received: 2, reworkedOk: 1, stillRejected: 1, lineHold: false }), deps(db));
+  assert.equal(r.scrappedOn, ''); assert.equal(db.store['pt_qcReturns/qcr_page_1'].stillRejected, 1); assert.equal(db.store['pt_qcChecks/qc_qcr_page_1'], undefined);
 });
 
 test('a failure inside the work commits nothing', async () => {

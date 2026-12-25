@@ -41,6 +41,7 @@ const CAS = /^\s*select\s+core\.rt_cas\s*\(/i;
 const TWO = /;\s*\S/;
 /** A trial holds the action's own locks, so it is short: one statement, and all of it together. The page stops waiting at 5 s. */
 const STATEMENT_MS = 3_000, WHOLE_MS = 4_000;
+const TOO_LONG = 'dry run: timeout, the trial took too long';
 
 export class DryRun {
   /** what would have been written, in order */
@@ -49,9 +50,12 @@ export class DryRun {
   answer: unknown = null;
   /** true once a transaction that writes ran to its end (and was undone) */
   done = false;
+  /** the time is up: nothing more may be sent, the connection may already be lent to somebody else */
+  private over = false;
   private real: Tx;
   private now: () => number;
-  constructor(real: Tx, now: () => number = Date.now) { this.real = real; this.now = now; }
+  private wholeMs: number;
+  constructor(real: Tx, now: () => number = Date.now, wholeMs = WHOLE_MS) { this.real = real; this.now = now; this.wholeMs = wholeMs; }
 
   /** The trial's writes are not in the database, so reading one of them back would show the old record: refuse, never guess. */
   private notWritten(path: unknown): void {
@@ -61,13 +65,13 @@ export class DryRun {
   }
 
   private watch(sql: Sql): Sql {
-    const until = this.now() + WHOLE_MS;
+    const until = this.now() + this.wholeMs;
     let limited = false;
     return { query: async (text, params = []) => {
       const save = SAVE.test(text), cas = CAS.test(text);
       if (TWO.test(text) || (!save && !cas && !QUIET.test(text))) throw new Error('This save cannot be tried without saving.');   // an unknown statement: never guess
-      if (this.now() > until) throw new Error('dry run: timeout, the trial took too long');
-      if (!limited) { limited = true; await sql.query(`select set_config('statement_timeout', $1, true)`, [String(STATEMENT_MS)]); }
+      if (this.over || this.now() > until) throw new Error(TOO_LONG);
+      if (!limited) { limited = true; await sql.query(`select set_config('statement_timeout', $1, true)`, [String(STATEMENT_MS)]); if (this.over) throw new Error(TOO_LONG); }
       if (save) {
         const list = (parse(params[0]) || []) as any[];
         for (const c of list) this.changes.push({ k: kindOf(c?.k, c?.v), p: pathOf(c?.p), v: c?.v ?? null });
@@ -91,7 +95,13 @@ export class DryRun {
     const before = this.changes.length;
     let out: T | undefined, finished = false;
     try {
-      await this.real(async sql => { out = await work(this.watch(sql)); finished = true; throw new UndoOnPurpose(); }, asEmail);
+      await this.real(async sql => {
+        // a timer too, not only a look before each statement: an action that waits for something else would keep its locks meanwhile
+        let t: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<never>((_ok, no) => { t = setTimeout(() => { this.over = true; no(new Error(TOO_LONG)); }, this.wholeMs); });
+        try { out = await Promise.race([work(this.watch(sql)), late]); } finally { clearTimeout(t); }
+        finished = true; throw new UndoOnPurpose();
+      }, asEmail);
     } catch (e) { if (!finished) { this.changes.length = before; throw e; } }   // the action's own refusal, or a database error
     if (this.changes.length === before) return out as T;                         // it only read: the action goes on as usual
     this.answer = out ?? null; this.done = true;
