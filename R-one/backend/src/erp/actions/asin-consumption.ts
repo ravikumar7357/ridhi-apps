@@ -326,7 +326,8 @@ async function consumptionApply(email: string, x: AcInput, d: AcDeps, nowIso: st
       const value = m2(p.metres);
       const sh = x.shown ? (x.shown as any)[key] : undefined;
       if (sh != null && s(sh) !== '' && Math.abs(parseFloat(s(sh)) - p.metres) > 0.005) moved.push(`${uc(row.sku)} ${s(sh)} → ${p.metres}`);
-      if (Math.abs(p.metres - stored) > 0.005 && value !== stored) change.push({ key, sku: uc(row.sku), stored, metres: p.metres, value });
+      // the page's own test and nothing more: a figure ending in half a centimetre (1.295, stored as 1.3) counts as "would change" there each time
+      if (Math.abs(p.metres - stored) > 0.005) change.push({ key, sku: uc(row.sku), stored, metres: p.metres, value });
     }
     if (moved.length) throw new Error(`The cloth worked out now is not what you saw for ${nf(moved.length)} SKU(s) (${moved.slice(0, 3).join(', ')}) — the fabric widths or the printing rules changed. Nothing was written; work it out again.`);
     const ref = requestKey(email, 'asin-consumption', x.requestId);

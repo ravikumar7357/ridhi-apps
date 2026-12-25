@@ -5,7 +5,7 @@
  * One request per movement at pt_fgiCorrReqs/<movement id>; asking again after an answer reopens it and keeps the earlier answer in previous[].
  *   ask      the entry's own maker, who cannot edit directly; says WHY; the change as fields that differ { txnType, date (ISO), sku, qty, who,
  *            orderNo, reason } plus a snapshot of the row as it was when asked
- *   approve  applies exactly what was asked through the SAME rules an edit / delete follows (fg-change planEdit / planDelete), in ONE transaction
+ *   approve  applies exactly what was asked, the kind of movement too, through the SAME rules an edit / delete follows (fg-change planEdit / planDelete), in ONE transaction
  *            with the answer. If the row changed since (type, SKU or pieces), the first press says so; sending `again: true` goes ahead.
  *            An entry already gone closes the request.
  *   reject   needs a note, shown on the entry
@@ -44,7 +44,7 @@ export function checkCorrection(x: any): string {
     if (!c || typeof c !== 'object' || !Object.keys(c).length) return 'Nothing is different from the entry — change what is wrong, or choose "Remove this entry".';
     for (const k of Object.keys(c)) if (!CHANGE_FIELDS.includes(k) || s(c[k]).length > 300) return 'A field of the change is not valid.';
     if (c.qty !== undefined && !(Number.isInteger(parseFloat(String(c.qty))) && parseFloat(String(c.qty)) >= 1)) return 'Pieces must be a whole number, 1 or more.';
-    if (c.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(s(c.date))) return 'Put in the date.';
+    if (c.date !== undefined && s(c.date) && !/^\d{4}-\d{2}-\d{2}$/.test(s(c.date))) return 'Put in the date.';   // a box left empty is asked as the page asks it; approving it changes no date
   }
   return '';
 }

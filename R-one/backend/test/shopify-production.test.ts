@@ -71,7 +71,7 @@ test('assign: to a printer, mirrored, same again, off again', async () => {
   assert.equal(r.done, 2);
   assert.equal(db.store[KEY].printer, 'V1'); assert.equal(db.store[KEY].assignedBy, 'u@x.com');
   const vo = db.store['pt_vendorOrders/V1/vpo_shop_V1'];
-  assert.equal(vo.lines.length, 2); assert.equal(vo.lines[0].qty, 10); assert.equal(vo.orderNo, 'VPO-SHOP-V1'); assert.equal(vo.orderDate, '09-12-2026');
+  assert.equal(vo.lines.length, 2); assert.equal(vo.lines[0].qty, 10); assert.equal(vo.orderNo, 'VPO-SHOP-V1'); assert.equal(vo.orderDate, '09/12/2026');   // as the page writes every vendor order's date
   const w = db.writes();
   const again = await shopifyProduction('u@x.com', base('assign', { printer: 'V1', lines: [{ orderNo: 'SHP-1001', sku: 'Q-1' }] }, 'req-assign-0002'), deps(db, { shopAssign: true }));
   assert.equal(again.repeat, true); assert.equal(db.writes(), w);
@@ -141,6 +141,57 @@ test('handover: needs received and QC; on, again, off', async () => {
   assert.equal((await shopifyProduction('u@x.com', base('handover', { on: false }, 'req-handover-0004'), deps(db))).repeat, true);
 });
 
+test('handover: a completed Job Work entry counts, wherever it is kept, and only once', async () => {
+  const qc = { 'pt_qcChecks/q1': { id: 'q1', orderNo: 'SHP-1001', sku: 'Q-1', ok: 10 } }, row = (id: string, n: number) => ({ id, orderNo: 'SHP-1001', sku: 'Q-1', receivedPieces: n });
+  /* completed entries are kept by day: 6 there and 4 still open make the 10 */
+  const db = fakeTxDb(START({ ...qc, 'pt_baseDone/2026-12-01/b1': row('b1', 6), 'pt_baseData/b2': row('b2', 4), 'pt_baseDone/2026-12-01/b9': { ...row('b9', 50), orderNo: 'SHP-2' } }));
+  await shopifyProduction('u@x.com', base('handover'), deps(db));
+  assert.equal(db.store[KEY].handedBy, 'u@x.com');
+  /* the same entry in both places is one entry: 10 received, not 20 (then 10 pieces would still wait for QC) */
+  const both = fakeTxDb(START({ ...qc, 'pt_baseDone/2026-12-01/b1': row('b1', 10), 'pt_baseData/b1': row('b1', 10) }));
+  assert.equal((await shopifyProduction('u@x.com', base('handover'), deps(both))).repeat, false);
+  /* received more than QC passed, the rest of it in a completed entry: still refused */
+  const more = fakeTxDb(START({ ...qc, 'pt_baseDone/2026-12-01/b1': row('b1', 8), 'pt_baseData/b2': row('b2', 4) }));
+  await assert.rejects(shopifyProduction('u@x.com', base('handover'), deps(more)), /2 piece\(s\) have not passed QC/);
+});
+
+test('pieces in a pack nobody wrote down: from the Order Console line, never from an old copy of it', async () => {
+  const S = { ...START(), 'pt_orderBook/ob2': { id: 'ob2', orderNo: 'SHP-1001', sku: 'P-1', qty: 2, shopQty: 2, src: 'SHP' } };
+  const items = (qty: number) => ({ sku: 'P-1', items: [{ orderNo: 'SHP-1001', sku: 'P-1', qty }] }), SHIP = { tabs: ['shopify'] };
+  const line = (l: any) => ({ orderLine: async () => l });
+  const db = fakeTxDb(S);
+  await shopifyProduction('s@x.com', base('accept', items(4)), deps(db, SHIP, line({ qty: 4, packs: 2 })));      // two packs of a pair
+  assert.equal(db.store['pt_shopProd/SHP-1001__P-1'].handedQty, 4); assert.equal(db.store['pt_shopProd/SHP-1001__P-1'].handedBy, 's@x.com');
+  for (const old of [null, { qty: 2, packs: 1 }, { qty: 5, packs: 2 }]) {
+    const none = fakeTxDb(S);
+    await assert.rejects(shopifyProduction('s@x.com', base('accept', items(1)), deps(none, SHIP, line(old))), /pieces per pack are not known/);
+    assert.equal(none.writes(), 0);
+  }
+  /* a pack the master says, or pieces on the row, need no asking */
+  const asked = { orderLine: async () => { throw new Error('asked'); } };
+  const said = fakeTxDb({ ...S, 'pt_masterDB/m2': { sku: 'P-1', packOf: 'Pack of 3' } });
+  await shopifyProduction('s@x.com', base('accept', items(6)), deps(said, SHIP, asked));
+  assert.equal(said.store['pt_shopProd/SHP-1001__P-1'].handedBy, 's@x.com');
+  const pcs = fakeTxDb({ ...S, 'pt_orderBook/ob2': { id: 'ob2', orderNo: 'SHP-1001', sku: 'P-1', qty: 2, pcs: 8, src: 'SHP' } });
+  await shopifyProduction('s@x.com', base('accept', items(8)), deps(pcs, SHIP, asked));
+  assert.equal(pcs.store['pt_shopProd/SHP-1001__P-1'].handedQty, 8);
+});
+
+test('the printer\'s copy of a line: the master, else what the SKU looks like, else the order\'s own words', async () => {
+  const at = async (more: any, guess: any) => {
+    const db = fakeTxDb(START({ 'pt_orderBook/ob2': { id: 'ob2', orderNo: 'SHP-1001', sku: 'N-9', qty: 4, src: 'SHP', brand: 'Shop A', color: 'as ordered' }, ...more }));
+    await shopifyProduction('u@x.com', base('assign', { printer: 'V1', lines: [{ orderNo: 'SHP-1001', sku: 'N-9' }] }), deps(db, { admin: true }, guess ? { guessOf: async () => guess } : {}));
+    const l = db.store['pt_vendorOrders/V1/vpo_shop_V1'].lines[0];
+    return [l.articleType, l.articleSubtype, l.color, l.size, l.brand, l.qty].join('|');
+  };
+  const custom = { 'pt_customSkus/c1': { sku: 'N-9', articleType: 'From custom', color: 'custom' } };
+  assert.equal(await at({ 'pt_masterDB/m9': { sku: 'N-9', articleType: 'Napkin', subtype: 'Plain', color: 'Blue', size: '20', brand: 'B' } }, { articleType: 'x', size: 'x', color: 'x' }), 'Napkin|Plain|Blue|20|B|4');
+  assert.equal(await at(custom, { articleType: 'Napkin', subtype: 'Plain', color: '', size: '20' }), 'Napkin|Plain|as ordered|20|Shop A|4');
+  /* an article guessed from the first letters alone has no size: the page does not put it on the printer's line */
+  assert.equal(await at(custom, { articleType: 'Napkin', subtype: 'Plain', color: 'Red', size: '' }), '||Red||Shop A|4');
+  assert.equal(await at({}, null), '||as ordered||Shop A|4');
+});
+
 test('handover: closing short is for an admin, with a reason', async () => {
   const db = fakeTxDb(START(MADE(6, 6)));
   await assert.rejects(shopifyProduction('u@x.com', base('handover'), deps(db)), /only 6 of 10 piece\(s\) are done.*ask an admin/);
@@ -184,6 +235,51 @@ test('accept: one bad line stops the whole receipt', async () => {
   const db = fakeTxDb(START());
   await assert.rejects(shopifyProduction('s@x.com', base('accept', { items: [{ orderNo: 'SHP-1001', sku: 'Q-1', qty: 2 }, { orderNo: 'SHP-1001', sku: 'P-1', qty: 9 }] }), deps(db, { tabs: ['shpacc'] })), /9 typed, 4 still to come/);
   assert.equal(db.writes(), 0);
+});
+
+/** The same database with every statement noted ('lock <key>', 'get <path>'); after(note) may act for somebody else right after it. */
+const watched = (db: any, after: (note: string) => void = () => {}) => {
+  const seen: string[] = [];
+  const tx = (work: any, e: string) => db.tx((sql: any) => work({ query: async (t: string, p: any[]) => {
+    const out = await sql.query(t, p), note = (t.includes('advisory') ? 'lock ' : t.includes('rt_get') ? 'get ' : 'write ') + p[0];
+    seen.push(note); after(note); return out;
+  } }), e);
+  return { seen, tx };
+};
+const V1_ORDER = 'pt_vendorOrders/V1/vpo_shop_V1';
+
+test('assign: a line put on the printer\'s order meanwhile is not lost: nothing is saved, and the next try keeps both', async () => {
+  const held = { id: 'vpo_shop_V1', lines: [{ shopKey: 'A' }] }, db = fakeTxDb(START({ [V1_ORDER]: held }));
+  let once = false;
+  const w = watched(db, note => { if (note === 'get ' + V1_ORDER && !once) { once = true; db.store[V1_ORDER] = { ...held, lines: [{ shopKey: 'A' }, { shopKey: 'THEIRS' }] }; } });
+  const x = base('assign', { printer: 'V1', lines: [{ orderNo: 'SHP-1001', sku: 'Q-1' }] });
+  await assert.rejects(shopifyProduction('u@x.com', x, { ...deps(db, { shopAssign: true }), tx: w.tx }), /Print House's order was changed just now. Nothing was saved/);
+  assert.equal(db.store[KEY], undefined);
+  assert.ok(w.seen.indexOf('lock shp-vpo:V1') >= 0 && w.seen.indexOf('lock shp-vpo:V1') < w.seen.indexOf('get ' + V1_ORDER), w.seen.join(' · '));
+  await shopifyProduction('u@x.com', x, deps(db, { shopAssign: true }));
+  assert.deepEqual(db.store[V1_ORDER].lines.map((l: any) => l.shopKey), ['A', 'THEIRS', 'SHP-1001__Q-1']);
+});
+
+test('assign: a line reported as refused is not written at all, not even on the old printer\'s order', async () => {
+  const row = (id: string, sku: string) => ({ ['pt_orderBook/' + id]: { id, orderNo: 'SHP-1001', sku, qty: 4, src: 'SHP' }, ['pt_shopProd/SHP-1001__' + sku]: { orderNo: 'SHP-1001', sku, printer: 'V1' } });
+  const db = fakeTxDb(START({ ...row('ob8', 'N-8'), ...row('ob9', 'N-9'), 'pt_masters/vendor/v3': { code: 'V3', desc: 'Block Two', category: 'Printer', active: true },
+    [V1_ORDER]: { id: 'vpo_shop_V1', lines: [{ shopKey: 'SHP-1001__N-8' }, { shopKey: 'SHP-1001__N-9' }] } }));
+  const guessOf = async (_sql: any, sku: string) => { if (sku === 'N-9') throw new Error('the look-alike could not be read'); return null; };
+  const r = await shopifyProduction('u@x.com', base('assign', { printer: 'V3', lines: [{ orderNo: 'SHP-1001', sku: 'N-9' }, { orderNo: 'SHP-1001', sku: 'N-8' }] }), deps(db, { shopAssign: true }, { guessOf }));
+  assert.equal(r.done, 1); assert.match(r.left.join(), /N-9 on SHP-1001: the look-alike could not be read/);
+  assert.deepEqual([db.store['pt_shopProd/SHP-1001__N-9'].printer, db.store['pt_shopProd/SHP-1001__N-8'].printer], ['V1', 'V3']);
+  assert.deepEqual(db.store[V1_ORDER].lines.map((l: any) => l.shopKey), ['SHP-1001__N-9']);
+  assert.deepEqual(db.store['pt_vendorOrders/V3/vpo_shop_V3'].lines.map((l: any) => l.shopKey), ['SHP-1001__N-8']);
+});
+
+test('several lines are locked in one order, whatever order they were sent in, before any of them is read', async () => {
+  const lines = [{ orderNo: 'SHP-1001', sku: 'Q-1', qty: 1 }, { orderNo: 'SHP-1001', sku: 'P-1', qty: 1 }];
+  for (const [op, more, perms] of [['accept', { items: lines }, { tabs: ['shopify'] }], ['assign', { printer: 'V1', lines }, { shopAssign: true }]] as const) {
+    const db = fakeTxDb(START()), w = watched(db);
+    await shopifyProduction('s@x.com', base(op, more), { ...deps(db, perms), tx: w.tx });
+    assert.deepEqual(w.seen.filter(n => n.startsWith('lock shp-line:')), ['lock shp-line:SHP-1001__P-1', 'lock shp-line:SHP-1001__Q-1'], op);
+    assert.ok(w.seen.lastIndexOf('lock shp-line:SHP-1001__Q-1') < w.seen.findIndex(n => n.startsWith('get pt_shopProd/')), op);
+  }
 });
 
 test('a changed-by-someone-else error from the database leaves nothing saved', async () => {

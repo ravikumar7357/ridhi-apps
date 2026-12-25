@@ -7,8 +7,8 @@
  *
  * Here, in ONE database transaction, as the signed-in person (their rights, their name on every save):
  *   1. every challan is read FRESH and checked: there, not cancelled, not closed, the line on it and not moved to another
- *      printer, pieces whole, never more than was given (cloth: the 10% the page allows on the ORDER is the page's rule —
- *      the page sends the split; here a hard ceiling of twice what the line was given stops a typing slip)
+ *      printer, pieces whole, never more than was given. More than ONE challan gave is judged over all challans of that line
+ *      (25 Dec, overOf below): the page allows what the ORDER still owes, and what is beyond the open challans goes on the last one
  *   2. each receipt is written with compare-and-set (core.rt_cas): if anybody changed that challan since it was read, the
  *      whole action is undone and the person is told to try again
  *   3. the "no RFD challan" record, if any, takes its number from the counter (core.next_no) and is written only where no
@@ -32,6 +32,8 @@ export interface DueReceiveInput {
     lines: { key: string; sku?: string; orderNo?: string; pcs?: number; metres?: number; [k: string]: unknown }[];
     items: Record<string, number>;
   };
+  /** received without the printer's own entry (24 Dec, orders/board-receive-bypass.js): why. Every receipt says who did it and why. */
+  noPrinterEntry?: { why: string };
 }
 
 const NO_OK = /^T?RFD-\d{6}-\d{3,}$/;
@@ -55,6 +57,12 @@ export function checkDueInput(x: any, today: string): string {
   if (typeof x.requestId !== 'string' || x.requestId.length < 8 || x.requestId.length > 100) return 'The request has no id (requestId). Refresh the page and try again.';
   if (!DAY.test(String(x.typedDate || ''))) return 'The date must look like 2026-11-30.';
   if (x.typedDate > today) return `The goods cannot have come after today (${today}). Put the day they came.`;
+  if (String(x.note ?? '').length > 5000) return 'The note is too long.';   // refused, not cut: the page keeps all of it
+  if (x.noPrinterEntry !== undefined) {
+    const why = x.noPrinterEntry && x.noPrinterEntry.why;
+    if (typeof why !== 'string' || !why.trim()) return 'Say why it is received without the printer\'s entry.';
+    if (why.length > 5000) return 'The reason is too long.';
+  }
   if (!Array.isArray(x.receipts) || x.receipts.length > 100) return 'The receipts list is wrong.';
   const seen = new Set<string>();
   for (const r of x.receipts) {
@@ -74,8 +82,29 @@ export function checkDueInput(x: any, today: string): string {
   return '';
 }
 
-/** One challan after this receipt, or the plain reason it cannot take it. Pure. */
-export function addReceipt(c: any, no: string, items: Record<string, number>, rc: object, id: string, by: string, nowIso: string): { next: any } | { error: string } {
+const CLOTH_OVER = 0.1;   // cloth may come 10% over the order (the page's FLOW_CLOTH_OVER)
+const bodyLine = (c: any, k: string) => (Array.isArray(c?.lines) ? c.lines : []).find((l: any) => l && l.key === k && !l.ruffleOnly);
+/** The lines that come to more than ONE of their challans gave, and may: the total stays within the order. Pure. all = every challan.
+ *  The order's need is not sent. But the page puts cloth beyond the open challans on a no-challan record first, up to all that was never
+ *  sent, so when a challan goes over, given (or back, if more) + the record of this request IS the need. */
+export function overOf(all: any[], receipts: DueReceiveInput['receipts'], record?: { items: Record<string, number> }): Set<string> {
+  const ok = new Set<string>();
+  for (const k of new Set(receipts.flatMap(r => Object.keys(r.items)))) {
+    let given = 0, back = 0, unit = '';
+    for (const c of all) {
+      if (!c || typeof c !== 'object' || c.cancelled) continue;
+      const l = bodyLine(c, k); if (!l || movedOf(c, l)) continue;
+      given += sentOf(l); back += recvOf(c)[k] || 0; unit = unitOf(l);
+    }
+    const rec = r2(Number(record?.items?.[k] || 0)), now = receipts.reduce((a, r) => a + r2(Number(r.items[k] || 0)), 0);
+    const need = Math.max(given, back) + rec;
+    if (back + rec + now <= need * (unit === 'pcs' ? 1 : 1 + CLOTH_OVER) + 0.02) ok.add(k);
+  }
+  return ok;
+}
+
+/** One challan after this receipt, or the plain reason it cannot take it. Pure. over: the lines that may go over this challan (overOf). */
+export function addReceipt(c: any, no: string, items: Record<string, number>, rc: object, id: string, by: string, nowIso: string, over: Set<string> = new Set()): { next: any } | { error: string } {
   if (!c || typeof c !== 'object') return { error: `Challan ${no} was not found — press Refresh.` };
   if (c.cancelled) return { error: `Challan ${no} was cancelled.` };
   if (c.closed) return { error: `Challan ${no} is already closed — everything on it is in.` };
@@ -89,8 +118,8 @@ export function addReceipt(c: any, no: string, items: Record<string, number>, rc
     if (movedOf(c, l)) return { error: `${l.sku || k} on ${no} was moved to another printer — nothing to receive there.` };
     const u = unitOf(l), sent = sentOf(l);
     if (u === 'pcs' && q !== Math.round(q)) return { error: `${l.sku || k}: pieces are whole.` };
-    if (u === 'pcs' && (recv[k] || 0) + q > sent + 1e-9) return { error: `${l.sku || k} on ${no}: more pieces than were given.` };
-    if (u === 'm' && (recv[k] || 0) + q > sent * 2 + 1e-9) return { error: `${l.sku || k} on ${no}: ${q} m is far more than the ${sent} m given — check the figure.` };
+    if ((recv[k] || 0) + q > sent + 1e-9 && !over.has(k)) return { error: u === 'pcs' ? `${l.sku || k} on ${no}: more pieces than were given.`
+      : `${l.sku || k} on ${no}: ${q} m is more than the order still owes, even with 10% over — check the figure.` };
     clean[k] = q;
   }
   if (!Object.keys(clean).length) return { error: `Challan ${no}: nothing to receive.` };
@@ -120,7 +149,8 @@ export async function dueReceive(email: string, x: DueReceiveInput, d: DueDeps):
   const key = requestKey(email, 'due-receive', x.requestId);
   const receiptId = d.newId ? d.newId() : 'r' + key;
   const dateAsk = x.typedDate !== today ? { at: nowIso, by: email, date: x.typedDate, status: 'waiting' } : null;
-  const note = String(x.note || '').trim().slice(0, 500);
+  const note = String(x.note || '').trim();
+  const noEntry = x.noPrinterEntry ? { noPrinterEntry: { at: nowIso, by: email, why: x.noPrinterEntry.why.trim() } } : {};
 
   return d.tx(async sql => {
     const get = async (p: string) => (await sql.query('select core.rt_get($1, null, null, null) as v', [p]))[0]?.v ?? null;
@@ -132,14 +162,21 @@ export async function dueReceive(email: string, x: DueReceiveInput, d: DueDeps):
     // a repeat: the no-challan record of this request is already there, so everything of it was saved together — answer as then
     const done = x.record ? Object.values((await sql.query('select core.rt_get($1, $2, $3::jsonb, null) as v', ['pt_flowChallans', 'requestKey', JSON.stringify(key)]))[0]?.v || {})[0] as any : null;
 
+    // every read before the first write. All challans are read only when a line goes over one of them, which is rare
+    const read = new Map<string, any>();
+    for (const r of x.receipts) read.set(r.no, await get('pt_flowChallans/' + r.no));
+    const beyond = x.receipts.some(r => { const c = read.get(r.no); if (!c || c.receipts?.[receiptId]) return false;
+      const recv = recvOf(c); return Object.entries(r.items).some(([k, q]) => { const l = bodyLine(c, k); return !!l && (recv[k] || 0) + r2(Number(q)) > sentOf(l) + 1e-9; }); });
+    const over = beyond ? overOf(Object.values((await get('pt_flowChallans')) || {}), x.receipts, x.record) : new Set<string>();
+
     for (const r of x.receipts) {
       const path = 'pt_flowChallans/' + r.no;
-      const c = await get(path);
+      const c = read.get(r.no);
       if (c && typeof c === 'object' && c.no && !NO_OK.test(String(c.no))) throw new Error(`Challan ${r.no} does not look like an RFD challan.`);
       if (c && c.receipts && c.receipts[receiptId]) { received.push(r.no); if (c.closed) closed.push(r.no); continue; }   // this request's receipt is already on it
-      const rc: any = { date: today, note, at: nowIso, by: email, via: 'printed fabric in' };
+      const rc: any = { date: today, note, at: nowIso, by: email, via: 'printed fabric in', ...noEntry };
       if (dateAsk) rc.dateAsk = dateAsk;
-      const out = addReceipt(c, r.no, r.items, rc, receiptId, email, nowIso);
+      const out = addReceipt(c, r.no, r.items, rc, receiptId, email, nowIso, over);
       if ('error' in out) throw new Error(out.error);
       if (await cas(path, c, out.next) === 'changed') throw new Error(`Challan ${r.no} was changed by someone else just now — nothing was saved. Press Refresh and try again.`);
       received.push(r.no); if (out.next.closed) closed.push(r.no);
@@ -161,7 +198,7 @@ export async function dueReceive(email: string, x: DueReceiveInput, d: DueDeps):
         at: nowIso, by: email, recordOnly: true, noChallan: true, deduct: rec.deduct !== false, requestKey: key,
         note: 'Printed goods received with no RFD challan — the cloth went without one' + (note ? ' · ' + note : ''),
         lines: rec.lines,
-        receipts: { r0: { date: today, at: nowIso, by: email, items, note, via: 'printed fabric in', ...(dateAsk ? { dateAsk } : {}) } },
+        receipts: { r0: { date: today, at: nowIso, by: email, items, note, via: 'printed fabric in', ...(dateAsk ? { dateAsk } : {}), ...noEntry } },
         closed: { at: nowIso, by: email, why: 'received with no RFD challan — record' },
       };
       if (await cas('pt_flowChallans/' + recordNo, null, ch) === 'changed') throw new Error('The new challan number was taken just now — nothing was saved. Try again.');

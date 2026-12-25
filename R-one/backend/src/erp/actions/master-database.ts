@@ -13,8 +13,10 @@
 
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey } from './tx-kit.ts';
+import type { Tx } from './tx-kit.ts';
 
 export const MDB_NO_EDIT = 'Changing the master database needs permission. Ask an admin to switch on "Can edit the master database" for your account.';
+const MDB_MOVED = 'That SKU was changed by someone else just now — nothing was saved. Press Refresh and try again.';
 export interface MdbPerms { admin?: boolean; vendor?: boolean; mdbEdit?: boolean; prodEdit?: boolean }
 export interface MdbDeps {
   tx: <T>(work: (sql: Sql) => Promise<T>, asEmail: string) => Promise<T>;
@@ -34,6 +36,8 @@ const packType = (v: unknown) => { const t = s(v).toLowerCase(); return !t ? '' 
 export const listing = (v: unknown) => { const t = s(v).toLowerCase().replace(/\s+/g, ' ');
   if (!t) return ''; if (/discontinu/.test(t)) return 'Discontinue'; if (/use ?in ?mix/.test(t)) return 'Use In Mix';
   if (/need/.test(t)) return 'Need Listing'; if (/list/.test(t)) return 'Listed'; return ''; };
+/** Running or Cut Piece, however it is spelled; '' for nothing said (page: mdbPrintMode). */
+export const printMode = (v: unknown) => { const k = s(v).toLowerCase().replace(/[^a-z]/g, ''); return k === 'running' || k === 'cutpiece' ? k : ''; };
 const entriesOf = (v: any): [string, any][] => (v && typeof v === 'object' ? Object.entries(v) : []).filter(([, r]) => r && typeof r === 'object') as [string, any][];
 
 /* the recipe fields: [field, kind] (store.js RECIPE_FIELDS) */
@@ -59,7 +63,9 @@ export function mdbRecord(v: any, isCustom: boolean): any {
     packType: packType(v.packType), packMaterial: s(v.packMaterial),
     fillerFabricRequired: yes('fillerFabricRequired'), standardFillingQty: yes('fillerFabricRequired') ? num(v.standardFillingQty) : null,
     inventoryValuationPrice: num(v.inventoryValuationPrice), imageUrl: s(v.imageUrl),
-    asin: uc(v.asin), parentAsin: uc(v.parentAsin), listingStatus: listing(v.listingStatus), isCustom,
+    asin: uc(v.asin), parentAsin: uc(v.parentAsin), listingStatus: listing(v.listingStatus),
+    /* A whole row is written, so a box of the form left out here is a box every edit empties. */
+    printMode: printMode(v.printMode), embThreadNo: s(v.embThreadNo), isCustom,
   };
 }
 
@@ -115,13 +121,32 @@ export function checkMdb(x: any): string {
   return '';
 }
 
-const REGISTERS: [string, string][] = [['pt_baseData', 'Job Work Register'], ['pt_baseDone', 'Job Work Register'], ['pt_cuttingData', 'Cutting'],
+const REGISTERS: [string, string][] = [['pt_baseData', 'Job Work Register'], ['pt_cuttingData', 'Cutting'],
   ['pt_pressInventory', 'Press'], ['pt_orderBook', 'Order Book'], ['pt_qcChecks', 'Quality Control'], ['pt_qcIssuance', 'Quality Control']];
 
-async function usageOf(t: ReturnType<typeof txKit>, sku: string) {
+/** The completed Job Work entries of these SKUs. They lie one step deeper than every other register, pt_baseDone/<day>/<id>, so a read
+ *  filtered by sku answers nothing: the whole list is read once and walked. `path` is where a change belongs, as on the page
+ *  (core/job-work-split.js): the completed part, or pt_baseData when the entry has been written to there since. An entry whose open
+ *  part names a SKU itself is found in pt_baseData, so it is not given again here. */
+export async function completedJobWork(t: Tx, skus: Set<string>): Promise<{ path: string; day: string; sku: string; r: any }[]> {
+  const hits: { id: string; day: string; r: any }[] = [];
+  for (const [day, rows] of entriesOf(await t.get('pt_baseDone')))
+    if (/^\d{4}-\d{2}-\d{2}$/.test(day)) for (const [id, r] of entriesOf(rows)) if (skus.has(uc(r.sku))) hits.push({ id, day, r });
+  if (!hits.length) return [];
+  const open: any = (await t.get('pt_baseData')) || {};
+  return hits.filter(h => !(open[h.id] && s(open[h.id].sku))).map(h => (open[h.id]
+    ? { path: 'pt_baseData/' + h.id, day: '', sku: uc(h.r.sku), r: { ...h.r, ...open[h.id] } }
+    : { path: `pt_baseDone/${h.day}/${h.id}`, day: h.day, sku: uc(h.r.sku), r: h.r }));
+}
+/** A completed day that was written to gets a new version: every browser keeps its own copy of a day until this moves. */
+export const dayVersions = (days: string[], nowMs: number, t: string): object[] =>
+  [...new Set(days)].filter(Boolean).map(day => ({ k: 'put', p: 'pt_baseDone/_ver/' + day, v: nowMs, t }));
+
+async function usageOf(t: Tx, sku: string) {
   const breakdown: Record<string, number> = {}; let total = 0;
   for (const [path, label] of REGISTERS) {
-    const n = entriesOf(await t.get(path, 'sku', sku)).filter(([, r]) => uc(r.sku) === sku).length;
+    let n = entriesOf(await t.get(path, 'sku', sku)).filter(([, r]) => uc(r.sku) === sku).length;
+    if (path === 'pt_baseData') n += (await completedJobWork(t, new Set([sku]))).length;
     if (n) { breakdown[label] = (breakdown[label] || 0) + n; total += n; }
   }
   return { total, breakdown };
@@ -139,7 +164,8 @@ export async function masterDatabase(email: string, x: MdbInput, d: MdbDeps): Pr
   return d.tx(async sql => {
     const t = txKit(sql);
     const recipes = entriesOf(await t.get('pt_masters/recipe')).map(([, r]) => r);
-    const recipeOf = (m: any) => recipes.find(r => recKey(r) === recKey(m)) || null;
+    /* two recipes of one key: the last one wins, as in the page's own recipe list (recipeMap) */
+    const recipeOf = (m: any) => { let hit: any = null; for (const r of recipes) if (recKey(r) === recKey(m)) hit = r; return hit; };
     const find = async (sku: string) => entriesOf(await t.get('pt_masterDB', 'sku', sku)).filter(([, r]) => uc(r.sku) === sku);
 
     if (x.op === 'delete') {
@@ -161,7 +187,9 @@ export async function masterDatabase(email: string, x: MdbInput, d: MdbDeps): Pr
       const err = mdbValidate(form, recipeOf(form));
       if (err) throw new Error(err);
       await t.lock('mdb-sku:' + uc(cur.sku));
-      const rec = { ...cur, ...mdbRecord(form, true), isCustom: true, updatedAt: nowIso, updatedBy: email };
+      const now: any = await t.get('pt_customSkus/' + key);      // read again under the lock: a rename may just have finished
+      if (!now || uc(now.sku) !== uc(cur.sku)) throw new Error(MDB_MOVED);
+      const rec = { ...now, ...mdbRecord(form, true), isCustom: true, updatedAt: nowIso, updatedBy: email };
       await t.save([{ k: 'put', p: 'pt_customSkus/' + key, v: rec, t: nowIso }], 'server · custom SKU edit');
       return { ok: true, repeat: false, sku: uc(rec.sku), key };
     }
@@ -176,15 +204,19 @@ export async function masterDatabase(email: string, x: MdbInput, d: MdbDeps): Pr
       if (had && had.sku) return { ok: true, repeat: true, key, sku: uc(had.sku), from: [] };
       if ((await find(sku)).length) throw new Error(`SKU "${sku}" is already in the master database.`);
       const filled = recipeFill(mdbRecord(v, false), recipeOf(v));
-      await t.save([{ k: 'put', p: 'pt_masterDB/' + key, v: filled.rec, t: nowIso }], 'server · master database add');
+      /* addedAt: the day a SKU is added starts its new-product shoot pieces (page: fg-photoshoot.js) */
+      await t.save([{ k: 'put', p: 'pt_masterDB/' + key, v: { ...filled.rec, addedAt: nowIso }, t: nowIso }], 'server · master database add');
       return { ok: true, repeat: false, key, sku, from: filled.from };
     }
 
     // edit
-    const key = s(x.key), cur: any = await t.get('pt_masterDB/' + key);
-    if (!cur || !cur.sku) throw new Error('That SKU is not in the master database any more — press Refresh.');
-    const was = uc(cur.sku);
+    const key = s(x.key), seen: any = await t.get('pt_masterDB/' + key);
+    if (!seen || !seen.sku) throw new Error('That SKU is not in the master database any more — press Refresh.');
+    const was = uc(seen.sku);
     await t.lock('mdb-sku:' + was); if (sku !== was) await t.lock('mdb-sku:' + sku);
+    // read again under the lock: a rename or another edit may have finished while this one waited, and the whole row is written
+    const cur: any = await t.get('pt_masterDB/' + key);
+    if (!cur || uc(cur.sku) !== was) throw new Error(MDB_MOVED);
     if (sku !== was) {
       if ((await find(sku)).length) throw new Error(`SKU "${sku}" is already in the master database.`);
       const u = await usageOf(t, was);

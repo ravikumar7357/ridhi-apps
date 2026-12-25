@@ -9,7 +9,7 @@
  * reads only STORE.rows of them (a line waiting for cloth for a scrapped piece). Lines that depend on it may differ: that is
  * what the page's compare mode is for. The tables' HTML, buttons and dialogs stay in the browser. */
 
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import type { PageApp } from '../page-code.ts';
 import { SOURCES, CONSOLE_SOURCES, mergeBase } from '../order-alerts.ts';
 import type { RegistersCache } from '../registers-cache.ts';
@@ -91,6 +91,7 @@ export function loadFlowPage(htmlPath: string, storage: Record<string, string> =
     dAdd: (ds: string, n: number) => { const d = new Date(ds + 'T00:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); },
     dDiff: (a: string, b: string) => Math.round((new Date(b + 'T00:00:00').getTime() - new Date(a + 'T00:00:00').getTime()) / 86400000),
     dTodayIndia: () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10),
+    soAcctName: (b: unknown) => (b === 'CPC' ? 'CPC' : 'Ridhi'),   // shopify/shopify-orders.js, a file not loaded here; the store's website-order check calls it
     nf: (v: unknown) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-US')),
     esc: (s: unknown) => String(s == null ? '' : s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' } as Record<string, string>)[c]),
   };
@@ -177,7 +178,7 @@ export interface FlowDeps {
 
 export class FlowReadService {
   private d: FlowDeps;
-  private app: { app: PageApp; key: string; sha: string } | null = null;
+  private app: { app: PageApp; sha: string } | null = null;
   private rows: any[] | null = null;
   private at = 0;
   private release = '';
@@ -185,15 +186,10 @@ export class FlowReadService {
   lastError = '';
   constructor(d: FlowDeps) { this.d = d; }
 
+  /** A new page for each refresh (24 Dec): the last one and its copies of the lists go before the new ones are made (as order-lines.ts). */
   private pageNow() {
     const src = this.d.page();
-    let key = src.path;
-    try { key += '|' + statSync(src.path).mtimeMs; } catch { /* a test page */ }
-    if (!this.app || this.app.key !== key) {
-      const load = this.d.load || loadFlowPage;
-      this.app = { app: load(src.path, this.d.storage || {}), key, sha: src.sha || '' };
-    }
-    return this.app;
+    return (this.app = { app: (this.d.load || loadFlowPage)(src.path, this.d.storage || {}), sha: src.sha || '' });
   }
 
   private async refresh(): Promise<void> {

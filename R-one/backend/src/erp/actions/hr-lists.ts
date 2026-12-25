@@ -16,6 +16,7 @@
 
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, valuesOf, CHANGED } from './tx-kit.ts';
+import { mergeBase } from './report-reads.ts';
 
 export const NO_HR = 'This needs the Finance & HR screen. Ask an admin to give you access to it.';
 export const NO_PAY = 'Only an admin can change pay rates and advances.';
@@ -35,7 +36,13 @@ const reqErr = (x: any) => (!x || typeof x !== 'object' ? 'Nothing was sent.'
   : typeof x.requestId !== 'string' || x.requestId.length < 8 || x.requestId.length > 100 ? 'The request has no id (requestId). Refresh the page and try again.' : '');
 /** the page's hrRow: an array node can come back as an array or as { value: [...] } */
 const hrRow = (r: any): any[] => (Array.isArray(r) ? r : (r && Array.isArray(r.value) ? r.value : []));
-const canEmp = (p: Perms | null) => !!p && !p.vendor && (p.admin === true || p.empEdit === true || (Array.isArray(p.tabs) && p.tabs.includes('hr')));
+/** The stored list as the page reads it (ensureHr: ptList, hrRow, rows with a name). A list that went sparse comes back keyed
+ *  ({ "0": [...], "2": [...] }): read as "no list" it would be written back empty with the one new row in it. */
+const pageRows = (raw: any): any[][] => {
+  if (raw != null && typeof raw !== 'object') throw new Error('The stored list cannot be read, so nothing was saved. Tell an admin.');
+  return valuesOf(raw).map(hrRow).filter(r => r.length && r[1]).map(r => r.slice());
+};
+const canEmp =(p: Perms | null) => !!p && !p.vendor && (p.admin === true || p.empEdit === true || (Array.isArray(p.tabs) && p.tabs.includes('hr')));
 const canDeleteEmp = (p: Perms | null) => !!p && !p.vendor && (p.admin === true || p.empEdit === true);
 const canPay = (p: Perms | null) => !!p && !p.vendor && p.admin === true;
 
@@ -45,11 +52,12 @@ export interface EmployeeInput { requestId: string; op: 'add' | 'edit' | 'delete
 export function checkEmployeeInput(x: any): string {
   const r = reqErr(x); if (r) return r;
   if (!['add', 'edit', 'delete'].includes(x.op)) return 'Say whether to add, edit or delete.';
-  if (x.op !== 'add' && (!x.was || !s(x.was.name) || !s(x.was.dept))) return 'Which employee? (name and department are missing)';
+  // an old row may have no department: the page still edits and removes it, so only the name is asked for
+  if (x.op !== 'add' && (!x.was || !s(x.was.name))) return 'Which employee? (the name is missing)';
   if (x.op === 'delete') return '';
   if (!s(x.name)) return 'Enter the name.';
   if (x.op === 'add' && !s(x.type)) return 'Select the employment type.';
-  if (!s(x.dept)) return 'Select the department.';
+  if (x.op === 'add' && !s(x.dept)) return 'Select the department.';   // an edit of an old row may leave it empty, as on the page
   if ([x.name, x.type, x.dept, x.phone].some(v => s(v).length > 120)) return 'A field is too long.';
   return '';
 }
@@ -64,8 +72,8 @@ export async function saveEmployee(email: string, x: EmployeeInput, d: HrDeps): 
     const t = txKit(sql);
     await t.lock('emp-list');
     const cur = await t.get('pt_empList');
-    const list = hrRow(cur).map(r => (Array.isArray(r) ? r.slice() : r));
-    const at = (name: string, dept: string, skip = -1) => list.findIndex((e, j) => j !== skip && Array.isArray(e) && hrN(e[1]) === hrN(name) && hrN(e[2]) === hrN(dept));
+    const list = pageRows(cur);
+    const at =(name: string, dept: string, skip = -1) => list.findIndex((e, j) => j !== skip && Array.isArray(e) && hrN(e[1]) === hrN(name) && hrN(e[2]) === hrN(dept));
     let next = list;
     if (x.op === 'add') {
       // The same name in two departments is real; the same name in the SAME one is a duplicate.
@@ -80,7 +88,8 @@ export async function saveEmployee(email: string, x: EmployeeInput, d: HrDeps): 
       } else {
         // Their work would name somebody the list no longer has, and the payout reading it would pass over them.
         const n = hrN(list[i][1]);
-        const base = valuesOf(await t.get('pt_baseData')).filter((r: any) => hrN(r.empName) === n).length;
+        // completed Job Work counts too: the page reads pt_baseData with pt_baseDone joined (core/job-work-split.js)
+        const base = valuesOf(mergeBase(await t.get('pt_baseData'), await t.get('pt_baseDone'))).filter((r: any) => hrN(r.empName) === n).length;
         const hours = valuesOf(await t.get('pt_extraHours')).filter((r: any) => hrN(r.empName) === n).length;
         const qc = valuesOf(await t.get('pt_qcIssuance')).filter((r: any) => hrN(r.employee) === n).length;
         if (base + hours + qc) throw new Error(`${list[i][1]} cannot be removed — named in ${base} Job Work Register row(s), ${hours} extra-hours entr${hours === 1 ? 'y' : 'ies'} and ${qc} QC alteration(s).`);
@@ -98,7 +107,8 @@ export interface PayRateInput { requestId: string; op: 'add' | 'edit' | 'delete'
 export function checkPayRateInput(x: any): string {
   const r = reqErr(x); if (r) return r;
   if (!['add', 'edit', 'delete'].includes(x.op)) return 'Say whether to add, edit or delete.';
-  if (x.op !== 'add' && (!x.was || !s(x.was.at) || !s(x.was.sub) || !s(x.was.size) || !s(x.was.for))) return 'Which rate? (article, subtype, size and employment type are missing)';
+  // an old row may lack the article, the size or the type (the page's rateFor allows for it), and it can still be edited or removed
+  if (x.op !== 'add' && (!x.was || !s(x.was.sub))) return 'Which rate? (the subtype is missing)';
   if (x.op === 'delete') return '';
   if (!s(x.at)) return 'Select the article type.';
   if (!s(x.sub)) return 'Select the subtype.';
@@ -117,7 +127,7 @@ export async function savePayRate(email: string, x: PayRateInput, d: HrDeps): Pr
     const t = txKit(sql);
     await t.lock('rate-list');
     const cur = await t.get('pt_rateList');
-    const list = hrRow(cur).map(r => (Array.isArray(r) ? r.slice() : r));
+    const list = pageRows(cur);
     const same = (r: any, a: string, b: string, c: string, f: string) => Array.isArray(r) && hrN(r[0]) === hrN(a) && hrN(r[1]) === hrN(b) && hrN(r[2]) === hrN(c) && hrN(r[3]) === hrN(f);
     const find = (a: string, b: string, c: string, f: string, skip = -1) => list.findIndex((r, j) => j !== skip && same(r, a, b, c, f));
     let next = list;
@@ -166,7 +176,7 @@ export async function setAdvance(email: string, x: AdvanceInput, d: HrDeps): Pro
     // One row per person per month: the old one goes, so two do not stack up unnoticed.
     let next = list.filter((a: any) => !(hrN(a.empName) === hrN(x.name) && a.ym === s(x.ym)));
     const replaced = next.length !== list.length;
-    if (amt > 0) next = next.concat([{ id: 'adv_' + requestKey(email, 'set-advance', x.requestId), empName: s(x.name), ym: s(x.ym), amount: amt, remarks: s(x.remarks), addedBy: email, addedAt: nowIso }]);
+    if (amt > 0) next = next.concat([{ id: 'adv_' + requestKey(email, 'set-advance', x.requestId), empName: String(x.name) /* as the Job Work entries write it: the payout groups by the exact name */, ym: s(x.ym), amount: amt, remarks: s(x.remarks), addedBy: email, addedAt: nowIso }]);
     if ((await t.cas('pt_advances', cur ?? null, next.length ? next : null)) === CHANGED) throw new Error('The advances were changed by someone else — nothing was saved. Refresh and try again.');
     return { ok: true as const, amount: amt, replaced };
   }, email);

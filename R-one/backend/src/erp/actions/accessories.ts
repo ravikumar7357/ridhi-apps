@@ -20,6 +20,7 @@
 
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, valuesOf, CHANGED } from './tx-kit.ts';
+import type { Tx } from './tx-kit.ts';
 
 export const ACC_TYPES = ['OPENING', 'IN', 'OUT', 'RETURN', 'ADJUST'] as const;
 export const ACC_CATS = ['Zipper', 'Thread', 'Label', 'Tool', 'Packing', 'Other'] as const;
@@ -36,7 +37,9 @@ export interface AccDeps {
 const s = (v: unknown) => String(v == null ? '' : v).trim();
 export const accCode = (c: unknown) => s(c).toUpperCase();
 const num = (v: unknown) => { const n = parseFloat(String(v)); return isFinite(n) ? n : 0; };
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
+/* Sums of quantities, without the dust a computer's fractions leave (0.1 + 0.2). Millionths, not thousandths: the page does not round, so a
+ * shelf of 1.2345 may still be issued to its last bit. */
+const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
 const DAY_OK = /^\d{4}-\d{2}-\d{2}$/;
 const nf = (n: number) => Number(n).toLocaleString('en-US');
 
@@ -48,10 +51,15 @@ export const accMove = (r: any) => {
 /** The shelf of one item (page: ptAccBalance); `exceptId` is the row being changed, which must not count against itself. */
 export function accBalance(rows: any[], code: string, exceptId?: string): number {
   const k = accCode(code);
-  return r3(rows.reduce((b, r) => (!r || accCode(r.itemCode) !== k || (exceptId && r._id === exceptId) ? b : b + accMove(r)), 0));
+  return r6(rows.reduce((b, r) => (!r || accCode(r.itemCode) !== k || (exceptId && r._id === exceptId) ? b : b + accMove(r)), 0));
 }
 /** The list as an array, whatever shape it is kept in (array, { value: [...] } or keyed). */
 const listOf = (v: any): any[] => (Array.isArray(v) ? v : v && Array.isArray(v.value) ? v.value : valuesOf(v));
+
+/** Holds these items until the save ends. Always in the same order, so two saves over the same two items never block each other. */
+async function lockItems(t: Tx, codes: unknown[]): Promise<void> {
+  for (const c of [...new Set(codes.map(accCode))].sort()) await t.lock('acc-item:' + c);
+}
 
 async function who(email: string, d: AccDeps, need: 'entry' | 'edit'): Promise<void> {
   const p = await d.perms(email);
@@ -83,7 +91,7 @@ export function checkMoveInput(x: any): string {
 }
 
 const shortMsg = (type: string, code: string, move: number, bal: number) =>
-  `${type === 'OUT' ? 'Cannot issue' : 'Cannot adjust by'} ${nf(Math.abs(move))} — "${code}" has ${nf(bal)} in stock${bal < 0 ? ' (already short)' : ''}. That would leave ${nf(r3(bal + move))}. Take in stock first.`;
+  `${type === 'OUT' ? 'Cannot issue' : 'Cannot adjust by'} ${nf(Math.abs(move))} — "${code}" has ${nf(bal)} in stock${bal < 0 ? ' (already short)' : ''}. That would leave ${nf(r6(bal + move))}. Take in stock first.`;
 
 export async function accessoryMovement(email: string, x: MoveInput, d: AccDeps): Promise<{ ok: true; id: string; repeat: boolean; row?: any; held?: number }> {
   const bad = checkMoveInput(x);
@@ -93,18 +101,20 @@ export async function accessoryMovement(email: string, x: MoveInput, d: AccDeps)
   return d.tx(async sql => {
     const t = txKit(sql);
     const code = s(x.itemCode);
-    // one at a time per item, so the shelf we count is the shelf we write against
-    await t.lock('acc-item:' + accCode(code));
+    const id = s(x.id), change = x.op === 'delete' || x.op === 'edit';
+    /* One at a time per item, so the shelf we count is the shelf we write against: the row's own item, and the one an edit moves it to.
+     * Every lock is taken before the ledger is read, else the count could be from before the save we waited for. */
+    const seen: any = change ? await t.get('pt_accLedger/' + id) : null;
+    if (change && !seen) throw new Error('That movement is not there any more.');
+    await lockItems(t, (change ? [seen.itemCode] : []).concat(x.op === 'delete' ? [] : [code]));
     const items = listOf(await t.get('pt_masters/accessories'));
     const ledger = valuesOf(await t.get('pt_accLedger'));
 
-    if (x.op === 'delete' || x.op === 'edit') {
-      const id = s(x.id);
+    if (change) {
       const was: any = await t.get('pt_accLedger/' + id);
       if (!was) throw new Error('That movement is not there any more.');
       const oldCode = was.itemCode;
-      // the lock above is on the code the screen sent; take the row's own as well when they differ
-      if (accCode(oldCode) !== accCode(code)) await t.lock('acc-item:' + accCode(oldCode));
+      if (accCode(oldCode) !== accCode(seen.itemCode)) throw new Error('This movement was changed by someone else — nothing was saved. Refresh and try again.');   // its item is not the one we locked
       if (x.op === 'delete') {
         const before = accBalance(ledger, oldCode), after = accBalance(ledger, oldCode, id);
         if (after < 0 && after < before) throw new Error(`"${s(oldCode)}" would be left at ${nf(after)} without this movement (now ${nf(before)}). Correct the stock first.`);
@@ -120,7 +130,7 @@ export async function accessoryMovement(email: string, x: MoveInput, d: AccDeps)
       const touched = new Set([accCode(oldCode), accCode(code)]);
       for (const c of touched) {
         const before = accBalance(ledger, c);
-        const after = accBalance(ledger, c, id) + (accCode(code) === c ? move : 0);
+        const after = r6(accBalance(ledger, c, id) + (accCode(code) === c ? move : 0));
         if (after < 0 && after < before) {
           if (accCode(code) === c && move < 0) throw new Error(shortMsg(x.txnType!, code, move, accBalance(ledger, c, id)));
           throw new Error(`"${c}" would be left at ${nf(after)} (now ${nf(before)}). Correct the stock first.`);
@@ -131,33 +141,35 @@ export async function accessoryMovement(email: string, x: MoveInput, d: AccDeps)
     }
 
     // add / return: a new row with an id the request decides, so a repeat finds it
-    const id = 'acc_' + requestKey(email, 'accessory-movement', x.requestId);
-    const had: any = await t.get('pt_accLedger/' + id);
-    if (had) return { ok: true as const, id, repeat: true, row: had };
-    if (!items.some(i => i && accCode(i.code) === accCode(code))) throw new Error(`"${code}" is not on the accessories list.`);
+    const newId = 'acc_' + requestKey(email, 'accessory-movement', x.requestId);
+    const had: any = await t.get('pt_accLedger/' + newId);
+    if (had) return { ok: true as const, id: newId, repeat: true, row: had };
+    /* A thing still out with somebody can come back even when its code has left the list (the page: "Take back" looks at the ledger only). */
+    if (x.op === 'add' && !items.some(i => i && accCode(i.code) === accCode(code))) throw new Error(`"${code}" is not on the accessories list.`);
     const q = parseFloat(String(x.qty));
     let rec: any;
     if (x.op === 'return') {
-      let out = 0, back = 0, canon = code;
+      let out = 0, back = 0, canon = '';
       for (const r of ledger) {
         if (accCode(r.itemCode) !== accCode(code) || s(r.issuedTo).toLowerCase() !== s(x.issuedTo).toLowerCase()) continue;
-        if (r.txnType === 'OUT') out += num(r.qty); else if (r.txnType === 'RETURN') back += num(r.qty);
-        canon = r.itemCode;
+        if (r.txnType === 'OUT') out += num(r.qty); else if (r.txnType === 'RETURN') back += num(r.qty); else continue;
+        canon = canon || r.itemCode;                    // spelled as in the first row of the two, as "Who has what" shows it (accOutWith)
       }
-      const held = r3(out - back);
+      canon = canon || code;
+      const held = r6(out - back);
       if (held <= 0) throw new Error(`Nothing is out with ${s(x.issuedTo)} for that item.`);
-      if (q > held) throw new Error(`Only ${nf(held)} is out with ${s(x.issuedTo)} — more than that cannot come back.`);
-      rec = { _id: id, txnType: 'RETURN', itemCode: canon, qty: q, date: s(x.date), issuedTo: s(x.issuedTo), ref: '', remarks: s(x.remarks), createdBy: email, createdAt: nowIso };
+      if (r6(q) > held) throw new Error(`Only ${nf(held)} is out with ${s(x.issuedTo)} — more than that cannot come back.`);
+      rec = { _id: newId, txnType: 'RETURN', itemCode: canon, qty: q, date: s(x.date), issuedTo: s(x.issuedTo), ref: '', remarks: s(x.remarks), createdBy: email, createdAt: nowIso };
     } else {
       const move = accMove({ txnType: x.txnType, qty: q });
       if (move < 0) {
         const bal = accBalance(ledger, code);
-        if (bal + move < 0) throw new Error(shortMsg(x.txnType!, code, move, bal));
+        if (r6(bal + move) < 0) throw new Error(shortMsg(x.txnType!, code, move, bal));
       }
-      rec = { _id: id, txnType: x.txnType, itemCode: code, qty: q, date: s(x.date), ref: s(x.ref), remarks: s(x.remarks), issuedTo: s(x.issuedTo), createdBy: email, createdAt: nowIso };
+      rec = { _id: newId, txnType: x.txnType, itemCode: code, qty: q, date: s(x.date), ref: s(x.ref), remarks: s(x.remarks), issuedTo: s(x.issuedTo), createdBy: email, createdAt: nowIso };
     }
-    await t.save([{ k: 'put', p: 'pt_accLedger/' + id, v: rec, t: nowIso }], 'server · accessory movement');
-    return { ok: true as const, id, repeat: false, row: rec };
+    await t.save([{ k: 'put', p: 'pt_accLedger/' + newId, v: rec, t: nowIso }], 'server · accessory movement');
+    return { ok: true as const, id: newId, repeat: false, row: rec };
   }, email);
 }
 
@@ -256,6 +268,10 @@ export async function importAccessories(email: string, x: { requestId: string; r
     await t.lock('acc-items');
     const cur = await t.get('pt_masters/accessories');
     const items = listOf(cur).slice();
+    const moves = x.rows.filter(r => r.txnType), delta = new Map<string, number>();
+    for (const r of moves) delta.set(accCode(r.code), (delta.get(accCode(r.code)) || 0) + accMove({ txnType: r.txnType, qty: r.qty }));
+    // only an item the file takes from can end below nothing; its movements wait for us, and it is locked before the ledger is read
+    await lockItems(t, [...delta].filter(([, dl]) => dl < 0).map(([c]) => c));
     const ledger = valuesOf(await t.get('pt_accLedger'));
     // a repeat of this request: its first movement is already there
     const firstId = 'acc_csv_' + key + '_0';
@@ -267,31 +283,29 @@ export async function importAccessories(email: string, x: { requestId: string; r
     for (const r of x.rows) {
       const k = accCode(r.code), at = seen.get(k), was = at === undefined ? null : items[at];
       const cat = s(r.category) ? ACC_CATS.find(c => c.toLowerCase() === s(r.category).toLowerCase())! : '';
-      const rl = r.reorderLevel == null || r.reorderLevel === '' ? null : parseFloat(String(r.reorderLevel));
+      const blank = s(r.reorderLevel) === '', rl = blank ? null : parseFloat(String(r.reorderLevel));
       const rec: any = {
         code: was ? was.code : s(r.code),
         name: s(r.name) || (was && was.name) || '',
         category: cat || (was && was.category) || (/^\d+$/.test(s(r.code)) ? 'Zipper' : 'Other'),
         unit: s(r.unit) || (was && was.unit) || 'pcs',
-        reorderLevel: rl != null && isFinite(rl) ? rl : (was ? was.reorderLevel ?? null : null),
+        // a blank column keeps the level; words in it are "no level" (the page's mdbNum), not the old one
+        reorderLevel: blank ? (was ? was.reorderLevel ?? null : null) : rl != null && isFinite(rl) ? rl : null,
       };
       if (was && was.returnable !== undefined) rec.returnable = was.returnable;
       if (at === undefined) { seen.set(k, items.length); items.push(rec); added++; } else items[at] = rec;
     }
 
     // the shelf after the whole file must not be below nothing where it was not already
-    const moves = x.rows.filter(r => r.txnType);
-    const delta = new Map<string, number>();
-    for (const r of moves) delta.set(accCode(r.code), (delta.get(accCode(r.code)) || 0) + accMove({ txnType: r.txnType, qty: r.qty }));
     for (const [c, dl] of delta) {
-      const before = accBalance(ledger, c), after = r3(before + dl);
+      const before = accBalance(ledger, c), after = r6(before + dl);
       if (after < 0 && after < before) throw new Error(`"${c}" would be left at ${nf(after)} by this file (now ${nf(before)}). Put its opening or in-stock lines in the file, or take in stock first.`);
     }
 
     const changes: object[] = [];
-    moves.forEach((r, i) => {
+    moves.forEach((r, i) => {                           // the code as the file spells it, like the page: every count reads it without case or spaces
       const id = 'acc_csv_' + key + '_' + i;
-      changes.push({ k: 'put', p: 'pt_accLedger/' + id, t: nowIso, v: { _id: id, txnType: r.txnType, itemCode: items[seen.get(accCode(r.code))!].code, qty: parseFloat(String(r.qty)),
+      changes.push({ k: 'put', p: 'pt_accLedger/' + id, t: nowIso, v: { _id: id, txnType: r.txnType, itemCode: s(r.code), qty: parseFloat(String(r.qty)),
         date: s(r.date), issuedTo: s(r.issuedTo), ref: s(r.ref), remarks: s(r.remarks), createdBy: email, createdAt: nowIso } });
     });
     if ((await t.cas('pt_masters/accessories', cur ?? null, items)) === CHANGED) throw new Error('The accessories list was changed by someone else — nothing was saved. Refresh and try again.');

@@ -14,6 +14,7 @@
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, valuesOf } from './tx-kit.ts';
 import { fgStock } from './fg-store.ts';
+import { masterRow } from './goods-reads.ts';
 import type { FgEntryChecks } from '../fg-entry-page.ts';
 import { FGI_NO_ENTRY } from './fg-entry.ts';
 
@@ -56,7 +57,7 @@ export async function issueForWebOrder(email: string, x: CiInput, d: CiDeps): Pr
     await t.lock('fg-sku:' + sku);
     const had: any = await t.get('pt_fgiLedger/' + id);
     if (had && had.txnType) return { ok: true, id, repeat: true, row: had };
-    if (!valuesOf(await t.get('pt_masterDB', 'sku', sku)).some(r => uc(r.sku) === sku)) throw new Error(`${sku} is not in the master database.`);
+    if (!(await masterRow(t, sku))) throw new Error(`${sku} is not in the master database.`);
     if (d.lineOf && await d.lineOf(sql, orderNo, sku)) throw new Error(`${orderNo} has an open line for ${sku} on the order book: issue it from the Order Console or the SHP board, which complete the line too. Nothing was saved.`);
     const rows = valuesOf(await t.get('pt_fgiLedger', 'sku', sku)).filter(r => uc(r.sku) === sku);
     const have = fgStock(rows, sku).current;

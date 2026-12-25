@@ -6,13 +6,21 @@
  *   - somebody who has closed the page is skipped when their turn comes
  *   - between two reads the server attends to everything else first (saves, jobs, /health)
  *   - a read that never ends cannot close the line for ever: after `maxRunMs` the next one goes, and the log says so
- *   - when the memory is nearly full no read is started: each screen keeps its own copy of the lists afterwards, so even reads done
- *     one by one can fill it. The screens hear "busy", their copies are let go (lib/copies.ts), and the reads go on when there is room.
- *     The saves and the jobs are not touched. /health says how often it happened
+ *   - only one screen's copies are kept at a time: each screen keeps its own copy of the lists afterwards, so even reads done one by one
+ *     filled the memory. Before a DIFFERENT screen is worked out, the copies of the one before are let go (lib/copies.ts). The same
+ *     screen asked again still answers from its copy; going back to another one works it out again (a second or two). THE PRICE: with the
+ *     copy goes the last good answer, so a screen that was let go and then cannot read a list says "not ready" where it used to give the
+ *     older lines, and each change of screen asks the database what changed. Lists of different ages are not put together instead: that
+ *     would be an answer that was never true
+ *   - when the memory looks nearly full all the same, every copy is let go and the memory is cleaned up, and we look again: what was let go
+ *     counts as "in use" until Node cleans up by itself, and a read was refused for that alone (25 Dec: 220 MB "in use" was 91 a second
+ *     later). Still nearly full? Then no read is started and the screen hears "busy"; the reads go on when there is room. The saves and the
+ *     jobs are not touched. /health says how often it happened
  *
  * Only the reads that have already passed the sign-in check may stand in it. */
 
-import { getHeapStatistics } from 'node:v8';
+import { getHeapStatistics, setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 
 export class LaneBusy extends Error {
   constructor() { super('The server is busy with other screens. Try again in a minute.'); this.name = 'LaneBusy'; }
@@ -24,7 +32,8 @@ export interface LaneOptions {
   maxWaitMs: number;      // the page gives up after 30 s, waiting and work together: this leaves the work 20 s
   maxRunMs: number;       // over two refreshes of the registers (registers-cache REFRESH_MS; RFD cover does two), which end a stuck read first
   full: () => boolean;    // no room in memory for another read
-  letGo?: () => void;     // called then: free what the screens keep
+  letGo?: () => void;     // called then, and before a different screen: free what the screens keep
+  cleanUp: () => void;    // called after it, only when it looks full: what was let go is really gone then
   log?: (line: object) => void;
 }
 
@@ -38,7 +47,19 @@ export function nearlyFull(m: { rss: number; box: number; heap: number; heapMax:
 }
 const memNow = () => { const h = getHeapStatistics(); return { rss: process.memoryUsage.rss(), box: process.constrainedMemory() || 0, heap: h.used_heap_size, heapMax: h.heap_size_limit }; };
 
-export const LANE_DEFAULTS: LaneOptions = { maxWaiting: 10, maxPerPerson: 3, maxWaitMs: 10_000, maxRunMs: 270_000, full: () => nearlyFull(memNow()) };
+/** Node's own full clean-up, now (it stops the server for some 50 ms). Node hands it out only behind a flag, which is put back at once so the
+ *  page's code never sees it. Not to be had? Then nothing happens and the look at the memory stands as it was. */
+let gc: (() => void) | null | undefined;
+export function cleanUpNow(): void {
+  if (gc === undefined) {
+    gc = (globalThis as { gc?: () => void }).gc ?? null;
+    if (!gc) { try { setFlagsFromString('--expose-gc'); gc = runInNewContext('gc') as () => void; } catch { gc = null; } finally { setFlagsFromString('--no-expose-gc'); } }
+  }
+  gc?.();
+}
+const AGAIN_MS = 2_000;   // a clean-up that made no room is not done again for each read of the line
+
+export const LANE_DEFAULTS: LaneOptions = { maxWaiting: 10, maxPerPerson: 3, maxWaitMs: 10_000, maxRunMs: 270_000, full: () => nearlyFull(memNow()), cleanUp: cleanUpNow };
 
 interface Place { name: string; who: string; at: number; gone: () => boolean; start: () => void; refuse: () => void; timer?: NodeJS.Timeout }
 
@@ -97,6 +118,25 @@ export class ReadLane {
     return true;
   }
 
+  private last = '';          // the screen whose copies may be there now ('': none)
+  /** Free what the screens keep. It never throws: a read must not fail on it. */
+  private free(): void {
+    try { this.o.letGo?.(); this.last = ''; }
+    catch (e) { this.o.log?.({ warn: 'the copies of the screens were not let go', error: String((e as Error)?.message || e).slice(0, 200) }); }
+  }
+  private noHelpAt = -Infinity;   // when a clean-up last made no room
+  /** Is there no room, also after everything that can go has gone? */
+  private noRoomLeft(name: string): boolean {
+    if (!this.o.full()) return false;
+    this.free();
+    if (Date.now() - this.noHelpAt < AGAIN_MS) return true;
+    const was = memNow(), t = Date.now();
+    try { this.o.cleanUp(); } catch { /* then the second look says the same as the first */ }
+    if (this.o.full()) { this.noHelpAt = Date.now(); return true; }
+    this.o.log?.({ read: name, cleaned: true, ms: Date.now() - t, heapMb: mb(memNow().heap), wasMb: mb(was.heap) });
+    return false;
+  }
+
   /** The next read, after everything else that is ready to run (setImmediate). The finished read's answer is sent before that. */
   private next(): void {
     if (this.working || this.nextDue || !this.line.length) return;
@@ -107,15 +147,15 @@ export class ReadLane {
         const p = this.line.shift()!;
         clearTimeout(p.timer);
         if (this.left(p)) continue;
-        if (this.o.full()) {
+        if (this.last && this.last !== p.name) this.free();   // before the look at the memory: what it needs is then free
+        if (this.noRoomLeft(p.name)) {
           const m = memNow();
           this.o.log?.({ warn: 'the memory is nearly full; a screen read was not started', read: p.name, who: p.who, memMb: mb(m.rss), heapMb: mb(m.heap), heapMaxMb: mb(m.heapMax) });
           this.noRoom++; this.noRoomAt = new Date().toISOString();
           p.refuse();
-          try { this.o.letGo?.(); } catch (e) { this.o.log?.({ warn: 'the copies of the screens were not let go', error: String((e as Error)?.message || e).slice(0, 200) }); }
           continue;
         }
-        this.working = p;
+        this.working = p; this.last = p.name;
         p.start();
       }
     });

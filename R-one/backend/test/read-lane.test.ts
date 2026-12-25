@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { LaneBusy, ReadLane, LANE_DEFAULTS, nearlyFull } from '../src/lib/read-lane.ts';
+import { getHeapStatistics } from 'node:v8';
+import { runInNewContext } from 'node:vm';
+import { LaneBusy, ReadLane, LANE_DEFAULTS, cleanUpNow, nearlyFull } from '../src/lib/read-lane.ts';
 import { Copies } from '../src/lib/copies.ts';
 import { startServer } from '../src/lib/http-server.ts';
 import { RegistersCache, REFRESH_MS } from '../src/erp/registers-cache.ts';
@@ -91,13 +93,73 @@ test('no room in memory: the read is not started, it says so in the log, and the
 test('no room in memory: the screens let their copies go, and /health can say it', async () => {
   let made = 0, full = true; const copies = new Copies();
   const svc = copies.keep(() => { const id = ++made; return { id, async query() { return { ok: true, from: this.id }; } }; });
-  const lane = new ReadLane({ full: () => full, letGo: () => { copies.letGo(); full = false; } });
+  const lane = new ReadLane({ full: () => full, letGo: () => copies.letGo(), cleanUp: () => {} });
   assert.equal(made, 1);
   await assert.rejects(lane.run('1', 'a', () => svc.query()), LaneBusy);
+  full = false;
   assert.deepEqual(await lane.run('2', 'a', () => svc.query()), { ok: true, from: 2 });      // a new one, and it works
   assert.equal((lane.state() as any).noRoom, 1); assert.match((lane.state() as any).noRoomAt, /^20/);
-  const bad = new ReadLane({ full: () => true, letGo: () => { throw new Error('no'); } });
+  const bad = new ReadLane({ full: () => true, letGo: () => { throw new Error('no'); }, cleanUp: () => { throw new Error('no'); } });
   await assert.rejects(bad.run('1', 'a', async () => 1), LaneBusy); await assert.rejects(bad.run('2', 'a', async () => 1), LaneBusy);
+});
+
+/* ---- not busy for no reason: what was let go counts as "in use" until it is cleaned up ---- */
+test('nearly full only by what was let go: let go, clean up, look again, and the read is worked out', async () => {
+  const said: string[] = [], lines: any[] = []; let rubbish = true;
+  const lane = new ReadLane({ full: () => rubbish, letGo: () => said.push('let go'), cleanUp: () => { said.push('clean up'); rubbish = false; }, log: l => lines.push(l) });
+  assert.equal(await lane.run('flow', 'a', async () => { said.push('work'); return 'fine'; }), 'fine');
+  assert.deepEqual(said, ['let go', 'clean up', 'work']);
+  assert.equal((lane.state() as any).noRoom, 0); assert.ok(lines.some(l => l.cleaned && l.read === 'flow') && !lines.some(l => l.warn));
+  await lane.run('flow', 'a', async () => 1); assert.deepEqual(said, ['let go', 'clean up', 'work']);   // room enough: nothing is cleaned
+});
+
+test('really full: cleaned up once, not again for each read of the line; every one is "busy"', async () => {
+  let cleaned = 0; const lane = new ReadLane({ full: () => true, cleanUp: () => { cleaned++; } });
+  const out = await Promise.allSettled(['a', 'b', 'c', 'd'].map(who => lane.run('flow', who, async () => 1)));
+  assert.ok(out.every(r => r.status === 'rejected' && r.reason instanceof LaneBusy)); assert.equal(cleaned, 1); assert.equal((lane.state() as any).noRoom, 4);
+});
+
+test('the clean-up is a real one, and the page\'s code never sees the switch for it', () => {
+  const used = () => getHeapStatistics().used_heap_size;
+  let much: any = Array.from({ length: 400_000 }, (_, i) => ({ i, a: [i, i + 1, i + 2, i + 3] })); cleanUpNow(); const was = used();
+  assert.equal(much.length, 400_000); much = null; cleanUpNow();
+  assert.ok(was - used() > 20 * 1048576, `${was} -> ${used()}`);
+  assert.equal(runInNewContext('typeof gc'), 'undefined');
+});
+
+/* ---- only one screen's copies at a time ---- */
+test('a different screen: the copies of the one before are let go before it is worked out; the same screen keeps its own', async () => {
+  const said: string[] = [], lane = new ReadLane({ full: () => { said.push('look'); return false; }, letGo: () => said.push('let go') });
+  const ask = (n: string, who = 'a') => lane.run(n, who, async () => { said.push(n); });
+  await ask('flow'); await ask('flow', 'b');
+  assert.deepEqual(said, ['look', 'flow', 'look', 'flow']);                    // the first screen has nothing to let go, and the same one keeps its copy
+  said.length = 0; await ask('ppc'); await ask('ppc'); await ask('flow');
+  assert.deepEqual(said, ['let go', 'look', 'ppc', 'look', 'ppc', 'let go', 'look', 'flow']);   // before the look at the memory
+});
+
+test('one screen\'s copies, with the real copies: asked again it answers from the same one, after another screen from a new one', async () => {
+  const copies = new Copies(); let n = 0;
+  const kept = () => copies.keep(() => { const id = ++n; return { async query() { return id; } }; }), flow = kept(), ppc = kept();
+  const lane = new ReadLane({ full: () => false, letGo: () => copies.letGo() });
+  const one = await lane.run('flow', 'a', () => flow.query());
+  assert.equal(await lane.run('flow', 'b', () => flow.query()), one);
+  await lane.run('ppc', 'a', () => ppc.query());
+  assert.notEqual(await lane.run('flow', 'a', () => flow.query()), one);
+});
+
+test('a read that was not started leaves no copy: nothing is let go for it', async () => {
+  let gos = 0, left = false; const lane = new ReadLane({ full: () => false, letGo: () => { gos++; } }), g = gate(); let on = false;
+  const first = lane.run('flow', 'a', () => { on = true; return g.p; }); await until(() => on);
+  const gone = lane.run('ppc', 'b', async () => 1, () => left), again = lane.run('flow', 'c', async () => 'again');
+  left = true; g.open(); await first; await assert.rejects(gone, LaneBusy);
+  assert.equal(await again, 'again'); assert.equal(gos, 0);                    // flow after flow: the skipped one between them does not count
+});
+
+test('the copies could not be let go: the read is worked out all the same, the log says it, and it is tried again', async () => {
+  const lines: any[] = []; let gos = 0; const lane = new ReadLane({ full: () => false, letGo: () => { gos++; throw new Error('stuck'); }, log: l => lines.push(l) });
+  await lane.run('flow', 'a', async () => 1);
+  assert.equal(await lane.run('ppc', 'a', async () => 'fine'), 'fine'); assert.equal(await lane.run('flow', 'a', async () => 'fine'), 'fine');
+  assert.equal(gos, 2); assert.ok(lines.some(l => /were not let go/.test(l.warn || '') && l.error === 'stuck'));
 });
 
 test('a copy let go while a read works on it: that read ends with the one it began with', async () => {
@@ -233,6 +295,17 @@ test('out of time: the lists not asked keep their copy and their mark, and the n
   assert.ok(failed.includes('pt_c')); assert.equal(c.last.pt_c.error, 'not asked: the refresh took too long'); assert.equal(c.upto.pt_c, 5);
   slow = false; f.seen.length = 0;
   assert.deepEqual(await c.refresh(), []); assert.ok(f.seen.includes('pt_c:changes'));
+});
+
+test('readFrom is when the last WHOLE refresh began; a refresh that failed on a list does not move it', async () => {
+  let bad = false;
+  const f = fakeDb(async (l, t) => { if (bad && l === 'pt_b') throw new Error('no'); await wait(15); return /rt_changes/.test(t) ? { a: { upto: 9, ch: {} } } : whole({ r1: { id: l } }); });
+  const c = new RegistersCache(f.db, ['pt_a', 'pt_b']);
+  assert.equal(c.readFrom, 0);
+  const t0 = Date.now(); assert.deepEqual(await c.refresh(), []);
+  const first = c.readFrom; assert.ok(first >= t0 && first < Date.now() - 10, String(first - t0));
+  bad = true; assert.deepEqual(await c.refresh(), ['pt_b']); assert.equal(c.readFrom, first);
+  bad = false; assert.deepEqual(await c.refresh(), []); assert.ok(c.readFrom > first);
 });
 
 test('a first read cut short goes on where it stopped', async () => {

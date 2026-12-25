@@ -88,12 +88,22 @@ test('receive: the order check, and more than ordered needs a reason and is flag
   assert.deepEqual({ t: row.txnType, o: row.orderNo, oq: row.overQty, os: row.overStatus, f: row.receivedFrom }, { t: 'RECEIVE', o: 'ORD-1', oq: 3, os: 'open', f: 'Scanned in' });
 });
 
+test('receive for an external order: the row names it and who placed it; pieces are never counted against an ordered quantity', async () => {
+  const db = fakeTxDb(START()), seen: any[] = [];
+  const check = async (_rows: any[], v: any) => { seen.push(v); return v.over ? { orderNo: 'EXT-7', orderSource: 'external', extFrom: v.extFrom, extQty: 5, overQty: 3, overReason: v.over, overOrdered: 5 } : { err: 'more than ordered — say why.' }; };
+  await fgScan('m@x.com', recv({ orderNo: 'EXT-7', orderPick: 'external', extFrom: 'Asha', lines: [{ code: 'AA-1', qty: 8 }] }), deps(db, MAKER, { recvOrderCheck: check }));
+  const row = rec(db, ledgerIds(db)[0]);
+  assert.deepEqual([row.orderNo, row.orderSource, row.extOrderFrom, row.qty], ['EXT-7', 'external', 'Asha', 8]);
+  for (const k of ['extOrderQty', 'overQty', 'overReason', 'overOrdered', 'overStatus']) assert.equal(k in row, false, k);
+  assert.equal(seen.length, 1);
+});
+
 test('the FNSKU list: replaced whole, never empty, a big shrink needs shrinkOk', async () => {
   const db = fakeTxDb(START());
   await assert.rejects(fgScan('m@x.com', { op: 'fnsku', lines: [] }, deps(db)), /no codes/);
   await assert.rejects(fgScan('m@x.com', { op: 'fnsku', lines: [{ fnsku: '', sku: 'A' }] }, deps(db)), /No row carried both/);
   const r = await fgScan('m@x.com', { op: 'fnsku', lines: [{ fnsku: 'x1', sku: 'a' }, { fnsku: 'X1', sku: 'AA-1' }, { fnsku: 'X2', sku: 'BB-2' }], src: 'pasted' }, deps(db));
-  assert.equal(r.n, 2); assert.equal(db.store['pt_fnskuMap'].list, 'X1\tAA-1\nX2\tBB-2'); assert.equal(db.store['pt_fnskuMap'].by, 'm@x.com');
+  assert.equal(r.n, 3); assert.equal(db.store['pt_fnskuMap'].list, 'X1\tA\nX1\tAA-1\nX2\tBB-2');   // as sent, like the page assert.equal(db.store['pt_fnskuMap'].by, 'm@x.com');
   const big = fakeTxDb({ ...START(), 'pt_fnskuMap': { n: 1000, list: 'X1\tA' } });
   await assert.rejects(fgScan('m@x.com', { op: 'fnsku', lines: [{ fnsku: 'X1', sku: 'A' }] }, deps(big)), /shrinkOk/);
   await fgScan('m@x.com', { op: 'fnsku', lines: [{ fnsku: 'X1', sku: 'A' }], shrinkOk: true }, deps(big));

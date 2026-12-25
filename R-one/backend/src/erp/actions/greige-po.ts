@@ -152,9 +152,12 @@ export async function greigePo(email: string, x: PoInput, d: GdDeps): Promise<an
         for (const l of got.lines) { const k = s(l.greige).toLowerCase(); rec[k] = l.received; }
         for (const [k, r] of Object.entries(rec)) if (r > 0.05 && (sum[k] || 0) < r - 0.05) throw new Error(`${nf(r)} m of ${x.lines.find(l => s(l.greige).toLowerCase() === k)?.greige || k} has already come in, so the line cannot be less than that.`);
       }
+      // kept as they were typed, as the page keeps them: a figure from a box is text ("1200"), one the PO already had stays what it was; every sum
+      // reads both the same way. A description cleared on purpose stays empty.
+      const typedAs = (v: unknown) => (typeof v === 'string' ? v.trim() : num(v));
       const lines = x.lines.map(l => {
-        const o: Row = { rfd: s(l.rfd), greige: s(l.greige), desc: s(l.desc) || 'RFD ready: ' + s(l.rfd), due: l.due, metres: num(l.metres), rate: num(l.rate) };
-        if (num(l.disc) > 0) o.disc = num(l.disc);
+        const o: Row = { rfd: s(l.rfd), greige: s(l.greige), desc: l.desc == null ? 'RFD ready: ' + s(l.rfd) : s(l.desc), due: l.due, metres: typedAs(l.metres), rate: typedAs(l.rate) };
+        if (num(l.disc) > 0) o.disc = typedAs(l.disc);
         return o;
       });
       let po: Row;
@@ -187,7 +190,10 @@ export async function greigePo(email: string, x: PoInput, d: GdDeps): Promise<an
       const lines = [...x.lines].sort((a, b) => a.li - b.li).map(l => ({ li: l.li, supplement: l.supplement === true,
         pieces: l.pieces.filter(pc => num(pc.m) > 0).map(pc => ({ than: s(pc.than) || '—', m: r1(num(pc.m)), chk: null })) })).filter(l => l.pieces.length);
       if (!lines.length) throw new Error('Add at least one bale with its metres.');
-      let lot = nextLotNo(fab);
+      // one lot number for every line still due, in the PO's order, whether or not it came on this challan: that is how the challan window gives
+      // them out (page: rdInitLines), and the store writes that number on the bales
+      let lotNo = nextLotNo(fab);
+      const lotOf = pg.lines.map(pl => (pl.pending > 0.05 ? lotName(lotNo++) : ''));
       const planned = lines.map(l => {
         const pl = pg.lines[l.li];
         if (!pl) { errs.push('A line of the challan is not on the PO.'); return null; }
@@ -197,7 +203,7 @@ export async function greigePo(email: string, x: PoInput, d: GdDeps): Promise<an
         if (over && !sup) errs.push(`${pl.rfd || pl.greige}: ${nf(r1(got))} m is over the 10% allowance (${nf(room)} m can still come on this PO). Take bales off, or add a supplement PO.`);
         const dup = new Set<string>();
         for (const pc of l.pieces) if (pc.than !== '—') { if (dup.has(pc.than)) errs.push(`${pl.rfd || pl.greige}: bale ${pc.than} is typed twice.`); dup.add(pc.than); }
-        return { l, pl, got, sup, lot: lotName(lot++) };
+        return { l, pl, got, sup, lot: lotOf[l.li] };
       });
       if (errs.length) throw new Error([...new Set(errs)].join(' '));
       const plan = planned.filter(Boolean) as { l: typeof lines[0]; pl: (typeof pg.lines)[0]; got: number; sup: number; lot: string }[];

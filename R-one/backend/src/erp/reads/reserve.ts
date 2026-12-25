@@ -9,7 +9,6 @@
  * Fresh enough: worked out again when older than maxAgeMs (default 30 s); two requests at once share one refresh; a failed
  * refresh keeps answering the last good rows and says why (stale). */
 
-import { statSync } from 'node:fs';
 import { loadPage, type PageApp } from '../page-code.ts';
 import { SOURCES, CONSOLE_SOURCES, mergeBase } from '../order-alerts.ts';
 import type { RegistersCache } from '../registers-cache.ts';
@@ -70,7 +69,6 @@ export interface ReserveDeps {
 
 export class ReserveService {
   private d: ReserveDeps;
-  private app: { app: PageApp; key: string; sha: string } | null = null;
   private rows: any[] | null = null;
   private at = 0;
   private release = '';
@@ -78,11 +76,11 @@ export class ReserveService {
   lastError = '';
   constructor(d: ReserveDeps) { this.d = d; }
 
-  private pageNow() {
+  /** A new page for each refresh, and none kept afterwards (24 Dec): the answers need only the rows, and the page with its own copies of the
+   *  lists filled ~100 MB between two questions. */
+  private pageNow(): { app: PageApp; sha: string } {
     const src = this.d.page();
-    const key = src.path + '|' + statSync(src.path).mtimeMs;
-    if (!this.app || this.app.key !== key) this.app = { app: loadPage(src.path, { storage: this.d.storage || {} }), key, sha: src.sha || '' };
-    return this.app;
+    return { app: loadPage(src.path, { storage: this.d.storage || {} }), sha: src.sha || '' };
   }
 
   private async refresh(): Promise<void> {

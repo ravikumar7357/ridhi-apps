@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { gsPath, haveGs, rng, plainJson, type Rng } from './support-shopify.ts';
 import {
-  ORD, ORD_COLS, addDaysStr, compareOrders, dedupeWindow, invPick, invTsv, isDay, num, ordBody, ordMergeMonths, ordParse, ptDay, ptOffset, ptToday,
+  ORD, ORD_COLS, addDaysStr, compareOrders, dedupeWindow, droppedLines, invPick, invTsv, isDay, num, ordBody, ordMergeMonths, ordParse, ptDay, ptOffset, ptToday,
   reportShape, toOrderRows, tooManyBad, noSkips, type GsOrderRow,
 } from '../src/jobs/inv-orders-rules.ts';
 import type { OrderRow } from '../src/lib/inventory-store.ts';
@@ -105,8 +105,9 @@ test('Los Angeles day, add days, offsets: hand-checked, including the clock-chan
   assert.equal(addDaysStr('2024-02-28', 1), '2024-02-29');
   assert.equal(ptOffset('2026-12-12'), '-08:00');
   assert.equal(ptOffset('2026-07-01'), '-07:00');
-  assert.equal(ptOffset('2026-03-08'), '-07:00');                                    // the day the clock goes forward: the new offset (a quirk kept)
+  assert.equal(ptOffset('2026-03-08'), '-07:00');                                    // the clock-change days: the new offset at the end of the day …
   assert.equal(ptOffset('2026-11-01'), '-08:00');
+  assert.deepEqual(['2026-03-08', '2026-11-01', '2026-07-01', '2026-12-12'].map(d => ptOffset(d, 'start')), ['-08:00', '-07:00', '-07:00', '-08:00']);   // … the old one at its midnight
   assert.throws(() => ptToday(NaN), /no time/);
   assert.throws(() => addDaysStr('2026-02-30', 1), /date/);
   assert.throws(() => addDaysStr('2026-12-12', 1.5), /whole number/);
@@ -124,7 +125,26 @@ test('the report window: hand-checked values, the 3-minute end, the empty window
   assert.throws(() => ordBody('2026-12-01', '2026-12-12', NaN, 'M'), /no time/);
 });
 
-test('days and report windows are the same as InvSync.gs over many instants (incl. clock changes)', { skip: !GS && 'Pricing-API is not here' }, () => {
+test('a window that starts on a clock-change day starts at the real Los Angeles midnight, so the write loses no hour of it', () => {
+  const autumn = ordBody('2026-11-01', '2026-11-20', NOW, 'M1')!, spring = ordBody('2026-03-08', '2026-03-27', NOW, 'M1')!;
+  assert.equal(autumn.dataStartTime, '2026-11-01T07:00:00.000Z');
+  assert.equal(spring.dataStartTime, '2026-03-08T08:00:00.000Z');
+  assert.equal(ptDay(new Date('2026-11-01T07:16:36Z')), '2026-11-01');               // an order Apps Script lost: dated in the window, so it must be in the report
+  assert.ok(autumn.dataStartTime <= '2026-11-01T07:16:36.000Z');
+  assert.equal(ordBody('2026-10-20', '2026-11-01', NOW, 'M1')!.dataEndTime, '2026-11-02T07:59:59.000Z');      // a window that ENDS on such a day was right
+});
+
+const CLOCK_DAYS = ['2025-03-09', '2025-11-02', '2026-03-08', '2026-11-01'];
+/** The same window as the .gs, but for the start on a clock-change day, where the .gs is an hour off (spring: early, autumn: late). */
+function sameBody(mine: ReturnType<typeof ordBody>, gs: ReturnType<typeof ordBody>, start: string, what: string) {
+  if (mine && gs && CLOCK_DAYS.includes(start)) {
+    assert.equal(Date.parse(mine.dataStartTime) - Date.parse(gs.dataStartTime), start.slice(5, 7) === '03' ? 3_600_000 : -3_600_000, what);
+    gs = { ...gs, dataStartTime: mine.dataStartTime };
+  }
+  assert.deepEqual(mine, gs, what);
+}
+
+test('days and report windows are the same as InvSync.gs over many instants (but for the start on a clock-change day)', { skip: !GS && 'Pricing-API is not here' }, () => {
   const clock = { ms: NOW }, w = loadInv(clock), r = rng(21);
   for (let i = 0; i < 300; i++) {
     clock.ms = Date.UTC(2025, 0, 1) + r.int(700 * DAY) + r.int(DAY);
@@ -134,11 +154,11 @@ test('days and report windows are the same as InvSync.gs over many instants (inc
     assert.equal(addDaysStr(day, n), w.run('invAddDaysStr_(D, N)'), 'addDays');
     const s = addDaysStr(day, -r.int(60)), e = addDaysStr(s, r.int(45) - 3);
     w.ctx.S = s; w.ctx.E = e;
-    assert.deepEqual(ordBody(s, e, clock.ms, 'ATVPDKIKX0DER'), plainJson(w.run('invOrdBody_(S, E)')), `body ${s} ${e} at ${clock.ms}`);
+    sameBody(ordBody(s, e, clock.ms, 'ATVPDKIKX0DER'), plainJson(w.run('invOrdBody_(S, E)')), s, `body ${s} ${e} at ${clock.ms}`);
   }
   for (const d of ['2025-03-09', '2025-11-02', '2026-03-08', '2026-11-01', '2026-03-07', '2026-11-02']) {      // both clock changes of both years
     clock.ms = Date.UTC(2027, 0, 1); w.ctx.S = d; w.ctx.E = addDaysStr(d, 2);
-    assert.deepEqual(ordBody(d, addDaysStr(d, 2), clock.ms, 'ATVPDKIKX0DER'), plainJson(w.run('invOrdBody_(S, E)')), 'clock change ' + d);
+    sameBody(ordBody(d, addDaysStr(d, 2), clock.ms, 'ATVPDKIKX0DER'), plainJson(w.run('invOrdBody_(S, E)')), d, 'clock change ' + d);
   }
 });
 
@@ -217,6 +237,27 @@ test('dedupeWindow: last one of an Order ID + SKU wins, no-ID lines stay, sorted
   const cross = dedupeWindow([R('9', 'x1', '2026-11-30', 'S', 1), R('9', 'x2', '2026-12-01', 'S', 2)], '2026-11-20', '2026-12-05');
   assert.deepEqual(cross.map(r => r[1]), ['x2']);
   assert.deepEqual(dedupeWindow([], '2026-12-01', '2026-12-05'), []);
+});
+
+test('droppedLines: the units that "one line per Order ID + SKU" throws away are counted; what is kept does not change', () => {
+  const at = '2026-12-10T08:00:00Z';
+  const rows = ordParse([HEAD,
+    line('split', at, 'S', 1, '19.54'), line('split', at, 'S', 1, '19.54'),                       // one item over two equal lines (or a plain repeat)
+    line('uneven', at, 'S', 3, '30'), line('uneven', at, 'S', 1, '10'),
+    line('gone', at, 'S', 2, '20', 'Cancelled'), line('gone', at, 'S', 1, '10'),                  // cancelled: no sale is lost
+    line('zero', at, 'S', 0, '0'), line('zero', at, 'S', 1, '10'),
+    line('mcf', at, 'S', 4, '0', 'Shipped', 'Non-Amazon'), line('mcf', at, 'S', 1, '0', 'Shipped', 'Non-Amazon'),
+    line('one', at, 'S', 9, '90'), line('one', at, 'T', 9, '90'), line('', at, 'S', 9, '90'), line('', at, 'S', 9, '90'),      // nothing dropped here
+  ].join('\n'));
+  const kept = dedupeWindow(rows, '2026-12-01', '2026-12-31');
+  assert.equal(kept.length, 9);
+  assert.deepEqual(droppedLines(rows, kept), { lines: 5, withUnits: 2, units: 4, alike: 1, mcf: 1,
+    samples: [{ order_id: 'split', sku: 'S', dropped: 1, kept: 1 }, { order_id: 'uneven', sku: 'S', dropped: 3, kept: 1 }] });
+  const cross = [['9', 'x1', '2026-11-30', 'S', '', 1, 1, 'Shipped', '', 0], ['9', 'x2', '2026-12-01', 'S', '', 2, 1, 'Shipped', '', 0]] as GsOrderRow[];
+  assert.equal(droppedLines(cross, dedupeWindow(cross, '2026-11-20', '2026-12-05')).units, 1);      // also the line that goes across a month's end
+  const many = Array.from({ length: 9 }, () => [...cross[0]] as GsOrderRow), m = droppedLines(many, dedupeWindow(many, '2026-11-20', '2026-12-05'));
+  assert.deepEqual([m.lines, m.units, m.samples.length], [8, 8, 5]);
+  assert.deepEqual(droppedLines([], []), { lines: 0, withUnits: 0, units: 0, alike: 0, mcf: 0, samples: [] });
 });
 
 /* ---------- into the table's shape, and the refusals' rules ---------- */

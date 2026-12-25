@@ -25,6 +25,12 @@ const NEEDS: Record<string, { rights: string[]; sections: string[] }> = {
   'approve-vendor-order.ts': { rights: ['vreqApprove'], sections: [] },
   'place-vendor-order.ts': { rights: ['vreqApprove'], sections: [] },
   'accept-printer-delivery.ts': { rights: ['vlogAccept'], sections: [] },
+  'vendor-order-edit.ts': { rights: ['vlogAccept'], sections: [] },
+  'vendor-order-request.ts': { rights: ['vreqApprove'], sections: ['vreq'] },
+  'fg-shoot.ts': { rights: ['fgiEdit', 'fgiEntry'], sections: ['fgshootdemand'] },
+  // these four name no right of their own: they ask through qc-pass.ts (mayQc) or a kit
+  'qc-receive.ts': { rights: [], sections: [] }, 'qc-correct.ts': { rights: [], sections: [] },
+  'qc-checked-by.ts': { rights: [], sections: [] }, 'qc-dept-back.ts': { rights: [], sections: [] },
   'qc-pass.ts': { rights: ['prodEdit'], sections: ['qc'] },
   'job-work-correction.ts': { rights: ['prodEdit'], sections: ['pbase'] },
   'ppc-plan.ts': { rights: ['mdbEdit'], sections: ['flppc'] },

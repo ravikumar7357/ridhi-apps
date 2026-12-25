@@ -79,6 +79,21 @@ test('a lot that came without bales is sent by metres, never more than is in sto
   await assert.rejects(greigeStore('g@x.com', issue({ lots: [{ lot: 'LOT-001', qty: 1200 }] }), deps(db)), /Only 1,000 m is left/);
   const r = await greigeStore('g@x.com', issue({ lots: [{ lot: 'LOT-001', qty: 400.04 }] }), deps(db));
   assert.equal(r.metres, 400); assert.equal(db.store['pt_gdTest/fab/' + r.rows[0]].bales, undefined);
+  assert.equal(db.store['pt_gdTest/fab/' + r.rows[0]].qty, 400.04);   // kept as typed, as the page keeps it
+});
+
+test('opening cloth (already at the processor when counting began): takes no greige out, and comes back with no PO', async () => {
+  const open = { id: 'o1', lot: 'RTR-1', fabricType: 'Greige Sheeting 67', txnType: 'ISSUE_TO_RFD', openingOut: true, qty: 500, party: 'Bright RFD', date: '2026-12-01' };
+  const db = fakeTxDb({ ...START(), 'pt_gdTest/fab/o1': open });
+  const g = fabLots([open])[0];
+  assert.equal(g.greigeLeft, 0); assert.equal(g.withProcessor, 500); assert.equal(g.fabricType, 'Greige Sheeting 67');
+  assert.match(checkStoreInput(issue({ poNo: '' })), /Which PO/);
+  assert.match(checkStoreInput(back({ poNo: undefined })), /Which PO/);
+  const r = await greigeStore('g@x.com', back({ poNo: '', lots: [{ lot: 'RTR-1', thans: [{ than: 'A', m: 200 }] }] }), deps(db));
+  const row = db.store['pt_gdTest/fab/' + r.rows[0]];
+  assert.equal(row.fabricType, 'Sheeting 62'); assert.equal(row.orderNo, ''); assert.equal(row.qty, 200); assert.equal(row.final, false);
+  // a lot that has a PO is not opening cloth
+  await assert.rejects(greigeStore('g@x.com', back({ poNo: '' }), deps(await sent700())), /not a lot of the opening cloth/);
 });
 
 test('a repeat of an issue writes nothing twice', async () => {

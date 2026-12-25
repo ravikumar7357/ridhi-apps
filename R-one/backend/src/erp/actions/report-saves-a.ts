@@ -14,7 +14,8 @@
  *                                        trimmed lower case with . $ # [ ] / -> _)
  *   pt_kaTargets                         ONE record { perPerson, by: { <name key>: rupees }, at, setBy } — the page reads it as one record and saves
  *                                        it whole (every box of the dialog is sent every time), so it stays one record here
- * Ops (every one is ONE transaction under one lock, safe to repeat: a value that is already stored writes nothing):
+ * Ops (every one is ONE transaction under one lock, safe to repeat: a value that is already stored writes nothing;
+ * ka-targets writes the same record again):
  *   heads        one headcount box of the Reports week view. week + name + value. A week or "_settings"; a whole number, below 0 = 0, fractions
  *                rounded. _days: at most 7, 0 / empty = the default 6. _settings perDay / target: 0 / empty = the default (50 / 20000), as the page
  *                stores the default back. An empty box on a contractor = 0 (the page stores 0; readers treat 0 as "not entered").
@@ -59,7 +60,6 @@ const REG_HEADS = 'pt_contractorHeads', REG_TEAM = 'pt_teamSize', REG_KA = 'pt_k
 
 const s = (v: unknown) => String(v == null ? '' : v).trim();
 const nf = (n: number) => Number(n).toLocaleString('en-US');
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** a real calendar day, not just the shape of one */
 const realDay = (t: string) => { if (!DATE.test(t)) return false; const [y, m, d] = t.split('-').map(Number); const x = new Date(Date.UTC(y, m - 1, d)); return x.getUTCFullYear() === y && x.getUTCMonth() === m - 1 && x.getUTCDate() === d; };
@@ -170,9 +170,8 @@ export async function reportSavesA(email: string, x: RsaInput, d: RsaDeps): Prom
     for (const [k, v] of Object.entries(x.by || {})) { if (s(v) === '') continue; clean[s(k).toLowerCase()] = Math.round(rupees(v)!); }
     const rec = { perPerson: per ? Math.round(rupees(per)!) : 0, by: clean, at: nowIso, setBy: email };
     await t.lock('report-saves-a:ka-targets');
-    const cur = await t.get(REG_KA);
-    const strip = (r: any) => (r && typeof r === 'object' ? { perPerson: Number(r.perPerson) || 0, by: Object.entries(r.by && typeof r.by === 'object' ? r.by : {}).sort(([a], [b]) => (a < b ? -1 : 1)) } : null);
-    const unchanged = !!cur && same(strip(cur), strip(rec));
-    return done(unchanged ? [] : [put(REG_KA, rec)], 'karigar targets', `Targets saved: ${nf(rec.perPerson)} a person, ${nf(Object.keys(clean).length)} own target(s)`, { record: rec });
+    /* always written, as the page does: the record is a whole list to the database, read from a copy that can be some seconds old, and "it already says
+     * that" from an old copy would lose the save */
+    return done([put(REG_KA, rec)], 'karigar targets', `Targets saved: ${nf(rec.perPerson)} a person, ${nf(Object.keys(clean).length)} own target(s)`, { record: rec });
   }, email);
 }

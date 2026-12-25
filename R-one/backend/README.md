@@ -43,6 +43,8 @@ in-memory queue, and Firebase sign-in checked against Google's public keys (no F
    Only `SUPABASE_SERVICE_KEY` is needed to start; add `API_KEY` to call routes.
 2. Start: `npm run local` (same as `node --env-file=.env src/standalone.ts`). On a server: `npm start`, with the
    settings given as environment variables and `HOST=0.0.0.0`.
+   With the live database key in `.env` and `TIMERS` not set to `off`, this starts every timer, and three inventory
+   jobs write by default. To compare screens from this PC use `node tools/pc-check.mjs` (PC-CHECK.md) instead.
 3. Check: `http://127.0.0.1:8080/health` (no key), then `http://127.0.0.1:8080/?weekly=keys&key=<API_KEY>`.
    In Supabase: `select * from backend.last_runs;` shows a `heartbeat` row once a run is logged.
 

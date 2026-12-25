@@ -11,7 +11,7 @@
  *    orders, PPC plans, master rows and cutting consumption rules - page code that is not ported. They are taken as an INPUT, `flowMoves`,
  *    in the page's move shape (the provider the wiring passes, e.g. from the production-flow read). Without it the answer is REFUSED
  *    ("the shelf would not be the screen's") unless the caller asks for { typedOnly: true }, which answers typed + waste only and says so
- *    (`flowIncluded: false`).
+ *    (`flowIncluded: false`) - also when a flow provider is wired (25 Dec): the page's own check asks for exactly that part.
  *  - the "No open order" quick filter and its KPI need the order book and are not served (the pick is refused, the KPI is absent).
  * The other fabric views of the same tab (ledger balances, greige to RFD, lots, flow) are switched off on the live page (ST_MANUAL_ONLY forces
  * the store view) and are not served here.
@@ -171,7 +171,7 @@ export class StoreShelfService {
       if ('error' in chk) return { ok: false as const, error: chk.error };
       const { q } = chk;
       let flow: Move[] | null = null;
-      if (this.d.flowMoves) {
+      if (this.d.flowMoves && !q.typedOnly) {   // asked for the typed part, it is the typed part, whether the flow's moves can be had or not
         try { flow = checkFlowMoves(await withTimeout(this.d.flowMoves(), REFRESH_TIMEOUT_MS)); }
         catch (e: any) { return { ok: false as const, error: 'The production flow\'s store moves could not be had just now (' + String(e?.message || e).slice(0, 160) + '), so the shelf would not match the screen.' }; }
       } else if (!q.typedOnly) {

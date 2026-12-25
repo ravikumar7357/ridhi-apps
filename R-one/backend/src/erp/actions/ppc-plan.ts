@@ -14,17 +14,27 @@
  *   3. the plan record is built in EXACTLY the shape the page writes (fabric.metres, how, fromPrinted, changes, lotAt ...)
  *   4. re-plan side (old reservation / fabric-ready cleared when the plan changed under them) is worked out from FRESH data
  *   5. accessory reservations go in only where none exists now (compare-and-set on null — no more 'acc' rev counter)
- *   6. print orders: new ones take their number from the counter (core.next_no PRN / TPRN), existing ones are read fresh
+ *   6. print orders: new ones take the number the page worked out (reservedNo), or without one the counter's (core.next_no PRN /
+ *      TPRN); existing ones are read fresh
  *   7. master BOM blank fields, if the person has the Master Database right, in the same transaction
  * Every write is compare-and-set; any 'changed' or any refusal undoes everything. A repeat of the same request writes
- * nothing twice: door.ts remembers the requestId, and a line whose saved plan already equals this one is skipped.
+ * nothing twice: door.ts remembers the requestId, and a line whose saved plan already equals this one, and is not the one the
+ * page showed, is skipped.
+ *
+ * 24 Dec, beside the page (it is right, the factory runs it): saving a plan again unchanged saves it again with a new time; the
+ * page's own "ruffle not printed" mark is taken; master data is matched as the page does (0.005 m, a master row with no cloth
+ * per piece, an outsourced line); a plan from before routes counts as Cutting when it was not printed; a reservation that is let
+ * go and made anew is one write.
  *
  * Still on the page (it needs the whole order book, the vendor list, printed-stock coverage and the shelf): the
  * suggestion, which lines print (prints.body / prints.ruffle, from flowPrintWhat + cover), needDir, whether the fabric
  * or ruffle is on a challan (locked / ruffleLocked), the shelf check for reservations, the print-order items, and the
- * Vendor Order writes (flowVoPrepare — not handled here: the page must send voNeeded=false, else it is refused). */
+ * lines of the Vendor Orders (they need the master data, the catalogue and the printer's hold). Since 25 Dec the Vendor Orders are
+ * placed and changed here too, from those lines, on fresh data (plan-papers.ts); a real print order sent without them is refused. */
 
-import { txKit, requestKey, stableId, valuesOf, CHANGED } from './tx-kit.ts';
+import { txKit, requestKey, CHANGED } from './tx-kit.ts';
+import { savePapers, checkPapers } from './plan-papers.ts';
+import type { PrintOrderNew, PrintOrderEdit } from './plan-papers.ts';
 
 export interface PpcCover { fab?: number; unit?: 'm' | 'pcs'; extra?: Record<string, number> }
 export interface PpcLineIn {
@@ -43,8 +53,8 @@ export interface PpcLineIn {
   reserve?: Record<string, number>;            // accessory reservation the page found room for on the shelf
   bigOk?: boolean;                             // the person said Yes to "that is a lot of fabric"
 }
-export interface PpcPrintOrderNew { orderNo: string; printer: { code: string; name: string }; items: Record<string, any> }
-export interface PpcPrintOrderEdit { no: string; put?: Record<string, any>; remove?: string[] }
+export type PpcPrintOrderNew = PrintOrderNew;
+export type PpcPrintOrderEdit = PrintOrderEdit;
 export interface PpcMasterIn { path: string; fields: Record<string, unknown> }
 export interface PpcPlanInput {
   requestId: string;
@@ -57,13 +67,14 @@ export interface PpcPlanInput {
 }
 
 const KEY_OK = /^[^/\s.#$[\]][^/.#$[\]]{0,199}$/;
-const PRN_OK = /^T?PRN-\d{6}-\d{3,}$/;
 const MASTER_OK = /^pt_(masterDB|customSkus)\/[^/.#$[\]]{1,200}$/;
 const FIELD_OK = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ROUTES = new Set(['inhouse', 'emb', 'stitch', 'jobwork', 'outsource']);
 const r2 = (n: number) => Math.round((+n || 0) * 100) / 100;
 const UC = (s: unknown) => String(s ?? '').trim().toUpperCase();
+/** The way a plan goes (the page's flowRouteOf): one from before routes was only printed or not. */
+const routeOf = (r: any): string => r?.route || (r?.print?.need === false ? 'stitch' : 'inhouse');
 const copy = <T>(v: T): T => (v == null ? v : JSON.parse(JSON.stringify(v)));
 export const NO_PPC_RIGHT = 'Saving a PPC plan needs the Flow / PPC page. Ask an admin to give your account access to it.';
 
@@ -76,7 +87,7 @@ export function ppcKey(orderNo: string, sku: string): string {
 export function checkPpcInput(x: any): string {
   if (!x || typeof x !== 'object') return 'Nothing was sent.';
   if (typeof x.requestId !== 'string' || x.requestId.length < 8 || x.requestId.length > 100) return 'The request has no id (requestId). Refresh the page and try again.';
-  if (x.voNeeded) return 'This plan also places or changes a Vendor Order — save it from the page for now.';
+  if (x.voNeeded) return 'This page does not send its Vendor Order lines yet — refresh the page, then save again.';   // a page from before 25 Dec
   if (!Array.isArray(x.lines) || x.lines.length > 200) return 'The lines sent are wrong.';
   if (!x.lines.length) return 'Tick at least one line to raise — or press Save as draft.';
   const seen = new Set<string>();
@@ -87,14 +98,11 @@ export function checkPpcInput(x: any): string {
     if (seen.has(l.key)) return `${l.sku} is on the list twice.`;
     seen.add(l.key);
     if (!(Number(l.qty) > 0)) return `${l.sku}: the quantity is wrong.`;
+    if (String(l.plan.note ?? '').length > 5000) return `${l.sku}: the note is too long.`;
     if (l.expectAt !== null && typeof l.expectAt !== 'string') return 'The page did not say which plan it showed — refresh the page.';
     if (l.reserve !== undefined && (!l.reserve || typeof l.reserve !== 'object' || Object.entries(l.reserve).some(([k, v]) => !KEY_OK.test(k) || !(Number(v) > 0)))) return `${l.sku}: the accessory reservation is wrong.`;
   }
-  for (const o of x.printNew || []) {
-    if (!o || !String(o.orderNo || '').trim() || !o.printer || !String(o.printer.code || '').trim()) return 'A new print order has no order or printer.';
-    if (!o.items || typeof o.items !== 'object' || !Object.keys(o.items).length) return 'A new print order has no lines.';
-  }
-  for (const e of x.printEdit || []) if (!e || !PRN_OK.test(String(e.no || ''))) return 'A print order number looks wrong.';
+  const papers = checkPapers(x); if (papers) return papers;
   for (const m of x.master || []) {
     if (!m || !MASTER_OK.test(String(m.path || '')) || !m.fields || typeof m.fields !== 'object') return 'The master data change is wrong.';
     if (Object.keys(m.fields).some(f => !FIELD_OK.test(f))) return 'The master data change has a wrong field name.';
@@ -127,19 +135,20 @@ export function planPpcLine(l: PpcLineIn, old: any, by: string, nowIso: string):
   p.acc = Array.isArray(p.acc) ? p.acc : [];
   p.extra = Array.isArray(p.extra) ? p.extra : [];
   p.outVendor = String(p.outVendor || '').trim();
-  p.note = String(p.note || '').trim().slice(0, 1000);
+  p.note = String(p.note || '').trim();
   if (p.route !== 'emb') p.emb = null;
   const printed = !!p.print.need;
   p.printer = printed && p.printer && String(p.printer.code || '').trim()
-    ? { code: String(p.printer.code), name: String(p.printer.name || p.printer.code), why: String(old?.printer?.why || p.printer.why || '') } : null;
-  p.ruffleNoPrint = printed && p.rufflePrinter?.code === 'NOPRINT';
+    ? { code: String(p.printer.code), name: String(p.printer.name || p.printer.code), why: String(p.printer.why || '') } : null;
+  // the page turns the choice "no printing" into the mark and empties the ruffle printer before it saves
+  p.ruffleNoPrint = printed && (p.rufflePrinter?.code === 'NOPRINT' || (p.ruffleNoPrint === true && !p.rufflePrinter?.code));
   p.rufflePrinter = printed && !p.ruffleNoPrint && p.rufflePrinter && String(p.rufflePrinter.code || '').trim() && p.rufflePrinter.code !== p.printer?.code
     ? { code: String(p.rufflePrinter.code), name: String(p.rufflePrinter.name || p.rufflePrinter.code) } : null;
 
   // the page's number checks (lineHoldOn)
   const noCloth = p.route === 'outsource' || p.route === 'jobwork' || ((p.route === 'emb' || p.route === 'stitch') && !!p.fabric.noRfd);
   const e1 = numErr(p.fabric.perPc ?? 0, `${sku} · Metres / piece`, noCloth);
-  if (e1 && p.route !== 'outsource') return { error: e1 };
+  if (e1) return { error: e1 };
   for (const a of p.acc) { const e = numErr(a?.qty ?? 0, `${sku} · accessory quantity`, true); if (e) return { error: e }; }
 
   // the page's checks, same order, same words
@@ -168,7 +177,9 @@ export function planPpcLine(l: PpcLineIn, old: any, by: string, nowIso: string):
   p.fabric.metres = metres;
   delete p.fabric.was;
   if (l.masterFabric && l.masterFabric.name) {
-    const differs = UC(p.fabric.name) !== UC(l.masterFabric.name) || +p.fabric.perPc !== +l.masterFabric.perPc;
+    // flowMasterDiff: an outsourced line is not compared, and a master row with no cloth per piece says nothing about it
+    const mc = +l.masterFabric.perPc || 0;
+    const differs = p.route !== 'outsource' && (UC(p.fabric.name) !== UC(l.masterFabric.name) || (mc > 0 && Math.abs(p.fabric.perPc - mc) > 0.005));
     p.fabric.how = differs ? 'typed by PPC' : 'master data';
   }
   p.fabric.fromPrinted = r2(cover.fab || 0);
@@ -189,7 +200,7 @@ export function planPpcLine(l: PpcLineIn, old: any, by: string, nowIso: string):
     const pair = (f: string, a: unknown, b: unknown) => { if (String(a || '') !== String(b || '')) ch[f] = [a || '', b || '']; };
     const pn = (x: any) => (x && typeof x === 'object' ? (x.name || x.code || '') : String(x || '')).trim();
     pair('ready', old.dates?.ready, p.dates?.ready);
-    pair('route', old.route || 'inhouse', p.route || 'inhouse');
+    pair('route', routeOf(old), routeOf(p));
     pair('printer', pn(old.printer), pn(p.printer));
     pair('fabric', old.fabric?.name, p.fabric?.name);
     const was: any[] = Array.isArray(old.changes) ? old.changes : [];
@@ -210,7 +221,7 @@ const sameBody = (a: any, b: any) => {
 };
 // flowReplanSide (flow-edit.js:22): codes with qty > 0, sorted; outsource is not special there
 const accSig = (r: any) => JSON.stringify((Array.isArray(r?.acc) ? r.acc : []).filter((a: any) => a && a.code && +a.qty > 0).map((a: any) => [UC(a.code), +a.qty]).sort());
-const fabSig = (r: any) => JSON.stringify([UC(r?.fabric?.name), r2(r?.fabric?.metres || 0), r?.route || '']);
+const fabSig = (r: any) => JSON.stringify([UC(r?.fabric?.name), r2(r?.fabric?.metres || 0), routeOf(r)]);
 
 export interface PpcDeps {
   /** one transaction as the signed-in person (PgDb.tx with asEmail) */
@@ -222,11 +233,8 @@ export interface PpcDeps {
   now: () => number;
 }
 
-const indiaMonth = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 7).replace('-', '');
-const indiaToday = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10);
-
 export async function savePpcPlan(email: string, x: PpcPlanInput, d: PpcDeps)
-  : Promise<{ ok: true; saved: string[]; same: string[]; printOrders: string[]; reserved: string[]; master: 'saved' | 'none' | 'no right' }> {
+  : Promise<{ ok: true; saved: string[]; same: string[]; printOrders: string[]; vendorOrders: string[]; reserved: string[]; master: 'saved' | 'none' | 'no right' }> {
   const bad = checkPpcInput(x);
   if (bad) throw new Error(bad);
   const pr = await d.perms(email);
@@ -248,63 +256,30 @@ export async function savePpcPlan(email: string, x: PpcPlanInput, d: PpcDeps)
       const path = 'pt_ppc/' + l.key, old = await get(path);
       const out = planPpcLine(l, old, email, nowIso);
       if ('error' in out) throw new Error(out.error);
-      if (old && old.by === email && sameBody(old, out.rec)) { same.push(l.key); skip.add(l.key); continue; }   // a repeat
+      // a repeat: my own plan, the same, and not the one the page showed. Shown and saved again unchanged, it is a new save, as on the page
+      if (old && old.by === email && (old.at ?? null) !== l.expectAt && sameBody(old, out.rec)) { same.push(l.key); skip.add(l.key); continue; }
       if ((old?.at ?? null) !== l.expectAt) throw new Error(`The plan for ${UC(l.sku)} was changed by someone else — nothing was saved. Press Refresh and try again.`);
       await cas(path, old, out.rec, `The plan for ${UC(l.sku)}`);
       saved.push(l.key);
 
       // re-plan side, from fresh data
       const resPath = 'pt_accReserve/' + l.key;
-      let res = await get(resPath);
-      if (old && res && accSig(old) !== accSig(out.rec)) { await cas(resPath, res, null, `The accessory reservation for ${UC(l.sku)}`); res = null; }
+      const res = await get(resPath), letGo = !!(old && res && accSig(old) !== accSig(out.rec));
+      const hold = l.reserve && out.rec.route !== 'outsource' && (!res || letGo);
+      if (hold || letGo) {                                     // one write: the old one let go and the new one made
+        const items = Object.fromEntries(Object.entries(l.reserve || {}).map(([k, v]) => [k, +v]));
+        await cas(resPath, res, hold ? { orderNo: l.orderNo, sku: UC(l.sku), items, at: nowIso, by: email, auto: true } : null, `The accessory reservation for ${UC(l.sku)}`);
+        if (hold) reserved.push(l.key);
+      }
       if (old) {
         const frPath = `pt_flowDemand/${l.key}/fabricReady`, fr = await get(frPath);
         if (fr && !fr.challan && fabSig(old) !== fabSig(out.rec)) await cas(frPath, fr, null, `Fabric-ready for ${UC(l.sku)}`);
       }
-      if (l.reserve && out.rec.route !== 'outsource' && !res) {
-        const items = Object.fromEntries(Object.entries(l.reserve).map(([k, v]) => [k, +v]));
-        await cas(resPath, null, { orderNo: l.orderNo, sku: UC(l.sku), items, at: nowIso, by: email, auto: true }, `The accessory reservation for ${UC(l.sku)}`);
-        reserved.push(l.key);
-      }
     }
 
-    const printOrders: string[] = [];
-    const live = (items: Record<string, any>) => Object.fromEntries(Object.entries(items).filter(([k]) => !skip.has(k.split('~')[0])));
-    for (const e of x.printEdit || []) {
-      const path = 'pt_flowPrintOrders/' + e.no, o = await get(path);
-      if (!o || typeof o !== 'object') throw new Error(`Print order ${e.no} was not found — press Refresh.`);
-      const put = live(e.put || {}), rm = (e.remove || []).filter(k => !skip.has(k.split('~')[0]));
-      if (!Object.keys(put).length && !rm.length) continue;
-      const items = { ...(o.items || {}), ...put };
-      for (const k of rm) delete items[k];
-      if (o.cancelled && Object.keys(put).length) throw new Error(`Print order ${e.no} is cancelled — lines cannot be added to it. Press Refresh.`);
-      const next: any = { ...o, items };
-      if (!Object.keys(items).length && !o.cancelled) next.cancelled = { at: nowIso, by: email, why: 'no line left' };
-      if (JSON.stringify(next) === JSON.stringify(o)) continue;                 // already so (a repeat): nothing to write
-      await cas(path, o, next, `Print order ${e.no}`);
-      printOrders.push(e.no);
-    }
-    const period = indiaMonth(now), pre = x.test ? 'TPRN' : 'PRN';
-    for (const [i, o] of (x.printNew || []).entries()) {
-      const items = live(o.items);
-      if (!Object.keys(items).length) continue;
-      // durable repeat-safety (3 Dec review): each new print order carries a key from the request; a repeat — even after a
-      // restart, even when its items are not lines of this plan — finds it and writes nothing again
-      const poKey = stableId(rqKey + '|po|' + i);
-      const had = valuesOf(await t.get('pt_flowPrintOrders', 'requestKey', poKey))[0];
-      if (had) { printOrders.push(String(had.no)); continue; }
-      let no = '';
-      for (let tries = 0; tries < 5 && !no; tries++) {
-        const n = await t.nextNo(pre, period);
-        if (!(n >= 1)) throw new Error('Could not get a print order number. Try again.');
-        const cand = `${pre}-${period}-${String(n).padStart(3, '0')}`;
-        const rec = { no: cand, date: indiaToday(now), orderNo: o.orderNo, printer: { code: o.printer.code, name: o.printer.name || o.printer.code }, items, at: nowIso, by: email, test: !!x.test, requestKey: poKey };
-        // create-only: a number that already exists (made the old way) is skipped, never written over
-        if (await t.cas('pt_flowPrintOrders/' + cand, null, rec) !== CHANGED) no = cand;
-      }
-      if (!no) throw new Error('Could not get a free print order number. Try again.');
-      printOrders.push(no);
-    }
+    // the print orders, and for a real order the Vendor Orders the printer sees (plan-papers.ts). Durable repeat-safety (3 Dec review): each
+    // new print order carries a key from the request, so a repeat finds it; the lines this request saved before are left out altogether
+    const { printOrders, vendorOrders } = await savePapers(t, x, { email, now, rqKey, test: x.test, keep: k => !skip.has(k.split('~')[0]) });
 
     let master: 'saved' | 'none' | 'no right' = 'none';
     if (x.master && x.master.length) {
@@ -313,7 +288,8 @@ export async function savePpcPlan(email: string, x: PpcPlanInput, d: PpcDeps)
         let wrote = false;
         for (const [f, v] of Object.entries(m.fields)) {
           const fp = `${m.path}/${f}`, cur = await get(fp);
-          if ((cur != null && String(cur).trim() !== '') || v == null || v === '') continue;   // only blank fields
+          const blank = f === 'consumption' ? !(+cur > 0) : cur == null || String(cur).trim() === '';   // a cloth per piece of 0 is blank, as on the page
+          if (!blank || v == null || v === '') continue;                                                // only blank fields
           await cas(fp, cur, v, 'The master data');
           wrote = true;
         }
@@ -325,6 +301,6 @@ export async function savePpcPlan(email: string, x: PpcPlanInput, d: PpcDeps)
         }
       }
     }
-    return { ok: true as const, saved, same, printOrders, reserved, master };
+    return { ok: true as const, saved, same, printOrders, vendorOrders, reserved, master };
   }, email);
 }

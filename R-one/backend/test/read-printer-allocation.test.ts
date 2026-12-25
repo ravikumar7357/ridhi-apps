@@ -110,6 +110,22 @@ test('printer filter and limit', () => {
   assert.equal(none.ok, false); assert.match(none.error, /No printer/);
 });
 
+test('paged: the same printers as { total, offset, rows }, only when asked for', () => {
+  const plain = ask({ groups: GROUPS });
+  for (const k of ['total', 'offset', 'rows']) assert.equal(k in plain, false, k);
+  const all = ask({ groups: GROUPS, paged: true, offset: 0, limit: 600 });
+  assert.equal(all.total, 3); assert.equal(all.offset, 0); assert.equal(all.truncated, false);
+  assert.deepEqual(all.rows, plain.printers); assert.deepEqual(all.plan, plain.plan); assert.deepEqual(all.totals, plain.totals);
+  const p = ask({ paged: true, offset: 1, limit: 1 });
+  assert.deepEqual(p.rows.map((r: any) => r.name), ['Beta']); assert.equal(p.total, 3); assert.equal(p.truncated, true); assert.equal(p.totals.printers, 3);
+  const past = ask({ paged: true, offset: 9 });               // a page past the end is empty, not an error
+  assert.equal(past.ok, true); assert.deepEqual(past.rows, []); assert.equal(past.total, 3);
+  assert.equal(ask({ paged: true, printer: 'beta', offset: 1 }).ok, true);
+  for (const bad of [{ paged: 'yes' }, { paged: true, offset: -1 }, { paged: true, offset: 1.5 }, { paged: true, limit: 601 }, { paged: false, limit: 600 }, { limit: 600 }])
+    assert.ok((checkQuery(bad) as any).error, JSON.stringify(bad));
+  assert.deepEqual(Object.keys((checkQuery({ offset: 4 }) as any).q), ['month', 'printer', 'groups', 'limit']);   // without the flag the question is as before
+});
+
 test('checkQuery: good input and refusals in plain words', () => {
   assert.ok(!('error' in checkQuery(undefined)));
   assert.ok(!('error' in checkQuery({})));

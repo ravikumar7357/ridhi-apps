@@ -21,11 +21,12 @@ import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, valuesOf } from './tx-kit.ts';
 import { fgStock } from './fg-store.ts';
 import type { FbaChecks } from '../fba-list-page.ts';
-import { FBL_PATH, FBL_DONE_PATH, FBA_NO_RIGHT } from './fba-lists.ts';
+import { FBL_PATH, FBL_DONE_PATH, FBA_NO_RIGHT, SHOP_RELEASES, saveReleases } from './fba-lists.ts';
 import type { Perms } from './fba-lists.ts';
+import { lockSkus } from './fg-change.ts';
 
-const SHOP_RELEASES = 'pt_fgiSettings/_shopHold/releases';
 const BACK_DAYS = 60;
+const HOLD_MS = 2 * 60 * 1000;   // the page's FBA_HOLD_MS
 export interface DispatchDeps extends Partial<FbaChecks> {
   tx: <T>(work: (sql: Sql) => Promise<T>, asEmail: string) => Promise<T>;
   perms: (email: string) => Promise<Perms | null>;
@@ -116,6 +117,11 @@ export async function fbaDispatch(email: string, x: DispatchInput, d: DispatchDe
       return '';
     };
 
+    /* The page HOLDS a dispatch while it ships or returns it (fbaHoldBy / fbaHoldAt, 2 minutes): such a row is left alone, like the page
+     * leaves it. Accept and undo do not look at a hold, as on the page. A hold nobody finished goes with the write. */
+    const heldBy = (r: any) => { const at = Date.parse(s(r.fbaHoldAt)); return at && nowMs - at <= HOLD_MS ? `being changed by ${(s(r.fbaHoldBy) || 'somebody').split('@')[0]} just now` : ''; };
+    const letGo = (r: any) => { const o = stripId(r); delete o.fbaHoldAt; delete o.fbaHoldBy; return o; };
+
     // ---------- ACCEPT ----------
     if (x.op === 'accept') {
       const done: any[] = [], skipped: { id: string; why: string }[] = [], changes: object[] = [];
@@ -143,6 +149,8 @@ export async function fbaDispatch(email: string, x: DispatchInput, d: DispatchDe
       for (const it of x.items) {
         const id = it.id, row = await fresh(id);
         if (!row) { skipped.push({ id, why: 'deleted from the store' }); continue; }
+        const held = heldBy(row);
+        if (held) { skipped.push({ id, why: held }); continue; }
         const st = dispatchState(row);
         if (st.st !== 'waiting' && st.st !== 'accepted') { skipped.push({ id, why: 'already ' + PILL[st.st] }); continue; }
         let shipQty = st.open;
@@ -164,7 +172,7 @@ export async function fbaDispatch(email: string, x: DispatchInput, d: DispatchDe
           changes.push(put('pt_fgiLedger/' + rid, rec)); backs.push(rec);
           set.fbaReturned = st.returned + back;
         }
-        changes.push(put('pt_fgiLedger/' + id, { ...stripId(row), ...set }));
+        changes.push(put('pt_fgiLedger/' + id, { ...letGo(row), ...set }));
         done.push({ ...row, ...set, _id: id });
       }
       if (!done.length) throw new Error('Nothing was shipped' + skipText(skipped) + '.');
@@ -182,6 +190,8 @@ export async function fbaDispatch(email: string, x: DispatchInput, d: DispatchDe
         const row = await fresh(id);
         n++;
         if (!row) { skipped.push({ id, why: 'deleted from the store' }); continue; }
+        const held = heldBy(row);
+        if (held) { skipped.push({ id, why: held }); continue; }
         const st = dispatchState(row);
         const listGone = st.st === 'shipped' && !!row.fbaListId && !(await t.get(`${FBL_PATH}/${row.fbaListId}`)) && !(await t.get(`${FBL_DONE_PATH}/${row.fbaListId}`));
         if (!(st.st === 'waiting' || st.st === 'accepted' || listGone)) { skipped.push({ id, why: 'already ' + PILL[st.st] }); continue; }
@@ -192,7 +202,7 @@ export async function fbaDispatch(email: string, x: DispatchInput, d: DispatchDe
         const rec = { _id: rid, txnType: 'FBA_RETURN', sku: uc(row.sku), qty: q, date: dmy(today), linkedFbaId: id, receivedFrom: 'FBA team', reason: s(x.reason),
           remarks: s(x.remarks), createdAt: nowIso, createdBy: email };
         changes.push(put('pt_fgiLedger/' + rid, rec));
-        changes.push(put('pt_fgiLedger/' + id, { ...stripId(row), fbaReturned: st.returned + q, fbaReturnedAt: nowIso, fbaReturnedBy: email }));
+        changes.push(put('pt_fgiLedger/' + id, { ...letGo(row), fbaReturned: st.returned + q, fbaReturnedAt: nowIso, fbaReturnedBy: email }));
         done.push([row, rec, st.returned + q]);
       }
       if (!done.length) throw new Error('Nothing was returned' + skipText(skipped) + '.');
@@ -203,7 +213,10 @@ export async function fbaDispatch(email: string, x: DispatchInput, d: DispatchDe
     }
 
     // ---------- UNDO ----------
-    const id = x.id, row = await fresh(id);
+    /* The store's lock for this SKU (always after 'fba-lists'), then the row again: the pieces taken back out below must still be in the store. */
+    const id = x.id, first = await fresh(id);
+    if (first) await lockSkus(t, [first.sku]);
+    const row = first && await fresh(id);
     if (!row) throw new Error('That dispatch was deleted from the store.');
     const st = dispatchState(row);
     if (st.st === 'shipped' && row.fbaListId) throw new Error(`This shipment was made by FBA list ${row.fbaListId} — undo the whole list (FBA lists → Undo shipment).`);
@@ -216,17 +229,18 @@ export async function fbaDispatch(email: string, x: DispatchInput, d: DispatchDe
       const changes: object[] = [];
       let what = 'no longer shipped — back to accepted';
       const next: any = { ...stripId(row) };
-      for (const f of ['fbaShippedAt', 'fbaShippedBy', 'fbaShipment', 'fbaShipDate', 'fbaShipVia']) delete next[f];
+      // fbaShipVia ('excel') and a fbaReturned of 0 stay on the row, as the page leaves them
+      for (const f of ['fbaShippedAt', 'fbaShippedBy', 'fbaShipment', 'fbaShipDate']) delete next[f];
       if (back) {
         const left = fgStock(all, sku).current - back;
         if (left < 0) throw new Error(`${sku}: the ${nf(back)} piece(s) that came back when this shipment went have left the store since (it would read ${nf(left)}). Take out the movement that sent them away first.`);
         if (!d.backCheck) throw new Error('The release rules for pieces going back to FBA are not on this server yet, so this shipment cannot be undone here — nothing was saved.');
+        const seen = await t.get(SHOP_RELEASES);
         const c = await d.backCheck(sql, all, backs.map(r => ({ sku, qty: num(r.qty) })), { email, nowIso });
         if (c.err) throw new Error(c.err);
-        if (c.plan) changes.push(put(SHOP_RELEASES, c.plan.next));
+        if (c.plan) await saveReleases(t, seen, c.plan.next);
         backs.forEach(r => changes.push(put('pt_fgiLedger/' + (r._id || r.id), null)));
         next.fbaReturned = Math.max(0, num(row.fbaReturned) - back);
-        if (!next.fbaReturned) delete next.fbaReturned;
         what += `, and the ${nf(back)} piece(s) it left behind are with the FBA team again`;
       }
       changes.push(put('pt_fgiLedger/' + id, next));

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { placeVendorOrder, checkPlaceInput, capProblems, planOrder, NO_PLACE_RIGHT } from '../src/erp/actions/place-vendor-order.ts';
+import { placeVendorOrder, checkPlaceInput, capProblems, demandOrders, planOrder, NO_PLACE_RIGHT } from '../src/erp/actions/place-vendor-order.ts';
 
 const NOW = Date.parse('2026-12-03T06:00:00Z');
 const clone = (v: any) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
@@ -81,6 +81,27 @@ test('inactive vendor, the printer cap and the same colour are refused, and noth
   const ok = await placeVendorOrder('boss@x.com', { ...base, kind: 'running', confirmDuplicate: true, lines: [run('blue', 3)] } as any, deps(db2));
   assert.equal(ok.repeat, false);
   assert.equal(db.at('pt_vendorOrders/V1'), undefined);
+});
+
+test('the printer cap as the page has it: neither Shopify shop is capped, and an old line with no kind of its own counts as cut pieces', async () => {
+  for (const channel of ['Shopify', 'CPC Shopify']) assert.equal((await placeVendorOrder('boss@x.com', { ...base, channel, lines: [cut('CUS-1', 8)] } as any, deps(fakeDb(START)))).ok, true);
+  await assert.rejects(placeVendorOrder('boss@x.com', { ...base, channel: 'B2B', lines: [cut('CUS-1', 8)] } as any, deps(fakeDb(START))), /Over the cap/);
+  const old = (line: object, o: object = {}) => capProblems([cut('CUS-1', 8)], [START.pt_salesOrders.so1], [{ code: 'V2', name: 'Other', o: { status: 'Placed', lines: [{ sku: 'CUS-1', qty: 4, ...line }], ...o } }]).length;
+  assert.deepEqual([old({}), old({ kind: 'cut' }), old({ kind: 'custom' }), old({ kind: 'running' }), old({ cancelled: true })], [1, 1, 0, 0, 0]);
+});
+
+test('an order the Production flow runs is not demand under the cap, as on the page', async () => {
+  const so = (o: object = {}) => ({ status: 'approved', lines: [{ sku: 'cus-1', qty: 10 }], ...o }), asked: string[] = [];
+  const kept = async (orders: any, book: any = {}) => (await demandOrders(orders, ['CUS-1'], async no => { asked.push(no); return book; })).length;
+  assert.deepEqual([await kept({ 'TEST-1': so() }), await kept({ A1: so({ orderDate: '2026-10-10' }) }), await kept({ A1: so({ orderDate: '10/10/2026' }) }), await kept({ A1: so({ status: 'pending' }) }), await kept({ A1: so({ lines: [{ sku: 'OTHER', qty: 1 }] }) })], [0, 0, 0, 0, 0]);
+  assert.deepEqual(asked, []);                                                                              // the order book is read only when it can matter
+  const old = { a1: so({ orderDate: '2026-10-09' }) }, row = (o: object) => ({ r1: { orderNo: 'A1', sku: 'CUS-1', ...o } });
+  assert.deepEqual([await kept(old), await kept(old, row({ openedAt: '2026-10-14T18:00:00.000Z' })), await kept(old, row({ openedAt: '2026-10-14T19:00:00.000Z' })), await kept(old, row({ uploadedAt: '15/10/2026, 09:00' })), await kept(old, { r1: { orderNo: 'A2', sku: 'CUS-1', openedAt: '2026-12-01' } })], [1, 1, 0, 0, 1]);
+  assert.equal(await kept(old, { ...row({ openedAt: '2026-10-01' }), r2: { orderNo: 'A1', sku: 'CUS-1', openedAt: '2026-11-01' } }), 1);   // the line's first day counts, not a later row of it
+  assert.equal(await kept({ A1: so() }, row({ openedAt: '2026-10-11', orderDate: '2026-10-11' })), 0);       // no date of its own: the order book's
+  assert.equal(asked.at(-1), 'A1');
+  const flow = fakeDb({ ...START, pt_salesOrders: { so1: { ...START.pt_salesOrders.so1, orderDate: '2026-12-01' } } });
+  await assert.rejects(placeVendorOrder('boss@x.com', { ...base, lines: [cut('CUS-1', 1)] } as any, deps(flow)), /Over the cap: CUS-1: approved demand 0/); assert.equal(flow.commits(), 0);
 });
 
 test('a changed record half-way (compare-and-set) undoes everything — the custom SKU is not left behind', async () => {

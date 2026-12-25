@@ -109,7 +109,12 @@ export function histMonths(months: readonly string[], now: number): string[] {
   return months.filter(ym => ym >= fromYM).sort();
 }
 
-export function buildHist(monthRows: ReadonlyArray<{ ym: string; rows: Cell[][] }>, ordersAt: number, now: number): Hist {
+/** DRY COMPARE ONLY: the moment the live snapshot's own year history was built, and its last order. Apps Script keeps that history for up to 20
+ *  hours, so its "a year ago" windows end hours before ours: 0 to 195 SKUs differed in lyw30 / lyw90 for that reason alone (24-25 Dec). */
+export interface HistAsOf { at: number; until: number }
+
+/** `until`: orders bought after it are left out (HistAsOf); without it every stored order counts. */
+export function buildHist(monthRows: ReadonlyArray<{ ym: string; rows: Cell[][] }>, ordersAt: number, now: number, until = Infinity): Hist {
   const yearAgo = now - 365 * DAY, win90From = yearAgo - 90 * DAY, win30From = yearAgo - 30 * DAY;
   const curYM = ymIn(REPL.tz, now);
   const lymFrom = (Number(curYM.slice(0, 4)) - 1) + curYM.slice(4);          // same month last year .. last month
@@ -124,7 +129,7 @@ export function buildHist(monthRows: ReadonlyArray<{ ym: string; rows: Cell[][] 
       if (String(r[7] || '').toLowerCase() === 'cancelled') continue;
       const units = Number(r[5]) || 0; if (!units) continue;
       const dMs = Date.parse(r[1] as string) || Date.parse(String(r[2] || '') + 'T12:00:00Z') || 0;
-      if (!dMs) continue;
+      if (!dMs || dMs > until) continue;
       const ymS = String(r[2] || '').slice(0, 7) || ymIn(REPL.tz, dMs);
       if (ymS >= lymFrom && ymS < curYM) { const L = lym[sku] = lym[sku] || [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; L[Number(ymS.slice(5, 7)) - 1] += units; }
       if (dMs >= win90From && dMs < yearAgo) { lw90[sku] = (lw90[sku] || 0) + units; if (dMs >= win30From) lw30[sku] = (lw30[sku] || 0) + units; }
@@ -295,10 +300,10 @@ export function buildRows(b: string, inv: InvTable, ships: Cell[][], cat: Cell[]
   return { rows: out, recCols, catalogSkus, histDiag, invAt: inv.at || 0, stoppedN: out.filter(o => o.stopped).length };
 }
 
-/** Read the stored orders (only the months that matter) and build one brand's rows. */
-export async function buildBrandSnapshot(b: Brand, i: BrandInputs, now: number): Promise<BrandRows> {
+/** Read the stored orders (only the months that matter) and build one brand's rows. `asOf`: a dry compare builds the year history as of then. */
+export async function buildBrandSnapshot(b: Brand, i: BrandInputs, now: number, asOf?: HistAsOf): Promise<BrandRows> {
   checkInputs(b, i);
-  const want = histMonths(i.orders.months, now), monthRows: { ym: string; rows: Cell[][] }[] = [];
+  const histNow = asOf?.at ?? now, want = histMonths(i.orders.months, histNow), monthRows: { ym: string; rows: Cell[][] }[] = [];
   let seen = 0;
   for (const ym of want) {
     const rows = await i.orders.read(ym);
@@ -307,7 +312,7 @@ export async function buildBrandSnapshot(b: Brand, i: BrandInputs, now: number):
     if (seen > REPL.maxOrderRows) throw new Error(`${b}: more than ${REPL.maxOrderRows} stored orders to read — refused.`);
     monthRows.push({ ym, rows });
   }
-  const d = buildRows(b, i.inv!, i.ships, i.cat, buildHist(monthRows, i.orders.at, now), now);
+  const d = buildRows(b, i.inv!, i.ships, i.cat, buildHist(monthRows, i.orders.at, histNow, asOf?.until), now);
   if (d.rows.length > REPL.maxRows) throw new Error(`${b}: ${d.rows.length} rows is over the limit of ${REPL.maxRows}.`);
   return d;
 }
@@ -366,9 +371,25 @@ export function implausible(newN: number, currentN: number | null, force = false
 
 /* ---------- dry mode: compare with what ERP data holds ---------- */
 export interface RowDiff { sku: string; fields: string[] }
-export interface SnapshotDiff { newRows: number; storedRows: number; same: number; changed: number; onlyNewCount: number; onlyStoredCount: number; onlyNew: string[]; onlyStored: string[]; byField: Record<string, number>; decisions: Record<string, number>; samples: RowDiff[] }
-/** The fields people act on: the report always says on how many rows each differs, 0 included, even when they are not among the 15 most frequent. */
+/** One differing row of a field: its value on both sides (long ones cut). */
+export interface Example { sku: string; new: string; stored: string }
+/** Rows on which a WORKED-OUT figure differs, by which INPUTS of the row differ too ("sales", "stock+sales", …). Those rows were given different
+ *  orders, stock or catalogue text. `noInput` = none of them differs: look there first for a fault in the rules. It can also be a shipment date,
+ *  the day, or year orders older than 90 days (a row shows its year total only when it is long out of stock). */
+export interface ResultsDiff { rows: number; by: Record<string, number>; noInput: number; noInputSamples: { sku: string; fields: Record<string, [string, string]> }[] }
+export interface SnapshotDiff { newRows: number; storedRows: number; same: number; changed: number; onlyNewCount: number; onlyStoredCount: number; onlyNew: string[]; onlyStored: string[]; byField: Record<string, number>; decisions: Record<string, number>; samples: RowDiff[]; examples: Record<string, Example[]>; results: ResultsDiff }
+/** The fields people act on: the report always says on how many rows each differs, 0 included. */
 export const DECISION_FIELDS = ['stopped', 'airExcluded', 'airReq', 'seaReq', 'decision'] as const;
+const INPUT_FIELDS: Record<string, readonly string[]> = {
+  sales: ['last7', 'last14', 'last30', 'last90', 'l90amt'],
+  stock: ['totalStock', 'warehouse', 'fulfillable', 'unsellable', 'resOrders', 'inbReceiving', 'awdAvail', 'awdTransit', 'rec'],
+  history: ['lym', 'yrUnits', 'yrMonths', 'oosDays'],       // not lyw30 / lyw90: no figure is worked out from them, so they must not explain one away
+};
+const RESULT_FIELDS = new Set(['category', 'monthlyAmt', 'avgSale', 'avgHist', 'oosLong', 'oosYear', 'inStockDays', 'airDos', 'airQty', 'seaDos', 'seaQty', 'coverDos',
+  'stopped', 'airExcluded', 'airReq', 'seaReq', 'awdReq', 'awdTransfer', 'decision', 'inflow']);
+/** Catalogue text differs on most rows until the hand-typed values are imported: one example is enough. */
+const TEXT_FIELDS = new Set(['image', 'asin', 'parent', 'color', 'size', 'subcat', 'status', 'stopReason']);
+const cut = (v: unknown): string => { const s = v === undefined ? '(none)' : typeof v === 'string' ? v : JSON.stringify(v); return s.length > 100 ? s.slice(0, 100) + '…' : s; };
 /** The database (jsonb) gives an object's keys back in its own order, so `rec` and `inflow` read as different on EVERY row until 23 Dec. The
  *  order of keys means nothing here; the order inside a list does. */
 const sorted = (v: any): any => (Array.isArray(v) ? v.map(sorted)
@@ -382,7 +403,8 @@ export function diffRows(next: readonly Row[], stored: readonly Row[], sampleMax
   const sMap = new Map<string, Row>(), sk = new Map<string, number>();
   for (const r of stored) sMap.set(key(r, sk), r);
   const nk = new Map<string, number>(), used = new Set<string>();
-  const byField: Record<string, number> = {}, samples: RowDiff[] = [], onlyNew: string[] = [];
+  const byField: Record<string, number> = {}, samples: RowDiff[] = [], onlyNew: string[] = [], examples: Record<string, Example[]> = {};
+  const results: ResultsDiff = { rows: 0, by: {}, noInput: 0, noInputSamples: [] };
   let sameN = 0, changed = 0;
   for (const r0 of next) {
     const r = plain(r0) as Row, k = key(r, nk), o = sMap.get(k);
@@ -391,13 +413,26 @@ export function diffRows(next: readonly Row[], stored: readonly Row[], sampleMax
     const fields = [...new Set([...Object.keys(r), ...Object.keys(o)])].filter(f => !same(r[f], o[f]));
     if (!fields.length) { sameN++; continue; }
     changed++;
-    fields.forEach(f => { byField[f] = (byField[f] || 0) + 1; });
-    if (samples.length < sampleMax) samples.push({ sku: String(r.sku), fields });
+    const sku = String(r.sku);
+    for (const f of fields) {
+      byField[f] = (byField[f] || 0) + 1;
+      const ex = examples[f] || (examples[f] = []);
+      if (ex.length < (TEXT_FIELDS.has(f) ? 1 : 3)) ex.push({ sku, new: cut(r[f]), stored: cut(o[f]) });
+    }
+    if (samples.length < sampleMax) samples.push({ sku, fields });
+    const res = fields.filter(f => RESULT_FIELDS.has(f));
+    if (!res.length) continue;
+    results.rows++;
+    const why = Object.keys(INPUT_FIELDS).filter(g => INPUT_FIELDS[g].some(f => fields.includes(f)));
+    if (fields.includes('subcat') && (fields.includes('airExcluded') || fields.includes('stopped'))) why.push('subcat');     // the text matters only where a rule reads it
+    if (why.length) { const k = why.join('+'); results.by[k] = (results.by[k] || 0) + 1; continue; }
+    results.noInput++;
+    if (results.noInputSamples.length < 5) results.noInputSamples.push({ sku, fields: Object.fromEntries(res.map(f => [f, [cut(r[f]), cut(o[f])]])) });
   }
   const onlyStored = [...sMap.keys()].filter(k => !used.has(k)).map(k => k.replace(/#\d+$/, ''));
   return { newRows: next.length, storedRows: stored.length, same: sameN, changed, onlyNewCount: onlyNew.length, onlyStoredCount: onlyStored.length, onlyNew: onlyNew.slice(0, listMax), onlyStored: onlyStored.slice(0, listMax),
-    byField: Object.fromEntries(Object.entries(byField).sort((a, b) => b[1] - a[1]).slice(0, 15)),
-    decisions: Object.fromEntries(DECISION_FIELDS.map(f => [f, byField[f] || 0])), samples };
+    byField: Object.fromEntries(Object.entries(byField).sort((a, b) => b[1] - a[1])),         // every field: until 25 Dec only the first 15, so a missing one read as 0
+    decisions: Object.fromEntries(DECISION_FIELDS.map(f => [f, byField[f] || 0])), samples, examples, results };
 }
 
 /** The two lists of the header (repl/<B>). catalogSkus as a set: its order comes from the catalogue's and means nothing. recCols in order. */

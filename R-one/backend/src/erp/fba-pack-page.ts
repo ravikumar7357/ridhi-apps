@@ -1,15 +1,16 @@
 /* THE PACKING LIST'S TWO FBA LOOKUPS (9 Dec, step 2e). A packing list started from an FBA list (packing-lists.ts) needs
  *   fbaPlan(sql, listId)              the open FBA list it is packed for: its account and its lines (SKU, pieces), or null when the
  *                                     list is not open for packing any more
- *   boxesChanged(sql, listId, totals) what the boxes now hold per SKU, written onto the FBA list as its "packed" figure
- * Both read and write the FBA list (pt_fgiSettings/_fbaLists/<id>) in the CALLER'S transaction, with the same rules as the FBA list's own
- * `pack` op (actions/fba-lists.ts): only a list still 'open' or 'packed' takes boxes, every SKU must be on the list, never more than the
- * list's pieces, whole numbers only; the list becomes 'packed' while any line has packed pieces, and 'open' again when the boxes are empty.
+ *   boxesChanged(sql, listId, totals) the boxes changed (or were deleted): a list that was finished no longer stands
+ * Both read and write the FBA list (pt_fgiSettings/_fbaLists/<id>) in the CALLER'S transaction, by the page's own rule (fblBoxesChanged,
+ * inventory/fba-lists.js): "packed" is written only by Finish (the FBA list's `pack` op). When boxes change afterwards and no longer hold
+ * what the list says is packed, the list goes back to 'open' with nothing packed and has to be finished again. A list that is gone, still
+ * open, or that agrees with the boxes is left alone; one that somebody is shipping this minute refuses the box change.
  * The FBA lists' own lock ('fba-lists') is taken first, so a box change and an FBA list action never write the same list together. */
 
 import type { Sql } from '../lib/pg.ts';
 import { txKit } from './actions/tx-kit.ts';
-import { FBL_PATH } from './actions/fba-lists.ts';
+import { FBL_PATH, CLAIM_MS, claimLive } from './actions/fba-lists.ts';
 
 const s = (v: unknown) => String(v == null ? '' : v).trim();
 const uc = (v: unknown) => s(v).toUpperCase();
@@ -26,23 +27,24 @@ export const fbaPlan = async (sql: Sql, listId: string) => {
   return { account: s(open.account), lines };
 };
 
+/** Do the boxes hold exactly what the list says is packed, SKU by SKU? A SKU that is not on the list does not agree. */
+const boxesAgree = (list: any, totals: Record<string, number>): boolean => {
+  const counts: Record<string, number> = {};
+  for (const [sku, n] of Object.entries(totals || {})) { const k = keyOfSku(list, sku) || '?' + uc(sku); counts[k] = (counts[k] || 0) + num(n); }
+  const keys = new Set([...Object.keys(list.lines || {}), ...Object.keys(counts)]);
+  return [...keys].every(k => (counts[k] || 0) === num((list.lines || {})[k]?.packed));
+};
+
 export const boxesChanged = async (sql: Sql, listId: string, totals: Record<string, number>) => {
   const id = s(listId);
   if (!idOk(id)) throw new Error('Which FBA list? The list number is not valid — nothing was saved.');
   const t = txKit(sql);
   await t.lock('fba-lists');
-  const open: any = await t.get(`${FBL_PATH}/${id}`);
-  if (!open || !OPEN.includes(open.status)) throw new Error('This FBA list is no longer open for packing — press Refresh. Nothing was saved.');
-  const counts: Record<string, number> = {};
-  for (const [sku, n] of Object.entries(totals || {})) {
-    const key = keyOfSku(open, sku);
-    if (!key) throw new Error(`${uc(sku)} is not on this FBA list — take it out of the boxes. Nothing was saved.`);
-    counts[key] = (counts[key] || 0) + Number(n);
-    if (!Number.isInteger(Number(n)) || Number(n) < 0 || counts[key] > num(open.lines[key].qty))
-      throw new Error(`${open.lines[key].sku}: the FBA list has ${num(open.lines[key].qty)} piece(s) — pack no more than that, in whole pieces. Nothing was saved.`);
-  }
+  const list: any = await t.get(`${FBL_PATH}/${id}`);
+  if (!list || list.status === 'open' || boxesAgree(list, totals)) return;
+  if (list.status === 'shipping' && claimLive(list, Date.now())) throw new Error(`${s(list.claimBy).split('@')[0]} is working on this list just now — press Refresh in ${CLAIM_MS / 60000} minutes.`);
+  const { claimBy: _by, claimAt: _at, ...rest } = list;
   const lines: Record<string, any> = {};
-  for (const [k, l] of Object.entries<any>(open.lines)) lines[k] = { ...l, packed: counts[k] || 0 };
-  const next = { ...open, lines, status: Object.values<any>(lines).some(l => num(l.packed) > 0) ? 'packed' : 'open' };
-  await t.save([{ k: 'put', p: `${FBL_PATH}/${id}`, v: next, t: new Date().toISOString() }], 'server · FBA list packed (from a packing list)');
+  for (const [k, l] of Object.entries<any>(list.lines || {})) lines[k] = { ...l, packed: 0 };
+  await t.save([{ k: 'put', p: `${FBL_PATH}/${id}`, v: { ...rest, lines, status: 'open' }, t: new Date().toISOString() }], 'server · FBA list back to open (its boxes changed)');
 };

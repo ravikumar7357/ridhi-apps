@@ -133,7 +133,8 @@ export function buildReportsWeekly(R: RepRegs, q: ReportsQuery, now: number): Re
     }
     case 'wow': {
       const w = repWow(R, q.week, q.brand, q.inhouse, q.span, q.source);
-      out = { week: w.week, prevWeek: w.prevWeek, weeks: w.weeks, rows: w.rows, ...(q.source === 'recv' ? { undatedPieces: w.undated } : {}), source: q.source };
+      /* total and offset as every list read gives them, so the page can compare it (a week has a few dozen article types) */
+      out = { week: w.week, prevWeek: w.prevWeek, weeks: w.weeks, total: w.rows.length, offset: q.offset, rows: w.rows.slice(q.offset, q.offset + q.limit), ...(q.source === 'recv' ? { undatedPieces: w.undated } : {}), source: q.source };
       break;
     }
     case 'window': {

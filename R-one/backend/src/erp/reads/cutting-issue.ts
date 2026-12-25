@@ -221,8 +221,10 @@ export function buildCuttingIssue(regs: CutRegs, q: CuttingIssueQuery, nowMs: nu
       issuedBeyondCutPieces: lines.reduce((a, e) => a + (e.over || 0), 0), issuedBeyondCutLines: over.length };
     for (const v of Object.values(totals)) if (!finite(v)) throw new Error('a total in the cut-not-issued view is not a number, so nothing is shown');
     for (const e of lines) if (![e.cut, e.issued, e.wait, e.over].every(finite)) throw new Error(`the line ${e.orderNo} / ${e.sku} has a figure that is not a number, so nothing is shown`);
+    const page = lines.slice(q.offset, q.offset + q.limit).map(({ last, ...e }) => ({ ...e, lastMs: last }));
+    /* `rows` is the same list under the name every other read uses, which is what the page's own check (core/erp-server.js srvRead) pages through */
     return { view: 'wait' as const, entriesInFilter: rows.length, entriesTotal: all.length, options, totals, withPrinterServed: false as const,
-      total: lines.length, lines: lines.slice(q.offset, q.offset + q.limit).map(({ last, ...e }) => ({ ...e, lastMs: last })) };
+      total: lines.length, lines: page, rows: page };
   }
 
   const useMap = cutUseMap(all, regs.base);

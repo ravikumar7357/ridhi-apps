@@ -8,14 +8,14 @@
  *           a cutting entry is refused; the line's old mark is kept on the row (lineWas) so removing the entry puts it back.
  *   SIZE    cloth cut with no product behind it: width × length (inches) and whole pieces; metres = pieces × length × 0.0254. Needs the RFD
  *           width in Master data; a piece wider than the cloth is refused. The entry WAITS (approval pending) and counts nowhere until decided.
- *   DECIDE  approve (the shelf is checked again — the metres may have gone since) or refuse (a reason is required).
+ *   DECIDE  approve (the shelf is checked again — the metres may have gone since) or refuse (the page asks why, and an empty answer is let through).
  *
  * WHAT STAYS WITH THE PAGE, said plainly: which lines are "waiting" for this cloth and how many metres each needs (the flow's flowCutLines) —
- * the page sends the ticked lines with their metres, and the server checks each line exists and is not already given cloth, but cannot yet
- * recompute the need. Sending cut pieces to a printer (it makes an RFD challan through the flow) belongs with the shop-floor phase. */
+ * the page sends the ticked lines with their metres, and the server checks none of them is already given cloth, but cannot yet recompute the
+ * need. A line with no record in pt_flowDemand is normal: a line gets one only when something is first marked on it. Sending cut pieces to a printer (it makes an RFD challan through the flow) belongs with the shop-floor phase. */
 
 import { txKit, requestKey } from './tx-kit.ts';
-import { s, num, r1, r2, nf, todayIndia, fabQty, fabLots, mstOf, cutRfdOf, lotThans, ctsMetres } from '../greige-rules.ts';
+import { s, num, r1, r2, nf, nfPage, todayIndia, fabQty, fabLots, mstOf, cutRfdOf, lotThans, ctsMetres } from '../greige-rules.ts';
 import type { Row } from '../greige-rules.ts';
 import { GD_NODE, GD_NO_DESK, GD_NO_RIGHT, may, rowsOf, listOf } from './greige-po.ts';
 import type { GdDeps } from './greige-po.ts';
@@ -79,7 +79,6 @@ export async function greigeCut(email: string, x: CutInput, d: GdDeps): Promise<
     if (x.op === 'size-decide') {
       const r = fab.find(f => f.id === x.id);
       if (!r || !r.cutToSize || !r.approval || r.approval.status !== 'pending') throw new Error('This cut is not waiting for approval any more.');
-      if (!x.approve && !s(x.reason)) throw new Error('Type why the cut is refused, so the person who asked will see it.');
       const g = lots.find(l => l.lot === r.lot);
       if (x.approve && (!g || fabQty(r) > g.rfdLeft + 1e-9))
         throw new Error(`Lot ${r.lot} holds ${ctsN(g ? g.rfdLeft : 0)} m of RFD now, less than the ${ctsN(fabQty(r))} m this cut needs. Refuse it, or approve once more RFD is in.`);
@@ -108,7 +107,7 @@ export async function greigeCut(email: string, x: CutInput, d: GdDeps): Promise<
       if (metres > g.rfdLeft + 1e-9) throw new Error(`Lot ${lot} holds ${nf(g.rfdLeft)} m of RFD.`);
       const row: Row = { id, date: today, lot, fabricType: rfd, txnType: 'ISSUE_TO_CUTTING', qty: metres, party: s(x.to) || 'Cutting', bill: '', orderNo: g.poNo || '', done: false, by: email,
         size: { w, l }, pcs, cutToSize: true,
-        approval: { status: 'pending', ask: `Cut ${nf(pcs)} pcs of ${ctsN(w)} × ${ctsN(l)} (${ctsN(metres)} m) from RFD ${rfd}, lot ${lot}`, by: email, at: nowIso } };
+        approval: { status: 'pending', ask: `Cut ${nfPage(pcs)} pcs of ${ctsN(w)} × ${ctsN(l)} (${ctsN(metres)} m) from RFD ${rfd}, lot ${lot}`, by: email, at: nowIso } };
       if (s(x.remark)) row.remark = s(x.remark);
       await t.save([put(`${GD_NODE}/fab/${id}`, row)], 'server · cut to size asked');
       return { ok: true, op: 'size', id, metres, text: 'Saved — waits for the production head or accounts head to approve.' };
@@ -131,12 +130,11 @@ export async function greigeCut(email: string, x: CutInput, d: GdDeps): Promise<
       ? `The thans come to ${nf(q)} m; the ticked products need ${nf(need)} m. Tick another than or fewer products.`
       : `${nf(q)} m is going; the ticked products need ${nf(need)} m. Send more metres or tick fewer products.`);
     if (q > g.rfdLeft + 1e-9) throw new Error(`Lot ${lot} holds ${nf(g.rfdLeft)} m of RFD.`);
-    // each line must exist and must not already have been given cloth; its old mark is kept to put back
+    // no line may already have been given cloth; its old mark is kept to put back (none when nothing was ever marked on the line)
     const lineWas: Record<string, unknown> = {}, changes: object[] = [];
     for (const l of x.lines) {
       const dem = await t.get(`${FLOW_DEMAND}/${l.key}`);
-      if (!dem || typeof dem !== 'object') throw new Error(`The product line ${l.key} is not on the flow any more.`);
-      const fr = dem.fabricReady;
+      const fr = dem && typeof dem === 'object' ? dem.fabricReady : null;
       if (fr && (fr.challan || fr.cutEntry)) throw new Error(`${s(l.orderNo) || l.key} already has its cloth (${fr.challan ? 'RFD challan ' + fr.challan : 'cutting entry'}).`);
       lineWas[l.key] = fr || null;
     }
@@ -146,7 +144,7 @@ export async function greigeCut(email: string, x: CutInput, d: GdDeps): Promise<
     row.lines = x.lines.map(l => l.key); row.lineWas = lineWas;
     row.forOrders = [...new Set(x.lines.map(l => s(l.orderNo)).filter(Boolean))].join(', ');
     changes.push(put(`${GD_NODE}/fab/${id}`, row));
-    for (const l of x.lines) changes.push(put(`${FLOW_DEMAND}/${l.key}/fabricReady`, { at: nowIso, by: email, what: rfd, metres: r1(num(l.metres)), note: 'Sent to cutting · ' + lot, lot, cutEntry: id }));
+    for (const l of x.lines) changes.push(put(`${FLOW_DEMAND}/${l.key}/fabricReady`, { at: nowIso, by: email, what: rfd, metres: num(l.metres), note: 'Sent to cutting · ' + lot, lot, cutEntry: id }));
     await t.save(changes, 'server · greige sent to cutting');
     return { ok: true, op: 'cut', id, metres: q, lines: row.lines,
       text: `${picked ? nf(picked.length) + ' than(s), ' : ''}${nf(q)} m of RFD ${rfd} from ${lot} sent to cutting for ${row.forOrders || x.lines.length + ' product(s)'}.` };

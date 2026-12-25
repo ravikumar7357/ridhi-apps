@@ -1,11 +1,16 @@
-/* FINANCE AND HR LISTS, ANSWERED BY THE SERVER: the pay-rate list, the extra-hours list and the salary slip. Read only.
+/* FINANCE AND HR LISTS, ANSWERED BY THE SERVER: the employee list, the pay-rate list, the extra-hours list, the advances of a month and the
+ * salary slip. Read only.
  *
- * The companion of payouts.ts (the cc / ec payout lines). It answers three more views of Replenish-App/src/app/people-pay/
- * finance-hr.js (renderHr, view "rate" and view "eh") and vendor-payout.js (renderSlip), working from the same ERP registers
- * (registers-cache) and reusing payouts.ts for every payout figure (payRows, payAdvance, the frozen halves, the rate rule).
+ * The companion of payouts.ts (the cc / ec payout lines). It answers five more views of Replenish-App/src/app/people-pay/
+ * finance-hr.js (renderHr, views "emp", "rate" and "eh") and vendor-payout.js (renderAdvance, renderSlip), working from the same ERP
+ * registers (registers-cache) and reusing payouts.ts for every payout figure (payRows, payAdvance, the frozen halves, the rate rule).
  * No page code is loaded.
  *
  * EXACTLY THE PAGE'S (copied line by line):
+ *  - EMPLOYEE LIST: rows with a name in column 2, their place in the whole list, the search over the four columns; departments, employment
+ *    types and "no phone" are counted over everybody, not over the search.
+ *  - ADVANCES (renderAdvance): everybody with a Company Contractor payout or an advance in the month, the FULL month's payout, the advance,
+ *    net = Math.max(0, payout - advance), and the total net the same way (from the two totals, not from the rows).
  *  - RATE LIST: HR.rate = rows with a name in column 2 (hrRow / ptList / filter x[1]), the search over [article, subtype, size,
  *    applicable for] (lower case), the row position (the page's `i`), the rate as parseFloat(r[4]) || 0, the commission shown as
  *    nothing when it is "NA" or empty, and the four tiles (rates, distinct subtypes, lowest, highest; 0 when there are none).
@@ -21,14 +26,12 @@
  *
  * NOT the page's, written again and said plainly:
  *  - the page's extra-hours view has no month; here a month is asked for (the slip's own month test: the first 7 characters of
- *    the date) and the tiles cover that month's filtered rows. Rows are paged (offset / limit), the tiles cover every row.
+ *    the date) and the tiles cover that month's filtered rows. month "all" is the page's own list: every month. It has to be
+ *    said; a month left out is still refused. Rows are paged (offset / limit), the tiles cover every row.
  *  - the page lists only the people who have a payout in the month for the slip; the same here: another name is refused.
  *  - the sort uses localeCompare of the server's locale, as the page uses the browser's.
  *  - dates in the payout come in India time, as payouts.ts says.
- *  - the vendor payout view (vpayRows / renderVpay) is NOT served: it is not a pure function of these registers. It reads the
- *    live vendor orders (VO.rows: voLines, voDels, vlOk, voRunning, voDayOf), the printer rate rows (prRateRowFor, prRateWhy,
- *    prLineServices, prCols, pt_printerRates) and the masters database (mdbOf) and the page's freeze helpers for the vendor
- *    type. None of those is in the server yet; copying them in part would guess money.
+ *  - the vendor rate list and the vendor payout are in vendor-pay.ts: they need other registers (vendor orders, vendor rates, masters).
  * Refused rather than guessed (plain words, nothing shown): a rate that is text which is not a number (the page draws Rs.0
  * there), a rate that is not finite, hours that are not a number, an extra-hours entry that is not a record, a freeze list that is
  * not a map, a payout line with a figure that is not a number, a name with no payout in the month, and any failed or incomplete
@@ -45,7 +48,8 @@ export const payoutListsPaths: string[] = [...payoutsPaths, 'pt_empList', 'pt_ex
 
 const CC = 'Company Contractor';
 
-export type ListView = 'rate' | 'eh' | 'slip';
+export type ListView = 'emp' | 'rate' | 'eh' | 'adv' | 'slip';
+const VIEWS: readonly string[] = ['emp', 'rate', 'eh', 'adv', 'slip'];
 export type EhStatus = '' | 'pending' | 'authorized';
 export interface ListsQuery { view: ListView; month: string; status: EhStatus; employee: string; q: string; offset: number; limit: number }
 
@@ -53,12 +57,13 @@ export interface ListsQuery { view: ListView; month: string; status: EhStatus; e
 export function checkListsQuery(x: unknown): { q: ListsQuery } | { error: string } {
   if (x == null || typeof x !== 'object' || Array.isArray(x)) return { error: 'The question must be an object with a view.' };
   const o = x as Record<string, unknown>;
-  const view = o.view == null ? '' : String(o.view).trim().toLowerCase();
-  if (view !== 'rate' && view !== 'eh' && view !== 'slip') return { error: 'view must be "rate" (pay-rate list), "eh" (extra hours) or "slip" (salary slip).' };
+  const asked = o.view == null ? '' : String(o.view).trim().toLowerCase();
+  if (!VIEWS.includes(asked)) return { error: 'view must be "emp" (employees), "rate" (pay-rate list), "eh" (extra hours), "adv" (advances) or "slip" (salary slip).' };
+  const view = asked as ListView;
   const month = o.month == null ? '' : String(o.month).trim();
-  if (view === 'rate') {
-    if (month) return { error: 'The pay-rate list is not by month.' };
-  } else {
+  if (view === 'rate' || view === 'emp') {
+    if (month) return { error: view === 'emp' ? 'The employee list is not by month.' : 'The pay-rate list is not by month.' };
+  } else if (!(view === 'eh' && month === 'all')) {      // the page's own extra-hours screen has no month: it asks for "all"
     const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
     if (!m) return { error: 'month is needed and must look like 2026-11.' };
     if (Number(m[1]) < 2000 || Number(m[1]) > 2100) return { error: 'month must be a year from 2000 to 2100.' };
@@ -100,6 +105,17 @@ const ehMonthKey = (d: unknown): string => String(d || '').slice(0, 7);
 /** The employee list as the page holds it: rows with a name in column 2. */
 export function employeeList(raw: unknown): any[][] {
   return ptList(raw).map(hrRow).filter(x => x.length && x[1]);
+}
+
+/* ---- the employee list (renderHr view "emp") ---- */
+
+export interface EmployeeLine { index: number; name: string; type: string; department: string; phone: string }
+
+export function buildEmployees(emp: any[][], q: ListsQuery) {
+  const rows: EmployeeLine[] = emp.map((e, i) => ({ e, i })).filter(({ e }) => !q.q || [e[0], e[1], e[2], e[3]].join(' ').toLowerCase().includes(q.q))
+    .map(({ e, i }) => ({ index: i, name: text(e[1]), type: text(e[0]), department: text(e[2]), phone: text(e[3]) }));
+  const kinds = (col: number) => new Set(emp.map(e => String(e[col] || '').trim()).filter(Boolean)).size;
+  return { all: emp.length, summary: { people: rows.length, departments: kinds(2), types: kinds(0), noPhone: emp.filter(e => !String(e[3] || '').trim()).length }, rows };
 }
 
 /** The extra-hours list (HR.eh). An entry that is not a record is refused: it cannot be read as hours. */
@@ -156,7 +172,7 @@ export interface HoursLine { id: string; date: string; empName: string; departme
 
 export function buildExtraHours(eh: any[], freeze: Record<string, any>, q: ListsQuery) {
   const rows = eh
-    .filter(r => ehMonthKey(r.date) === q.month)
+    .filter(r => q.month === 'all' || ehMonthKey(r.date) === q.month)
     .filter(r => !q.status || (r.status || 'pending') === q.status)
     .filter(r => !q.q || [r.empName, r.department, r.remarks].join(' ').toLowerCase().includes(q.q))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id || '').localeCompare(String(a.id || '')))
@@ -169,6 +185,23 @@ export function buildExtraHours(eh: any[], freeze: Record<string, any>, q: Lists
     enteredBy: String(r.enteredByName || r.enteredBy || '').split('@')[0]!, remarks: text(r.remarks) }));
   return { all: eh.length, summary: { entries: rows.length, hours: total, pendingHours: pending, authorisedHours: authorised,
     people: new Set(rows.map(({ r }) => r.empName).filter(Boolean)).size }, rows: lines };
+}
+
+/* ---- the advances of a month (vendor-payout.js renderAdvance) ---- */
+
+export interface AdvanceLine { name: string; pay: number; advance: number; net: number }
+
+export function buildAdvances(regs: PayRegs, q: ListsQuery) {
+  const [yr, mo] = q.month.split('-').map(Number) as [number, number];
+  const pay = new Map<string, number>();
+  payRows(regs, CC, 3, yr, mo).forEach(r => { const n = String(r.empName || '—'); pay.set(n, (pay.get(n) || 0) + r.amount); });
+  const names = new Set<unknown>(pay.keys());
+  regs.adv.filter(a => a.ym === q.month).forEach(a => names.add(a.empName));
+  const rows: AdvanceLine[] = [...names].filter(n => !q.q || String(n).toLowerCase().includes(q.q)).sort()
+    .map(n => { const p = pay.get(String(n)) || 0, a = payAdvance(regs, n, q.month); return { name: text(n), pay: p, advance: a, net: Math.max(0, p - a) }; });
+  const payout = rows.reduce((s, r) => s + r.pay, 0), advance = rows.reduce((s, r) => s + r.advance, 0);
+  for (const v of [payout, advance, ...rows.flatMap(r => [r.pay, r.advance])]) if (!finite(v)) throw new Error('an advance or a payout is not a number, so the advances are not shown');
+  return { all: names.size, summary: { people: rows.length, payout, advance, net: Math.max(0, payout - advance) }, rows };
 }
 
 /* ---- the salary slip (vendor-payout.js renderSlip) ---- */
@@ -247,7 +280,7 @@ export class PayoutListsService {
     return this.snap;
   }
 
-  /** The pay-rate list, the extra hours of a month, or one salary slip. Never throws: a failure is { ok: false, error }. */
+  /** The employees, the pay-rate list, the extra hours or the advances of a month, or one salary slip. Never throws: a failure is { ok: false, error }. */
   async query(raw: unknown) {
     try {
       const chk = checkListsQuery(raw);
@@ -255,6 +288,16 @@ export class PayoutListsService {
       const { q } = chk;
       const s = await this.current();
       const at = new Date(s.at).toISOString();
+      if (q.view === 'emp') {
+        s.emp ??= employeeList(s.data.pt_empList);
+        const a = buildEmployees(s.emp, q);
+        return { ok: true as const, view: q.view, at, summary: a.summary, all: a.all, total: a.rows.length, offset: q.offset, rows: a.rows.slice(q.offset, q.offset + q.limit) };
+      }
+      if (q.view === 'adv') {
+        s.regs ??= payoutRegisters(s.data);
+        const a = buildAdvances(s.regs, q);
+        return { ok: true as const, view: q.view, month: q.month, at, summary: a.summary, all: a.all, total: a.rows.length, offset: q.offset, rows: a.rows.slice(q.offset, q.offset + q.limit) };
+      }
       if (q.view === 'rate') {
         s.regs ??= payoutRegisters(s.data);
         const a = buildRateList(s.regs.rate, q);
@@ -269,7 +312,9 @@ export class PayoutListsService {
       s.regs ??= payoutRegisters(s.data);
       s.emp ??= employeeList(s.data.pt_empList);
       s.eh ??= extraHoursList(s.data.pt_extraHours);
-      return { ok: true as const, view: q.view, at, slip: buildSlip(s.regs, s.emp, s.eh, q) };
+      const slip = buildSlip(s.regs, s.emp, s.eh, q);
+      // total / rows: the slip's own lines once more, paged like every other list, so the page can compare them the same way
+      return { ok: true as const, view: q.view, at, slip, total: slip.lines.length, offset: q.offset, rows: slip.lines.slice(q.offset, q.offset + q.limit) };
     } catch (e: any) {
       return { ok: false as const, error: String(e?.message || e).slice(0, 300) };
     }

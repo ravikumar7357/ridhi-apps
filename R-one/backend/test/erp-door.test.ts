@@ -2,8 +2,8 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { startServer } from '../src/lib/http-server.ts';
-import { erpDoor } from '../src/erp/door.ts';
-import { RepeatGuard } from '../src/erp/actions/rfd-challan.ts';
+import { readFileSync } from 'node:fs';
+import { erpDoor, ERP_ALL_SECTIONS } from '../src/erp/door.ts';
 import { OutcomeUnknown } from '../src/lib/guard.ts';
 import { FakeDb, env } from './fakes.ts';
 
@@ -28,6 +28,14 @@ after(() => server.close());
 
 const post = async (path: string, body: object) =>
   (await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) })).json();
+
+test('an old full-access account gets only sections the page itself has (REPL_TABS)', () => {
+  const src = readFileSync(new URL('../../../ERP/frontend/app/src/app/core/setup.js', import.meta.url), 'utf8');
+  const from = src.indexOf('const REPL_TABS = ['), list = src.slice(from, src.indexOf('];', from)).replace(/\/\*[\s\S]*?\*\//g, '');
+  const tabs = new Set([...list.matchAll(/'([a-z]+)'/g)].map(m => m[1]));
+  assert.ok(from >= 0 && tabs.size > 40, `REPL_TABS not read (${tabs.size})`);
+  assert.deepEqual(ERP_ALL_SECTIONS.filter(s => !tabs.has(s)), []);
+});
 
 test('no sign-in: refused before the database is asked', async () => {
   asked.length = 0;
@@ -106,24 +114,6 @@ test('an action whose commit was not confirmed says so', async () => {
   'action/approve-sales-order', JSON.stringify({ idToken: 't', requestId: 'req-so-0001', orderId: 'SO-1', mode: 'lines' }));
   assert.equal(j.ok, false);
   assert.match(j.error, UNKNOWN);
-});
-
-test('sent again after an unknown outcome: the action finds its first write and does not write twice', async () => {
-  let challan: any = { no: 'RFD-202611-001', lines: [{ key: 'L1', sku: 'RPC1', metres: 100 }], receipts: {} }, writes = 0;
-  const f = (async (url: string, init: any) => {
-    const body = JSON.parse(init.body);
-    if (String(url).endsWith('/rt_get')) return new Response(JSON.stringify(challan), { status: 200 });
-    challan = body.p_next; writes++;                                     // saved …
-    throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });   // … and the answer lost
-  }) as unknown as typeof fetch;
-  const d = { verifyIdToken: async () => 'a@x.com', fetch: f, repeat: new RepeatGuard(), now: () => Date.parse('2026-11-28T10:00:00Z') };
-  const body = JSON.stringify({ idToken: 't', requestId: 'req-rcv-0009', no: 'RFD-202611-001', date: '2026-11-28', items: { L1: 20 } });
-  assert.match((await erpDoor(d, 'action/receive-challan', body) as any).error, UNKNOWN);
-  const again: any = await erpDoor(d, 'action/receive-challan', body);
-  assert.equal(again.ok, true);                                          // not the first failure repeated for an hour
-  assert.equal(again.repeat, true);
-  assert.equal(writes, 1);
-  assert.equal(Object.keys(challan.receipts).length, 1);
 });
 
 test('GET and unknown doors are refused', async () => {

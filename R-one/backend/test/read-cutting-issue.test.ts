@@ -86,6 +86,10 @@ test('wait view: one line per order and SKU, waiting and issued beyond the cut, 
   assert.deepEqual(l.map(x => [x.orderNo, x.sku, x.cut, x.issued, x.wait, x.over, x.days]), [['AMZ-1', 'S1', 33, 15, 18, 0, 10], ['ONL-3', 'S3', 4, 0, 4, 0, 7], ['SHP-2', 'S2', 6, 9, 0, 3, 13]]);
   assert.deepEqual(a.totals, { waitingPieces: 22, orderLines: 2, orders: 2, waiting7PlusPieces: 22, waiting7PlusLines: 2, withPrinterPieces: 0, issuedBeyondCutPieces: 3, issuedBeyondCutLines: 1 });
   assert.equal(a.withPrinterServed, false);
+  // the same lines under the name the page's check pages through, cut to the page asked for
+  assert.deepEqual(a.rows, a.lines);
+  const p2 = buildCuttingIssue(cuttingRegisters(REGS()), Q({ view: 'wait', offset: 1, limit: 1 }), NOW);
+  assert.deepEqual([p2.total, p2.rows.map((x: any) => x.orderNo)], [3, ['ONL-3']]);
   // the filters choose WHICH lines; the figures are the whole line (Nov 5th cut only -> the line still shows all 33 cut)
   const f = buildCuttingIssue(cuttingRegisters(REGS()), Q({ view: 'wait', d1: '2026-11-05', d2: '2026-11-05' }), NOW);
   assert.deepEqual(f.lines!.map(x => [x.orderNo, x.cut, x.wait]), [['AMZ-1', 33, 18]]);

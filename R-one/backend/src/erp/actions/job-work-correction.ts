@@ -23,7 +23,11 @@
  *
  * Lookups the page does from its own memory come in as deps (the coordinator wires them):
  *   skuOf (master SKU, cutSkuOf), orderCapErr (bdGuard), qcTook (qcTookOf), recycle (the recycle-bin copy ptPatch makes).
- * When one is missing and needed, the action refuses in plain words — it never skips a check. */
+ * When one is missing and needed, the action refuses in plain words — it never skips a check.
+ *
+ * COMPLETED ENTRIES (24 Dec): the day after it is complete an entry is moved to pt_baseDone/<day>/<id> (the page's
+ * core/job-work-split.js), and most corrections are about such entries. The page knows the day and sends it (doneDay); the entry is
+ * then read and written where it lives, and its day gets a new version number, or other browsers would go on showing their kept copy. */
 
 import type { Sql } from '../../lib/pg.ts';
 import { requestKey, stableId } from './tx-kit.ts';
@@ -39,6 +43,8 @@ export interface JwcInput {
   id?: string;                        // approve / reject / close: the request (pt_jwCorrReqs/<id>)
   note?: string;                      // reject: why refused
   lineHold?: boolean;                 // the page's lineHold switch (one number rule, one date rule, reasons for rejects)
+  doneDay?: string;                   // ask / approve / close: the entry is completed and lives in pt_baseDone/<doneDay>/<rowId>
+  rejId?: string;                     // approve: the page's id for the new line in the entry's rejection log (rej_…); else one made from the request
 }
 export interface JwcPerms { admin?: boolean; prodEdit?: boolean; vendor?: boolean; tabs?: string[]; replTabs?: string[] }
 export interface SkuMaster { articleType?: string; subtype?: string; color?: string; size?: string }
@@ -149,12 +155,35 @@ export function rejLogFor(row: any, rejected: number, reason: Reason, hold: bool
   return { rejections: Object.assign({}, log, { [rejId]: line }) };
 }
 
+/* ---- where an entry lives (see COMPLETED ENTRIES above) ---- */
+/** Plain-words reason the two optional helpers of the page, doneDay and rejId, cannot be used, or ''. */
+export function whereErr(x: any): string {
+  if (x.doneDay !== undefined && x.doneDay !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(String(x.doneDay))) return 'The day the entry was completed must look like 2026-12-03.';
+  if (x.rejId !== undefined && !/^rej_[a-z0-9]{4,40}$/.test(String(x.rejId))) return 'The rejection id looks wrong. Refresh the page and try again.';
+  return '';
+}
+/** The entry and its path: among the open entries, else under the completed day the page named. row is null when it is at neither. */
+export async function entryAt(get: (path: string) => Promise<any>, id: string, doneDay?: string): Promise<{ path: string; row: any; day: string }> {
+  const open = 'pt_baseData/' + id, r = await get(open);
+  if ((r && typeof r === 'object') || !doneDay) return { path: open, row: r, day: '' };
+  const path = `pt_baseDone/${doneDay}/${id}`;
+  return { path, row: await get(path), day: doneDay };
+}
+/** A completed day was written: its version number moves, so every browser reads that day again. Nothing for an open entry. False = it moved meanwhile. */
+export async function dayMoved(get: (path: string) => Promise<any>, cas: (path: string, next: unknown) => Promise<string>, day: string, nowMs: number): Promise<boolean> {
+  if (!day) return true;
+  const path = 'pt_baseDone/_ver/' + day;
+  await get(path);
+  return await cas(path, nowMs) !== 'changed';
+}
+
 /** Plain-words reason the input cannot be used, or ''. */
 export function checkJwcInput(x: any): string {
   if (!x || typeof x !== 'object') return 'Nothing was sent.';
   if (typeof x.requestId !== 'string' || x.requestId.length < 8 || x.requestId.length > 100) return 'The request has no id (requestId). Refresh the page and try again.';
   if (!['ask', 'approve', 'reject', 'close'].includes(x.op)) return 'What should be done — ask, approve, reject or close?';
   if (x.lineHold !== undefined && typeof x.lineHold !== 'boolean') return 'The lineHold switch is wrong.';
+  const w = whereErr(x); if (w) return w;
   if (x.op === 'ask') {
     if (!KEY_OK.test(String(x.rowId || ''))) return 'Which entry?';
     if (x.kind !== undefined && x.kind !== '' && x.kind !== 'delete') return 'What to ask — a change or a delete?';
@@ -212,7 +241,9 @@ export function planJwc(r: any, change: any, o: PlanCtx): { next: any } | { err:
   const sku = has('sku') ? obUC(c.sku) : obUC(r.sku || '');
   if (o.lineHold) {
     const iss = has('issueDate') ? String(c.issueDate).trim() : ptIsoDate(r.issueDate), rcv = has('receivingDate') ? String(c.receivingDate).trim() : ptIsoDate(r.receivingDate);
-    const dateErr = (has('issueDate') ? ptDateErr(iss, 'Issue date', o.today) : '') || (has('receivingDate') ? ptDateErr(rcv, 'Receiving date', o.today) : '')
+    // a date left as it was is not checked: the Edit box sends both dates whatever was changed
+    const dateErr = (has('issueDate') && iss !== ptIsoDate(r.issueDate) ? ptDateErr(iss, 'Issue date', o.today) : '')
+      || (has('receivingDate') && rcv !== ptIsoDate(r.receivingDate) ? ptDateErr(rcv, 'Receiving date', o.today) : '')
       || ((has('issueDate') || has('receivingDate')) ? ptDateOrderErr([['Issue', iss], ['Receiving', rcv]]) : '');
     if (dateErr) return { err: dateErr };
   }
@@ -332,7 +363,7 @@ export async function jobWorkCorrection(email: string, x: JwcInput, d: JwcDeps):
     /* ---------------- ASK ---------------- */
     if (x.op === 'ask') {
       const rowId = String(x.rowId);
-      const r: any = await get('pt_baseData/' + rowId);
+      const r: any = (await entryAt(get, rowId, x.doneDay)).row;
       if (!r || typeof r !== 'object') throw new Error('That entry is gone — press Refresh.');
       // this very request was already saved (whatever has happened to it since): hand it back, write nothing
       const mine: any = await get('pt_jwCorrReqs/' + askId);
@@ -391,7 +422,7 @@ export async function jobWorkCorrection(email: string, x: JwcInput, d: JwcDeps):
 
     if (x.op === 'close') {
       if (q.by === email && !admin) throw new Error('You asked for this change — somebody else has to close it.');
-      const r: any = q.rowId && KEY_OK.test(String(q.rowId)) ? await get('pt_baseData/' + q.rowId) : null;
+      const r: any = q.rowId && KEY_OK.test(String(q.rowId)) ? (await entryAt(get, String(q.rowId), x.doneDay)).row : null;
       let L: any[][];
       try { L = rateRows(await get('pt_rateList')); }
       catch (e) { throw new Error('The job work rates could not be read, so the debit cannot be worked out: ' + ((e as Error).message || e)); }
@@ -410,8 +441,8 @@ export async function jobWorkCorrection(email: string, x: JwcInput, d: JwcDeps):
     if (Object.keys(q.change || {}).some(k => JWC_ADMIN_ONLY.includes(k)) && !admin)
       throw new Error('It changes the SKU or a date, which only an admin may change — an admin has to approve it.');
     if (!KEY_OK.test(String(q.rowId || ''))) throw new Error('The entry it is about has been deleted — reject the request.');
-    const rPath = 'pt_baseData/' + q.rowId;
-    const r: any = await get(rPath);
+    const at = await entryAt(get, String(q.rowId), x.doneDay), rPath = at.path, r: any = at.row;
+    const moved = async () => { if (!await dayMoved(get, (p, v) => cas(p, null, v), at.day, nowMs)) throw new Error('The completed day of this entry ' + CHANGED); };
     if (!r || typeof r !== 'object') throw new Error('The entry it is about has been deleted — reject the request.');
     const rowId = String(r.id ?? q.rowId);
     if (!d.qcTook) throw new Error('What QC has taken off this entry cannot be read on this server yet — nothing was saved.');
@@ -423,6 +454,7 @@ export async function jobWorkCorrection(email: string, x: JwcInput, d: JwcDeps):
       if (!d.recycle) throw new Error('Deleting an entry is not switched on on this server yet — nothing was deleted.');
       await d.recycle(sql, rPath, r);
       if (await cas(rPath, r, null) === 'changed') throw new Error('The entry ' + CHANGED);
+      await moved();
       for (const path of ['pt_accLedger/acc_auto_' + rowId, 'pt_fabInvLedger/fab_ruf_' + rowId]) {
         const v = await get(path);                     // a ledger line that was never posted is simply nothing to delete
         if (v != null && await cas(path, v, null) === 'changed') throw new Error('The stock ledger ' + CHANGED);
@@ -433,13 +465,14 @@ export async function jobWorkCorrection(email: string, x: JwcInput, d: JwcDeps):
 
     if (rejWhyNeeded(ptNum((q.change || {}).rejectionPieces) - ptNum(r.rejectionPieces), hold) && !rejWhyOf(q.change).why)
       throw new Error(`This request was sent before a reason was asked for rejected pieces — reject it and ask ${String(q.by || '').split('@')[0]} to send it again with the reason.`);
-    const plan = planJwc(r, q.change, { by: q.by, lineHold: hold, today, nowMs, nowIso, rejId: rejIdFor(id), ...(await lookups(r, q.change)) });
+    const plan = planJwc(r, q.change, { by: q.by, lineHold: hold, today, nowMs, nowIso, rejId: x.rejId || rejIdFor(id), ...(await lookups(r, q.change)) });
     if ('err' in plan) throw new Error('Cannot be applied as it stands now: ' + plan.err);
     if (ptNum(plan.next.receivedPieces) < took)
       throw new Error(`Cannot be applied: QC has already taken ${nf(took)} piece(s) of this entry — received cannot be less than that.`);
     const next = Object.assign(plan.next, { editedBy: email, editedAt: nowIso, correctedBy: q.by, correctionId: id });
     const done = { ...q, status: 'approved', answeredBy: email, answeredAt: nowIso };
     if (await cas(rPath, r, next) === 'changed') throw new Error('The entry ' + CHANGED);
+    await moved();
     if (await cas(qPath, q, done) === 'changed') throw new Error('The request ' + CHANGED);
     return { ok: true as const, op: x.op, id, repeat: false };
   }, email);

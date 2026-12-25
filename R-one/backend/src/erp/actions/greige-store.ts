@@ -3,7 +3,7 @@
  * Same desk, same lock ("greige-desk") as part 1 (greige-po.ts), so a lot cannot be received and issued by two people at once.
  *   ISSUE      greige of one PO's lots to ONE RFD processor, bale by bale (part of a bale may go) or by metres for a lot that came without bales.
  *              OUR RFD challan number is given here (RIDHI/RFD/nnn, its own series) — never typed; issued today whatever a box says.
- *   RFD BACK   thans back against the lots of one PO, on the processor's challan number. A lot closes by itself at 95% of the metres sent
+ *   RFD BACK   thans back against the lots of one PO (or the opening cloth, poNo ''), on the processor's challan number. A lot closes by itself at 95% of the metres sent
  *              or when the person says nothing more is coming; a closed lot that shrank more than 5% WAITS for approval and does not count.
  *              A date other than today is saved on today with the typed day as a request for accounts (like a greige receipt).
  *   DECIDE     approve / reject a shrinkage receipt (section gdappr); approve / refuse a changed receive date (section gdpoappr), together for
@@ -39,7 +39,8 @@ export function checkStoreInput(x: any): string {
     return s(x.reason).length > 300 ? 'The reason is too long.' : '';
   }
   if (typeof x.requestId !== 'string' || x.requestId.length < 8 || x.requestId.length > 100) return 'The request has no id (requestId). Refresh the page and try again.';
-  if (!s(x.poNo) || s(x.poNo).length > 80) return 'Which PO?';
+  // RFD can come back with no PO ('' said on purpose): cloth that was already at the processor when counting began has none
+  if ((!s(x.poNo) && !(x.op === 'rfd-receive' && x.poNo === '')) || s(x.poNo).length > 80) return 'Which PO?';
   if (!Array.isArray(x.lots) || !x.lots.length || x.lots.length > 60) return x.op === 'issue' ? 'Tick the bales that are going out.' : 'Type at least one than with its metres.';
   for (const l of x.lots) if (!l || !s(l.lot) || s(l.lot).length > 40) return 'A lot is not valid.';
   if (x.op === 'issue') {
@@ -104,7 +105,8 @@ export async function greigeStore(email: string, x: StoreInput, d: GdDeps): Prom
       return { ok: true, op: x.op, ids: rows.map(f => f.id), text: x.approve ? 'Approved: the receipt now carries the date asked.' : 'Refused: the receipt stays on today.' };
     }
 
-    const po = rowsOf(await t.get(`${GD_NODE}/gpo`)).find(g => g.poNo === s(x.poNo));
+    const opening = x.op === 'rfd-receive' && !s(x.poNo);   // opening cloth: its lots carry no PO number (page: rrPoOf)
+    const po: Row | undefined = opening ? { poNo: '' } : rowsOf(await t.get(`${GD_NODE}/gpo`)).find(g => g.poNo === s(x.poNo));
     if (!po) throw new Error('That PO is not on the desk any more.');
     const key = requestKey(email, 'greige-store-' + x.op, x.requestId);
     if (fab.some(f => String(f.id).startsWith(key + '-'))) return { ok: true, op: x.op, repeat: true, text: 'This request was already saved.' };
@@ -147,7 +149,7 @@ export async function greigeStore(email: string, x: StoreInput, d: GdDeps): Prom
             row.bales.push(b.than); row.baleM[b.than] = r1(m); q += m;
           }
           q = r1(q);
-        } else q = r1(num(l.qty));
+        } else q = num(l.qty);   // typed metres are kept as typed (page); only a sum of bales is rounded
         if (!(q > 0)) continue;
         if (q > g.greigeLeft + 1e-9) { errs.push(`Only ${nf(g.greigeLeft)} m is left in lot ${g.lot} (${nf(g.greigeIn)} received, ${nf(g.toRfd)} already sent).`); continue; }
         row.qty = q;
@@ -176,7 +178,7 @@ export async function greigeStore(email: string, x: StoreInput, d: GdDeps): Prom
     let n = 0;
     for (const l of todo) {
       const g = lotOf(l.lot);
-      if (!g || !poLots.includes(g)) { errs.push(`Lot ${s(l.lot)} is not a lot of ${po.poNo}.`); continue; }
+      if (!g || !poLots.includes(g)) { errs.push(`Lot ${s(l.lot)} is not a lot of ${po.poNo || 'the opening cloth'}.`); continue; }
       if (fab.some(f => f.lot === g.lot && f.txnType === 'RECEIVE_RFD' && f.approval && f.approval.status === 'pending')) { errs.push(`A receipt on lot ${g.lot} is waiting for approval. Nothing more can be received on this lot until it is decided.`); continue; }
       const ps = l.thans.filter(th => num(th.m) > 0).map(th => ({ than: s(th.than) || '—', m: r1(num(th.m)) }));
       const q = r1(ps.reduce((a, th) => a + th.m, 0));
@@ -195,6 +197,6 @@ export async function greigeStore(email: string, x: StoreInput, d: GdDeps): Prom
     await t.save(rows.map(r => put(`${GD_NODE}/fab/${r.id}`, r)), 'server · RFD received');
     const m = r1(rows.reduce((a, r) => a + r.qty, 0));
     return { ok: true, op: 'rfd-receive', rows: rows.map(r => r.id), metres: m, waiting: held,
-      text: `${nf(m)} m of RFD received against ${po.poNo}.${held.length ? ` Waiting for approval: ${held.join(', ')} shrank more than ${RR_SHRINK_LIMIT}%.` : ''}` };
+      text: `${nf(m)} m of RFD received against ${po.poNo || 'opening cloth'}.${held.length ? ` Waiting for approval: ${held.join(', ')} shrank more than ${RR_SHRINK_LIMIT}%.` : ''}` };
   }, email);
 }
