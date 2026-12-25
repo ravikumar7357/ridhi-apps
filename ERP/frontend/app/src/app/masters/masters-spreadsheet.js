@@ -136,6 +136,11 @@ async function mstSheetRun(key, plan) {
   if (!rows.length) return 'There is nothing to write.';
   const patch = {};
   rows.forEach(x => { patch['pt_masters/' + key + '/' + x.k] = x.row; });
+  if (plan.sheet && typeof srvOn === 'function' && srvOn('master-lists')) {   // plan.sheet: the file's own rows, the server makes its own plan of them
+    const stop = await mstAsk('master-lists', () => ({ op: 'import', list: key, rows: plan.sheet }), () => patch,
+      { ids: mstNewIds('pt_masters/' + key, rows.filter(x => !x.isNew).map(x => x.k)), ignore: ['modifiedAt', 'modifiedBy'] });
+    if (stop) return stop;
+  }
   try { await ptPatch(patch); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   PTG.masters[key] = Object.assign({}, PTG.masters[key] || {});
@@ -177,6 +182,7 @@ $('mstFile').onchange = async e => {
           + plan.skip.slice(0, 10).map(x => 'row ' + x.row + ': ' + esc(x.why)).join('<br>') : '') + '</div>',
       saveLabel: `Write ${nf(plan.set.length)} row(s)`,
       onSave: async () => {
+        if (typeof srvOn === 'function' && srvOn('master-lists')) plan.sheet = rows;
         const err = await mstSheetRun(key, plan);
         if (err) return err;
         renderMst();

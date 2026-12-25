@@ -227,6 +227,10 @@ function mdbAddNew() {
       /* The day a SKU is added starts its new-product shoot pieces (fg-photoshoot.js). */
       rec.addedAt = new Date().toISOString();
       const key = 'mdb_' + Date.now();
+      if (typeof srvOn === 'function' && srvOn('master-database')) {
+        const stop = await mstAsk('master-database', () => ({ op: 'add', values: v }), () => ({ ['pt_masterDB/' + key]: rec }), { ids: mstNewIds('pt_masterDB'), ignore: ['addedAt'] });
+        if (stop) return stop;
+      }
       await ptPut('pt_masterDB/' + key, rec);
       PTG.mdb = (PTG.mdb || []).concat(Object.assign({ _key: key }, rec));
       PT.mdb = PTG.mdb;
@@ -277,6 +281,10 @@ function mdbEdit(sku) {
       const err = mdbValidate(v, r.sku);
       if (err) return err;
       const rec = mdbRecord(v, r.isCustom === true);
+      if (typeof srvOn === 'function' && srvOn('master-database')) {
+        const stop = await mstAsk('master-database', () => ({ op: 'edit', key: r._key, values: v }), () => ({ ['pt_masterDB/' + r._key]: rec }));
+        if (stop) return stop;
+      }
       await ptPut('pt_masterDB/' + r._key, rec);
       PTG.mdb = (PTG.mdb || []).map(x => (x._key === r._key ? Object.assign({ _key: r._key }, rec) : x));
       PT.mdb = PTG.mdb;
@@ -294,6 +302,10 @@ function mdbEdit(sku) {
           + `. Remove or reassign those ${u.total} row(s) first.`;
       // Duplicates of the same SKU can exist under different keys; take them all, as the old tool does.
       const keys = (PTG.mdb || []).filter(x => obUC(x.sku) === obUC(r.sku)).map(x => x._key);
+      if (typeof srvOn === 'function' && srvOn('master-database')) {
+        const stop = await mstAsk('master-database', () => ({ op: 'delete', sku: r.sku }), () => Object.fromEntries(keys.map(k => ['pt_masterDB/' + k, null])));
+        if (stop) return stop;
+      }
       for (const k of keys) await ptDelete('pt_masterDB/' + k);
       PTG.mdb = (PTG.mdb || []).filter(x => obUC(x.sku) !== obUC(r.sku));
       PT.mdb = PTG.mdb;
@@ -324,6 +336,10 @@ function mdbEditCustom(sku) {
       const old = Object.assign({}, r); delete old._key;
       const rec = Object.assign(old, mdbRecord(v, true), { isCustom: true, updatedAt: new Date().toISOString(), updatedBy: ME.email || '' });
       Object.keys(rec).forEach(k => { if (rec[k] === undefined) delete rec[k]; });
+      if (typeof srvOn === 'function' && srvOn('master-database')) {
+        const stop = await mstAsk('master-database', () => ({ op: 'custom', key: r._key, values: v }), () => ({ ['pt_customSkus/' + r._key]: rec }), { lists: () => [MDBX.custom] });
+        if (stop) return stop;
+      }
       try { await ptPut('pt_customSkus/' + r._key, rec); } catch (e) { return 'Not saved: ' + (e.message || e); }
       MDBX.custom = (MDBX.custom || []).map(x => (x && x._key === r._key ? Object.assign({ _key: r._key }, rec) : x));
       if (typeof CUST_IX !== 'undefined') CUST_IX = { src: null, map: null };

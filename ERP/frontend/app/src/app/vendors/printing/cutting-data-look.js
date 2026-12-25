@@ -123,4 +123,5 @@ function pcdRender(rows, beforeUse, total) {
   $('pcMsg').className = 'muted';
   $('pcMsg').textContent = `${nf(rows.length)} of ${nf(total)} cut entr${total === 1 ? 'y' : 'ies'}`;
   ptImgFill(pg.rows.map(r => r.sku), false, ptIfTab('pcut', ptImgPatch));
+  if (typeof srvOn === 'function' && srvOn('cutting-issue')) pcutSrvCheck('list', rows, beforeUse);   // the server's list beside this one (fabric-catalogue.js)
 }

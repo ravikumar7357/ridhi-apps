@@ -420,16 +420,35 @@ if ($('repKpis')) $('repKpis').addEventListener('change', async e => {
   if (name === '_days') n = Math.min(7, n) || REP_DAYS;
   if (week === '_settings' && name === 'perDay') n = n || REP_PER_DAY;
   if (week === '_settings' && name === 'target') n = n || REP_TARGET;
+  /* The R-one server's own version, for comparing only (Test page). It is waited for in turn, so two quick changes are saved in the
+   * order they were made. Not asked when the box already says that: the server then writes nothing. */
+  if (typeof srvOn === 'function' && srvOn('report-saves-a')) {
+    const typed = t.value, key = repHeadKey(name);
+    await repTurn(async () => {
+      if (((REP_HEADS || {})[week] || {})[key] !== n) await srvTry('report-saves-a', () => ({ op: 'heads', week, name, value: typed }), () => ({ ['pt_contractorHeads/' + week + '/' + key]: n }), {});
+    });
+  }
   try { await ptPut('pt_contractorHeads/' + week + '/' + repHeadKey(name), n); }
   catch (er) { $('repMsg').className = 'err'; $('repMsg').textContent = 'Headcount not saved: ' + (er.message || er); return; }
   REP_HEADS = REP_HEADS || {}; REP_HEADS[week] = Object.assign({}, REP_HEADS[week], { [repHeadKey(name)]: n });
   renderRep();
 });
 
+/** After Last week has drawn: the same table worked out by the R-one server, compared only (Test page). Asked once for each week, brand
+ *  and reading of the registers, and only when everything the figures come from is here. */
+function repSrvCheck(brand, w) {
+  if (typeof srvOn !== 'function' || !srvOn('reports-weekly')) return;
+  if (REP.busy || PTG.busy || PTG.err || !ptHas(PTG_ALL) || !PTG.mdb || !PT.base || !repQcRows().length) return;
+  srvRead('reports-weekly', { key: [w.week, brand, srvGen('reports-weekly', [repQcRows(), PT.base, PTG.mdb])],
+    body: { view: 'wow', week: w.week, brand, inhouse: false, span: REP_WOW_SPAN, source: REP_SRC },
+    rows: () => w.rows, keyOf: r => r.art, serverKeyOf: r => r.art, fields: ['prod', 'cust', 'prevProd', 'delta', 'pct', 'hist'],
+    extra: out => (JSON.stringify(out.weeks) === JSON.stringify(w.weeks) ? [] : [`weeks: page ${w.weeks.join(', ')} / server ${(out.weeks || []).join(', ')}`]) });
+}
+
 function repRenderWow() {
   const week = ($('repWk') || {}).value || repLastFullWeek();
   const brand = $('repBrand').value;
-  const { prevWeek, weeks, rows } = repWow(week, brand, false);
+  const wow = repWow(week, brand, false), { prevWeek, weeks, rows } = wow;
 
   if (!rows.length) {
     repChartsOff();
@@ -437,6 +456,7 @@ function repRenderWow() {
     $('repKpis').innerHTML = '';
     $('repMsg').className = 'muted';
     $('repMsg').textContent = `Nothing passed QC in ${repWkRange(week)} or the weeks before it.`;
+    repSrvCheck(brand, wow);
     return;
   }
 
@@ -527,6 +547,7 @@ function repRenderWow() {
       ? `<b>${nf(REP_UNDATED)} piece(s) have come back but carry no receiving date</b> — ${nf(nUnd)} Job Work row(s) only part-received, `
         + `so they are in no week yet. <button type="button" class="ghost" data-repundated="1" style="height:28px;padding:0 12px;margin-left:6px">Download these rows</button>`
       : '');
+  repSrvCheck(brand, wow);
 }
 
 /** The weeks the picker offers: the last twelve that have finished, newest first. */

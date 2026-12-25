@@ -83,6 +83,13 @@ test('inactive vendor, the printer cap and the same colour are refused, and noth
   assert.equal(db.at('pt_vendorOrders/V1'), undefined);
 });
 
+test('the printer cap as the page has it: neither Shopify shop is capped, and an old line with no kind of its own counts as cut pieces', async () => {
+  for (const channel of ['Shopify', 'CPC Shopify']) assert.equal((await placeVendorOrder('boss@x.com', { ...base, channel, lines: [cut('CUS-1', 8)] } as any, deps(fakeDb(START)))).ok, true);
+  await assert.rejects(placeVendorOrder('boss@x.com', { ...base, channel: 'B2B', lines: [cut('CUS-1', 8)] } as any, deps(fakeDb(START))), /Over the cap/);
+  const old = (line: object, o: object = {}) => capProblems([cut('CUS-1', 8)], [START.pt_salesOrders.so1], [{ code: 'V2', name: 'Other', o: { status: 'Placed', lines: [{ sku: 'CUS-1', qty: 4, ...line }], ...o } }]).length;
+  assert.deepEqual([old({}), old({ kind: 'cut' }), old({ kind: 'custom' }), old({ kind: 'running' }), old({ cancelled: true })], [1, 1, 0, 0, 0]);
+});
+
 test('a changed record half-way (compare-and-set) undoes everything — the custom SKU is not left behind', async () => {
   const db = fakeDb(START, { changedAt: 'pt_vendorMap/V1' });
   // Stitching, as in the good-input test: the printer cap applies to printing only, so this run reaches the saves

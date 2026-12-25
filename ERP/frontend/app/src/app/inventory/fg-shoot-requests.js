@@ -84,6 +84,16 @@ function shrOutNow() {
 const shrAtShoot = () => shrOutNow().list;
 const shrOutPcs = sku => shrOutNow().by.get(shpHoldKey(sku)) || 0;
 
+/* ---- the R-one server's check (25 Dec), Test page only (core/erp-server.js): a new demand, a closed demand, a rejected request and pieces received
+ * back are laid beside what the server would write (actions/fg-shoot.ts). Asking, approving and Send to production are not: the server has not the cap,
+ * the shared stock or the pieces to make. Used only behind srvOn('fg-shoot'): while one waits, a second is told so. */
+let SHR_ASKING = false;
+const SHR_WAIT = 'The last photoshoot entry is still being saved. Try again in a few seconds.';
+async function shrTry(body, updates, o) {
+  SHR_ASKING = true;
+  try { await srvTry('fg-shoot', body, updates, o); } finally { SHR_ASKING = false; }
+}
+
 /* ---- asking ---- */
 /** Why this many pieces of a SKU cannot be asked for, or ''. */
 function shrAskWhy(sku, pcs) {
@@ -171,6 +181,10 @@ async function shrReject(id, why) {
   const reason = String(why || '').trim();
   if (!reason) return 'Say why the request is rejected — the person who asked will see it.';
   const next = Object.assign({}, q, { status: 'rejected', decidedBy: ME.email, decidedAt: new Date().toISOString(), rejectWhy: reason });
+  if (typeof srvOn === 'function' && srvOn('fg-shoot')) {   // the claim below reads the request again, so a decision made during the wait is seen there
+    if (SHR_ASKING) return SHR_WAIT;
+    await shrTry(() => ({ op: 'reject', id: q.id, why: reason }), () => ({ [SHR_PATH + '/' + q.id]: next }), { ignore: ['decidedAt'] });
+  }
   const claimed = await shrClaim(q, next); if (claimed) return claimed;
   shrKeep([next]);
   renderFgi();
@@ -211,6 +225,11 @@ async function shrReceiveBack(issueId) {
   const issue = shrAtShoot().find(r => fgiRowId(r) === issueId);
   if (!issue) return 'These pieces are already back in the store, or the issue was removed. Refresh the screen to see it.';
   const rec = shrReturnRow(issue);
+  if (typeof srvOn === 'function' && srvOn('fg-shoot')) {
+    if (SHR_ASKING) return SHR_WAIT;
+    await shrTry(() => ({ op: 'receive-back', id: issueId }), () => ({ ['pt_fgiLedger/' + rec._id]: rec }));
+    if (!shrAtShoot().some(r => fgiRowId(r) === issueId)) return 'These pieces are already back in the store, or the issue was removed. Refresh the screen to see it.';
+  }
   try { await ptPut('pt_fgiLedger/' + rec._id, rec); }
   catch (e) { console.warn('Photoshoot: receiving back ' + issueId + ' failed —', e); return 'The pieces could not be received back. Nothing was changed. Try again.'; }
   FGI.rows = (FGI.rows || []).concat(rec);

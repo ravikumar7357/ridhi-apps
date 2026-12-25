@@ -219,6 +219,27 @@ function renderAcc() {
     + ((ACC.items || []).length ? '' : ' · no accessories master yet');
   $('acMsg').title = 'The balance is the sum of the ledger, never a stored figure.'
     + ((ACC.items || []).length ? '' : ' Add an item to start tracking zipper stock.');
+  if (typeof srvOn === 'function' && srvOn('acc-desk')) accSrvCheck({ view: acDates ? 'ledger' : view, cat, q, d1: acD1, d2: acD2 }, bal, low, out, held, itemOf);
+}
+/** The screen beside the R-one server's (core/erp-server.js): the rows shown, all of them and not only the 600 drawn, and the seven
+ *  boxes. Asked only when both lists are in: a half-read page would only find that it is half read. */
+function accSrvCheck(body, bal, low, out, held, itemOf) {
+  if (!ACC.items || !ACC.ledger || !PTG.masters) return;
+  const heldOf = code => out.filter(e => accCode(e.code) === accCode(code) && e.held > 0).reduce((t, e) => t + e.held, 0);
+  const VIEWS = {
+    stock: { key: b => accCode(b.code), server: r => accCode(r.code), fields: ['name', ['kind', b => accCat(itemOf(b.code)), r => r.kind], ['unit', b => accUnit(itemOf(b.code)), r => r.unit],
+      'inQty', 'outQty', ['balance', b => b.qty, r => r.balance], ['re-order at', b => (b.orphan ? null : accLow(b)), r => r.reorderAt],
+      ['not in master', b => !!b.orphan, r => r.orphan], ['movements', b => b.n, r => r.movements], ['out with people', b => heldOf(b.code), r => r.outWithPeople]] },
+    who: { key: e => e.who.toLowerCase() + '|' + accCode(e.code), server: r => String(r.who).toLowerCase() + '|' + accCode(r.code), fields: ['who', 'name', 'unit', ['kind', e => e.cat, r => r.kind],
+      ['comes back', e => e.returnable, r => r.returnable], ['issued', e => e.out, r => r.issued], ['returned', e => e.back, r => r.returned], 'held', ['movements', e => e.n, r => r.movements], 'last'] },
+    ledger: { key: r => r._id == null ? r._key : r._id, server: r => r.id, fields: [['date', r => String(r.date == null ? '' : r.date), r => r.date], 'txnType', 'itemCode', ['qty', accQty, r => r.qty], ['effect', accMove, r => r.effect],
+      ['who', accWho, r => r.who], 'ref', 'remarks', ['entered by', r => String(r.createdBy || '').split('@')[0], r => r.createdBy]] },
+  };
+  const V = VIEWS[body.view]; if (!V) return;
+  const shown = ACC.shown, boxes = { items: ACC.items.length, movements: ACC.ledger.length, inStock: bal.reduce((s, b) => s + b.qty, 0), lowCount: low.length,
+    orphanCount: bal.filter(b => b.orphan).length, outWithPeople: held.reduce((t, e) => t + e.held, 0), peopleHolding: new Set(held.map(e => e.who.toLowerCase())).size };
+  srvRead('acc-desk', { key: [body, srvGen('acc-desk', [ACC.items, ACC.ledger])], body, rows: () => shown, keyOf: V.key, serverKeyOf: V.server, fields: V.fields,
+    total: shown.length, extra: out => srvFigures('box', boxes, out.kpis) });
 }
 
 /**
@@ -245,17 +266,44 @@ const ACC_NO_EDIT = 'Changing the accessories record needs permission. Ask an ad
  * list is read again first, and any item on it that this save did not mean to remove is kept.
  *
  * `removed` names the codes this save really does take away — a delete, or a code renamed.
+ * `ask` is the server check of this save: { name, body, more (what is saved together with the list), o }.
  */
-async function accSaveItems(removed) {
+async function accSaveItems(removed, ask, saving) {
   let fresh;
   try { fresh = ptList(await ptGet('pt_masters/accessories')); }
   catch (e) { throw new Error('Could not read the accessories list to save it safely: ' + (e.message || e)); }
   const gone = new Set((removed || []).map(accCode));
-  const mine = new Set((ACC.items || []).map(it => accCode(it && it.code)));
+  const own = saving || ACC.items;     // `saving`: the list asked about, held here because a Refresh can replace ACC.items during the read above
+  const mine = new Set((own || []).map(it => accCode(it && it.code)));
   const kept = (fresh || []).filter(it => it && it.code != null && !mine.has(accCode(it.code)) && !gone.has(accCode(it.code)));
-  if (kept.length) ACC.items = (ACC.items || []).concat(kept);
+  ACC.items = kept.length ? (own || []).concat(kept) : own;
+  if (ask && typeof srvOn === 'function' && srvOn(ask.name)) {
+    const list = ACC.items;
+    /* an empty list and no list read the same, so the last item removed is asked about as "nothing" */
+    await accTry(ask.name, ask.body, () => Object.assign({ 'pt_masters/accessories': list.length ? list : null }, ask.more ? ask.more() : {}), ask.o);
+    ACC.items = list.slice();             // a Refresh during the wait must not take the place of what is being saved…
+    ACC_ASKING = true;                    // …and no other save starts until it is written: what the database holds is read again (the wait can be 5 s long)
+    try { return await accSaveItems(removed, null, list.slice()); } finally { ACC_ASKING = false; }
+  }
   return ptPut('pt_masters/accessories', ACC.items);
 }
+/* THE SERVER CHECK (core/erp-server.js) is waited for before a save, up to 5 s. No other accessories save starts meanwhile: the shelf, what a
+ * person holds and the item list are counted from rows that do not carry this one yet, and a form filled in again would save it twice.
+ * With the check off ACC_ASKING is never set. */
+let ACC_ASKING = false;
+const ACC_WAIT = 'An accessories entry is still being saved. Try again in a few seconds.';
+async function accTry(name, body, updates, o) {
+  ACC_ASKING = true;
+  try { await srvTry(name, body, updates, o); } finally { ACC_ASKING = false; }
+}
+/** A movement beside the server's, just before it is saved. */
+async function accTryMove(body, updates, o) {
+  if (typeof srvOn === 'function' && srvOn('accessory-movement')) await accTry('accessory-movement', body, updates, o);
+}
+const ACC_NEW_ROW = { ids: /acc_[^/]+$/, ignore: ['_id'] };      // the row's id is made at the moment of saving, by each side its own
+/** The question for one item of the list, from the row the page made of the form (accItemRec). */
+const accItemAsk = (op, code, rec) => ({ name: 'save-accessory-item', body: () => (rec ? { op, code, newCode: rec.code, name: rec.name, category: rec.category, unit: rec.unit, reorderLevel: rec.reorderLevel,
+  returnable: rec.returnable === undefined ? 'follow' : rec.returnable ? 'yes' : 'no' } : { op, code }) });
 
 const ACC_CSV_HEAD = ['Code', 'Name', 'Kind', 'Unit', 'Re-order level', 'Movement', 'Qty', 'Date', 'Issued to', 'Reference', 'Remarks'];
 
@@ -309,6 +357,7 @@ function accCsvRows(text) {
  */
 async function accCsvRun(rows) {
   if (!accCanEdit()) throw new Error(ACC_NO_EDIT);
+  if (ACC_ASKING) throw new Error(ACC_WAIT);
   const items = (ACC.items || []).slice();
   const seen = new Map(items.map((x, i) => [accCode(x.code), i]));
   rows.forEach(r => {
@@ -328,22 +377,28 @@ async function accCsvRun(rows) {
     if (at === undefined) { seen.set(k, items.length); items.push(rec); } else items[at] = rec;
   });
   ACC.items = items;
-  await accSaveItems();
+  /* The server writes the list and the movements in one save, so it is asked once, about both, before the first of the two. */
+  await accSaveItems([], { name: 'import-accessories', more: () => accCsvMoves(rows).upd, o: { ids: /acc_csv_[^/]+$/, ignore: ['_id'] },
+    body: () => ({ rows: rows.map(({ code, name, category, unit, reorderLevel, txnType, qty, date, issuedTo, ref, remarks }) => ({ code, name, category, unit, reorderLevel, txnType, qty, date, issuedTo, ref, remarks })) }) });
   PTE.acc = ACC.items;
   if (PTG.masters) PTG.masters.accessories = ACC.items;
 
-  const moves = rows.filter(r => r.txnType);
+  const { upd, recs } = accCsvMoves(rows);
+  if (recs.length) await ptPatch(upd);
+  ACC.ledger = (ACC.ledger || []).concat(recs);
+  PTE.accLedger = ACC.ledger;
+  return { items: rows.filter(r => r.isNew).length, moves: recs.length };
+}
+/** The movements of a file as they are saved: `upd` by path, `recs` in the file's order. */
+function accCsvMoves(rows) {
   const upd = {}, recs = [];
-  moves.forEach((r, i) => {
+  rows.filter(r => r.txnType).forEach((r, i) => {
     const rec = { _id: 'acc_csv_' + Date.now().toString(36) + '_' + i, txnType: r.txnType,
       itemCode: r.code, qty: r.qty, date: r.date, issuedTo: r.issuedTo,
       ref: r.ref, remarks: r.remarks, createdBy: ME.email, createdAt: new Date().toISOString() };
     upd['pt_accLedger/' + rec._id] = rec; recs.push(rec);
   });
-  if (recs.length) await ptPatch(upd);
-  ACC.ledger = (ACC.ledger || []).concat(recs);
-  PTE.accLedger = ACC.ledger;
-  return { items: rows.filter(r => r.isNew).length, moves: recs.length };
+  return { upd, recs };
 }
 
 $('acTemplate').onclick = () => ptDownload('accessories-template', [ACC_CSV_HEAD.map(csvCell).join(','),
@@ -439,8 +494,10 @@ $('acNewItem').onclick = () => {
     const code = String(v.code || '').trim();
     if (!code) return 'Enter the code.';
     if ((ACC.items || []).some(x => accCode(x.code) === accCode(code))) return `${code} already exists.`;
-    ACC.items = (ACC.items || []).concat([accItemRec(v, code)]);
-    await accSaveItems();
+    if (ACC_ASKING) return ACC_WAIT;
+    const rec = accItemRec(v, code);
+    ACC.items = (ACC.items || []).concat([rec]);
+    await accSaveItems([], accItemAsk('add', code, rec));
     PTE.acc = ACC.items;
     if (PTG.masters) PTG.masters.accessories = ACC.items;
     renderAcc();
@@ -474,10 +531,12 @@ function accTakeBack(who, code) {
       if (!isFinite(q) || q <= 0) return 'Enter how much is coming back.';
       if (q > e.held) return `Only ${nf(e.held)} ${e.unit} is out with ${e.who} — more than that cannot come back.`;
       if (!String(v.date || '').trim()) return 'Enter the date.';
+      if (ACC_ASKING) return ACC_WAIT;
       const rec = { _id: 'acc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
         txnType: 'RETURN', itemCode: e.code, qty: q, date: v.date,
         issuedTo: e.who, ref: '', remarks: String(v.remarks || '').trim(),
         createdBy: ME.email, createdAt: new Date().toISOString() };
+      await accTryMove(() => ({ op: 'return', itemCode: rec.itemCode, qty: rec.qty, date: rec.date, issuedTo: rec.issuedTo, remarks: rec.remarks }), () => ({ ['pt_accLedger/' + rec._id]: rec }), ACC_NEW_ROW);
       await ptPut('pt_accLedger/' + rec._id, rec);
       ACC.ledger = (ACC.ledger || []).concat(rec);
       PTE.accLedger = ACC.ledger;
@@ -512,8 +571,10 @@ function accEditItem(code) {
       /* Renaming a code that movements point at would orphan every one of them, so it is locked. */
       const code = used ? it.code : String(v.code || '').trim();
       if (!code) return 'Enter the code.';
-      ACC.items[i] = accItemRec(v, code);
-      await accSaveItems(accCode(code) !== accCode(it.code) ? [it.code] : []);
+      if (ACC_ASKING) return ACC_WAIT;
+      const rec = accItemRec(v, code);
+      ACC.items[i] = rec;
+      await accSaveItems(accCode(code) !== accCode(it.code) ? [it.code] : [], accItemAsk('edit', it.code, rec));
       PTE.acc = ACC.items;
       if (PTG.masters) PTG.masters.accessories = ACC.items;
       renderAcc();
@@ -521,8 +582,9 @@ function accEditItem(code) {
     },
     onDelete: async () => {
       if (used) return `${it.code} cannot be removed — ${nf(used)} movement(s) point at it.`;
+      if (ACC_ASKING) return ACC_WAIT;
       ACC.items = ACC.items.filter((_, j) => j !== i);
-      await accSaveItems([it.code]);
+      await accSaveItems([it.code], accItemAsk('delete', it.code));
       PTE.acc = ACC.items;
       if (PTG.masters) PTG.masters.accessories = ACC.items;
       renderAcc();
@@ -584,11 +646,14 @@ $('acNewTxn').onclick = () => {
   onSave: async v => {
     if (!accCanEntry()) return ACC_NO_ENTRY;
     const err = accTxnCheck(v); if (err) return err;
+    if (ACC_ASKING) return ACC_WAIT;
     const rec = { _id: 'acc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
       txnType: v.txnType, itemCode: String(v.itemCode).trim(), qty: parseFloat(v.qty),
       date: v.date, ref: String(v.ref || '').trim(), remarks: String(v.remarks || '').trim(),
       issuedTo: String(v.issuedTo || '').trim(),
       createdBy: ME.email, createdAt: new Date().toISOString() };
+    await accTryMove(() => ({ op: 'add', txnType: rec.txnType, itemCode: rec.itemCode, qty: rec.qty, date: rec.date, issuedTo: rec.issuedTo, ref: rec.ref, remarks: rec.remarks }),
+      () => ({ ['pt_accLedger/' + rec._id]: rec }), ACC_NEW_ROW);
     await ptPut('pt_accLedger/' + rec._id, rec);
     ACC.ledger = (ACC.ledger || []).concat(rec);
     PTE.accLedger = ACC.ledger;
@@ -609,12 +674,15 @@ function accEditTxn(id) {
     onSave: async v => {
       /* Its own id is passed so the row being changed does not count against itself. */
       const err = accTxnCheck(v, r._id); if (err) return err;
+      if (ACC_ASKING) return ACC_WAIT;
       const next = Object.assign({}, r, { txnType: v.txnType, itemCode: String(v.itemCode).trim(),
         qty: parseFloat(v.qty), date: v.date, ref: String(v.ref || '').trim(),
         /* The name typed in the dialog is the name kept — a correction to who has it must stick. */
         issuedTo: String(v.issuedTo || '').trim(),
         remarks: String(v.remarks || '').trim(), editedBy: ME.email, editedAt: new Date().toISOString() });
       delete next._key;
+      await accTryMove(() => ({ op: 'edit', id: String(r._id), txnType: next.txnType, itemCode: next.itemCode, qty: next.qty, date: next.date, issuedTo: next.issuedTo, ref: next.ref, remarks: next.remarks }),
+        () => ({ ['pt_accLedger/' + r._id]: next }), { ignore: ['editedAt'] });
       await ptPut('pt_accLedger/' + r._id, next);
       ACC.ledger = ACC.ledger.map(x => (x._id === r._id ? next : x));
       PTE.accLedger = ACC.ledger;
@@ -622,6 +690,8 @@ function accEditTxn(id) {
       return '';
     },
     onDelete: async () => {
+      if (ACC_ASKING) return ACC_WAIT;
+      await accTryMove(() => ({ op: 'delete', id: String(r._id) }), () => ({ ['pt_accLedger/' + r._id]: null }));
       await ptDelete('pt_accLedger/' + r._id);
       ACC.ledger = ACC.ledger.filter(x => x._id !== r._id);
       PTE.accLedger = ACC.ledger;

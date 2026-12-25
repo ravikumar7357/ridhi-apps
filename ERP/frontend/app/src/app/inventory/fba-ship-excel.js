@@ -78,7 +78,8 @@ async function fbaShipXlRun(plan) {
   const dateWhy = plan.items.map(it => it.e).filter(e => e.date).map(e => ptDateErr(fbaShipXlIso(e.date), 'Row ' + e.row + ' ship date', ME.admin ? 'fixed' : 'done')).find(Boolean);
   if (dateWhy) return wpRefuse(dateWhy);
   const entryOf = new Map(pairs);
-  const saved = await fbaSaveHeld(pairs.map(p => p[0]), held => fbaShipXlWrites(held, entryOf));
+  const saved = await fbaSaveHeld(pairs.map(p => p[0]), held => fbaShipXlWrites(held, entryOf), ids => ({ op: 'ship', via: 'excel',
+    items: ids.map(id => { const e = entryOf.get(id); return { id, shipment: String(e.shipment), date: e.date ? fbaShipXlIso(e.date) : dToday() }; }) }));
   fbaForget(saved.held);
   if (!saved.done.length) { renderFba(); return 'Nothing was shipped' + fbaSkipText(saved.skipped) + '.'; }
   saved.done.forEach(([r, set]) => Object.assign(r, set));
@@ -176,7 +177,9 @@ async function fbaShipSave(ids) {
   const typedQty = ids.length === 1 ? v('fbsQty') : '';
   if (typedQty !== '' && !fbaWholePcs(typedQty)) return 'Put in how many pieces are shipping — a whole number, 1 or more.';
   const ship = { shipment, shipDate: fgiDmy(v('fbsDate')) || fgiDmy(dToday()), note: v('fbsRemarks'), qty: fbaWholePcs(typedQty), reason: v('fbsReason'), press: FBA_PRESS };
-  const saved = await fbaSaveHeld(ids, held => fbaShipPlan(held, ship));
+  const iso = v('fbsDate') || dToday();
+  const saved = await fbaSaveHeld(ids, held => fbaShipPlan(held, ship), some => ({ op: 'ship', note: ship.note, items: some.map(id =>
+    Object.assign({ id, shipment, date: iso }, ship.qty ? { qty: ship.qty } : {}, ship.reason ? { reason: ship.reason } : {})) }));
   fbaForget(saved.held);
   if (saved.refuse) return saved.refuse;
   if (!saved.done.length && saved.again.length) return fbaFirstPressStands(saved);
@@ -266,7 +269,8 @@ async function fbaReturnSave(ids) {
   const typedQty = ids.length === 1 ? v('fbrQty') : '';
   if (typedQty !== '' && !fbaWholePcs(typedQty)) return 'Put in how many pieces are coming back — a whole number, 1 or more.';
   const back = { reason, remarks: v('fbrRemarks'), qty: fbaWholePcs(typedQty), press: FBA_PRESS };
-  const saved = await fbaSaveHeld(ids, held => fbaReturnPlan(held, back));
+  const saved = await fbaSaveHeld(ids, held => fbaReturnPlan(held, back),
+    some => Object.assign({ op: 'return', ids: some, reason, remarks: back.remarks }, back.qty ? { qty: back.qty } : {}));
   fbaForget(saved.held);
   if (saved.refuse) return saved.refuse;
   if (!saved.done.length && saved.again.length) return fbaFirstPressStands(saved);
@@ -315,13 +319,17 @@ function fbaFirstPressStands(saved) {
 }
 
 /** One step back: shipped → accepted, accepted → waiting. A return is undone by deleting it in Finished Goods. */
-async function fbaUndo(id) {
+async function fbaUndo(id, asked) {
+  /* asked: the step this press is taking back, once the server check (Test page only) has been asked about it: everything is then worked
+   * out again, and if somebody took that step back meanwhile, the step before it is not taken back as well. */
   if (!fbaCan()) return 'Only the FBA team (the FBA Dispatch tab) can change a dispatch.';
+  if (typeof srvOn === 'function' && FBA.asking) return FBA_WAIT;
   /* Undoing a part shipment sends pieces to FBA again, so a shared-out store (fg-store-alloc.js) is read afresh. */
   if (typeof fgaOn === 'function' && fgaOn()) { const unread = await fgaReread(); if (unread) return unread; }
   const [{ row }] = await fbaFresh([id]);
   if (!row) { fbaForget([{ id, row: null }]); renderFba(); return 'That dispatch was deleted from the store.'; }
   const s = fbaState(row), updates = {};
+  if (asked && s.st !== asked) { renderFba(); return 'Somebody else changed this dispatch just now — look at it again before undoing.'; }
   /* a movement an FBA list shipped is undone with its whole list */
   if (s.st === 'shipped' && row.fbaListId) {
     await fblvUndoAsk(row.fbaListId);
@@ -349,6 +357,11 @@ async function fbaUndo(id) {
     ['fbaAcceptedAt', 'fbaAcceptedBy'].forEach(f => { updates['pt_fgiLedger/' + id + '/' + f] = null; });
     what = 'no longer accepted — back to waiting';
   } else return `This dispatch is ${FBA_PILL[s.st][1]}; there is no step to undo here.`;
+  if (!asked && typeof srvOn === 'function' && srvOn('fba-dispatch')) {
+    if (FBA.asking) return FBA_WAIT;   // a second press that was reading while the first one began to ask
+    await fbaUndoAsk(id, row, updates, backs);
+    return fbaUndo(id, s.st);
+  }
   const write = () => ptPatch(updates);
   if (typeof shpHoldOn === 'function' && shpHoldOn()) {
     const refused = await fgiFbaWrite(fgiFbaReturnWants(backs), write);

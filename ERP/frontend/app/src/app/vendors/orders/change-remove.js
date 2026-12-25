@@ -139,6 +139,27 @@ function voWhyNoCancel(l) {
     : '';
 }
 
+/* THE SERVER TRIES THE SAME CHANGE, SAVING NOTHING (core/erp-server.js), for every change of a vendor order (here and "Didn't arrive") and of a
+ * request. Called only while the check is on for that name, right before the page's own write. The answer can take up to 5 seconds and the
+ * screen is alive meanwhile, so it says what the page must do next: '' = write as always; else the words to show, and nothing is written:
+ *   - another such save is still waiting: a second press would write twice, or from a copy that is about to change;
+ *   - held() = the record the change was worked out from: another save or a Refresh replaced it meanwhile, and writing now would undo that. */
+let VO_ASKING = false;
+const VO_WAIT = 'Another change to the vendor orders is still being saved. Try again in a few seconds.';
+const VO_MOVED = 'This was loaded again while it was being saved, so nothing was written. Please do it once more.';
+async function voAsk(name, body, updates, o, held) {
+  if (VO_ASKING) return VO_WAIT;
+  const was = held ? held() : null;
+  VO_ASKING = true;
+  try { await srvTry(name, body, updates, o); } finally { VO_ASKING = false; }
+  return held && held() !== was ? VO_MOVED : '';
+}
+/** The question for one change of one order: `act` = { op, … } as the action vendor-order-edit takes it, `next` = the order as the page writes it. */
+const voAskOrder = (code, id, act, next) => voAsk('vendor-order-edit', () => Object.assign({ vendorCode: code, orderId: id }, act()), () => ({ ['pt_vendorOrders/' + code + '/' + id]: next }),
+  { ignore: ['staffUpdatedAt', 'editKeys'] }, () => (VO.rows || []).find(x => x && x.vendorCode === code && x.id === id));
+/** Is this order's change laid beside the server? A test order of the Production flow is only in this page's list, never saved: not asked. */
+const voAskOn = o => typeof srvOn === 'function' && srvOn('vendor-order-edit') && !(o && o.virtual);
+
 /** Which lines of an order are ticked right now. */
 const voPicked = key => (VO.pick && VO.pick[key]) || null;
 
@@ -158,13 +179,13 @@ async function voCancelPicked(key, on) {
   if (!o) return 'That order is gone.';
 
   const lines = voLines(o).map(l => Object.assign({}, l));
-  const refused = [];
+  const refused = [], did = [];
   let n = 0;
   [...picked].forEach(i => {
     const l = lines[i]; if (!l) return;
     if (!!l.cancelled === on) return;                    // already where it is wanted
     if (on) { const why = voWhyNoCancel(l); if (why) { refused.push(why); return; } }
-    l.cancelled = on; n++;
+    l.cancelled = on; n++; did.push({ i, id: l.lineId });
   });
   if (refused.length) {
     return `${nf(refused.length)} line(s) cannot be cancelled — ${refused.slice(0, 2).join('; ')}`
@@ -179,6 +200,7 @@ async function voCancelPicked(key, on) {
   const next = Object.assign({}, o, { lines,
     staffUpdatedAt: new Date().toISOString(), staffUpdatedBy: ME.email });
   delete next.vendorCode;
+  if (voAskOn(o)) { const stop = await voAskOrder(code, id, () => ({ op: on ? 'cancel' : 'restore', lines: did }), next); if (stop) return stop; }
   try { await ptPut('pt_vendorOrders/' + code + '/' + id, next); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   VO.rows = (VO.rows || []).map(x => (x.id === id && x.vendorCode === code ? Object.assign({ vendorCode: code }, next) : x));
@@ -207,7 +229,7 @@ async function voSaveQty(key) {
 
   const run = voRunning(o);
   const lines = voLines(o).map(l => Object.assign({}, l));
-  const bad = [], grew = [];
+  const bad = [], grew = [], did = [];
   let n = 0;
   lines.forEach((l, i) => {
     if (l.cancelled) return;
@@ -221,7 +243,7 @@ async function voSaveQty(key) {
     if (v < d0) { bad.push(`${l.sku || l.fabricType || 'line ' + (i + 1)}: ${nf(d0)} already delivered, cannot be set to ${nf(v)}`); return; }
     if (v > was) grew.push({ sku: l.sku, qty: v - was });
     if (run) l.meters = v; else l.qty = v;
-    n++;
+    n++; did.push({ i, id: l.lineId, qty: v, was });
   });
   if (bad.length) return bad.slice(0, 3).join(' · ') + (bad.length > 3 ? ` And ${nf(bad.length - 3)} more.` : '')
     + ' Nothing was changed.';
@@ -235,6 +257,7 @@ async function voSaveQty(key) {
   const next = Object.assign({}, o, { lines,
     staffUpdatedAt: new Date().toISOString(), staffUpdatedBy: ME.email });
   delete next.vendorCode;
+  if (voAskOn(o)) { const stop = await voAskOrder(code, id, () => ({ op: 'qty', lines: did }), next); if (stop) return stop; }
   try { await ptPut('pt_vendorOrders/' + code + '/' + id, next); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   VO.rows = (VO.rows || []).map(x => (x.id === id && x.vendorCode === code ? Object.assign({ vendorCode: code }, next) : x));
@@ -304,6 +327,13 @@ async function voEditSave() {
     if (f) next.filler = f; else delete next.filler;
   }
   delete next.vendorCode;
+  /* The boxes are read for the question before the wait, exactly the ones voEditRead took a quantity from. */
+  if (voAskOn(o)) {
+    const stop = await voAskOrder(code, id, () => Object.assign({ op: 'save', notes: next.notes,
+      lines: lines.map((l, i) => { const el = document.querySelector(`[data-voe="${i}"]`); return el && !el.disabled && !l.cancelled ? { i, id: l.lineId, qty: voRunning(o) ? l.meters : l.qty } : null; }).filter(Boolean) },
+    VOE.cancel ? { cancelled: [...VOE.cancel].filter(i => lines[i]) } : {}, voIsFilling(o) ? { filler: next.filler || '' } : {}), next);
+    if (stop) return stop;
+  }
   await ptPut('pt_vendorOrders/' + code + '/' + id, next);
   VO.rows = (VO.rows || []).map(x => (x.id === id && x.vendorCode === code ? Object.assign({ vendorCode: code }, next) : x));
   renderVo();
@@ -445,6 +475,8 @@ async function voDeleteOne(code, id) {
   if (!now) return 'That order is gone — press Refresh.';
   const why = voDeleteBlocker(now);
   if (why) return voDeleteRefusal(Object.assign({ id }, now), why);
+  /* No held(): the delete below goes through only if the order is still what was read (ptCas). */
+  if (typeof voAskOn === 'function' && voAskOn(now)) { const stop = await voAsk('vendor-order-edit', () => ({ op: 'delete', vendorCode: code, orderId: id }), () => ({ [path]: null })); if (stop) return stop; }
   if (typeof auditTrash === 'function') await auditTrash([path], 'vendor order deleted');
   if (await ptCas(path, now, null) === 'changed') return `${now.orderNo || id} changed just now — press Refresh and look again.`;
   return '';

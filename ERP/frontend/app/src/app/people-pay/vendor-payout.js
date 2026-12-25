@@ -161,12 +161,24 @@ function renderVpay() {
         <div class="l">Returned — not paid</div></div>` : ''}
     </div></div>`;
 
+  const beside = () => {
+    const line = new Map();
+    hrVendorAsk({ key: ['vpay', payYM(), per, q], body: { view: 'vpay', month: payYM(), period: per, q },
+      rows: () => { vpayLines(all).forEach((k, r) => line.set(r, k)); return rows; }, keyOf: r => line.get(r), serverKeyOf: s => s.line,
+      fields: [['vendor', r => hrTxt(r.vendor), s => s.vendor], ['work', r => hrTxt(r.service), s => s.service], ['received', r => r.qty, s => s.qty], ['rate', r => r.rate, s => s.rate],
+        ['amount', r => r.amount, s => s.amount], ['over', r => r.over, s => s.over], ['returned', r => r.rej, s => s.rejected], ['on a cancelled order', r => r.gone, s => s.cancelled],
+        ['why no rate', r => hrTxt(r.why), s => s.why], ['rate note', r => hrTxt(r.rateNote), s => s.rateNote], ['frozen', r => !!r.frozen, s => s.frozen], ['deliveries', r => (r.dels || []).length, s => s.deliveries]],
+      extra: out => srvFigures('payout', { vendors, lines: rows.length, payable: amt, noRate: noRate.length, noRateQty, over, returned: rej }, out.summary)
+        .concat(!!out.frozen === !!frozen ? [] : [`frozen: page ${!!frozen} / server ${!!out.frozen}`]) });
+  };
+
   if (!rows.length) {
     ptEmpty('hrTable', all.length ? 'No vendor matches that search.'
       : `Nothing was accepted from any vendor between ${w.from} and ${w.to}. `
         + 'A delivery is owed once somebody accepts it in History.');
     $('hrMsg').className = 'muted';
     $('hrMsg').textContent = 'Counted on what was KEPT, dated by the day the goods came — not by the day they were accepted.';
+    beside();
     return;
   }
 
@@ -205,6 +217,16 @@ function renderVpay() {
               : ' · not frozen, so a rate change will still move these figures')
     + (noRate.length ? ` · ${nf(noRate.length)} line(s) covering ${nf(noRateQty)} received have NO approved rate and are `
       + 'adding nothing to the total — check the Vendor rate list' : '');
+  beside();
+}
+
+/** For the server check only: a name for each payout row with no rate in it (its own key has one, and names are written to the check's log).
+ *  Rows for the same work at different prices are told apart by their place, "no rate" first, then the cheapest. */
+function vpayLines(all) {
+  const same = new Map(), out = new Map();
+  all.forEach(r => { const k = [r.vendorCode, r.run ? 'running' : 'cut', r.what].join('|'); if (!same.has(k)) same.set(k, []); same.get(k).push(r); });
+  same.forEach((l, k) => l.sort((a, b) => (a.rate == null ? -1 : a.rate) - (b.rate == null ? -1 : b.rate)).forEach((r, i) => out.set(r, k + '|#' + (i + 1))));
+  return out;
 }
 
 /**
@@ -286,6 +308,10 @@ function renderAdvance() {
     + '</tbody>';
   $('hrMsg').className = 'muted';
   $('hrMsg').textContent = `${nf(rows.length)} Company Contractor(s) with a payout or an advance in ${ym}`;
+  if (typeof srvOn === 'function' && srvOn('payout-lists') && hrPayWhole()) srvRead('payout-lists', {
+    key: ['adv', ym, q, hrGen('payout-lists')], body: { view: 'adv', month: ym, q }, rows: () => rows, keyOf: r => hrTxt(r.name), serverKeyOf: s => s.name,
+    fields: ['pay', ['advance', r => r.adv, s => s.advance], 'net'],
+    extra: out => srvFigures('advance', { people: rows.length, payout: tp, advance: ta, net: Math.max(0, tp - ta) }, out.summary) });
 }
 
 function hrSetAdvance(name) {
@@ -303,12 +329,13 @@ function hrSetAdvance(name) {
     onSave: async v => {
       const amt = parseFloat(v.amount) || 0;
       if (amt < 0) return 'An advance cannot be negative.';
+      if (HR.lstAsking) return HR_WAIT;
       // One row per person per month: the old one goes, so two do not stack up unnoticed.
       let next = (HR.adv || []).filter(a => !(hrN(a.empName) === hrN(name) && a.ym === ym));
       if (amt > 0) next = next.concat([{ id: 'adv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
         empName: name, ym, amount: amt, remarks: String(v.remarks || '').trim(),
         addedBy: ME.email, addedAt: new Date().toISOString() }]);
-      await hrPutList('pt_advances', next.length ? next : null);
+      await hrPutList('pt_advances', next.length ? next : null, hrAsk('set-advance', () => ({ name, ym, amount: v.amount, remarks: v.remarks }), ['id', 'addedAt']));
       HR.adv = next;
       renderHr();
       return '';
@@ -391,6 +418,14 @@ function renderSlip() {
   ptEmpty('hrTable', 'The slip is above.');
   $('hrMsg').className = 'muted';
   $('hrMsg').textContent = `${esc(name)} · ${esc(ym)}`;
+
+  /* The same slip asked of the server (core/erp-server.js, compare only; never on the live ERP). */
+  if (typeof srvOn === 'function' && srvOn('payout-lists') && hrPayWhole()) srvRead('payout-lists', {
+    key: ['slip', ym, name, hrGen('payout-lists')], body: { view: 'slip', month: ym, employee: name }, rows: () => lines, keyOf: r => r.articleType, serverKeyOf: s => s.articleType,
+    fields: ['recvPcs', 'amount'],
+    extra: out => { const s = out.slip || {}, txt = { department: String(rec[2] || '—'), employmentType: String(rec[0] || 'Company Contractor'), phone: String(rec[3] || '—') };
+      return srvFigures('slip', { pieces: pcs, gross, advance: adv, net }, s).concat(srvFigures('extra hours', { authorised: hAuth, waiting: hPend }, s.extraHours),
+        Object.keys(txt).filter(k => txt[k] !== s[k]).map(k => `slip ${k}: page ${txt[k]} / server ${s[k]}`)); } });
 }
 
 $('hrSlipPrint').onclick = () => {
@@ -447,8 +482,12 @@ function ehStamp(row, on) {
 const EH_ASKING = new Set(), EH_WAIT = 'That entry is still being saved. Try again in a few seconds.';
 const ehHeld = id => EH_ASKING.has(id);
 async function ehTry(name, ids, body, updates, o) {
+  /* A Refresh during the wait can bring a newer copy of these very entries, and the save was built from the old one. Another entry's
+   * own save replaces HR.eh too, so only the rows in `ids` are compared. */
+  const rowsNow = () => hrCanon(ids.map(id => (HR.eh || []).find(x => x.id === id) || null)), was = rowsNow();
   ids.forEach(id => EH_ASKING.add(id));
   try { await srvTry(name, body, updates, o); } finally { ids.forEach(id => EH_ASKING.delete(id)); }
+  if (HR.busy || rowsNow() !== was) throw new Error('The list was reloaded while this was being saved, so nothing was saved. Make the change again.');
 }
 
 async function ehSetOne(id, on) {
@@ -641,11 +680,14 @@ function payFreezeRec(empType, yr, mo) {
 /** The server check of a freeze (core/erp-server.js), for both kinds. A redraw during the wait can open the button again, and a second
  *  freeze would start from the record before this one: HR.frzAsking keeps the button silent, and it is shut again for the save. */
 async function payTryFreeze(kind, yr, mo, per, on, key, rec) {
+  const seen = HR.freezes;
   HR.frzAsking = true;
   try {
     await srvTry('freeze-payout', () => Object.assign({ kind, yr, mo, per, on }, on ? { rows: rec.periods[per] } : {}),
       () => ({ ['pt_payoutFreezes/' + key]: Object.keys(rec.frozen).length ? rec : null }));
   } finally { HR.frzAsking = false; $('hrFreeze').disabled = true; }
+  /* `rec` is the whole record, built before the wait: after a Refresh it could wipe a half somebody else froze */
+  if (HR.busy || HR.freezes !== seen) throw new Error('The list was reloaded while this was being saved, so nothing was saved. Make the change again.');
 }
 
 async function paySetFreeze(on) {
@@ -654,7 +696,7 @@ async function paySetFreeze(on) {
   if (kind !== 'cc' && kind !== 'ec') return;
   if (!ME.admin) { $('hrMsg').className = 'err'; $('hrMsg').textContent = 'Only an admin can freeze or re-open a period.'; return; }
   const empType = PAY_TYPES[kind];
-  const { yr, mo } = payParts(), per = payPeriod();
+  const { yr, mo } = payParts(), per = payPeriod(), ym = payYM();   // the month box can move during the save
   if (per === 3) {
     $('hrMsg').className = 'err';
     $('hrMsg').textContent = 'Freeze a fortnight, not the whole month — the two halves are settled separately.';
@@ -696,8 +738,8 @@ async function paySetFreeze(on) {
     HR.freezes = next;
     renderHr();
     $('hrMsg').className = 'muted';
-    $('hrMsg').textContent = on ? `${PER_LBL[per]} of ${payYM()} is frozen — those figures are settled.`
-                                : `${PER_LBL[per]} of ${payYM()} is open again and calculating live.`;
+    $('hrMsg').textContent = on ? `${PER_LBL[per]} of ${ym} is frozen — those figures are settled.`
+                                : `${PER_LBL[per]} of ${ym} is open again and calculating live.`;
   } catch (e) {
     $('hrMsg').className = 'err';
     $('hrMsg').textContent = 'Not saved: ' + (e.message || e);
@@ -722,7 +764,7 @@ $('hrFreeze').onclick = () => {
 async function vpaySetFreeze(on) {
   const say = (t, bad) => { $('hrMsg').className = bad ? 'err' : 'muted'; $('hrMsg').textContent = t; };
   if (!ME.admin) return say('Only an admin can freeze or re-open a period.', true);
-  const { yr, mo } = payParts(), per = payPeriod();
+  const { yr, mo } = payParts(), per = payPeriod(), ym = payYM();
   if (per === 3) return say('Freeze a fortnight, not the whole month — the two halves are settled separately.', true);
   const key = payFreezeKey(VPAY_TYPE, yr, mo), rec = payFreezeRec(VPAY_TYPE, yr, mo);
   if (on) {
@@ -756,7 +798,7 @@ async function vpaySetFreeze(on) {
     if (empty) delete next[key]; else next[key] = rec;
     HR.freezes = next;
     renderHr();
-    say(on ? `${PER_LBL[per]} of ${payYM()} is frozen for vendors.` : `${PER_LBL[per]} of ${payYM()} is live again.`);
+    say(on ? `${PER_LBL[per]} of ${ym} is frozen for vendors.` : `${PER_LBL[per]} of ${ym} is live again.`);
   } catch (e) { $('hrFreeze').disabled = false; say('Not saved: ' + (e.message || e), true); }
 }
 

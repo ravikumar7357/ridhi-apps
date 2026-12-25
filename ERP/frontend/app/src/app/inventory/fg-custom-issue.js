@@ -101,6 +101,12 @@ async function fgcWebWrite(l, v) {
   const d = new Date(), p2 = x => String(x).padStart(2, '0');
   const issue = { _id: fgiNewId('ISS'), txnType: 'ISSUE', sku: l.sku, qty: pcs, date: p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear(),
     issuedFor: 'Shopify order ' + l.orderNo, reason: v.reason, remarks: String(v.note || '').trim(), shpOrderNo: l.orderNo, createdAt: d.toISOString(), createdBy: ME.email };
+  /* the R-one server's own version of this issue, for comparing only (Test page) */
+  if (typeof srvOn === 'function' && srvOn('fg-custom-issue')) {
+    const wait = await fgiTry('fg-custom-issue', () => ({ orderNo: l.orderNo, sku: l.sku, pcs, note: issue.remarks }), () => ({ ['pt_fgiLedger/' + issue._id]: issue }),
+      { ids: /^pt_fgiLedger\/ISS-[^/]+/, ignore: ['_id'], skus: [l.sku] });
+    if (wait) return wait;
+  }
   try {
     const lost = await fgigIssue(issue, fgigRowSaves(issue, () => ptPatch({ ['pt_fgiLedger/' + issue._id]: issue })));
     if (lost) return lost;

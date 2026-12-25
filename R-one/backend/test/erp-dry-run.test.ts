@@ -118,7 +118,7 @@ test('/erp/dry of a real action never commits, whatever it answers', async () =>
 
 test('an action that writes outside the transaction, or has no database link, has no dry run', async () => {
   const w = world();
-  for (const n of ['receive-challan', 'creator-orders', 'report-reads']) assert.match((await door(w, 'dry/' + n)).error, /cannot be tried/);
+  for (const n of ['creator-orders', 'report-reads']) assert.match((await door(w, 'dry/' + n)).error, /cannot be tried/);
   assert.match(((await erpDoor({ verifyIdToken: async () => 'boss@x.com', rules: admin }, 'dry/approve-sales-order', body())) as any).error, /cannot be tried/);
   assert.equal(w.statements.length, 0);
 });

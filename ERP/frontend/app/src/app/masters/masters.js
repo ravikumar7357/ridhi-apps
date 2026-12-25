@@ -85,6 +85,30 @@ async function ensureMst() {
 const mstRows = key => ptList((PTG.masters || {})[key]);
 const mstDef = key => MASTERS.find(m => m[0] === key) || MASTERS[0];
 
+/* THE SERVER TRIES THE SAME SAVE, SAVING NOTHING (core/erp-server.js), for every save of the master data (masters/*, custom SKUs).
+ * Called only while the check is on for that name, right before the page's own write. The answer can take up to 5 seconds, and in that gap
+ * the screen is still alive, so it says what the page must do next: '' = write as always; else the words to show and nothing is written:
+ *   · another master save is still waiting: a second press, or a second box, would write twice or from a copy that is about to change;
+ *   · the lists were loaded again meanwhile: what was worked out from the old copy could undo somebody else's change. A window still open then
+ *     holds that old plan or those old boxes, so it saves nothing more: it is closed and opened again.
+ * o: ids, ignore, before of srvTry; lists() = what else the save was worked out from, beside the masters and the master database. */
+let MST_ASKING = false, MST_OLD = null;          // MST_OLD: the window that was open when the lists moved
+const MST_WAIT = 'Another change to the master data is still being saved. Try again in a few seconds.';
+const MST_MOVED = 'The lists were loaded again while this was being saved, so nothing was written. Look at them as they are now and do it once more.';
+async function mstAsk(name, body, updates, o) {
+  if (MST_ASKING) return MST_WAIT;
+  const win = () => (typeof PTD === 'undefined' ? null : PTD);
+  if (win() && win() === MST_OLD) return 'The lists were loaded again since this window was opened, so nothing was written. Close it, open it again and look before you save.';
+  const lists = () => [PTG.masters, PTG.mdb].concat(o && o.lists ? o.lists() : []), was = lists();
+  MST_ASKING = true;
+  try { await srvTry(name, body, updates, o); } finally { MST_ASKING = false; }
+  if (lists().every((x, i) => x === was[i])) return '';
+  MST_OLD = win();
+  return MST_MOVED;
+}
+/** The keys the page makes up for new rows of a list: every key but the known ones (the server makes up its own, so new rows are compared by what they say). */
+const mstNewIds = (path, known) => new RegExp('^' + path + '/(?!(?:' + (known || []).map(k => String(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')$)[^/]+$');
+
 /** Keys run r0, r1, r2… — one past the highest. A guess that collided would overwrite a real row. */
 function mstNextKey(key) {
   const ks = Object.keys((PTG.masters || {})[key] || {});
@@ -171,6 +195,13 @@ async function ruffleRuleSave(subtype, size, fabric, meters) {
         meters: mt === '' ? '' : Math.round(parseFloat(mt) * 1000) / 1000,
         by: ME.email, at: new Date().toISOString() }])
     : rest;
+  if (typeof srvOn === 'function' && srvOn('master-lists')) {
+    const old = ptRuffleRules().find(x => ptRufKey(x.subtype, x.size) === k), now = next.length > rest.length ? next[next.length - 1] : null;
+    const says = x => (x ? String(x.fabric || '').trim() + '|' + String(x.meters == null ? '' : x.meters).trim() : '');
+    /* the same rule once more is written by the page and left alone by the server: nothing to compare */
+    const stop = says(old) === says(now) ? '' : await mstAsk('master-lists', () => ({ op: 'ruffle', subtype: String(subtype), size: String(size), fabric: f, meters: mt }), () => ({ 'pt_masters/ruffleRule': next.length ? next : null }));   // no rule left: an empty list and nothing are the same
+    if (stop) return stop;
+  }
   try { await ptPut('pt_masters/ruffleRule', next); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   PTG.masters = PTG.masters || {};
@@ -230,6 +261,12 @@ async function printRuleSave(key, patch) {
   const said = row.print !== undefined || row.fabric || row.dir || row.issueAs || row.panels || row.lay;
   const rest = ptPrintRules().filter(r => ptPrintKey(r.articleType, r.subtype) !== key);
   const next = said ? rest.concat([row]) : rest;
+  if (typeof srvOn === 'function' && srvOn('master-lists')) {
+    const says = x => (x ? JSON.stringify(x, (n, v) => (['by', 'at', '_key'].includes(n) ? undefined : v)) : '');
+    /* the same rule once more is written by the page and left alone by the server: nothing to compare */
+    const stop = says(c.rule) === says(said ? row : null) ? '' : await mstAsk('master-lists', () => ({ op: 'print-rule', key, patch: patch || {} }), () => ({ 'pt_masters/printRule': next.length ? next : null }));
+    if (stop) return stop;
+  }
   try { await ptPut('pt_masters/printRule', next); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   PTG.masters = PTG.masters || {};
@@ -245,6 +282,10 @@ async function colourPrintSave(rkey, prints) {
   const row = Object.assign({}, r, { modifiedAt: new Date().toISOString(), modifiedBy: ME.email });
   delete row._key;
   if (prints) delete row.noPrint; else row.noPrint = true;
+  if (typeof srvOn === 'function' && srvOn('master-lists') && (r.noPrint === true) === !!prints) {
+    const stop = await mstAsk('master-lists', () => ({ op: 'colour-print', key: rkey, prints: !!prints }), () => ({ ['pt_masters/colour/' + rkey]: row }), { ignore: ['modifiedAt', 'modifiedBy'] });
+    if (stop) return stop;
+  }
   await ptPut('pt_masters/colour/' + rkey, row);
   PTG.masters.colour = PTG.masters.colour || {};
   PTG.masters.colour[rkey] = row;
@@ -359,6 +400,27 @@ function renderRuffleRules() {
     ? `${nf(all.length - set.length)} subtype and size combination(s) still have no ruffle fabric, so issuing those SKUs deducts no ruffle.`
     : 'Every ruffle size has its fabric and metres.';
   MST.shown = rows;
+  if (typeof srvOn === 'function' && srvOn('masters-usage')) mstSrvCheck('ruffleRule', { q }, rows, { combos: all.length, set: set.length, blank: all.length - set.length, skusCovered: skusSet, skusAll });
+}
+
+/* The server works out the same list with the same counts (core/erp-server.js): compared, never drawn. Asked only when every register the counts
+ * come from is here (master database, Job Work, cutting, press). The printing rule list is not worked out there. */
+const MST_SRV_ROW = ['code', 'desc', 'used'].map(k => [k, r => r[k], r => r[k]]).concat([['state', r => (r.active === false ? 'retired' : 'in use'), r => (r.active === false ? 'retired' : 'in use')]]);
+const MST_SRV_FIELDS = { ruffleRule: ['skus', 'fabric', 'meters', 'own'], fabricType: MST_SRV_ROW.concat(['widthIn', 'greige']),
+  colour: MST_SRV_ROW.concat([['not printed', r => (r.noPrint === true ? 1 : ''), r => (r.noPrint ? 1 : '')]]) };
+function mstSrvCheck(list, ask, rows, tiles) {
+  try {
+    if (MST.busy || PTG.busy || PTG.err || !ptHas(PTG_ALL) || !PTG.masters || !PTG.mdb || !PT.base || !PT.cut || !PTG.press) return;
+    const def = mstDef(list), parents = def[3] ? mstRows(def[3]) : null, ruf = list === 'ruffleRule', own = PTG.masters[list];
+    const stamp = Object.values(own || {}).reduce((a, r) => { const at = String((r && (r.modifiedAt || r.at)) || ''); return at > a ? at : a; }, '');   // a save here changes the list in place
+    srvRead('masters-usage', { body: Object.assign({ list }, ask), key: [list, ask, stamp, srvGen('masters-usage', [PTG.masters, own, PTG.mdb, PT.base, PT.cut, PTG.press])],
+      rows: () => (ruf ? rows : rows.map(r => {
+        const p = parents && parents.find(x => String(x.code) === String(r.parentCode));
+        return Object.assign({}, r, { used: mstUsage(list, r.desc || r.code), parent: def[3] ? (p ? (p.desc || p.code) : r.parentCode) : '' });
+      })),
+      keyOf: ruf ? r => r.subtype + '|' + r.size : r => r._key, serverKeyOf: ruf ? r => r.subtype + '|' + r.size : r => r.key,
+      fields: MST_SRV_FIELDS[list] || (def[3] ? MST_SRV_ROW.concat(['parent']) : MST_SRV_ROW), extra: out => srvFigures('card', tiles, out.kpis) });
+  } catch (e) { srvNote('masters-usage', 'none', 'the page could not ask: ' + (e.message || e)); }
 }
 
 function renderMst() {
@@ -441,6 +503,7 @@ function renderMst() {
   $('mstMsg').textContent = `${nf(shown.length)} of ${nf(rows.length)} row(s)`
     + ' · a form accepts a value that matches either the code or the name'
     + ' · "In records" is how many existing records would keep the old text if this row were renamed';
+  if (typeof srvOn === 'function' && srvOn('masters-usage')) mstSrvCheck(cur, { q, showOff: !!showOff }, shown, { inUse: rows.filter(r => r.active !== false).length, retired: rows.filter(r => r.active === false).length });
 }
 
 function mstEdit(rkey) {
@@ -508,6 +571,12 @@ async function mstSave(rkey, v) {
     FABW_IX = { src: null, map: null };
   }
   delete row._key;
+  if (typeof srvOn === 'function' && srvOn('master-lists')) {
+    /* a new row's key is the page's guess (r<N>); the server makes its own, so a new row is compared by what it says */
+    const stop = await mstAsk('master-lists', () => Object.assign({ op: 'save', list: key, values: v }, rkey ? { key: rkey } : {}), () => ({ ['pt_masters/' + key + '/' + k]: row }),
+      Object.assign({ ignore: ['modifiedAt', 'modifiedBy'] }, rkey ? {} : { ids: mstNewIds('pt_masters/' + key) }));
+    if (stop) return stop;
+  }
   if (rkey) await ptPut('pt_masters/' + key + '/' + k, row);
   else k = await mstClaimNew(key, k, row);
   PTG.masters[key] = PTG.masters[key] || {};
@@ -555,6 +624,10 @@ async function fabGreigeSave(rkey, value) {
   const row = Object.assign({}, r, { modifiedAt: new Date().toISOString(), modifiedBy: ME.email });
   delete row._key;
   if (txt) row.greige = txt; else delete row.greige;
+  if (typeof srvOn === 'function' && srvOn('master-lists') && String(r.greige || '') !== txt) {
+    const stop = await mstAsk('master-lists', () => ({ op: 'fabric-greige', key: rkey, value: txt }), () => ({ ['pt_masters/fabricType/' + rkey]: row }), { ignore: ['modifiedAt', 'modifiedBy'] });
+    if (stop) return stop;
+  }
   await ptPut('pt_masters/fabricType/' + rkey, row);
   PTG.masters.fabricType = PTG.masters.fabricType || {};
   PTG.masters.fabricType[rkey] = row;
@@ -575,6 +648,10 @@ async function fabWidthSave(rkey, value) {
   const row = Object.assign({}, r, { modifiedAt: new Date().toISOString(), modifiedBy: ME.email });
   delete row._key;
   if (txt) row.widthIn = w; else delete row.widthIn;
+  if (typeof srvOn === 'function' && srvOn('master-lists') && String(r.widthIn == null ? '' : r.widthIn) !== String(txt ? w : '')) {
+    const stop = await mstAsk('master-lists', () => ({ op: 'fabric-width', key: rkey, value: txt }), () => ({ ['pt_masters/fabricType/' + rkey]: row }), { ignore: ['modifiedAt', 'modifiedBy'] });
+    if (stop) return stop;
+  }
   await ptPut('pt_masters/fabricType/' + rkey, row);
   PTG.masters.fabricType = PTG.masters.fabricType || {};
   PTG.masters.fabricType[rkey] = row;

@@ -15,17 +15,19 @@
  *   merge   custom-order code (…-CUST-…) onto a real SKU that EXISTS in the master: every register row moves to it (old code kept as skuWas),
  *           the custom master row stays and is marked mergedInto / mergedAt / mergedBy. The real code must not itself be a custom code; one
  *           custom code is merged once; an already-merged custom code is refused.
- * Safe to repeat: the request key writes a run record (pt_skuRenameRuns/<key>); the same request again finds it and writes nothing.
+ * Safe to repeat, read from the data: a file whose every pair already stands on the master rows (renamedFrom / mergedInto) writes nothing. (There was
+ * a run record, pt_skuRenameRuns/<key>; the database keeps no such list, so it was never found again, and the page writes nothing of the kind.)
  * Rights: admin or "Can edit the master database" (mdbEdit). Never a vendor (the page's mdbCanEdit()).
  * NOT ported: the page's third path in the custom-order sheet — a custom code with NO master row, where a brand-new master SKU is built from
  * what was made on it (custNewMasterRec); the screen's in-memory copies (mdbRenameLocal), the picture map and the spreadsheet reading/preview.
- * Differences on purpose: pt_baseDone is rewritten too (the page's rename leaves it, the master delete counts it); a master code that appears on
- * TWO master rows is refused (the page took the first); a code with "/" in it is refused (it becomes a path in the priority list).
+ * Completed Job Work moves as on the page: at pt_baseDone/<day>/<id>, and the day gets a new version (pt_baseDone/_ver/<day>).
+ * Differences on purpose: a master code that appears on TWO master rows is refused (the page took the first); a code with "/" in it is refused (it becomes a path in the priority list).
  * Flat registers are read by their sku column (as the master delete does), so a row written in another letter case is not found — the page
  * compared case-insensitively on what it had loaded. */
 
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey } from './tx-kit.ts';
+import { completedJobWork, dayVersions } from './master-database.ts';
 
 export const SKU_NO_EDIT = 'Changing a SKU code needs permission. Ask an admin to switch on "Can edit the master database" for your account.';
 export const SKU_RENAME_MAX = 200;
@@ -44,7 +46,7 @@ const CUST_RE = /-CUST-/i;
 const entriesOf = (v: any): [string, any][] => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v) : []).filter(([, r]) => r && typeof r === 'object') as [string, any][];
 const linesOf = (o: any): any[] => (Array.isArray(o && o.lines) ? o.lines : Object.values((o && o.lines) || {}));
 /** the flat registers: [path]. Every row whose sku is the old code gets the new one. */
-const FLAT = ['pt_baseData', 'pt_baseDone', 'pt_cuttingData', 'pt_pressInventory', 'pt_qcChecks', 'pt_qcIssuance', 'pt_fgiLedger', 'pt_accLedger'];
+const FLAT = ['pt_baseData', 'pt_cuttingData', 'pt_pressInventory', 'pt_qcChecks', 'pt_qcIssuance', 'pt_fgiLedger', 'pt_accLedger'];
 
 export function checkSku(x: any): string {
   if (!x || typeof x !== 'object') return 'Nothing was sent.';
@@ -90,13 +92,15 @@ export async function skuRename(email: string, x: SkuInput, d: SkuDeps): Promise
   return d.tx(async sql => {
     const t = txKit(sql);
     const key = 'skuren_' + requestKey(email, 'sku-rename', x.requestId);
-    if (await t.get('pt_skuRenameRuns/' + key)) return { ok: true, repeat: true, key, op: x.op, pairs: clean.length, moved: 0 };
-
     const codes = [...new Set(clean.flatMap(q => [q.from, q.to]))].sort();
     for (const c of codes) await t.lock('mdb-sku:' + c);
 
     const master = entriesOf(await t.get('pt_masterDB'));
     const rowsOf = (sku: string) => master.filter(([, r]) => uc(r.sku) === sku);
+    const stands = (q: { from: string; to: string }) => (x.op === 'rename'
+      ? !rowsOf(q.from).length && rowsOf(q.to).some(([, r]) => uc(r.renamedFrom) === q.from)
+      : rowsOf(q.from).some(([, r]) => uc(r.mergedInto) === q.to));
+    if (clean.every(stands)) return { ok: true, repeat: true, key, op: x.op, pairs: clean.length, moved: 0 };
     const problems: string[] = [];
     clean.forEach((q, i) => {
       const at = 'Row ' + (i + 2) + ': ';
@@ -141,10 +145,15 @@ export async function skuRename(email: string, x: SkuInput, d: SkuDeps): Promise
       }
     }
 
+    const to = new Map(clean.map(q => [q.from, q.to]));
+    // completed Job Work, each entry where it lives, and a new version for every day written to
+    const done = await completedJobWork(t, new Set(to.keys()));
+    for (const e of done) { put(e.path + '/sku', to.get(e.sku)); if (merge) put(e.path + '/skuWas', e.sku); moved++; }
+    changes.push(...dayVersions(done.map(e => e.day), d.now(), nowIso));
+
     // lines nested inside sales orders and vendor orders, each by its own index
     const sales = entriesOf(await t.get('pt_salesOrders'));
     const vendor = entriesOf(await t.get('pt_vendorOrders'));
-    const to = new Map(clean.map(q => [q.from, q.to]));
     for (const [id, o] of sales) linesOf(o).forEach((l, i) => { const n = l && to.get(uc(l.sku)); if (n) { put(`pt_salesOrders/${id}/lines/${i}/sku`, n); moved++; } });
     for (const [code, orders] of vendor) for (const [id, o] of entriesOf(orders)) linesOf(o).forEach((l, i) => {
       const n = l && to.get(uc(l.sku)); if (n) { put(`pt_vendorOrders/${code}/${id}/lines/${i}/sku`, n); moved++; }
@@ -156,7 +165,6 @@ export async function skuRename(email: string, x: SkuInput, d: SkuDeps): Promise
       if (pr != null) { put('pt_skuPriority/' + q.to, pr); put('pt_skuPriority/' + q.from, null); }
     }
 
-    put('pt_skuRenameRuns/' + key, { op: x.op, pairs: clean, moved, by: email, at: nowIso });
     // ONE write, inside the transaction: everything changes together or nothing does
     await t.save(changes, 'server · ' + (merge ? 'merge custom SKU' : 'rename SKU'));
     return { ok: true, repeat: false, key, op: x.op, pairs: clean.length, moved };

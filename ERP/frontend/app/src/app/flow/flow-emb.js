@@ -99,7 +99,7 @@ function flowEmbSendOpen(orderNo) {
       <table class="xl" style="margin-top:10px;width:100%"><thead><tr><th></th><th style="text-align:left">Item</th><th>Metres</th><th>Pieces to make</th></tr></thead><tbody>${lineHtml}</tbody></table>
       <label style="display:block;margin-top:8px">Note (who carried it…)<input id="flemNote"></label>`,
     saveLabel: 'Make the challan',
-    onSave: async () => {
+    onSave: () => flowSrvSave('plan-emb-challan', async asking => {   // asking: the server check is on
       const who = flowEmbWho($('flemVen').value), date = $('flemDate').value || dToday();
       const picked = rows.map((x, i) => ({ x, on: !!(document.querySelector(`[data-emk="${i}"]`) || {}).checked,
         m: flowR2(+((document.querySelector(`[data-emm="${i}"]`) || {}).value || 0)), pc: Math.round(+((document.querySelector(`[data-emp="${i}"]`) || {}).value || 0)) })).filter(y => y.on);
@@ -117,6 +117,13 @@ function flowEmbSendOpen(orderNo) {
       const ch = { no, kind: 'emb', date, orderNo: obUC(orderNo), vendor: who, note: $('flemNote').value.trim(), at: now, by: ME.email || '',
         lines: picked.map(({ x, m, pc }) => { let w = null; try { w = flowPrintWhat(x.r, x.s.plan); } catch (e) { w = null; }
           return { key: x.s.key, sku: obUC(x.r.sku), item: flowChItem(x.r), fabric: (x.s.plan && x.s.plan.fabric && x.s.plan.fabric.name) || '', print: w ? (w.code || '') : '', metres: m, pcs: pc }; }) };
+      if (asking) {   // the challan below is the first write
+        const keys = picked.map(y => y.x.s.key), held = () => [Object.values(FLOW.emb || {}).filter(c => c && (c.lines || []).some(l => keys.includes(l.key))),
+          flowRows().filter(y => keys.includes(y.s.key)).map(y => [y.s.plan && y.s.plan.at, y.s.embCanSend, flowEmbPcsLeft(y)])];
+        const stop = await flowSrvBeside('plan-emb-challan', held, () => ({ op: 'send', test: isTest, reservedNo: no, date, orderNo: ch.orderNo, vendor: who, note: ch.note,
+          lines: ch.lines.map((l, i) => Object.assign({}, l, { sent: picked[i].x.s.embSent || 0, canSend: picked[i].x.s.embCanSend, most: flowEmbPcsLeft(picked[i].x) })) }), () => ({ ['pt_flowChallans/' + no]: ch }), { window: true });
+        if (stop) return stop;
+      }
       /* the number is claimed: two people sending at the same moment get two numbers, never one challan over the other */
       for (let k = 0, taken = []; ; k++) {
         let er = ''; try { er = await flowClaim('pt_flowChallans/' + no, ch); } catch (e) { return 'Could not save: ' + (e.message || e); }
@@ -130,7 +137,7 @@ function flowEmbSendOpen(orderNo) {
       renderFlow();
       const er = flowEmbPrint(no); if (er) flowSay(`Challan ${no} saved. ${er}`, true);
       return '';
-    },
+    }),
   });
 }
 
@@ -162,7 +169,7 @@ function flowEmbRecvOpen(no) {
           <td class="num"><input data-emr="${i}" type="number" min="0" step="1" value="0" title="still to come: ${nf(left(l))} pcs" onfocus="this.select()" style="width:72px;padding:3px 6px;font-size:12px"></td></tr>`).join('')}</tbody></table>
       <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input id="flerClose" type="checkbox" style="width:auto"> Nothing more is coming on this challan — close it</label>`,
     saveLabel: 'Receive',
-    onSave: async () => {
+    onSave: () => flowSrvSave('plan-emb-challan', async asking => {   // asking: the server check is on
       const items = {};
       lines.forEach((l, i) => { const n = Math.round(+((document.querySelector(`[data-emr="${i}"]`) || {}).value || 0)); if (n > 0) items[l.key] = (items[l.key] || 0) + n; });
       const tooMany = flowEmbTooMany(lines.map(l => ({ sku: l.sku, typed: items[l.key] || 0, most: left(l) })));
@@ -177,6 +184,11 @@ function flowEmbRecvOpen(no) {
       const after = Object.assign({}, got); Object.entries(items).forEach(([k, n]) => { after[k] = (after[k] || 0) + n; });
       const full = lines.every(l => (after[l.key] || 0) >= (+l.pcs || 0));
       if (full || closeIt) patch[`pt_flowChallans/${no}/closed`] = { at: now, by: ME.email || '', short: !full };
+      if (asking) {   // the server names the receipt after the request
+        const stop = await flowSrvBeside('plan-emb-challan', () => (FLOW.emb || {})[no] || null, () => ({ op: 'receive', no, date, items, close: closeIt }),
+          id => Object.fromEntries(Object.entries(patch).map(([p, v]) => [p.replace(/\/receipts\/[^/]+$/, '/receipts/r' + id), v])), { window: true, before: flowChBefore(patch, FLOW.emb) });
+        if (stop) return stop;
+      }
       try { await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
       const nc = Object.assign({}, c, { receipts: Object.assign({}, c.receipts) });
       Object.entries(patch).forEach(([k, v]) => { const part = k.split('/'); if (part[2] === 'receipts') nc.receipts[part[3]] = v; else if (part[2] === 'closed') nc.closed = v; });
@@ -184,16 +196,22 @@ function flowEmbRecvOpen(no) {
       renderFlow();
       flowSay(`${no}: ${nf(Object.values(items).reduce((a, n) => a + n, 0))} pcs received${nc.closed ? ' · challan closed' : ''} — they are in Cutting → To cut.`);
       return '';
-    },
+    }),
   });
 }
 /** A challan sent by mistake: cancelled (its number kept) while nothing has come back on it. */
-async function flowEmbCancel(no) {
+function flowEmbCancel(no) { return flowSrvSave('plan-emb-challan', asking => flowEmbCancelDo(no, asking)); }
+async function flowEmbCancelDo(no, asking) {   // asking: the server check is on
   if (!flowMay('flchl')) return flowSay('Embroidery is the fabric team\'s — this account has no "Printed fabric in" right.', true);
   const c = (FLOW.emb || {})[no]; if (!c || c.cancelled) return;
   if (Object.keys(c.receipts || {}).length) return flowSay(`${no} has pieces received on it — it cannot be cancelled.`, true);
   if (!confirm(`Cancel embroidery challan ${no}? The cloth on it counts as not sent again.`)) return;
   const v = { at: new Date().toISOString(), by: ME.email || '' };
+  if (asking) {
+    /* the mark is only a time and a name, which are never compared: so the challan as it will be is laid beside the server's, which writes it whole */
+    const stop = await flowSrvBeside('plan-emb-challan', () => (FLOW.emb || {})[no] || null, () => ({ op: 'cancel', no }), () => ({ ['pt_flowChallans/' + no]: Object.assign({}, c, { cancelled: v }) }));
+    if (stop) return flowSay(stop, true);
+  }
   try { await ptPatch({ [`pt_flowChallans/${no}/cancelled`]: v }); } catch (e) { return flowSay('Could not cancel: ' + (e.message || e), true); }
   FLOW.emb = Object.assign({}, FLOW.emb, { [no]: Object.assign({}, c, { cancelled: v }) });
   renderFlow();

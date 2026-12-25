@@ -235,6 +235,9 @@ async function cdkCutSave(x, v, pre) {
   const per = cdkPerPiece(r.sku), typed = String(v.used == null ? '' : v.used).trim();
   const used = typed !== '' ? typed : (per ? String(Math.round(per * pcs * 100) / 100) : '');   // rounded once, here, as the form does
   await ensureCutForm();
+  /* ONE NEW ENTRY THROUGH THE FORM AT A TIME while the server check is on (cutWrite fills CUT_ASKING only then): during its wait the form holds the
+   * entry being saved, and what is put back below would be that entry, ready to be saved a second time. */
+  if (typeof CUT_ASKING !== 'undefined' && [...CUT_ASKING].some(k => String(k).startsWith('add:'))) return 'Another cutting entry is still being saved. Try again in a few seconds.';
   /* Whatever somebody had half typed in Cutting Data's form is kept aside and put back, saved or refused. */
   const before = CDK_FORM.map(id => [id, $(id).value]), typedSku = $('cwSku').dataset.typed, typedUsed = $('cwUsed').dataset.typed;
   $('cwSku').value = r.sku; $('cwSku').dataset.typed = '1'; renderCutPick(); renderCutForm();

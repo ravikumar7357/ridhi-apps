@@ -222,6 +222,34 @@ async function ensurePal() {
     VO.rows === null ? ensureVo().catch(() => { VO.rows = VO.rows || []; }) : null,
   ]);
   renderPal();
+  if (typeof srvOn === 'function' && srvOn('printer-allocation')) palSrvCheck();
+}
+/** The server's own capacity and plan beside this screen's (core/erp-server.js), once each time the tab is opened or read again. What each colour
+ *  group still has to make comes from the order book, so it goes WITH the question, for all brands: compared is what the printers can do and
+ *  how the groups are spread over them. */
+function palSrvCheck() {
+  try {
+    if (PAL.busy || PAL.err || !PAL.printers || !voSrvReady() || !ptHas(PTG_ALL)) return;
+    if ((VO.rows || []).some(o => o && o.virtual && voLines(o).some(l => voDels(l).length))) return;   // a test order's deliveries raise the page's capacity only
+    const plan = palPlan(palDesigns().filter(d => d.live));
+    if (!plan.rows.length) return;                          // with no groups in the question the server takes its own
+    const body = { paged: true, groups: plan.rows.map(({ group: g }) => ({ name: g.name, toMake: g.toMake, now: [...g.now.keys()], designs: g.designs.map(d => d.key) })) };
+    const all = palPrinters(), capOf = p => plan.cap.get(p.key) || palCapacity(p);
+    const says = (g, short, un, picks) => JSON.stringify([g, short, !!un, picks.map(k => [k.key, k.pcs, k.need, k.have, k.gap])]);
+    const mine = plan.rows.map(r => [r.group.name, says(r.group.name, r.short, r.unassigned, r.picks)]);
+    const on = all.filter(p => p.active !== false), sum = (l, fn) => l.reduce((n, x) => n + fn(x), 0);
+    const totals = { printers: all.length, active: on.length, capacity: sum(on, p => capOf(p).pcs), load: sum(on, p => palNum(plan.load.get(p.key))), short: sum(plan.rows, r => r.short) };
+    srvRead('printer-allocation', {
+      key: [body, dToday(), srvGen('printer-allocation', [PAL.groups, PAL.printers, PAL.need, PAL.have, voSrvReal(), PTG.masters])], body,
+      rows: () => all, keyOf: p => p.key, serverKeyOf: r => r.key,
+      fields: ['name', ['active', p => p.active !== false, r => r.active], ['tables', p => palNum(p.tables), r => r.tables], ['vendor', p => palVendorOf(p), r => r.vendorCode],
+        ...['pcs', 'from', 'proven'].map(k => ['capacity ' + k, p => capOf(p)[k], r => (r.cap || {})[k]]), ['given', p => plan.load.get(p.key), r => r.load]],
+      extra: out => {
+        const theirs = new Map((out.plan || []).map(r => [r.group, says(r.group, r.short, r.unassigned, r.picks)]));
+        return [...srvFigures('total', totals, out.totals), ...mine.filter(([g, s]) => theirs.get(g) !== s).map(([g, s]) => `group ${g}: page ${s} / server ${theirs.get(g) || 'nothing'}`)];
+      },
+    });
+  } catch (e) { srvNote('printer-allocation', 'none', 'the page could not ask: ' + (e.message || e)); }
 }
 
 /**

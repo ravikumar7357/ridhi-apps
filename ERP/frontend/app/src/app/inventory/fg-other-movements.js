@@ -404,6 +404,16 @@ async function fgiEntrySave() {
     return '';
   }
   if (gate) Object.assign(rec, gate.send[0]);
+  /* The R-one server's own version of this entry, for comparing only (Test page). Not asked: FBA (the server refuses it, stock goes
+   * there by a list) and a blank date (the page saves it blank, the server wants one). */
+  if (typeof srvOn === 'function' && type !== 'FBA' && m && srvOn('fg-stock-entry')) {
+    const box = id => String(($(id) || {}).value || '').trim(), order = box('fgmOutOrd');
+    const wait = await fgiTry('fg-stock-entry', () => Object.assign({ type, sku, qty, date: iso, who, reason, remarks: rec.remarks, again: !!(twin || otherWay) },
+      type === 'RECEIVE' ? { orderNo: box('fgmOrd'), orderPick: box('fgmOrdSrc'), extFrom: box('fgmExtFrom'), extQty: box('fgmExtQty'), over: box('fgmOver') }
+        : { order, why: order === '__none' ? box('fgmOutWhy') : '', inv: box('fgmInv'), trans: box('fgmTrans'), lr: box('fgmLr') }),
+    () => ({ ['pt_fgiLedger/' + rec._id]: rec }), { ids: /^pt_fgiLedger\/(ISS|RCP)-[^/]+/, ignore: ['_id'], skus: [sku] });
+    if (wait) return wait;
+  }
   const write = () => (gate && Object.keys(gate.extra).length
     ? ptPatch(Object.assign({ ['pt_fgiLedger/' + rec._id]: rec }, gate.extra)) : ptPut('pt_fgiLedger/' + rec._id, rec));
   if (type === 'FBA' && typeof shpHoldOn === 'function' && shpHoldOn()) {

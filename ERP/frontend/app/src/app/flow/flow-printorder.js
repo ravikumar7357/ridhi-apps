@@ -434,6 +434,45 @@ function flowVoAfter(placed) {
   const byId = new Map(placed.map(o => [o.vendorCode + '/' + o.id, o]));
   VO.rows = (VO.rows || []).filter(o => !(o && byId.has(o.vendorCode + '/' + o.id))).concat(placed);
 }
+/* THE PRINTER'S PAPERS BESIDE THE SERVER (25 Dec, core/erp-server.js; the server's side is plan-papers.ts). Only for the compare-only check on the
+ * Test page: what the server is asked, and how its print orders and Vendor Orders are laid beside the page's. Nothing here writes. */
+const flowVoRowOf = ref => (ref && (VO.rows || []).find(x => x && x.vendorCode === ref.code && x.id === ref.id)) || null;
+const flowVoStarted = row => voLines(row).some(l => (l.deliveries || []).length || +l.dispatchedQty > 0);
+/** The question: { printNew, printEdit }, each with the lines its Vendor Orders must hold now — [] nothing any more, null left alone because the
+ *  printer has started delivering. patch, placed and local are the save's own (flowPoSync, flowVoPrepare). */
+function flowPapersAsk(patch, placed, local) {
+  const po = FLOW.po || {}, out = { printNew: [], printEdit: [] };
+  flowPoNosIn(patch).forEach(no => {
+    const o = local[no] || {}, vo = {};
+    ['running', 'cut'].forEach(kind => {
+      const ref = (o.vo || {})[kind], hit = ref && placed.find(x => x.vendorCode === ref.code && x.id === ref.id), row = flowVoRowOf(ref);
+      vo[kind] = hit ? (hit.status === 'Cancelled' ? [] : hit.lines) : row && flowVoStarted(row) ? null : [];
+      if (hit && hit.channel) vo.channel = hit.channel;
+    });
+    const side = o.test ? {} : { vo }, n = patch['pt_flowPrintOrders/' + no];
+    if (!po[no]) { out.printNew.push(Object.assign({ orderNo: n.orderNo, printer: n.printer, items: n.items }, side)); return; }
+    const pre = `pt_flowPrintOrders/${no}/items/`, ks = Object.keys(patch).filter(k => k.startsWith(pre));
+    out.printEdit.push(Object.assign({ no, put: Object.fromEntries(ks.filter(k => patch[k]).map(k => [k.slice(pre.length), patch[k]])), remove: ks.filter(k => !patch[k]).map(k => k.slice(pre.length)) }, side));
+  });
+  return out;
+}
+/** How the two are laid beside each other (srvTry's options). A new print order or Vendor Order gets another number and id on the server, so it is
+ *  compared by what is on it; a new print order's number also stands in the notes of its Vendor Order. A print order already there the server
+ *  writes whole, the page field by field. */
+function flowPapersBeside(patch) {
+  const po = FLOW.po || {}, nos = flowPoNosIn(patch), old = nos.filter(no => po[no]), placed = Object.keys(patch).some(k => /^pt_vendorOrders\/[^/]+\/[^/]+$/.test(k));
+  return { ids: new RegExp(`(?<=^(?:pt_flowPrintOrders|pt_vendorOrders/[^/]+)/)${old.length ? `(?!(?:${old.join('|')})$)` : ''}[^/]+$`),
+    ignore: ['/no', 'staffUpdatedAt'].concat(placed ? ['/id', '/orderNo'] : [], old.length < nos.length ? ['/vo', 'notes', 'flowPrintOrder'] : []),
+    before: p => {
+      const [node, no, ...k] = p.split('/'); if (node !== 'pt_flowPrintOrders') return undefined;
+      if (!po[no]) return null;
+      const x = JSON.parse(JSON.stringify(po[no])); if (k.length) return k.reduce((v, f) => (v == null ? null : v[f] == null ? null : v[f]), x);
+      Object.keys(x.items || {}).forEach(i => { if (patch[`${p}/items/${i}`] === null) delete x.items[i]; });   // taken off by the page too: not something the server drops
+      return x; } };
+}
+/** What such a save was worked out from, as the screen holds it now: after the server's answer it must be the same, or nothing is saved. */
+const flowPapersHeld = patch => [Object.entries(FLOW.po || {}).map(([no, x]) => [no, x && x.items, x && x.cancelled]),
+  flowPoNosIn(patch).flatMap(no => Object.values(((FLOW.po || {})[no] || {}).vo || {}).map(flowVoRowOf))];
 
 /* ---- THE PAPERS OF A LINE (Ravi, 12 Oct: "isme hi vendor bhi add kar do, aur aise kitne aur bhi number bante hain — jo isse
  * related h wo bhi add kar do") ----

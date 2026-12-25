@@ -89,6 +89,13 @@ function custNewMasterRec(c) {
   return Object.assign(rec, { sku: c.to, articleType: c.articleType, subtype: c.subtype, color: c.color, size: c.size,
     brand: c.brand || rec.brand || '', imageUrl: '', isCustom: false, createdFrom: c.from, createdAt: new Date().toISOString(), createdBy: ME.email });
 }
+/* The server's try of a save that moves a SKU through every register (mstAsk, masters/masters.js). A completed Job Work entry is written where
+ * it lives, pt_baseDone/<day>/<id> (ptPatch does that on the way out, so it is done here too); the day's version is a clock time and says nothing. */
+function skuMoveAsk(name, body, upd, o) {
+  const sent = typeof baseRouteUpdates === 'function' ? baseRouteUpdates(upd) : { updates: upd, months: [] };
+  return mstAsk(name, body, () => sent.updates, Object.assign({}, o, { ignore: ['renamedAt', 'renamedBy', 'mergedAt', 'mergedBy'].concat(sent.months),
+    lists: () => [PT.base, PT.cut, PTG.press, PTG.ob, QC.checks, QC.issue, FGI.rows, ACC.ledger, SOX.rows, VO.rows] }));
+}
 async function custFixRun(plan) {
   if (!mdbCanEdit()) return MDB_NO_EDIT;
   const upd = {}, t = Date.now().toString(36), added = [];
@@ -99,6 +106,12 @@ async function custFixRun(plan) {
   });
   plan.rename.forEach(p => mdbRenamePaths(p.from, p.to, upd));
   plan.merge.forEach(p => custMergePaths(p.from, p.to, upd));
+  if (typeof srvOn === 'function' && srvOn('custom-skus')) {
+    const rows = (plan.create || []).map(c => ({ from: c.from, to: c.to, brand: c.brand || '' })).concat(plan.rename.concat(plan.merge).map(p => ({ from: p.from, to: p.to })));
+    /* a row added to the master (a whole row, two parts to its path) has a key each side makes up for itself */
+    const stop = await skuMoveAsk('custom-skus', () => ({ op: 'fix', rows }), upd, { ids: /^pt_masterDB\/[^/]+$/ });
+    if (stop) throw new Error(stop);
+  }
   await ptPatch(upd);
   plan.rename.forEach(p => mdbRenameLocal(p.from, p.to));
   const fix = list => (list || []).map(r => { const pm = r && plan.merge.find(p => p.from === obUC(r.sku)); return pm ? Object.assign({}, r, { sku: pm.to, skuWas: pm.from }) : r; });
@@ -294,6 +307,10 @@ async function mdbRenameRun(pairs) {
   const upd = {};
   let refs = 0;
   pairs.forEach(p => { refs += mdbRenamePaths(p.from, p.to, upd); });
+  if (typeof srvOn === 'function' && srvOn('sku-rename')) {
+    const stop = await skuMoveAsk('sku-rename', () => ({ op: 'rename', pairs: pairs.map(p => ({ from: p.from, to: p.to })) }), upd);
+    if (stop) throw new Error(stop);
+  }
   await ptPatch(upd);
   pairs.forEach(p => mdbRenameLocal(p.from, p.to));
   renderPmdb();

@@ -74,6 +74,10 @@ async function shdAddSave(skuIn, pcsIn, needBy, why) {
   if (!(pcs >= 1)) return `${sku}: pieces must be a whole number, 1 or more.`;
   const by = /^\d{4}-\d{2}-\d{2}$/.test(String(needBy || '')) ? String(needBy) : '';
   const rec = { id: fgiNewId('SHD'), sku, pcs, needBy: by, why: String(why || '').trim(), by: ME.email, at: new Date().toISOString(), status: 'open' };
+  if (typeof srvOn === 'function' && srvOn('fg-shoot')) {   // the R-one server's version, for comparing only (Test page; fg-shoot-requests.js shrTry)
+    if (SHR_ASKING) return SHR_WAIT;
+    await shrTry(() => ({ op: 'demand-add', sku, pcs, needBy: by, why: rec.why }), () => ({ [SHD_PATH + '/' + rec.id]: rec }), { ids: /^pt_fgiSettings\/_shootDemand\/[^/]+$/, ignore: ['id'] });
+  }
   try { await ptPatch({ [SHD_PATH + '/' + rec.id]: rec }, { timeoutMs: SHD_SAVE_MS }); }
   catch (e) { console.warn('Photoshoot demand: save failed for ' + sku + ' —', e); return 'The demand could not be saved. Nothing was added. Try again.'; }
   shdKeep(rec);
@@ -96,6 +100,12 @@ async function shdClose(id, status) {
   if (q.status !== 'open') return shrSay('That demand was already closed. Refresh the screen to see it.', true);
   if (!shdMayClose(q)) return shrSay('Only the person who added it, the store team or an admin can close a demand.', true);
   const next = Object.assign({}, q, { status, closedBy: ME.email, closedAt: new Date().toISOString() });
+  if (typeof srvOn === 'function' && srvOn('fg-shoot')) {
+    if (SHR_ASKING) return shrSay(SHR_WAIT, true);
+    const was = JSON.stringify(srvPlain(q));
+    await shrTry(() => ({ op: 'demand-close', id, status }), () => ({ [SHD_PATH + '/' + id]: next }), { ignore: ['closedAt'] });
+    if (JSON.stringify(srvPlain(shdById(id))) !== was) return shrSay('Nothing was changed: this demand was changed by somebody else meanwhile. Refresh the screen to see it.', true);
+  }
   try { await ptPatch({ [SHD_PATH + '/' + id]: next }, { timeoutMs: SHD_SAVE_MS }); }
   catch (e) { console.warn('Photoshoot demand: close failed for ' + q.sku + ' —', e); return shrSay('The demand could not be closed. Nothing changed. Try again.', true); }
   shdKeep(next);

@@ -145,6 +145,14 @@ async function kaTargetsSave(perPerson, by) {
     clean[k] = Math.round(+t);
   }
   const rec = { perPerson: per ? Math.round(+per) : 0, by: clean, at: new Date().toISOString(), setBy: ME.email };
+  /* The R-one server's own version, for comparing only (Test page). Not asked when nothing changed: the server then writes nothing. */
+  if (typeof srvOn === 'function' && srvOn('report-saves-a')) {
+    const held = KA.targets || {}, says = (p, own) => JSON.stringify(srvPlain({ p: +p || 0, own }));
+    if (!KA.targets || says(held.perPerson, held.by) !== says(rec.perPerson, clean)) {
+      const wait = await repTry('report-saves-a', () => ({ op: 'ka-targets', perPerson: per, by: by || {} }), () => ({ pt_kaTargets: rec }));
+      if (wait) return wait;
+    }
+  }
   try { await ptPut('pt_kaTargets', rec); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   KA.targets = rec;
@@ -329,6 +337,11 @@ async function kaLevelsSave(picks) {
     n++;
   });
   if (!n) return '';
+  if (typeof srvOn === 'function' && n <= 1000 && srvOn('report-saves-b')) {      // for comparing only (Test page); the server takes 1000 at a time
+    const wait = await repTry('report-saves-b', () => ({ op: 'article-levels', picks: Object.keys(upd).map(p => {
+      const a = arts.get(p.slice('pt_articleLevel/'.length)); return { articleType: a.at, subtype: a.sub, level: upd[p] ? upd[p].level : '' }; }) }), () => upd);
+    if (wait) return wait;
+  }
   try { await ptPatch(upd); } catch (e) { return 'Not saved: ' + (e.message || e); }
   KA.levels = Object.assign({}, KA.levels || {});
   Object.entries(upd).forEach(([p, v]) => { const k = p.slice('pt_articleLevel/'.length); if (v) KA.levels[k] = v; else delete KA.levels[k]; });

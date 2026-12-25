@@ -30,7 +30,18 @@ test('input words and rights', async () => {
   const db = fakeTxDb(START());
   for (const p of [null, {}, { vendor: true, admin: true }, { prodEdit: true }]) await assert.rejects(recipes('m@x.com', X('seed'), deps(db, p)), new RegExp(MDB_NO_EDIT.slice(0, 30)));
   assert.equal(db.writes(), 0);
-  await assert.rejects(recipes('m@x.com', X('save', { rec: { articleType: 'T' } }), deps(db)), /needs an article, a subtype and a size/);
+  await assert.rejects(recipes('m@x.com', X('save', { rec: { articleType: ' ', fabric: 'Poplin' } }), deps(db)), /needs an article, a subtype and a size/);
+});
+
+test('save, as the page saves it: a combination without a size is a combination; the recipe is written new; other numbers stay as typed', async () => {
+  const db = fakeTxDb({ ...START(), 'pt_masterDB/mdb_7': { sku: 'D-1', articleType: 'Apron', subtype: '', size: '' },
+    'pt_masters/recipe/apron||': { articleType: 'Apron', subtype: '', size: '', fabric: 'Odd  cloth', zipQty: '1', seededBy: 'old@x.com', seededAt: 'old', uploadedBy: 'old@x.com' } });
+  const r = await recipes('m@x.com', X('save', { rec: { articleType: 'Apron', subtype: '', size: '', fabric: 'Odd  cloth', consumption: '1.005', chainLength: '20.50', isZip: 'YES' } }), deps(db));
+  assert.equal(r.key, 'apron||');
+  const rec = db.store['pt_masters/recipe/apron||'];
+  assert.equal(rec.fabric, 'Odd  cloth');                       // the spelling it already had, though the master does not know it
+  assert.equal(rec.chainLength, '20.50'); assert.equal(rec.isZip, 'yes');
+  for (const f of ['zipQty', 'seededBy', 'seededAt', 'uploadedBy']) assert.ok(!(f in rec), f);
 });
 
 test('save: every box checked, metres to 2 places, blanks of the SKUs filled, a repeat writes nothing', async () => {
@@ -84,7 +95,7 @@ test('upload: plan worked out again, set and change apart, refused rows named, b
   assert.equal(r.set, 3); assert.equal(r.change, 1); assert.equal(r.combos, 2); assert.equal(r.skipped.length, 3);
   assert.match(r.skipped.map((x: any) => x.why).join('|'), /yes or no.*no SKU in the catalogue|no SKU in the catalogue.*yes or no/);
   const cush = db.store['pt_masters/recipe/cushion|sq|16x16'];
-  assert.equal(cush.consumption, '1.23'); assert.equal(cush.fabric, 'Poplin'); assert.equal(cush.uploadedBy, 'm@x.com'); assert.ok(!('isZip' in cush));
+  assert.equal(cush.consumption, '1.2345'); assert.equal(cush.fabric, 'Poplin'); assert.equal(cush.uploadedBy, 'm@x.com'); assert.ok(!('isZip' in cush));
   assert.equal(db.store[TREC].fabric, 'Poplin'); assert.equal(db.store[TREC].packType, 'Box');
   assert.deepEqual(r.filled, { skus: 4, fields: 6 });
   assert.equal(db.store['pt_masterDB/mdb_3/fabric'], 'Poplin'); assert.equal(db.store['pt_masterDB/mdb_3/consumption'], undefined);   // 1.2 stays: Apply changes those
@@ -98,7 +109,27 @@ test('upload: plan worked out again, set and change apart, refused rows named, b
   assert.equal(same.nothing, true);
 });
 
-test('apply: blanks filled, values changed, yes/no stored as true/false, fill-only and expect, a repeat finds nothing', async () => {
+test('upload: a number stays as typed, the SKU gets its metres at 2 places; "2.5 m" is 2.5, words and minus figures are refused', async () => {
+  const db = fakeTxDb({ ...START(), 'pt_masterDB/mdb_8': { sku: 'E-1', articleType: 'Quilt', subtype: 'Q', size: '1x1', consumption: null } });
+  const up = (id: string, vals: any) => recipes('m@x.com', X('upload', { requestId: id, entries: [{ articleType: 'Quilt', subtype: 'Q', size: '1x1', row: 2, vals }] }), deps(db));
+  await assert.rejects(up('req-aaaaaaaa', { consumption: 'lots' }), /must be a number/);
+  await assert.rejects(up('req-bbbbbbbb', { consumption: '-2' }), /must not be negative/);
+  await up('req-cccccccc', { consumption: '2.456 m', standardFillingQty: '1.50' });
+  const rec = db.store['pt_masters/recipe/quilt|q|1x1'];
+  assert.equal(rec.consumption, '2.456 m'); assert.equal(rec.standardFillingQty, '1.50');
+  assert.equal(db.store['pt_masterDB/mdb_8/consumption'], 2.46);
+});
+
+test('apply: a recipe that switches the zip on writes its size and count too; one that switches it off empties only what the plan names', async () => {
+  const db = fakeTxDb({ 'pt_masterDB/a': { sku: 'Z-1', articleType: 'Case', subtype: 'S', size: '2x2', isZip: false, chainLength: null, zipQty: null, cuttingRequired: true },
+    'pt_masterDB/b': { sku: 'Z-2', articleType: 'Case', subtype: 'S', size: '3x3', isZip: 'yes', chainLength: 18, zipQty: 1, cuttingRequired: true },
+    'pt_masters/recipe/x': { articleType: 'Case', subtype: 'S', size: '2x2', isZip: 'yes', chainLength: '20', zipQty: '2' }, 'pt_masters/recipe/y': { articleType: 'Case', subtype: 'S', size: '3x3', isZip: 'no' } });
+  await recipes('m@x.com', X('apply'), deps(db));
+  assert.deepEqual(['isZip', 'chainLength', 'zipQty'].map(f => db.store['pt_masterDB/a/' + f]), ['yes', 20, 2]);
+  assert.equal(db.store['pt_masterDB/b/isZip'], 'no'); assert.ok(!('pt_masterDB/b/chainLength' in db.store));
+});
+
+test('apply: blanks filled, values changed, yes/no stored as the page stores them, fill-only and expect, a repeat finds nothing', async () => {
   const db = fakeTxDb(START());
   const only = await recipes('m@x.com', X('apply', { blanksOnly: true, expect: { fill: 2 } }), deps(db));
   assert.deepEqual([only.fill, only.change], [2, 0]);
@@ -110,7 +141,7 @@ test('apply: blanks filled, values changed, yes/no stored as true/false, fill-on
   const all = await recipes('m@x.com', X('apply', { requestId: 'req-33333333', expect: { fill: 0, change: 3 } }), deps(db));
   assert.deepEqual([all.fill, all.change, all.skus], [0, 3, 1]);
   assert.equal(db.store['pt_masterDB/mdb_2/fabric'], 'Sheeting 82'); assert.equal(db.store['pt_masterDB/mdb_2/consumption'], 2.8);
-  assert.strictEqual(db.store['pt_masterDB/mdb_2/isZip'], false);           // the page wrote the word "no"; here a real false
+  assert.strictEqual(db.store['pt_masterDB/mdb_2/isZip'], 'no');            // the word, as the page writes it: read back as false (below: nothing left to do)
   assert.ok(db.writes() > w1);
   const w2 = db.writes();
   const again = await recipes('m@x.com', X('apply', { requestId: 'req-44444444' }), deps(db));

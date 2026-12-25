@@ -101,7 +101,7 @@ function trial(action, db) {
 
 /* ---- the five saves ---- */
 const ACCEPT = () => [cut('vendors/orders/accept-delivery.js', 'const vlOk = d =>', '/**\n * WHICH ORDERS A DELIVERY CAME FOR'), cut('vendors/orders/accept-delivery.js', '/** Find one delivery again', '/** One delivery, checked against the challan. */')];
-const DUE = () => [cut('flow/flow-receive.js', 'const flowChUnit = ', '/** Totals in mixed units'), cut('flow/flow-receive.js', 'const FLOW_CLOTH_OVER', 'const flowMixTxt'), cut('flow/flow-receive.js', 'const flowChMoved = ', '\n'),
+const DUE = () => [cut('flow/flow-core.js', 'function flowSrvWindow(', '/** The id the server makes'), cut('flow/flow-receive.js', 'const flowChUnit = ','/** Totals in mixed units'), cut('flow/flow-receive.js', 'const FLOW_CLOTH_OVER', 'const flowMixTxt'), cut('flow/flow-receive.js', 'const flowChMoved = ', '\n'),
   cut('flow/flow-receive.js', 'function flowChRecv(c) {', 'function flowChState('), cut('flow/flow-receive.js', 'function flowDueOpenChs(', 'function flowDateAskNote('),
   cut('flow/flow-receive.js', "/** THE SERVER'S ANSWER BESIDE THIS SAVE", 'function flowDueRecvOpen(')];
 const APPROVE = () => [cut('orders/raise-sales-order.js', 'const soApproveForm = ', '/* ---- the way in ---- */')];

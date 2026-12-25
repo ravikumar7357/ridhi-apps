@@ -339,6 +339,10 @@ async function fapReject(id, reason) {
     const was = await ptGetFresh(path);
     if (!fapOpen(was)) return fapDecidedWhy(was);
     const next = Object.assign({}, was, { status: 'rejected', reason: why, decidedBy: ME.email, decidedAt: new Date().toISOString() });
+    if (typeof srvOn === 'function' && srvOn('fg-fba-repeat')) {      // the R-one server's own version, for comparing only (Test page)
+      const wait = await fgiTry('fg-fba-repeat', () => ({ op: 'reject', id, reason: why }), () => ({ [path]: next }), { ignore: ['decidedAt'], cas: true });
+      if (wait) return wait;
+    }
     if (await ptCas(path, was, next)) return 'Somebody else decided this request just now — press Refresh.';
     fapKeepOne(id, next);
   } catch (e) { return `Not rejected: ${e.message || e} — try again.`; }

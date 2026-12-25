@@ -119,7 +119,21 @@ async function vmOpen() {
   };
 }
 
+/* While the server is asked about a save (core/erp-server.js, up to 5 s, the Test page only) a second press is told to wait: the window can be
+ * closed and opened again meanwhile, and would still show the old values. With the check off this is never set. */
+let VM_ASKING = false;
+const VM_WAIT = 'The vendor master is still being saved. Try again in a few seconds.';
+/** A save as the server's vendor-master "save" asks it: only the boxes that were really changed, taken from what is about to be written. */
+function vmTryRows(updates) {
+  const by = {}, name = { desc: 'name', category: 'category', email: 'email', phone: 'phone' };
+  Object.keys(updates).forEach(p => {
+    const [node, list, key, field, more] = p.split('/');
+    if (node === 'pt_masters' && list === 'vendor' && !more && name[field]) (by[key] = by[key] || { key })[name[field]] = updates[p];
+  });
+  return Object.values(by);
+}
 async function vmSave() {
+  if (VM_ASKING) return VM_WAIT;
   const rows = voAllVendors();
   const updates = {}, bad = [];
   const now = new Date().toISOString();
@@ -176,6 +190,11 @@ async function vmSave() {
     updates['pt_masters/vendor/' + k + '/modifiedAt'] = now;
     updates['pt_masters/vendor/' + k + '/modifiedBy'] = ME.email;
   });
+  if (typeof srvOn === 'function' && srvOn('vendor-master')) {
+    VM_ASKING = true;
+    try { await srvTry('vendor-master', () => ({ op: 'save', rows: vmTryRows(updates) }), () => updates, { ignore: ['modifiedAt', 'modifiedBy'] }); }
+    finally { VM_ASKING = false; }
+  }
   await ptPatch(updates);
   /* The cached master is what every other screen reads, so it moves with the write — EVERY field of
    * it. This moved only email and phone, so a corrected name, or a changed Kind (which now decides

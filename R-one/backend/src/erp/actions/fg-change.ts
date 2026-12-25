@@ -8,16 +8,19 @@
  *      a change may not push a SKU below zero unless it already was and the change makes it no worse; a delete follows ONE plan
  *      (a transfer takes its markers and gives its pieces back to the press row; an FBA dispatch takes its returns; a return alone takes its
  *      pieces off the dispatch; a movement shipped on an FBA list is never deleted here)
- *   4. what a row said before is kept: every edit appends { at, by, was } to its `edits`, and only the changed fields are written
+ *   4. what a row said before is kept: every edit adds { at, by, was } as a child of its own (edits/<id>, the page since 4 Dec), so two
+ *      people editing one row never drop each other's line, and only the changed fields are written
+ *   5. the KIND may change (receive, issue, FBA) as on the page: the name moves to the field the new direction reads, a row that is no longer a
+ *      receive lets go of its order; a receive's order says its source again, and its "more than ordered" flag is judged afresh
  * `dry: true` on a delete answers what WOULD go (the page's confirmation) and writes nothing.
- * NOT HERE (said, not hidden): changing the KIND of a movement (delete it and enter it again); changing pieces or SKU of a Send-to-FBA row
- * (the FBA-lists check is not on this server); raising an issue's pieces / changing its SKU or deleting a return from FBA unless the store-share
- * check is given (as in fg-entry); an order-number change on a receive unless the receipt order check is given. Each is refused in plain words. */
+ * NOT HERE (said, not hidden): any change that sends MORE to FBA (the FBA-lists check is not on this server; the page refuses it too while the
+ * lists are on); raising an issue's pieces / changing its SKU / making a movement an issue, or deleting a return from FBA, unless the store-share
+ * check is given (as in fg-entry); an order change on a receive unless the receipt order check is given. Each is refused in plain words. */
 
 import type { Sql } from '../../lib/pg.ts';
-import { txKit, requestKey, valuesOf, CHANGED } from './tx-kit.ts';
+import { txKit, requestKey, stableId, valuesOf, CHANGED } from './tx-kit.ts';
 import { fgStock } from './fg-store.ts';
-import type { FgEntryChecks } from '../fg-entry-page.ts';
+import type { FgEntryChecks, ShareWant } from '../fg-entry-page.ts';
 
 export const FGI_NO_EDIT = 'Only somebody with "Can edit finished goods" (or an admin) can change the store. Ask an admin to tick it in Sellora → Settings → Access.';
 export interface Perms { admin?: boolean; vendor?: boolean; fgiEdit?: boolean }
@@ -78,6 +81,7 @@ export function checkChange(x: any): string {
       if (!idOk(x.id)) return 'Which movement?';
       for (const k of ['date', 'reason', 'remarks', 'who', 'sku', 'orderNo']) if (s(x[k]).length > 300) return `${k} is too long.`;
       if (x.date !== undefined && x.date !== '' && !isDay(s(x.date))) return 'Put in the date.';
+      if (x.txnType !== undefined && (typeof x.txnType !== 'string' || x.txnType.length > 30)) return 'Pick what kind of movement this is.';   // which kinds: planEdit, beside the row
       if (x.qty !== undefined && !(Number.isInteger(num(x.qty)) && Math.abs(num(x.qty)) <= 1_000_000)) return 'Pieces must be a whole number.';
       return '';
     case 'bulk-edit':
@@ -107,51 +111,83 @@ export function checkChange(x: any): string {
 const skuRows = async (t: ReturnType<typeof txKit>, sku: string) => valuesOf(await t.get('pt_fgiLedger', 'sku', sku)).filter(r => uc(r.sku) === sku);
 export async function lockSkus(t: ReturnType<typeof txKit>, skus: Iterable<string>) { for (const k of [...new Set([...skus].map(uc).filter(Boolean))].sort()) await t.lock('fg-sku:' + k); }
 
+/** One history line of a row, at a place of its own (page: fgiEditAdd): nobody else's line is touched. */
+const editLine = (id: string, by: string, nowIso: string, line: object) => ({ k: 'put', p: `pt_fgiLedger/${id}/edits/E-${stableId(id + '|' + by + '|' + nowIso)}`, v: line, t: nowIso });
+
+/** The orders a row's pieces leave for (page: shpHoldPartsOf), each for `qty` pieces: what an edit newly issues is asked for every one of them. */
+function ordersNamed(r: any, qty: number): { orderNo: string; qty: number }[] {
+  const one = r.shpOrderNo || r.stockForOrder;
+  if (one) return [{ orderNo: String(one), qty }];
+  const list = valuesOf(r.orders).filter(p => p.orderNo && num(p.qty) > 0);
+  return (list.length ? list : r.orderNo ? [r] : []).map(p => ({ orderNo: uc(p.orderNo), qty }));
+}
+
+/** A receive's order and its "more than ordered" flag after an edit (page: fgiEditApply + fgiEditOverFlag). Returns the fields to write. */
+async function receiveOrder(r: any, after: any, asked: boolean, rows: any[], d: ChangeDeps): Promise<Record<string, any>> {
+  const had = num(r.overQty), ord = uc(after.orderNo), isRecv = after.txnType === 'RECEIVE', wasRecv = r.txnType === 'RECEIVE';
+  if (!isRecv) return wasRecv && had ? { overQty: 0 } : {};
+  if (!ord) {   // old receipts never had an order; an edit that leaves the box empty does not make them invalid
+    if ((asked && !wasRecv) || r.orderNo) throw new Error('A receive needs the order it belongs to.');
+    return wasRecv && had && (num(after.qty) !== num(r.qty) || uc(after.sku) !== uc(r.sku)) ? { overQty: 0 } : {};
+  }
+  const touched = num(after.qty) !== num(r.qty) || uc(after.sku) !== uc(r.sku) || ord !== uc(r.orderNo) || !wasRecv;
+  if (!d.recvOrderCheck) {
+    if (ord !== uc(r.orderNo) || !wasRecv || (touched && had)) throw new Error('The order check for a receipt is not on this server yet, so the order cannot be changed here — nothing was saved.');
+    return {};
+  }
+  const others = rows.filter(x => rowId(x) !== rowId(r));   // the order as it stands without this receipt's old pieces
+  const ask = (over: string) => d.recvOrderCheck!(others, { sku: uc(after.sku), qty: num(after.qty), orderNo: ord, pick: '', extFrom: '', extQty: after.extOrderQty || '', over, flow: true });
+  const c = await ask(s(r.overReason) || 'an edit');         // the reason is judged below, only when the order is touched
+  if (c.err) throw new Error(c.err);
+  const out: Record<string, any> = { orderNo: ord, orderSource: c.orderSource || 'external' };
+  if (!touched || !wasRecv) return out;                      // a note never re-judges the count, and the page flags only what was a receive
+  const now = num(c.overQty);
+  if (now && !s(r.overReason)) throw new Error(`That would take ${ord} past what it ordered, and a receipt above its order needs a reason. Add the extra as a new receipt with the reason, then change this one.`);
+  return now === had ? out : { ...out, overQty: now, overOrdered: num(c.overOrdered) || num(r.overOrdered), ...(now > had ? { overStatus: 'open' } : {}) };
+}
+
 /** The edit of ONE row, worked out against fresh rows. Returns what to write and say; throws the page's words. Shared with the correction requests. */
 export async function planEdit(t: ReturnType<typeof txKit>, sql: Sql, r: any, input: EditFields, d: ChangeDeps, by: string, nowIso: string, extra: { requestedBy?: string } = {}) {
   if (isMarker(r)) throw new Error('That row is a marker for a transfer and cannot be edited.');
   const id = rowId(r), locked = editLocked(r), has = (k: keyof EditFields) => input[k] !== undefined && input[k] !== null;
-  if (has('txnType') && input.txnType !== r.txnType) throw new Error('The kind of movement is not changed here — delete the movement and enter it again.');
-  if (locked && ['sku', 'qty'].some(f => has(f as keyof EditFields) && String(f === 'sku' ? uc(input.sku) : num(input.qty)) !== String(f === 'sku' ? uc(r.sku) : num(r.qty)))) throw new Error(locked);
+  if (locked && ((has('txnType') && input.txnType !== r.txnType) || (has('sku') && uc(input.sku) !== uc(r.sku)) || (has('qty') && num(input.qty) !== num(r.qty)))) throw new Error(locked);
   const next: Record<string, any> = {};
   const isoWas = isoOf(r.date) || s(r.createdAt).slice(0, 10);
   if (has('date') && s(input.date) && s(input.date) !== isoWas) next.date = dmy(s(input.date));
   if (has('reason')) next.reason = s(input.reason);
   if (has('remarks')) next.remarks = s(input.remarks);
   if (!locked) {
+    next.txnType = r.txnType === 'OPENING' ? 'OPENING' : has('txnType') ? s(input.txnType) : r.txnType;
+    if (next.txnType !== 'OPENING' && !Object.hasOwn(KINDS, next.txnType)) throw new Error('Pick what kind of movement this is.');
     next.sku = uc(has('sku') ? input.sku : r.sku);
     next.qty = has('qty') ? Math.trunc(num(input.qty)) : num(r.qty);
     if (!next.sku) throw new Error('Put in the SKU.');
     if (next.sku !== uc(r.sku) && !valuesOf(await t.get('pt_masterDB', 'sku', next.sku)).some(x => uc(x.sku) === next.sku)) throw new Error(`${next.sku} is not in the master database.`);
     if (r.txnType === 'OPENING' ? next.qty === 0 : next.qty < 1) throw new Error(r.txnType === 'OPENING' ? 'Put in the pieces — a correction may be negative, but not zero.' : 'Put in how many pieces.');
   }
-  const kind = KINDS[r.txnType];
+  const type = next.txnType || r.txnType, kind = KINDS[type], newKind = type !== r.txnType;
   if (kind) {
     const who = s(has('who') ? input.who : (r.issuedFor || r.receivedFrom));
     if (!who) throw new Error(kind.dir < 0 ? 'Say who or what these are for.' : 'Say where these came from.');
     next[kind.dir < 0 ? 'issuedFor' : 'receivedFrom'] = who;
   }
-  const after = { ...r, ...next };
-  // the pieces of a send to FBA, and more pieces / another SKU on an issue, need checks this server does not have yet
-  const piecesMoved = !locked && (uc(after.sku) !== uc(r.sku) || num(after.qty) !== num(r.qty));
-  if (piecesMoved && r.txnType === 'FBA') throw new Error('The pieces and SKU of a send to FBA are changed on FBA Dispatch — the FBA-lists check is not on this server yet, so nothing was saved.');
+  const after = { ...r, ...next }, sameSku = uc(after.sku) === uc(r.sku);
+  if (type === 'RECEIVE' && has('orderNo')) after.orderNo = uc(input.orderNo);
   const rowsOfSku = new Map<string, any[]>();
   for (const k of new Set([uc(r.sku), uc(after.sku)])) rowsOfSku.set(k, await skuRows(t, k));
-  if (piecesMoved && r.txnType === 'ISSUE' && (uc(after.sku) !== uc(r.sku) || num(after.qty) > num(r.qty))) {
-    if (!d.shareRefusal) throw new Error('Raising an issue, or moving it to another SKU, needs the store-share check, which is not on this server yet — nothing was saved.');
-    const kept = await d.shareRefusal(sql, rowsOfSku.get(uc(after.sku)) || [], [{ sku: uc(after.sku), qty: uc(after.sku) === uc(r.sku) ? num(after.qty) - num(r.qty) : num(after.qty), orders: r.orders || [] }]);
+  // nothing here sends more to FBA: that goes by the FBA lists (page: fgiFbaEditWants + fgiFbaWrite)
+  if (type === 'FBA' && !locked && (newKind || !sameSku || num(after.qty) > num(r.qty))) throw new Error('New pieces go to FBA only by an FBA list — the FBA-lists check is not on this server yet, so nothing was saved.');
+  // what the edit newly issues is judged by the store shares (page: fgaIssueEditWants)
+  const more = sameSku && !newKind ? num(after.qty) - num(r.qty) : num(after.qty);
+  if (type === 'ISSUE' && more > 0) {
+    if (!d.shareRefusal) throw new Error('Raising an issue, moving it to another SKU, or making a movement an issue needs the store-share check, which is not on this server yet — nothing was saved.');
+    const rows = rowsOfSku.get(uc(after.sku)) || [], want: ShareWant = { sku: uc(after.sku), qty: more, orders: ordersNamed(after, more), ...(after.forShoot === true ? { shoot: true } : {}) };
+    const kept = await d.shareRefusal(sql, sameSku && !newKind ? rows : rows.filter(x => rowId(x) !== id), [want]);
     if (kept) throw new Error(kept);
   }
-  if (r.txnType === 'RECEIVE' && has('orderNo') && uc(input.orderNo) !== uc(r.orderNo)) {
-    const ord = uc(input.orderNo);
-    if (!ord) { if (r.orderNo) throw new Error('A receive needs the order it belongs to.'); }
-    else {
-      if (!d.recvOrderCheck) throw new Error('The order check for a receipt is not on this server yet, so the order cannot be changed here — nothing was saved.');
-      const others = (rowsOfSku.get(uc(after.sku)) || []).filter(x => rowId(x) !== id);
-      const c = await d.recvOrderCheck(others, { sku: uc(after.sku), qty: next.qty ?? num(r.qty), orderNo: ord, pick: '', extFrom: '', extQty: '', over: '' });
-      if (c.err) throw new Error(c.err);
-      next.orderNo = c.orderNo || ord; next.orderSource = c.orderSource || 'external';
-    }
+  if (type === 'RECEIVE' || r.txnType === 'RECEIVE') {
+    const o = await receiveOrder(r, after, has('orderNo'), rowsOfSku.get(uc(after.sku)) || [], d);
+    Object.assign(next, o); Object.assign(after, o);
   }
   // the balance after, for every SKU the edit touches: not below zero unless it already was and this makes it no worse
   const hit = new Map<string, number>();
@@ -167,10 +203,14 @@ export async function planEdit(t: ReturnType<typeof txKit>, sql: Sql, r: any, in
     if (String(old) === String(next[f])) continue;
     was[f] = old; writes[f] = next[f];
   }
+  if (newKind && kind) {   // the name now stands in the field the new direction reads: the other one goes, and an order is a receive's
+    const other = kind.dir < 0 ? 'receivedFrom' : 'issuedFor';
+    if (r[other] != null) { was[other] = r[other]; writes[other] = null; }
+    if (type !== 'RECEIVE' && r.orderNo != null) { was.orderNo = r.orderNo; writes.orderNo = null; writes.orderSource = null; }
+  }
   if (!Object.keys(was).length) throw new Error('Nothing was changed.');
-  const edits = (Array.isArray(r.edits) ? r.edits : []).concat({ at: nowIso, by, was, ...(extra.requestedBy ? { requestedBy: extra.requestedBy } : {}) });
-  writes.edits = edits;
-  const changes = Object.entries(writes).map(([f, v]) => ({ k: 'put', p: `pt_fgiLedger/${id}/${f}`, v, t: nowIso }));
+  const changes: object[] = Object.entries(writes).map(([f, v]) => ({ k: 'put', p: `pt_fgiLedger/${id}/${f}`, v, t: nowIso }));
+  changes.push(editLine(id, by, nowIso, { at: nowIso, by, was, ...(extra.requestedBy ? { requestedBy: extra.requestedBy } : {}) }));
   return { changes, was, sku: uc(after.sku), stockAfter: fgStock((rowsOfSku.get(uc(after.sku)) || []).map(x => rowId(x) === id ? { ...x, ...writes } : x), uc(after.sku)).current };
 }
 
@@ -285,7 +325,7 @@ export async function fgChange(email: string, x: ChangeInput, d: ChangeDeps): Pr
         }
         if (!Object.keys(set).length) continue;
         for (const [f, v] of Object.entries(set)) changes.push({ k: 'put', p: `pt_fgiLedger/${id}/${f}`, v, t: nowIso });
-        changes.push({ k: 'put', p: `pt_fgiLedger/${id}/edits`, v: (Array.isArray(r.edits) ? r.edits : []).concat({ at: nowIso, by: email, was }), t: nowIso });
+        changes.push(editLine(String(id), email, nowIso, { at: nowIso, by: email, was }));
         touched.push(String(id));
       }
       if (!touched.length) throw new Error('Every ticked row already says that — nothing to change.');

@@ -331,6 +331,7 @@ $('ptmFile').onchange = async e => {
     }
 
     MDB_IMP = { add, upd, bad, name: file.name };
+    if (typeof srvOn === 'function' && srvOn('master-import')) MDB_IMP.sheet = rows;   // the server's try reads the file itself
     /* WHICH NEW ROWS HAVE A RECIPE BEHIND THEM. A file of five columns leans on it entirely, so a
      * combination with no recipe has to be said here rather than discovered as blank columns later. */
     const noRec = add.filter(x => !recipeOf(mdbRecord(x.v, false)));
@@ -357,10 +358,35 @@ $('ptmFile').onchange = async e => {
 
 $('ptmImpCancel').onclick = () => { MDB_IMP = null; $('ptmImpBox').classList.add('hide'); $('ptmImpMsg').textContent = ''; };
 
+/** The server's try of the whole file, once, before the page writes it row by row. A row the file does not change is written again by the page and
+ *  left alone by the server, so it is not compared; the new rows' keys are made up on each side. */
+function mdbImpAsk(imp) {
+  const updates = {}, none = v => v == null || v === '', has = [];
+  imp.add.forEach(({ v }, i) => { const rec = recipeFill(mdbRecord(v, false)).rec; if (v.imageUrl) rec.imageUrl = v.imageUrl; updates['pt_masterDB/mdb_new_' + i] = rec; });
+  imp.upd.forEach(({ v, existing }) => {
+    const rec = mdbRecord(v, existing.isCustom === true);
+    rec.imageUrl = v.imageUrl || existing.imageUrl || '';
+    if (Object.keys(rec).every(k => rec[k] === existing[k] || (none(rec[k]) && none(existing[k])))) return;
+    has.push(existing._key); updates['pt_masterDB/' + existing._key] = rec;
+  });
+  if (!Object.keys(updates).length) return '';
+  return mstAsk('master-import', () => ({ rows: imp.sheet, fileName: String(imp.name || '').slice(0, 200), skipBad: true }), () => updates, { ids: mstNewIds('pt_masterDB', has), ignore: ['addedAt'] });
+}
 $('ptmImpGo').onclick = async () => {
   if (!MDB_IMP) return;
   const { add, upd } = MDB_IMP;
   $('ptmImpGo').disabled = true;
+  if (MDB_IMP.sheet && typeof srvOn === 'function' && srvOn('master-import')) {
+    const imp = MDB_IMP, stop = await mdbImpAsk(imp);
+    if (stop || MDB_IMP !== imp) {                                  // cancelled, or another file chosen, while the server was asked: this one is not written
+      $('ptmImpGo').disabled = false;
+      if (stop && MDB_IMP === imp) { $('ptmImpMsg').className = 'err'; $('ptmImpMsg').textContent = stop; }
+      if (stop === MST_MOVED && MDB_IMP === imp) {                  // the plan was made from the old lists: a second press does not write it either
+        MDB_IMP = null; $('ptmImpBox').classList.add('hide'); $('ptmImpMsg').textContent = stop + ' Choose the file again.';
+      }
+      return;
+    }
+  }
   let done = 0;
   try {
     for (const { v } of add) {

@@ -168,6 +168,15 @@ test('service: answers, never throws, refuses bad questions', async () => {
   assert.equal(((await svc.query(7)) as any).ok, false);
 });
 
+test('service: the week\'s people also come as total and rows, paged; the facts stay whole', async () => {
+  const { svc } = make();
+  const a: any = await svc.query({ target: 1000 });
+  assert.equal(a.total, a.facts.people.length); assert.equal(a.offset, 0); assert.ok(a.total > 1); assert.deepEqual(a.rows, a.facts.people);
+  const b: any = await svc.query({ target: 1000, offset: 1, limit: 1 });
+  assert.deepEqual([b.total, b.offset, b.rows.length], [a.total, 1, 1]); assert.deepEqual(b.rows[0], a.facts.people[1]); assert.equal(b.facts.people.length, a.total);
+  for (const x of [{ offset: -1 }, { offset: 1.5 }, { limit: 0 }, { limit: 2001 }]) assert.match(((await svc.query(x)) as any).error, /offset|limit/);
+});
+
 test('service: a failed read is refused (never an older copy), a copy under 30 s is reused', async () => {
   let t = NOW;
   const { svc, cache } = make({ t: () => t });

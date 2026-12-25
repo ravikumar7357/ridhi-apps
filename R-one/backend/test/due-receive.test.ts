@@ -93,6 +93,26 @@ test('cloth with no challan: a record under the next free number, closed, in the
   assert.deepEqual([rec.recordOnly, rec.noChallan, rec.closed.why.startsWith('received with no RFD'), rec.receipts.r0.items], [true, true, true, { L1: 3 }]);
 });
 
+test('without the printer\'s entry (25 Dec): every receipt and the record say who and why; a reason is needed; an ordinary receipt has no mark', async () => {
+  const db = fakeDb({ 'pt_flowChallans/RFD-202611-001': ch('RFD-202611-001', [cloth('A', 10)]) });
+  const req = { ...base, receipts: [{ no: 'RFD-202611-001', items: { A: 4 } }], record: { orders: ['AMZ-1'], vendor: { code: 'P1', name: 'Printer' }, lines: [{ key: 'L1', sku: 'S1', metres: 3 }], items: { L1: 3 } } };
+  const out = await dueReceive('staff@x.com', { ...req, noPrinterEntry: { why: ' the goods are here ' } }, deps(db));
+  for (const rc of [db.store['pt_flowChallans/RFD-202611-001'].receipts.r1, db.store['pt_flowChallans/' + out.record].receipts.r0])
+    assert.deepEqual(rc.noPrinterEntry, { at: '2026-11-30T06:00:00.000Z', by: 'staff@x.com', why: 'the goods are here' });
+  assert.match(checkDueInput({ ...req, noPrinterEntry: { why: ' ' } }, TODAY), /Say why/);
+  assert.match(checkDueInput({ ...req, noPrinterEntry: true }, TODAY), /Say why/);
+  const plain = fakeDb({ 'pt_flowChallans/RFD-202611-001': ch('RFD-202611-001', [cloth('A', 10)]) });
+  await dueReceive('staff@x.com', { ...base, receipts: req.receipts }, deps(plain));
+  assert.equal('noPrinterEntry' in plain.store['pt_flowChallans/RFD-202611-001'].receipts.r1, false);
+});
+
+test('a long note is kept whole, as the page keeps it; a far too long one is refused', async () => {
+  const db = fakeDb({ 'pt_flowChallans/RFD-202611-001': ch('RFD-202611-001', [cloth('A', 10)]) }), req = { ...base, receipts: [{ no: 'RFD-202611-001', items: { A: 4 } }] };
+  await dueReceive('staff@x.com', { ...req, note: 'x'.repeat(900) }, deps(db));
+  assert.equal(db.store['pt_flowChallans/RFD-202611-001'].receipts.r1.note.length, 900);
+  assert.match(checkDueInput({ ...req, note: 'x'.repeat(5001) }, TODAY), /too long/);
+});
+
 test('SAFE TO REPEAT FOR GOOD (3 Dec): the same request again — as after a server restart — saves nothing the second time', async () => {
   const db = fakeDb({ 'pt_flowChallans/RFD-202611-001': ch('RFD-202611-001', [cloth('A', 10)]) });
   const noMemory = { tx: db.tx as any, now: () => Date.parse('2026-11-30T06:00:00Z'), today: () => TODAY };   // ids from the request, as live

@@ -2,17 +2,19 @@
  * printed fabric kitna pada h jise me manually chadaunga"). Loads src/app/inventory/store.js alone with its neighbours
  * stubbed, once in the default (by hand) mode and once with storeAuto = 1.   node tests/store-hand-test.js */
 const fs = require('fs'), path = require('path');
-/* 1 Dec 2026: the live start is the clean-up (ST_AUTO_FROM 2026-12-01); the cases keep their 16 Oct dates and wording. */
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'inventory', 'store.js'), 'utf8').replace(/const ST_AUTO_FROM = '[^']+';/, "const ST_AUTO_FROM = '2026-10-16T08:15:00Z';").replace(/since 1 Dec/g, 'since 16 Oct');
+/* The cases keep their 16 Oct dates and wording. Since 19 Dec 2026 the flow starts at the first opening count, not on a fixed day: here it starts
+ * on 16 Oct without one, as in store-return-test.js. The case at the end runs the live rule as it stands. */
+const LIVE = fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'inventory', 'store.js'), 'utf8');
+const SRC = LIVE.replace(/const ST_AUTO_FROM = '[^']+';/, "const ST_AUTO_FROM = '2026-10-16T08:15:00Z';").replace('at: first || ST_NOT_YET', 'at: first || ST_AUTO_FROM');
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')); } };
 
-function load(ls, extra) {
+function load(ls, extra, src) {
   const els = {};
   const el = id => els[id] || (els[id] = { id, value: '', innerHTML: '', textContent: '', className: '', title: '', style: {}, dataset: {},
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, addEventListener() {}, onclick: null, onchange: null });
   const ctx = {
-    $: el, localStorage: { getItem: k => (ls || {})[k] ?? null, setItem() {} }, document: { querySelectorAll: () => [], querySelector: () => null },
+    $: el, localStorage: { getItem: k => (ls || {})[k] ?? null, setItem() {} }, document: { querySelectorAll: () => [], querySelector: () => null, addEventListener() {} },
     esc: s => String(s == null ? '' : s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c])),
     nf: v => String(v), ptIsoDate: v => String(v || '').slice(0, 10), attToday: () => '2026-10-14', ptCanEdit: () => true, PT_NO_EDIT: 'no',
     ptCi: (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase(),
@@ -30,7 +32,7 @@ function load(ls, extra) {
   };
   Object.assign(ctx, extra || {});
   const keys = Object.keys(ctx);
-  const fn = new Function(...keys, SRC + '\n;Object.assign(STORE, __STORE);return { ST_MANUAL_ONLY, stMoves, stBalances, renderStore: typeof renderStore === "function" ? renderStore : null, stEntryOpen };');
+  const fn = new Function(...keys, (src || SRC) +'\n;Object.assign(STORE, __STORE);return { ST_MANUAL_ONLY, stMoves, stBalances, renderStore: typeof renderStore === "function" ? renderStore : null, stEntryOpen };');
   return Object.assign(fn(...keys.map(k => ctx[k])), { els, ctx });
 }
 
@@ -45,7 +47,10 @@ console.log('== by hand (the default since 14 Oct) ==');
   ok('printed pieces: 25 in, the 7 issued to a karigar do not take any', pcs && pcs.qty === 25, pcs && pcs.qty);
   S.renderStore('store');
   const h = S.els.fbTable.innerHTML;
-  ok('the screen is the typed store: Item, Kind, In, Out, Balance, Last entry, Entries — no From printers / Cut / Track', /<th[^>]*>In<\/th>/.test(h) && /Last entry/.test(h) && !/From printers/.test(h) && !/data-st-track/.test(h), h.slice(0, 300));
+  /* the columns of Ravi's Excel (29 Nov), with the figures of the cloth: 100 on the shelf, 20 issued, 120 received */
+  const heads = [...h.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map(m => m[1]).join(' · '), cloth1 = h.split('<tr>').find(r => /Sheeting 62/.test(r)) || '', figs = [...cloth1.matchAll(/<td class="num"[^>]*>(\d+)</g)].map(m => m[1]).join();
+  ok('the screen is the typed store: SKU, Picture, Item, IN Stock, Issued, Received, the last entry under the item — no From printers / Cut / Track',
+    heads === 'SKU · Picture · Item · IN Stock · Issued · Received · Action' && figs === '100,20,120' && /last entry 2026-10-14/.test(cloth1) && !/From printers/.test(h) && !/data-st-track/.test(h), heads + ' | ' + figs + ' | ' + h.slice(0, 300));
   ok('…its heading says printed fabric by hand and from the flow, with cloth in metres and pieces', /Printed fabric in store — by hand, and from the production flow since 16 Oct/.test(S.els.fbKpis.innerHTML) && /Printed cloth in store \(m\)/.test(S.els.fbKpis.innerHTML));
   ok('…and the line under it says what moves it by itself', /typed by hand, plus since 16 Oct by itself/.test(S.els.fbMsg.textContent), S.els.fbMsg.textContent);
   S.stEntryOpen({});
@@ -77,6 +82,16 @@ console.log('== the production flow moves it by itself since 16 Oct (Ravi: minus
   S.ctx.FLOW.ppc['AMZ-2__S2'].fabric.noRfd = true;
   const mv2 = S.stMoves();
   ok('a Cutting-route line marked "already printed / in hand" is cut from the printed store (10 m out)', mv2.filter(m => m.src === 'cut').map(m => m.qty).join() === '-5,-10', JSON.stringify(mv2.filter(m => m.src === 'cut').map(m => m.qty)));
+}
+console.log('== the live rule: the flow waits for the opening count (Ravi, 19 Dec) ==');
+{
+  const plan = at => ({ 'AMZ-1__S1': { orderNo: 'AMZ-1', sku: 'S1', qty: 10, route: 'inhouse', at, by: 'ppc@x', fabric: { name: 'Sheeting 62', perPc: 2, metres: 20, fromPrinted: 15, printedUnit: 'm' } } });
+  const world = at => ({ FLOW_ON: true, FLOW: { ppc: plan(at) }, flowVlogRows: () => [], cutSkuOf: () => ({ color: 'Sage Green' }), PT: { base: [], cut: [] } });
+  const S = load({}, world('2026-12-21T09:00:00Z'), LIVE);
+  ok('no count since the fresh start: a PPC plan takes nothing off the sheet', S.stMoves().every(m => m.src === 'typed'));
+  const count = { id: 'o9', kind: 'OPENING', unit: 'm', fabric: 'Sheeting 62', colour: 'Sage Green', qty: 80, at: '2026-12-20T09:00:00Z', date: '2026-12-20' };
+  const took = at => load({}, Object.assign(world(at), { __STORE: { rows: [count], checks: {}, at: 'now', busy: false, err: '' } }), LIVE).stMoves().filter(m => m.src === 'plan').map(m => m.qty).join();
+  ok('once the count is in, a plan after it takes its 15 m, and one before it nothing', took('2026-12-21T09:00:00Z') === '-15' && took('2026-12-20T08:00:00Z') === '');
 }
 console.log('== storeAuto = 1: the computed movements come back ==');
 {

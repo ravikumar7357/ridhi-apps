@@ -102,6 +102,24 @@ test('return: pieces go back to the store as a movement naming the dispatch; par
   await assert.rejects(fbaDispatch('f@x.com', { op: 'return', requestId: R(), ids: ['f2'], reason: 'x' }, deps(db)), /already shipped/);
 });
 
+test('a dispatch the page is holding is left alone; a hold over 2 minutes old goes with the write; accept does not look at it', { skip }, async () => {
+  const held = (ago: number) => { const s: any = START(); Object.assign(s['pt_fgiLedger/f1'], { fbaHoldBy: 'bee@x.com', fbaHoldAt: new Date(NOW - ago).toISOString() }); return s; };
+  const ship = () => ({ op: 'ship' as const, requestId: R(), items: [{ id: 'f1', shipment: 'SH1' }] });
+  await assert.rejects(fbaDispatch('f@x.com', ship(), deps(fakeTxDb(held(30000)))), /left alone: 1 being changed by bee just now/);
+  await assert.rejects(fbaDispatch('f@x.com', { op: 'return', requestId: R(), ids: ['f1'], reason: 'x' }, deps(fakeTxDb(held(30000)))), /being changed by bee just now/);
+  const db = fakeTxDb(held(3 * 60000));
+  await fbaDispatch('f@x.com', ship(), deps(db));
+  assert.deepEqual([db.store['pt_fgiLedger/f1'].fbaShipment, 'fbaHoldAt' in db.store['pt_fgiLedger/f1']], ['SH1', false]);
+  assert.equal((await fbaDispatch('f@x.com', { op: 'accept', ids: ['f1'] }, deps(fakeTxDb(held(30000))))).done.length, 1);
+});
+
+test('undoing an Excel shipment leaves how it was shipped on the row, like the page', { skip }, async () => {
+  const db = fakeTxDb(START());
+  await fbaDispatch('f@x.com', { op: 'ship', requestId: R(), via: 'excel', items: [{ id: 'f1', shipment: 'SH1' }] }, deps(db));
+  await fbaDispatch('f@x.com', { op: 'undo', id: 'f1' }, deps(db));
+  assert.deepEqual([db.store['pt_fgiLedger/f1'].fbaShipVia, db.store['pt_fgiLedger/f1'].fbaShipment], ['excel', undefined]);
+});
+
 test('undo: accepted → waiting; shipped → accepted taking its leftover return with it; refused when the store no longer has them; a list\'s shipment goes with its list', { skip }, async () => {
   const db = fakeTxDb(START());
   assert.match((await fbaDispatch('f@x.com', { op: 'undo', id: 'f2' }, deps(db))).text, /back to waiting/);
@@ -128,7 +146,7 @@ test('undo: accepted → waiting; shipped → accepted taking its leftover retur
   assert.match(u.text, /no longer shipped — back to accepted, and the 3 piece\(s\) it left behind are with the FBA team again/);
   assert.equal(db.store[retKey], undefined);
   const f1 = db.store['pt_fgiLedger/f1'];
-  assert.deepEqual([f1.fbaShipment, f1.fbaShippedAt, f1.fbaReturned], [undefined, undefined, undefined]);
+  assert.deepEqual([f1.fbaShipment, f1.fbaShippedAt, f1.fbaReturned], [undefined, undefined, 0]);   // 0 stays on the row, as the page writes it
   // a shipment an FBA list made
   db.store['pt_fgiLedger/L1'] = { txnType: 'FBA', sku: 'BS-K-RED', qty: 2, fbaShippedAt: 'x', fbaShipment: 'S', fbaListId: 'FBL-abc' };
   await assert.rejects(fbaDispatch('f@x.com', { op: 'undo', id: 'L1' }, deps(db)), /made by FBA list FBL-abc/);

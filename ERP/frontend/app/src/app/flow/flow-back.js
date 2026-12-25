@@ -38,8 +38,22 @@ const flowCanCancel = () => !!(ME.admin || (ME.tabs || []).includes('flppccancel
 const flowMakerOf = r => String((r && r.addedBy) || '').trim().toLowerCase();
 const flowIsCancelled = r => flowIsBack(r) && r.ppcBack.why === FLOW_CANCEL_WHY;
 
-/** Write the new ppcBack on every order-book row of each line. items: [{orderNo, sku}]; mk(old) → the new ppcBack. */
-async function flowBackWrite(items, mk) {
+/** What is seen of a row's ppcBack, in short: any act on it moves one of its times (backSeen in R-one's flow-send-back.ts). */
+const flowBackSeen = b => (b ? [b.at, b.doneAt, b.seenAt].map(v => String(v || '').trim()).join('|') : '');
+/** The R-one server's own save tried beside this one (core/erp-server.js), and why nothing is saved if a row moved while it was asked. */
+async function flowBackAsk(ask, patch) {
+  const list = () => (PTG.ob || []).filter(r => r && patch['pt_orderBook/' + (r.id || r._key) + '/ppcBack'] !== undefined)
+    .map(r => ({ row: r.id || r._key, orderNo: obUC(r.orderNo), sku: obUC(r.sku), seen: flowBackSeen(r.ppcBack) }));
+  const now = () => JSON.stringify(list().map(r => [r, (ask.op === 'back' || ask.op === 'cancel') && !!((typeof FLOW !== 'undefined' && FLOW.ppc) || {})[flowKey(r.orderNo, r.sku)]]));
+  const was = now(), rows = list(), gone = ask.op === 'seen' ? () => '' : flowSrvWindow();   // Seen is pressed in the bell: no window
+  if (rows.length > 40) srvNote('flow-send-back', 'none', rows.length + ' order-book rows at once: too many to try, the server was not asked');
+  else await srvTry('flow-send-back', () => Object.assign({ rows }, ask), () => patch, { ignore: ['doneAt', 'doneBy', 'seenAt', 'seenBy'] });
+  return gone() || (now() === was ? '' : 'These lines changed while this was being saved, so nothing was saved. Look at the list and do it once more if it is still needed.');
+}
+/** Write the new ppcBack on every order-book row of each line. items: [{orderNo, sku}]; mk(old) → the new ppcBack.
+ *  ask = the same act in words ({ op, why, note }), for the R-one server beside it; without it nothing is asked. */
+async function flowBackWrite(items, mk, ask) {
+  if (ask && !ask.asked && typeof srvOn === 'function' && srvOn('flow-send-back')) return flowSrvOnce('flow-send-back', () => flowBackWrite(items, mk, { asked: ask }));
   const patch = {}, touched = new Map();
   items.forEach(({ orderNo, sku }) => {
     (PTG.ob || []).filter(r => r && obUC(r.orderNo) === obUC(orderNo) && obUC(r.sku) === obUC(sku)).forEach(r => {
@@ -49,6 +63,7 @@ async function flowBackWrite(items, mk) {
     });
   });
   if (!touched.size) return 'Its order-book row is gone — press Refresh.';
+  if (ask && ask.asked) { const er = await flowBackAsk(ask.asked, patch); if (er) return er; }
   try { await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
   PTG.ob = (PTG.ob || []).map(r => { const k = r && (r.id || r._key); return k && touched.has(k) ? Object.assign({}, r, { ppcBack: touched.get(k) }) : r; });
   return '';
@@ -74,7 +89,7 @@ function flowBackOpen(keys) {
       if (!picked.length) return 'Tick at least one line.';
       const at = new Date().toISOString(), by = ME.email || '';
       const err = await flowBackWrite(picked.map(x => x.r), old => ({ at, by, why, note,
-        log: (old && Array.isArray(old.log) ? old.log.slice(-19) : []).concat([{ act: 'back', why, note, at, by }]) }));
+        log: (old && Array.isArray(old.log) ? old.log.slice(-19) : []).concat([{ act: 'back', why, note, at, by }]) }), { op: 'back', why, note });
       if (err) return err;
       renderFlow();
       return '';
@@ -99,7 +114,7 @@ function flowCancelOpen(orderNo, keys, after) {
       const note = $('flcxNote').value.trim(); if (!note) return 'Write why the order is cancelled.';
       const at = new Date().toISOString(), by = ME.email || '';
       const err = await flowBackWrite(rows.map(x => x.r), old => ({ at, by, why: FLOW_CANCEL_WHY, note,
-        log: (old && Array.isArray(old.log) ? old.log.slice(-19) : []).concat([{ act: 'back', why: FLOW_CANCEL_WHY, note, at, by }]) }));
+        log: (old && Array.isArray(old.log) ? old.log.slice(-19) : []).concat([{ act: 'back', why: FLOW_CANCEL_WHY, note, at, by }]) }), { op: 'cancel', note });
       if (err) return err;
       if (after) after();
       return '';
@@ -119,7 +134,7 @@ function flowCancelNotices(email) {
   return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 /** The bell's Seen: the notice stops showing for the maker; the line stays in Sent back until the sales team deals with it. */
-const flowCancelSeen = items => flowBackWrite(items, old => Object.assign({}, old || {}, { seenAt: new Date().toISOString(), seenBy: ME.email || '' }));
+const flowCancelSeen = items => flowBackWrite(items, old => Object.assign({}, old || {}, { seenAt: new Date().toISOString(), seenBy: ME.email || '' }), { op: 'seen' });
 
 /** "Send to PPC again" — the sales team has put it right (or PPC takes it back). A note says what was done. */
 function flowAgainOpen(items) {
@@ -134,7 +149,7 @@ function flowAgainOpen(items) {
       const note = $('flagNote').value.trim(); if (!note) return 'Say what was put right.';
       const at = new Date().toISOString(), by = ME.email || '';
       const err = await flowBackWrite(items, old => Object.assign({}, old || {}, { doneAt: at, doneBy: by, doneNote: note,
-        log: (old && Array.isArray(old.log) ? old.log.slice(-19) : []).concat([{ act: 'again', note, at, by }]) }));
+        log: (old && Array.isArray(old.log) ? old.log.slice(-19) : []).concat([{ act: 'again', note, at, by }]) }), { op: 'again', note });
       if (err) return err;
       try { if (typeof renderFlow === 'function' && $('flTable')) renderFlow(); } catch (e) { /* the flow is not open */ }
       try { if (typeof renderSox === 'function' && SOX.rows) renderSox(); } catch (e) { /* the sales orders are not open */ }

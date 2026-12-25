@@ -234,7 +234,8 @@ function flowEarlierOf(x) {
   const pcs = pcsWise ? qty : (per ? Math.round(qty / per) : 0);
   return { qty, pcs, metres: flowR2(pcsWise ? pcs * per : qty) };
 }
-async function flowRecordEarlier(key, o) {
+function flowRecordEarlier(key, o) { return flowSrvSave('challan-record-earlier', asking => flowRecordEarlierDo(key, o, asking)); }
+async function flowRecordEarlierDo(key, o, asking) {   // asking: the server check is on
   const inCut = typeof flowCpActive === 'function' ? flowCpActive(key) : null;
   if (inCut) return 'This line is in Cut to size — send it from there or take it back first.';
   const x = flowRows().find(y => y.s.key === key); if (!x) return 'That line is not here any more — press Refresh.';
@@ -249,6 +250,13 @@ async function flowRecordEarlier(key, o) {
     lines: [{ key, sku: obUC(x.r.sku), item: flowChItem(x.r), print: flowPrintWhat(x.r, p), extras: [], fabric: (p.fabric && p.fabric.name) || '', pcs, metres }],
     receipts: { r0: { date, at: now, by: ME.email || '', items: { [key]: qty }, note: 'made already — the cloth was given earlier' } },
     closed: { at: now, by: ME.email || '', why: 'given earlier, already made — record only' } };
+  if (asking) {   // the claim below is the first write
+    const l = ch.lines[0], held = () => { const y = flowRows().find(z => z.s.key === key); return [(FLOW.ppc || {})[key] || null, (FLOW.dem || {})[key] || null, y ? flowEarlierOf(y) : null]; };
+    const stop = await flowSrvBeside('challan-record-earlier', held,
+      () => ({ test: !!x.r.__t, key, orderNo: ch.orderNo, sku: l.sku, item: l.item, print: l.print, pcs, metres: +o.metres > 0 ? +o.metres : 0, date, deduct: ch.deduct, note: o.note || '', reservedNo: no }),
+      () => ({ ['pt_flowChallans/' + no]: ch }), { window: true });
+    if (stop) return stop;
+  }
   for (let k = 0, taken = []; ; k++) {
     let er = ''; try { er = await flowClaim('pt_flowChallans/' + no, ch); } catch (err) { return 'Could not save: ' + (err.message || err); }
     if (!er) break;
@@ -522,13 +530,44 @@ function flowClothOver(lines) {
   }).filter(Boolean).join(' · ');
 }
 
+/** What a challan with its number marks beside itself: the printer of the lines PPC left without one, and each line's fabric as given
+ *  (a ruffle on its own and a hand-placed order's line mark none). { path: value }. */
+function flowChallanMarks(ch, v, how) {
+  const out = {}, vname = ch.vendor.name;
+  (how.unplanned || []).forEach(k => { out[`pt_ppc/${k}/printer`] = { code: v.code, name: vname, why: 'set by challan ' + ch.no }; });
+  ch.lines.filter(l => !l.ruffleOnly && !l.vo).forEach(l => { out[`pt_flowDemand/${l.key}/fabricReady`] = { at: ch.at, by: ME.email || '', what: l.fabric, metres: l.metres, note: `Challan ${ch.no} to ${vname}`, challan: ch.no, vendor: vname }; });
+  return out;
+}
+/** THE SERVER'S ANSWER BESIDE THIS CHALLAN (core/erp-server.js), compared and logged only, before the number is claimed. The page's number
+ *  is sent along, so both sides write the same records and each can be laid beside the other's; if the claim finds it taken, the page goes
+ *  on to the next one as always. The answer can take 5 s: the lines must then still be as they were, or nothing is saved. '' = go on. */
+async function flowChallanTry(ch, v, how) {
+  const keys = ch.lines.map(l => l.key), shut = flowSrvWindow();
+  const is = () => JSON.stringify([keys.map(k => [(FLOW.ppc || {})[k] || null, ((FLOW.dem || {})[k] || {}).fabricReady || null]),
+    Object.entries(FLOW.ch || {}).filter(([, c]) => c && (c.lines || []).some(l => l && keys.includes(l.key))).map(([n, c]) => [n, !!c.cancelled, !!c.closed])]), was = is();
+  try {
+    if (typeof VO !== 'undefined' && !Array.isArray(VO.rows) && typeof ensureVo === 'function') { try { await ensureVo(); } catch (e) { /* said below */ } }
+    if (typeof VO === 'undefined' || !Array.isArray(VO.rows)) srvNote('rfd-challan', 'none', 'the printers\' orders are not read here, so the lines this challan shows its printer are not known');
+    else await srvTry('rfd-challan',
+      () => ({ test: !!how.isTest, date: ch.date, orderNo: ch.orderNo, orders: ch.orders, vendor: ch.vendor, note: ch.note, lines: ch.lines, setPrinter: how.unplanned || [], reservedNo: ch.no,
+        from: ch.from, fromCut: ch.fromCut, fromCutNos: ch.fromCutNos, fromPrinterStock: ch.fromPrinterStock }),
+      () => { const up = Object.assign({ ['pt_flowChallans/' + ch.no]: ch }, flowChallanMarks(ch, v, how)), cloth = flowClothFor(ch, how), rows = VO.rows;
+        /* flowVoRelease also lifts the hold in this page's list: put back, the real save below does it */
+        try { flowVoRelease(ch.lines.filter(l => !l.vo).map(l => (l.ruffleOnly ? l.key + FLOW_RUF : l.key)), up); } finally { VO.rows = rows; }
+        if (cloth) up[`pt_vendorChallans/${v.code}/${ch.no}`] = cloth;
+        return up; });
+  } catch (e) { console.warn('[server check] rfd-challan was not asked:', e); }
+  const closed = shut(); if (closed) return closed;
+  if (is() !== was) return 'These lines changed while this was being saved, so nothing was saved. Look at them and do it once more if it is still needed.';
+  const over = flowClothOver(ch.lines); return over ? wpRefuse(over) : '';
+}
+
 /* ONE WAY TO SAVE A CHALLAN (23 Nov): the Demand window and the Inventory's Send to printer card both come here.
  * THE NUMBER IS CLAIMED: the challan is written only where no challan of that number is yet — two people making one at the
  * same moment get two numbers, never one challan written over the other. A line PPC left without a printer gets the one its
  * cloth went to. Each line's fabric is marked as given, so it leaves Demand by itself.
  * Returns '' when saved (ch.no is then its number), else what went wrong in words, for the window to show. */
 async function flowChallanWrite(ch, v, how) {
-  const vname = ch.vendor.name, now = ch.at;
   /* A line in Cut to size has its cloth off the shelf already: only its own Send to printer (flow-cutpiece.js) may send it. */
   const inCut = !how.fromCut && typeof flowCpActive === 'function' && (ch.lines || []).find(l => !l.ruffleOnly && flowCpActive(l.key));
   if (inCut) return `${inCut.sku} is in Cut to size — send it from the Greige Desk's Cut to size.`;
@@ -542,6 +581,7 @@ async function flowChallanWrite(ch, v, how) {
   if (how.fromPrinterStock) ch.fromPrinterStock = true;
   /* a number reserved by the caller (the held challan, whose fabric at the printer was set aside under that number) is used as it is */
   let no = how.reservedNo || await flowServerNo(flowChallanNo(ch.date, how.isTest)); ch.no = no;   // the number comes from the server counter (27 Nov), the same format; the local number if the server does not answer
+  if (typeof srvOn === 'function' && srvOn('rfd-challan')) { const stop = await flowSrvOnce('rfd-challan', () => flowChallanTry(ch, v, how)); if (stop) return stop; }   // the server check: the challan is the first write, so it is asked here
   for (let k = 0, taken = []; ; k++) {
     let er = ''; try { er = await flowClaim('pt_flowChallans/' + no, ch); } catch (e) { return 'Could not save: ' + (e.message || e); }
     if (!er) break;
@@ -553,8 +593,7 @@ async function flowChallanWrite(ch, v, how) {
   how.claimedNo = no;   // from here the challan exists, whatever else fails
   const patch = typeof ptCas === 'function' ? {} : { ['pt_flowChallans/' + no]: ch };
   const setP = how.unplanned || [];
-  setP.forEach(k => { patch[`pt_ppc/${k}/printer`] = { code: v.code, name: vname, why: 'set by challan ' + no }; });
-  ch.lines.filter(l => !l.ruffleOnly && !l.vo).forEach(l => { patch[`pt_flowDemand/${l.key}/fabricReady`] = { at: now, by: ME.email || '', what: l.fabric, metres: l.metres, note: `Challan ${no} to ${vname}`, challan: no, vendor: vname }; });
+  Object.assign(patch, flowChallanMarks(ch, v, how));
   /* THE PRINTER SEES IT NOW (Vishesh, 23 Nov): a line held from the printer's own login until its RFD challan is shown to them
    * from this challan on — in the same write. If the printer's orders cannot be read, the challan still saves and the console says
    * so; those lines stay held until the next challan or a release by hand. */
@@ -1166,10 +1205,16 @@ async function flowPrnChallan(key, req) {
   return flowShMake(v, [Object.assign({}, flowShLine(x), { pcs: req.pcs, metres: req.metres })], '', req.fabric);
 }
 /** Refuse: the line stays with PPC's printer. */
-async function flowPrnRefuse(key, why) {
+function flowPrnRefuse(key, why) { return flowSrvSave('challan-printer-move', asking => flowPrnRefuseDo(key, why, asking)); }
+async function flowPrnRefuseDo(key, why, asking) {   // asking: the server check is on
   if (!flowPrnMay()) return 'Only Ravi, or someone with the right "Approve a change of printer", can refuse this.';
   const req = flowPrnOpen(key); if (!req) return 'That request is not waiting any more — press Refresh.';
-  const er = await flowPrnSet(key, req, Object.assign({}, req, { status: 'refused', decidedBy: ME.email || '', decidedAt: new Date().toISOString(), why: why || '' }));
+  const next = Object.assign({}, req, { status: 'refused', decidedBy: ME.email || '', decidedAt: new Date().toISOString(), why: why || '' });
+  if (asking) {   // askedKey: the server's own note of which request asked
+    const stop = await flowSrvBeside('challan-printer-move', () => flowPrnReq(key), () => ({ op: 'refuse', key, why: why || '' }), () => ({ [`pt_flowDemand/${key}/printerMove`]: next }), { ignore: ['decidedAt', 'decidedBy', 'askedKey'] });
+    if (stop) return stop;
+  }
+  const er = await flowPrnSet(key, req, next);
   return er === 'changed' ? 'Somebody else has just decided this — press Refresh.' : er;
 }
 /** The "Waiting for approval" block under the card: who asked what, with Approve / Refuse for those who may decide. */
@@ -1236,8 +1281,27 @@ function flowShReviewOpen() {
     html: blocks + plcReviewNote(covers) + (leaves > 0 ? `<div class="muted" style="font-size:12px">${nf(leaves)} m leaves RFD on shelf and shows as in transit until each printer presses "Cloth received" in their portal.</div>` : '')
       + (!may && go.some(l => flowShChanged(S, l)) ? '<div class="muted" style="font-size:12px;margin-top:6px">A change of printer is approved by Ravi or anyone with \'Approve a change of printer\'. Once approved, the plan and its print order move and its challan is made.</div>' : ''),
     saveLabel: sends ? (sends === 1 ? 'Yes, make the challan' : `Yes, make ${sends} challans`) : 'Yes, ask for approval', onSave: flowShCommit,
-    alt: { label: 'Go back', run: async () => { setTimeout(() => flowShelfChallanShow(S.fabric, S.after, S), 0); return ''; } },
+    alt: { label: 'Go back', run: async () => flowShBack(S) },
   });
+}
+/* THE SERVER CHECK ON THE TWO REVIEWS (core/erp-server.js): a save then takes seconds longer, so the window can be closed or left while it runs.
+ * Without the check (live ERP) nothing here changes anything. */
+const flowShAsking = () => typeof srvOn === 'function' && ['rfd-challan', 'challan-printer-move', 'plan-change-printer'].some(n => srvOn(n));
+/** Go back to the card. Not over a running save while the check is on: the card would copy its "saving" mark and keep it for good. */
+function flowShBack(S) {
+  if (S.saving && flowShAsking()) return 'Saving — wait a moment.';
+  setTimeout(() => flowShelfChallanShow(S.fabric, S.after, S), 0);
+  return '';
+}
+/** One look at the window for a whole press of Yes. '' while it is still the one Yes was pressed in; else what to say of the printers not
+ *  begun yet (`left`). Asked between printers, so nothing of a printer is half done. */
+function flowShStop() {
+  if (!flowShAsking()) return () => '';
+  const now = () => (typeof PTD === 'undefined' ? null : PTD), was = now();
+  return left => { if (now() === was) return '';
+    const say = `The window was closed while this was being saved, so nothing more was begun: no challan for ${left.map(g => g.name).join(', ')}. Open the card again if it is still needed.`;
+    try { $('flMsg').className = 'err'; $('flMsg').textContent = say; } catch (e) { /* no such line on this screen */ }
+    return say; };
 }
 /** Yes: printer by printer -- the changes first (an approver moves the plan; anyone else asks), then one challan for what goes.
  *  One printer failing does not stop the others; everything done and not done is said (flowShCommit.said). */
@@ -1250,14 +1314,16 @@ async function flowShCommit() {
 /** The printers one after the other: see flowShCommit. */
 async function flowShCommitAll(S) {
   const may = flowPrnMay(), groups = flowShByPrinter(flowShGoing(S)), covers = plcCovers(S), made = [], asked = [], errs = [];
-  for (const g of groups) {
+  const stop = flowShStop();
+  for (const [i, g] of groups.entries()) {
+    const gone = stop(groups.slice(i)); if (gone) { errs.push(gone); break; }
     const v = flowShVen(g.code); if (!v) { errs.push(`${g.name}: not a printer in the vendor master any more.`); continue; }
-    const now = [];
+    const now = []; let moved = 0;
     for (const l of g.lines) {
       if (!flowShChanged(S, l)) { now.push(l); continue; }
       if (!may) { asked.push(await flowShAsk(l, v)); continue; }
       const er = await flowChangePrinterSave(l.key, v.code, 'changed on the Send to printer card');
-      if (er) errs.push(`${obUC(l.x.r.sku)} stays with ${l.printerName || l.printer}: ${er}`); else now.push(l);
+      if (er) errs.push(`${obUC(l.x.r.sku)} stays with ${l.printerName || l.printer}: ${er}`); else { now.push(l); moved++; }
     }
     if (!now.length) continue;
     const parts = plcParts(covers, now);
@@ -1269,7 +1335,7 @@ async function flowShCommitAll(S) {
     }
     if (!parts.shelf.length) continue;
     const r = await flowShMake(v, parts.shelf, S.review.note, S.fabric);
-    if (r.err) { errs.push(`${g.name}: ${r.err}`); continue; }
+    if (r.err) { errs.push(`${g.name}: ${r.err}`); if (moved && stop([g])) errs.push(`The plan of ${moved} line(s) had already moved to ${g.name}: make their challan from Demand.`); continue; }
     made.push({ no: r.no, to: g.name });
     const pe = flowChallanPrint(r.no); if (pe) errs.push(pe);
   }
@@ -1281,13 +1347,19 @@ async function flowShCommitAll(S) {
   return '';
 }
 /** One waiting request for a line that changes printer; a line that already waits is left as it is. Returns what to say. */
-async function flowShAsk(l, v, printerOnly) {
+function flowShAsk(l, v, printerOnly) { return flowSrvSave('challan-printer-move', asking => flowShAskDo(l, v, printerOnly, asking)); }
+async function flowShAskDo(l, v, printerOnly, asking) {   // asking: the server check is on
   const sku = obUC(l.x.r.sku), open = flowPrnReq(l.key);
   if (open && open.status === 'waiting') return `${sku} already waits for approval.`;
   const pl = (l.x.s.plan && l.x.s.plan.printer) || {};
   const req = { status: 'waiting', to: { code: String(v.code), name: v.desc || v.name || v.code }, from: { code: String(pl.code || ''), name: pl.name || '' }, fabric: ((l.x.s.plan || {}).fabric || {}).name || '',
     pcs: l.pcs, metres: l.metres, orderNo: l.x.r.orderNo, sku, by: ME.email || '', at: new Date().toISOString() };
   if (printerOnly) req.printerOnly = true;
+  if (asking) {
+    const stop = await flowSrvBeside('challan-printer-move', () => [flowPrnReq(l.key), (FLOW.ppc || {})[l.key] || null],
+      () => ({ op: 'ask', key: l.key, orderNo: req.orderNo, sku, to: req.to, pcs: +l.pcs || 0, metres: +l.metres || 0, printerOnly: !!printerOnly }), () => ({ [`pt_flowDemand/${l.key}/printerMove`]: req }));
+    if (stop) return `${sku}: ${stop}`;
+  }
   const er = await flowPrnSet(l.key, open, req);
   return er === 'changed' ? `${sku} already waits for approval.` : er ? `${sku}: ${er}` : `${sku} waits for approval to ${req.to.name}.`;
 }

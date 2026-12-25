@@ -15,6 +15,7 @@
 import { checkSave, REFUSING, refusalText } from './rules/check.ts';
 import { accessRefusals, accessReadRefusal, accessRefusalText, type AccessMode } from './access-gate.ts';
 import { OutcomeUnknown, provesUndone, publicError, RateLimiter } from '../lib/guard.ts';
+import { oldWayAnswer } from '../lib/old-way.ts';
 import { OWNER_EMAIL } from './rules-biz/access.ts';
 import { makeRfdChallan, RepeatGuard } from './actions/rfd-challan.ts';
 import { receiveOnChallan } from './actions/receive-challan.ts';
@@ -113,7 +114,7 @@ const TX_ACTIONS: Record<string, (email: string, p: any, deps: any) => Promise<a
 const JOB_WORK_DEPS = new Set(['job-work-correction', 'issue-job-work', 'issue-custom-job-work', 'receive-job-work', 'edit-job-work', 'delete-job-work']);
 // 9 Dec Phase 4: shop-floor actions that read the page's own lookups (cutGuard, belowIssued, issueGuard, materials, lineState, flowOwns,
 // pcsPerPack, scrapOrderOf, employeeOf, qcDirect) from d.jobWorkPage; without them they refuse in plain words
-const SHOP_FLOOR_DEPS = new Set(['cutting', 'press-edit', 'qc-alteration', 'shopify-production', 'shopify-bulk', 'packing-lists', 'creator-orders']);
+const SHOP_FLOOR_DEPS = new Set(['qc-pass', 'cutting', 'press-edit', 'qc-alteration', 'shopify-production', 'shopify-bulk', 'packing-lists', 'creator-orders']);
 export const TX_ACTION_NAMES = Object.keys(TX_ACTIONS);
 
 /** sections an old "repl: true, no list" account gets; only the ones a server action checks matter here */
@@ -219,23 +220,35 @@ export interface DoorDeps {
   now?: () => number;
   /** ERP_SAVES=off (the test server's built-in default): every save and action is refused before anything else; reads and dry runs answer. */
   savesOff?: boolean;
+  /** THE GO-BACK SWITCH (lib/old-way.ts): true = everything is on the old way, so the door refuses with code 'old_way' and the page does
+   *  its own work. Not given (tests, the Google version) = there is no such switch. */
+  oldWay?: () => Promise<boolean>;
   /** the site the request came from (its Origin header); the test site may never save, whatever this server's switches say */
   origin?: string;
 }
 
-export type RefusalCode = 'sign_in' | 'busy' | 'saves_off' | 'not_allowed' | 'refused' | 'unavailable' | 'unknown';
+export type RefusalCode = 'sign_in' | 'busy' | 'saves_off' | 'old_way' | 'not_allowed' | 'refused' | 'unavailable' | 'unknown';
 type Out = { ok: true; [k: string]: unknown } | { ok: false; error: string; code?: RefusalCode };
 
 /** The test ERP (GitHub Pages). Owner's rule, 24 Nov: it never writes ERP data. The page stops its own saves; this is the second lock. */
 export const TEST_SITE = 'https://ravikumar7357.github.io';
 /** actions that only read, so the two locks above leave them open */
 const READ_ACTIONS = new Set(['action/report-reads']);
-/** Actions with no dry run: they write outside the one transaction (receive-challan, vendor-master's login steps), read only, or are not ours to connect. */
-const NO_DRY = new Set(['receive-challan', 'report-reads', 'creator-orders']);
+/** Actions with no dry run: they write outside the one transaction (vendor-master's login steps), read only, or are not ours to connect. */
+const NO_DRY = new Set(['report-reads', 'creator-orders']);
 const NO_DRY_OPS: Record<string, Set<string>> = { 'vendor-master': new Set(['link', 'grant', 'pin']) };
 /** dry runs hold a database connection and the action's locks, so only one runs at a time: a trial must never slow a real save */
 const MAX_DRY = 1;
 let dryNow = 0;
+
+/** Action requests whose outcome nobody knows (the commit was not confirmed), for an hour. When one is sent again after everything was
+ *  switched back, it still goes to its action, which looks in the database for what it already wrote. */
+const unsure = new Map<string, number>();
+const UNSURE_MS = 3_600_000;
+const isUnsure = (id: string, now: number): boolean => {
+  for (const [k, at] of unsure) if (now - at > UNSURE_MS) unsure.delete(k); else break;
+  return unsure.has(id);
+};
 
 /** the request never left: no address, or nobody took the connection */
 const NEVER_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
@@ -301,6 +314,14 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
     return { ok: false, code: 'busy', error: 'Too many requests from your account in the last minute — wait a moment and try again.' };
   }
 
+  // THE GO-BACK SWITCH. A request this server has already taken (the same requestId, sent again because its answer was lost) still gets
+  // its first answer: "nothing was saved" would be untrue, and the page would save the same thing a second time.
+  const repeatId = action.startsWith('action/') && p.requestId ? `${email}|${action.slice(7)}|${String(p.requestId)}` : '';
+  if (d.oldWay && !(repeatId && (d.repeat?.get(repeatId, now()) || isUnsure(repeatId, now()))) && await d.oldWay()) {
+    d.log?.({ door: action, who: email, ok: false, error: 'switched back to the old way' });
+    return oldWayAnswer(action === 'save' || (action.startsWith('action/') && !READ_ACTIONS.has(action)));
+  }
+
   // RULES: look before saving (the old record is needed). Notes mode (default): at most 2 s, logged, never stops the save.
   // ERP_RULES=enforce: the checker must finish (5 s); a save the rules refuse is refused in plain words, and a checker that
   // fails or times out refuses too (nothing is saved on a guess). Needs d.rules; without it enforce refuses.
@@ -349,7 +370,7 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
       const off = () => Promise.reject(new Error(`"${name}" is not switched on on this server.`));
       const txDeps = tx ? { tx, now, beforeSave: deps.beforeSave, perms: (e: string) => permsOf(d, e) } : null;
       const go = name === 'rfd-challan' ? (txDeps ? () => makeRfdChallan(email, p, txDeps).then(r => ({ ok: true as const, no: r.no, lines: r.lines, repeat: r.repeat })) : off)
-        : name === 'receive-challan' ? () => receiveOnChallan(email, p, deps)
+        : name === 'receive-challan' ? (txDeps ? () => receiveOnChallan(email, p, txDeps) : off)
         : name === 'approve-sales-order' ? (txDeps ? () => approveSalesOrder(email, p, txDeps) : off)
         : name === 'approve-vendor-order' ? (txDeps ? () => approveVendorOrder(email, p, txDeps) : off)
         // one database transaction as this person (the direct link); without it the action says it is off
@@ -384,7 +405,11 @@ export async function erpDoor(d: DoorDeps, action: string, rawBody: string): Pro
       if (p.requestId) d.repeat?.set(id, now(), run);
       // a failed try may be sent again. Also when its outcome is unknown: the action then looks in the database and finds
       // what its request already wrote (requestKey, or compare-and-set); an error kept here would hide that for an hour.
-      try { out = await run; } catch (e) { d.repeat?.forget(id); throw e; }
+      try { out = await run; unsure.delete(id); } catch (e) {
+        d.repeat?.forget(id);
+        if (p.requestId && e instanceof OutcomeUnknown) unsure.set(id, now());
+        throw e;
+      }
     } else if (action === 'save') {
       if (!Array.isArray(p.changes) || !p.changes.length) return { ok: false, error: 'Nothing to save (changes must be a list).' };
       await accessSave(p.changes, p.screen);

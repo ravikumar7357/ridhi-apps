@@ -13,14 +13,14 @@ const line = (src, head) => { const i = src.indexOf(head); if (i < 0) throw new 
 /* dev's fgiLoad is one read at a time (fgiLoad -> fgiLoadRun, FGI_P / FGI_LOADED_MS): both functions and their two lets, when there */
 const FG_RUN = FG.includes('function fgiLoadRun(') ? [line(FG, 'let FGI_LOADED_MS'), cut(FG, 'fgiLoadRun')] : [];
 const PARTS = [cut(FG, 'fgLiteOn'), cut(FG, 'fgiLoad'), ...FG_RUN, cut(FQ, 'flowFgEnsure'), cut(FQ, 'flowFgBadge'), cut(FQ, 'flowFgBadgeLoad'), cut(FQ, 'flowFgBadgeLite'),
-  'let FLOW_FG_LOADING = null;\n', line(FQ, 'const flowFgToAccept ='), line(FQ, 'const flowFgWaiting ='), line(FQ, 'const flowFgLines ='), line(FQ, 'const flowMayFg =')].join('\n');
+  'let FLOW_FG_LOADING = null;\n', line(FQ, 'const flowFgOf ='), line(FQ, 'const flowFgClearedOf ='), line(FQ, 'const flowFgToAccept ='), line(FQ, 'const flowFgWaiting ='), line(FQ, 'const flowFgLines ='), line(FQ, 'const flowMayFg =')].join('\n');
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) { pass++; console.log('  PASS ' + n); } else { fail++; console.log('  FAIL ' + n + (d ? ' — ' + d : '')); } };
 const tick = (n = 12) => new Promise(r => { let i = 0; const f = () => (++i >= n ? r() : setImmediate(f)); setImmediate(f); });
 
-/* planned lines: A (3 to accept), B (0: all in India stock), C (outsourced), D (make-to-order), E (4 to accept), F (not planned) */
-const ROWS = [{ k: 'A', made: 5, india: 2 }, { k: 'B', made: 4, india: 4 }, { k: 'C', made: 9, india: 0, route: 'outsource' }, { k: 'D', made: 9, india: 0, mto: 1 }, { k: 'E', made: 6, india: 2 }, { k: 'F', made: 7, india: 0, noplan: 1 }]
-  .map(o => ({ r: { orderNo: o.k, mto: o.mto }, s: { key: o.k, plan: !o.noplan, route: o.route || '', made: o.made, india: o.india } }));
+/* planned lines: A (3 to accept), B (0: all in India stock), C (outsourced), D (make-to-order), E (4 to accept), F (not planned), G (its 4 were cleared off the list, 14 Dec) */
+const ROWS = [{ k: 'A', made: 5, india: 2 }, { k: 'B', made: 4, india: 4 }, { k: 'C', made: 9, india: 0, route: 'outsource' }, { k: 'D', made: 9, india: 0, mto: 1 }, { k: 'E', made: 6, india: 2 }, { k: 'F', made: 7, india: 0, noplan: 1 }, { k: 'G', made: 6, india: 2 }]
+  .map(o => ({ r: { orderNo: o.k, sku: 'S', mto: o.mto }, s: { key: o.k, plan: !o.noplan, route: o.route || '', made: o.made, india: o.india } }));
 const TODAY = 2; // lines A and E
 
 async function open(o) {
@@ -31,7 +31,7 @@ async function open(o) {
   const $ = id => els[id] || (els[id] = mk());
   const ctx = {
     localStorage, $, AUDIT: { on: !o.harness }, spIsVendor: () => !!o.vendor, FLOW_ON: true, ME: { admin: true, tabs: ['fgi'] },
-    FLOW: { ppc: o.loaded ? {} : null }, QC: { checks: o.loaded ? [] : null }, PTG_ALL: 'ALL',
+    FLOW: { ppc: o.loaded ? {} : null, fg: { c1: { orderNo: 'G', sku: 'S', pcs: 4, status: 'cleared' }, a1: { orderNo: 'A', sku: 'S', pcs: 2, status: 'accepted' } } }, obUC: v => String(v == null ? '' : v).trim().toUpperCase(), QC: { checks: o.loaded ? [] : null }, PTG_ALL: 'ALL',
     flowRows: () => ROWS, flowIsMto: r => !!r.mto,
     flowEnsureData: async () => { calls.push('flowEnsureData'); ['pt_vendorOrders', 'pt_ppc', 'pt_storeLedger'].forEach(n => reads.push(n)); ctx.FLOW.ppc = {}; ctx.QC.checks = []; },
     ptNeed: async () => { calls.push('ptNeed'); }, ptGet: async n => { reads.push(n); return null; }, ptList: () => [], ptStamp: () => 't',

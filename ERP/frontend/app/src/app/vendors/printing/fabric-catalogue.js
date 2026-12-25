@@ -355,6 +355,7 @@ function renderPcut() {
     + (rows.length > PC_CAP ? ` · showing the newest ${nf(PC_CAP)} · Export covers all of them` : '');
   $('pcMore').innerHTML = ptMoreBtn('data-pcmore', rows.length, PC_CAP);
   ptImgFill(shown.map(r => r.sku), false, ptIfTab('pcut', renderPcut));
+  if (typeof srvOn === 'function' && srvOn('cutting-issue')) pcutSrvCheck('list', rows, beforeUse);
 }
 
 /* ================= CUT, NOT YET ISSUED =================
@@ -471,6 +472,37 @@ function renderPcutWait(cutRows) {
     + (rows.length > PC_CAP ? ` · showing ${nf(PC_CAP)} · Export covers all` : '');
   $('pcMore').innerHTML = ptMoreBtn('data-pcmore', rows.length, PC_CAP);
   ptImgFill(shown.map(e => e.sku), false, ptIfTab('pcut', renderPcut));
+  if (typeof srvOn === 'function' && srvOn('cutting-issue')) pcutSrvCheck('wait', rows);
+}
+
+/** THE SERVER'S ANSWER BESIDE THESE LISTS (core/erp-server.js): compared and logged, never drawn. Called after the list, in either look, or the
+ *  "Cut, not yet issued" view has drawn itself; not while one of the two registers is missing, still read or failed. `rows` as drawn (all of
+ *  them, not only the page shown), `beforeUse` the same before the Unused / Partly / Used pick.
+ *  Not compared: "with a printer" (the server says it does not have it) and the days waiting (whole 24 hours up to the moment each side looks:
+ *  one can tick over between the two). */
+function pcutSrvCheck(view, rows, beforeUse) {
+  try {
+    if (!PT.cut || !PT.base || PT.busy.cut || PT.busy.base || PT.err.cut || PT.err.base) return;
+    const list = view === 'list', body = Object.assign({ view, use: list ? ($('pcUse') || {}).value || '' : '' }, pcutFilters()), tiles = {}, counts = {};
+    const text = k => [k, r => r[k], r => r[k]], num = k => [k, r => ptNum(r[k]), r => r[k]], use = k => ['use ' + k, r => (pcutUseOf(r) || {})[k], r => (r.use || {})[k]];
+    const many = of => new Set(rows.map(of).filter(Boolean)).size;
+    srvRead('cutting-issue', { body, key: [body, srvGen('cutting-issue', [PT.cut, PT.base])],
+      rows: () => {   // called once, only when the question is really sent: the tiles are added up here for the same reason
+        if (list) {
+          const t = pcdTotals(rows, pcutUseOf), n = pcdUseCounts(beforeUse, r => pcutUseKind(pcutUseOf(r)));
+          Object.assign(tiles, { entries: t.entries, pieces: t.pieces, issuedToKarigars: t.issued, stillToIssue: t.left, fabricUsedM: t.used, wasteM: t.waste, wastePct: t.pct, measured: t.measured,
+            skus: many(r => String(r.sku || '').trim().toUpperCase()), orders: many(r => String(r.orderNo || '').trim()), fabrics: many(r => String(r.fabricWidth || '').trim()) });
+          Object.assign(counts, { all: n[''], unused: n.unused, part: n.part, used: n.used });
+        } else {
+          const waiting = rows.filter(e => e.wait > 0), sum = k => rows.reduce((a, e) => a + (e[k] || 0), 0);
+          Object.assign(tiles, { waitingPieces: sum('wait'), orderLines: waiting.length, orders: new Set(waiting.map(e => e.orderNo)).size, issuedBeyondCutPieces: sum('over'), issuedBeyondCutLines: rows.filter(e => e.over > 0).length });
+        }
+        return rows; },
+      keyOf: list ? r => r.id || r._key : e => e.orderNo + '|' + e.sku, serverKeyOf: list ? r => r.id : e => e.orderNo + '|' + e.sku,
+      fields: list ? ['cutDate', 'orderNo', 'sku', 'articleType', 'articleSubtype', 'color', 'size', 'fabricWidth', 'remarks', 'addedBy', 'lastEditedBy'].map(text)
+        .concat(['pieces', 'fabricUsed', 'fabricWaste', 'fabricWasteWidth'].map(num), ['net', 'used'].map(use)) : ['at', 'sub', 'col', 'size', 'lastTxt', 'cut', 'issued', 'wait', 'over'],
+      extra: out => srvFigures('tile', tiles, out.totals).concat(list ? srvFigures('count', counts, out.counts) : []) });
+  } catch (e) { srvNote('cutting-issue', 'none', 'the page could not ask: ' + (e.message || e)); }
 }
 
 /* ---------------- wiring ---------------- */

@@ -71,7 +71,7 @@ test('assign: to a printer, mirrored, same again, off again', async () => {
   assert.equal(r.done, 2);
   assert.equal(db.store[KEY].printer, 'V1'); assert.equal(db.store[KEY].assignedBy, 'u@x.com');
   const vo = db.store['pt_vendorOrders/V1/vpo_shop_V1'];
-  assert.equal(vo.lines.length, 2); assert.equal(vo.lines[0].qty, 10); assert.equal(vo.orderNo, 'VPO-SHOP-V1'); assert.equal(vo.orderDate, '09-12-2026');
+  assert.equal(vo.lines.length, 2); assert.equal(vo.lines[0].qty, 10); assert.equal(vo.orderNo, 'VPO-SHOP-V1'); assert.equal(vo.orderDate, '09/12/2026');   // as the page writes every vendor order's date
   const w = db.writes();
   const again = await shopifyProduction('u@x.com', base('assign', { printer: 'V1', lines: [{ orderNo: 'SHP-1001', sku: 'Q-1' }] }, 'req-assign-0002'), deps(db, { shopAssign: true }));
   assert.equal(again.repeat, true); assert.equal(db.writes(), w);
@@ -139,6 +139,57 @@ test('handover: needs received and QC; on, again, off', async () => {
   await shopifyProduction('u@x.com', base('handover', { on: false }, 'req-handover-0003'), deps(db));
   assert.equal(db.store[KEY].handedAt, '');
   assert.equal((await shopifyProduction('u@x.com', base('handover', { on: false }, 'req-handover-0004'), deps(db))).repeat, true);
+});
+
+test('handover: a completed Job Work entry counts, wherever it is kept, and only once', async () => {
+  const qc = { 'pt_qcChecks/q1': { id: 'q1', orderNo: 'SHP-1001', sku: 'Q-1', ok: 10 } }, row = (id: string, n: number) => ({ id, orderNo: 'SHP-1001', sku: 'Q-1', receivedPieces: n });
+  /* completed entries are kept by day: 6 there and 4 still open make the 10 */
+  const db = fakeTxDb(START({ ...qc, 'pt_baseDone/2026-12-01/b1': row('b1', 6), 'pt_baseData/b2': row('b2', 4), 'pt_baseDone/2026-12-01/b9': { ...row('b9', 50), orderNo: 'SHP-2' } }));
+  await shopifyProduction('u@x.com', base('handover'), deps(db));
+  assert.equal(db.store[KEY].handedBy, 'u@x.com');
+  /* the same entry in both places is one entry: 10 received, not 20 (then 10 pieces would still wait for QC) */
+  const both = fakeTxDb(START({ ...qc, 'pt_baseDone/2026-12-01/b1': row('b1', 10), 'pt_baseData/b1': row('b1', 10) }));
+  assert.equal((await shopifyProduction('u@x.com', base('handover'), deps(both))).repeat, false);
+  /* received more than QC passed, the rest of it in a completed entry: still refused */
+  const more = fakeTxDb(START({ ...qc, 'pt_baseDone/2026-12-01/b1': row('b1', 8), 'pt_baseData/b2': row('b2', 4) }));
+  await assert.rejects(shopifyProduction('u@x.com', base('handover'), deps(more)), /2 piece\(s\) have not passed QC/);
+});
+
+test('pieces in a pack nobody wrote down: from the Order Console line, never from an old copy of it', async () => {
+  const S = { ...START(), 'pt_orderBook/ob2': { id: 'ob2', orderNo: 'SHP-1001', sku: 'P-1', qty: 2, shopQty: 2, src: 'SHP' } };
+  const items = (qty: number) => ({ sku: 'P-1', items: [{ orderNo: 'SHP-1001', sku: 'P-1', qty }] }), SHIP = { tabs: ['shopify'] };
+  const line = (l: any) => ({ orderLine: async () => l });
+  const db = fakeTxDb(S);
+  await shopifyProduction('s@x.com', base('accept', items(4)), deps(db, SHIP, line({ qty: 4, packs: 2 })));      // two packs of a pair
+  assert.equal(db.store['pt_shopProd/SHP-1001__P-1'].handedQty, 4); assert.equal(db.store['pt_shopProd/SHP-1001__P-1'].handedBy, 's@x.com');
+  for (const old of [null, { qty: 2, packs: 1 }, { qty: 5, packs: 2 }]) {
+    const none = fakeTxDb(S);
+    await assert.rejects(shopifyProduction('s@x.com', base('accept', items(1)), deps(none, SHIP, line(old))), /pieces per pack are not known/);
+    assert.equal(none.writes(), 0);
+  }
+  /* a pack the master says, or pieces on the row, need no asking */
+  const asked = { orderLine: async () => { throw new Error('asked'); } };
+  const said = fakeTxDb({ ...S, 'pt_masterDB/m2': { sku: 'P-1', packOf: 'Pack of 3' } });
+  await shopifyProduction('s@x.com', base('accept', items(6)), deps(said, SHIP, asked));
+  assert.equal(said.store['pt_shopProd/SHP-1001__P-1'].handedBy, 's@x.com');
+  const pcs = fakeTxDb({ ...S, 'pt_orderBook/ob2': { id: 'ob2', orderNo: 'SHP-1001', sku: 'P-1', qty: 2, pcs: 8, src: 'SHP' } });
+  await shopifyProduction('s@x.com', base('accept', items(8)), deps(pcs, SHIP, asked));
+  assert.equal(pcs.store['pt_shopProd/SHP-1001__P-1'].handedQty, 8);
+});
+
+test('the printer\'s copy of a line: the master, else what the SKU looks like, else the order\'s own words', async () => {
+  const at = async (more: any, guess: any) => {
+    const db = fakeTxDb(START({ 'pt_orderBook/ob2': { id: 'ob2', orderNo: 'SHP-1001', sku: 'N-9', qty: 4, src: 'SHP', brand: 'Shop A', color: 'as ordered' }, ...more }));
+    await shopifyProduction('u@x.com', base('assign', { printer: 'V1', lines: [{ orderNo: 'SHP-1001', sku: 'N-9' }] }), deps(db, { admin: true }, guess ? { guessOf: async () => guess } : {}));
+    const l = db.store['pt_vendorOrders/V1/vpo_shop_V1'].lines[0];
+    return [l.articleType, l.articleSubtype, l.color, l.size, l.brand, l.qty].join('|');
+  };
+  const custom = { 'pt_customSkus/c1': { sku: 'N-9', articleType: 'From custom', color: 'custom' } };
+  assert.equal(await at({ 'pt_masterDB/m9': { sku: 'N-9', articleType: 'Napkin', subtype: 'Plain', color: 'Blue', size: '20', brand: 'B' } }, { articleType: 'x', size: 'x', color: 'x' }), 'Napkin|Plain|Blue|20|B|4');
+  assert.equal(await at(custom, { articleType: 'Napkin', subtype: 'Plain', color: '', size: '20' }), 'Napkin|Plain|as ordered|20|Shop A|4');
+  /* an article guessed from the first letters alone has no size: the page does not put it on the printer's line */
+  assert.equal(await at(custom, { articleType: 'Napkin', subtype: 'Plain', color: 'Red', size: '' }), '||Red||Shop A|4');
+  assert.equal(await at({}, null), '||as ordered||Shop A|4');
 });
 
 test('handover: closing short is for an admin, with a reason', async () => {

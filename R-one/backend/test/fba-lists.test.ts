@@ -84,6 +84,46 @@ test('pack, ship: exactly the packed pieces, one movement per SKU, the list move
   await assert.rejects(fbaList('f@x.com', { op: 'ship', id, shipment: 'SH2' }, deps(db)), /no longer waiting to ship/);
 });
 
+test('make for one sales order: the order is kept on the list; ship deals to it first; the movement is dated today, not the ship date', { skip }, async () => {
+  // 6 pieces received for each of two outside orders: without an order on the list the older one (EXT-A) would be dealt first
+  const got = (_id: string, orderNo: string, date: string) => ({ _id, txnType: 'RECEIVE', sku: 'BS-K-RED', qty: 6, date, orderNo, orderSource: 'external', extFrom: 'Etsy' });
+  const db = fakeTxDb({ ...START(), 'pt_fgiLedger/x1': got('x1', 'EXT-A', '02/11/2026'), 'pt_fgiLedger/x2': got('x2', 'EXT-B', '05/11/2026') });
+  await assert.rejects(fbaList('f@x.com', M({ orderNo: 7 }), deps(db)), /sales order number is not valid/);
+  const { id, list } = await fbaList('f@x.com', M({ orderNo: 'ext-b' }), deps(db));
+  assert.equal(list.orderNo, 'EXT-B');
+  await fbaList('f@x.com', { op: 'pack', id, packed: { 'BS-K-RED': 6 } }, deps(db));
+  await fbaList('f@x.com', { op: 'ship', id, shipment: 'SH1', date: '2026-12-08' }, deps(db));
+  const row = db.store[`pt_fgiLedger/FBA-${id}-1`];
+  assert.deepEqual([row.date, row.fbaShipDate, row.orders], ['09/12/2026', '08/12/2026', [{ orderNo: 'EXT-B', qty: 6 }]]);
+});
+
+test('ship: the browser\'s own claim does not stop it; somebody else\'s, or another claim of its own, does', { skip }, async () => {
+  const db = fakeTxDb(START());
+  const { id } = await fbaList('f@x.com', M(), deps(db));
+  await fbaList('f@x.com', { op: 'pack', id, packed: { 'BS-K-RED': 6 } }, deps(db));
+  const claimAt = new Date(NOW - 1000).toISOString();
+  Object.assign(db.store[`pt_fgiSettings/_fbaLists/${id}`], { status: 'shipping', claimBy: 'f@x.com', claimAt });
+  const ship = (o: any = {}) => ({ op: 'ship' as const, id, shipment: 'SH1', ...o });
+  await assert.rejects(fbaList('f@x.com', ship(), deps(db)), /f is working on this list just now/);
+  await assert.rejects(fbaList('f@x.com', ship({ claimAt: new Date(NOW - 5000).toISOString() }), deps(db)), /is working on this list/);
+  await assert.rejects(fbaList('g@x.com', ship({ claimAt }), deps(db)), /is working on this list/);
+  await assert.rejects(fbaList('f@x.com', ship({ claimAt: 'x' }), deps(db)), /claim on this list is not valid/);
+  const s = await fbaList('f@x.com', ship({ claimAt }), deps(db));
+  assert.deepEqual([s.rows, s.list.claimBy, s.list.claimAt], [1, undefined, undefined]);
+});
+
+test('ship: a SKU another list sent in the past 7 days ships only by the repeat approver or an admin, and says who', { skip }, async () => {
+  const db = fakeTxDb(START());
+  const { id } = await fbaList('f@x.com', M(), deps(db));
+  await fbaList('f@x.com', { op: 'pack', id, packed: { 'BS-K-RED': 6 } }, deps(db));
+  const day = new Date().toISOString();   // the page's rule reads the real clock
+  db.store['pt_fgiLedger/other'] = { _id: 'other', txnType: 'FBA', sku: 'BS-K-RED', qty: 1, date: '', createdAt: day, fbaShippedAt: day, fbaListId: 'FBL-other' };
+  await assert.rejects(fbaList('f@x.com', { op: 'ship', id, shipment: 'SH1' }, deps(db)), /Not shipped — BS-K-RED went to FBA in the past 7 days/);
+  const s = await fbaList('head@x.com', { op: 'ship', id, shipment: 'SH1' }, deps(db, { tabs: ['fba'], fbaRepeatApprove: true }));
+  assert.equal(Object.values<any>(s.list.lines)[0].repeatBy, 'head@x.com');
+  assert.equal(db.store[`pt_fgiLedger/FBA-${id}-1`].fbaRepeatBy, 'head@x.com');
+});
+
 test('ship: the stock beside the other lists is counted fresh; the ledger changing in between is seen', { skip }, async () => {
   const db = fakeTxDb(START());
   const { id } = await fbaList('f@x.com', M({ lines: [{ sku: 'BS-K-RED', qty: 6 }] }), deps(db));

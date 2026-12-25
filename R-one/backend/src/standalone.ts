@@ -23,6 +23,7 @@ import { pgFromEnv } from './lib/pg.ts';
 import { AmazonGateway } from './lib/gateway.ts';
 import { DbLimiter } from './lib/limiter.ts';
 import { loadControls } from './lib/controls.ts';
+import { OldWay, withOldWay } from './lib/old-way.ts';
 import { runTask, type Task } from './lib/tasks.ts';
 import { PgQueue } from './lib/pg-queue.ts';
 import { LocalQueue, startTimers, type StopResult } from './lib/local-queue.ts';
@@ -146,6 +147,9 @@ if (dbWatch) {
   dbTimer.unref();
   cancelTimers.push(() => clearInterval(dbTimer));
 }
+/* THE GO-BACK SWITCH (lib/old-way.ts, GO-BACK.md): the row old_way in backend.controls puts every screen, save and job on the old way at once. */
+const oldWay = new OldWay(db, { log });
+await oldWay.state();
 const gateway = async () => new AmazonGateway({ env, limiter: new DbLimiter(db), controls: await loadControls(db) });
 const projectId = env('FIREBASE_PROJECT_ID') || 'price-research-48ff3';
 const startedAt = new Date().toISOString();
@@ -387,6 +391,7 @@ if (!timersOff && env('MIS_FEEDS') === 'on') {
 if (!timersOff && env('MIS_LIVE') === 'on' && env('MIS_SALES') !== 'off') {
   timerList.push({ name: 'missales', schedule: 'every 5 minutes', tasks: () => [{ job: 'mis-sales' }] });
 }
+for (const [name, job] of Object.entries(jobs)) jobs[name] = withOldWay(job, oldWay);     // after the last job is added: each asks the go-back switch first
 const runOne = runningTasks.wrap((t: Task) => runTask(t, { jobs, env, db, gateway }));   // remembered while it runs, for the clean stop
 const qOpts = { concurrency: Number(env('QUEUE_CONCURRENCY')) || 2, log };
 const runAtStart = env('RUN_AT_START') !== 'no';
@@ -459,6 +464,7 @@ stopServer = await startServer({
   erpActionsOpen: env('ERP_ACTIONS_OPEN') === 'on',
   erpDry: env('ERP_DRY') === 'on',
   erpSavesOff: env('ERP_SAVES') === 'off',
+  oldWay: () => oldWay.on(),
   apiRoutes: [...ROUTES, ...ageRoutes, ...invPieces.routes, ...mcfRoutes],
   saveRoutes: SAVE_ROUTES,
   orderLines,
@@ -470,8 +476,9 @@ stopServer = await startServer({
   health: () => {
     const queue = queueStats();
     const link = dbWatch?.state();
+    void oldWay.state();   // looked at again for the next caller: /health itself never waits for the database
     const ok = isHealthy({ dbConfigured: !!pgdb, lastOk: !!link?.last.ok, lastOkAt: link?.lastOkAt ?? null, now: Date.now() });
-    return { ok, startedAt, timers, timersSkipped, alerts, queue, reads: readLane.state(), database: link ? link.last : { ok: false, configured: false } };
+    return { ok, startedAt, oldWay: oldWay.lastKnown(), timers, timersSkipped, alerts, queue, reads: readLane.state(), database: link ? link.last : { ok: false, configured: false } };
   },
 }, port, host);
 

@@ -43,6 +43,7 @@ test('the changes are the same records the page writes today', () => {
     'pt_ppc/PO-77__RPC2/printer',
     'pt_flowDemand/PO-77__RPC1/fabricReady',
     'pt_flowDemand/PO-77__RPC2/fabricReady',   // the ruffle-only line is on the challan but marks no demand
+    'pt_vendorChallans/V9/RFD-202611-001',     // the printer's own copy (24 Dec)
   ]);
   assert.equal((challan as any).note, 'van 12');
   assert.equal((challan as any).lines[0].metres, 12.35);
@@ -56,7 +57,7 @@ test('one transaction: number, challan written create-only, then the line marks'
   const r = await makeRfdChallan('a@x.com', good() as any, depsOf(db));
   assert.equal(r.no, 'RFD-202611-001');
   assert.equal(r.repeat, false);
-  assert.deepEqual(db.calls, ['lock', 'rt_get:pt_flowChallans', 'next_no', 'rt_cas:pt_flowChallans/RFD-202611-001', 'rt_save']);
+  assert.deepEqual(db.calls, ['lock', 'rt_get:pt_flowChallans', 'rt_get:pt_vendorOrders/V9', 'next_no','rt_cas:pt_flowChallans/RFD-202611-001', 'rt_save']);
   assert.equal(db.commits(), 1);
   assert.ok(db.store['pt_flowChallans/RFD-202611-001'].requestKey);
   assert.ok(db.store['pt_flowDemand/PO-77__RPC1/fabricReady']);
@@ -97,6 +98,54 @@ test('bad input never reaches the database', async () => {
   const db = fakeTx();
   await assert.rejects(makeRfdChallan('a@x.com', { ...good(), lines: [] } as any, depsOf(db)), /at least one line/);
   assert.deepEqual(db.calls, []);
+});
+
+/* ---- 24 Dec: what the page has come to write since 28 Nov ---- */
+test('the printer\'s copy: its order, unit and total; a held one names the size; none for a test order', () => {
+  const x: any = { ...good(), setPrinter: [], orderNo: 'PO-77, PO-78', orders: ['PO-77', 'PO-78'], lines: [
+    { key: 'PO-77__RPC1', sku: 'RPC1', fabric: 'Cotton 60', pcs: 0, metres: 12.345, print: { kind: 'fabric' } },
+    { key: 'PO-78__CPC1', sku: 'CPC1', orderNo: 'PO-78', fabric: 'Sheeting', pcs: 20, metres: 40, print: { kind: 'sku' }, cutSize: '60x90' },
+    { key: 'PO-78__RPC9', sku: 'RPC9', pcs: 0, metres: 0, extras: [{ code: 'LSB', metres: 4 }] }] };
+  const last = (y: any, no = 'RFD-202611-001') => challanChanges(y, no, 'a@x.com', '2026-11-28T10:00:00.000Z').changes.at(-1) as any;
+  assert.equal(checkInput(x), '');
+  assert.deepEqual(last(x).v, { kind: 'cloth', no: 'RFD-202611-001', date: '2026-11-28', vendor: { code: 'V9', name: 'Sharma Prints' }, metres: 52.35, at: '2026-11-28T10:00:00.000Z', by: 'a@x.com', lines: [
+    { orderNo: 'PO-77', sku: 'RPC1', fabric: 'Cotton 60', pcs: 0, metres: 12.35, unit: 'm' }, { orderNo: 'PO-78', sku: 'CPC1', fabric: 'Sheeting', pcs: 20, metres: 40, unit: 'pcs' }] });
+  const held = last({ ...x, fromPrinterStock: true, lines: [{ ...x.lines[1], sizeKey: '60X90' }] }).v;
+  assert.deepEqual([held.kind, held.lines[0].sizeKey, 'unit' in held.lines[0]], ['held', '60X90', false]);
+  assert.match(last({ ...x, test: true }, 'TRFD-202611-001').p, /^pt_flowDemand\//);
+});
+
+test('where it came from and what a line carries stay on the challan; a hand-placed order\'s line marks no demand', () => {
+  const x: any = { ...good(), setPrinter: [], from: 'Greige Desk inventory', fromCut: 'GC-1', fromCutNos: ['GC-1', 'GC-2'],
+    lines: [{ key: 'vo|vpo_1|ln_1', vo: true, sku: 'LSB', orderNo: 'VPO-1', fabric: 'Cambric', pcs: 0, metres: 9 }] };
+  assert.equal(checkInput(x), '');
+  const { challan, changes } = challanChanges(x, 'RFD-202611-001', 'a@x.com', 'T') as any;
+  assert.deepEqual([challan.from, challan.fromCut, challan.fromCutNos, challan.lines[0].vo, challan.lines[0].orderNo], ['Greige Desk inventory', 'GC-1', ['GC-1', 'GC-2'], true, 'VPO-1']);
+  assert.deepEqual(changes.map((c: any) => c.p), ['pt_flowChallans/RFD-202611-001', 'pt_vendorChallans/V9/RFD-202611-001']);
+});
+
+test('the printer\'s hold is lifted on the lines this cloth is for, and on no other', async () => {
+  const L = (flowPart: string, more = {}) => ({ flowPart, awaitRfd: true, rfdGate: true, ...more });
+  const db = fakeTx({ 'pt_vendorOrders/V9/vpo_1': { id: 'vpo_1', lines: [L('PO-77__OTHER|body+PO-77__RPC1|body'), L('PO-99__X|body'), L('PO-77__RPC2|ruffle'), { flowPart: 'PO-77__RPC2|body' }] },
+    ...Object.fromEntries([0, 1, 2].map(i => [`pt_vendorOrders/V9/vpo_1/lines/${i}/awaitRfd`, true])) });
+  await makeRfdChallan('a@x.com', good() as any, depsOf(db));
+  assert.deepEqual([0, 1, 2].map(i => db.store[`pt_vendorOrders/V9/vpo_1/lines/${i}/awaitRfd`]), [null, true, null]);
+  // the order was written again meanwhile: that line stays held, the challan stands
+  const db2 = fakeTx({ 'pt_vendorOrders/V9/vpo_1': { id: 'vpo_1', lines: [L('PO-77__RPC1|body')] } }, { changed: ['pt_vendorOrders/V9/vpo_1/lines/0/awaitRfd'] });
+  assert.equal((await makeRfdChallan('a@x.com', good() as any, depsOf(db2))).no, 'RFD-202611-001');
+});
+
+test('a number taken before (a held challan) is used as it is; taken by another, it is refused and never changed', async () => {
+  const x: any = { ...good(), reservedNo: 'RFD-202611-044' };
+  const db = fakeTx();
+  assert.equal((await makeRfdChallan('a@x.com', x, depsOf(db))).no, 'RFD-202611-044');
+  assert.equal(db.calls.includes('next_no'), false);
+  const db2 = fakeTx({ 'pt_flowChallans/RFD-202611-044': { no: 'RFD-202611-044' } });
+  await assert.rejects(makeRfdChallan('a@x.com', x, depsOf(db2)), /RFD-202611-044 was taken at the same moment/);
+  assert.equal(db2.commits(), 0);
+  for (const bad of ['RFD-202610-044', 'TRFD-202611-044', 'RFD-202611-044/x', 44]) assert.match(checkInput({ ...good(), reservedNo: bad }), /number looks wrong/);
+  assert.equal(checkInput({ ...good(), test: true, reservedNo: 'TRFD-202611-044' }), '');
+  assert.match(checkInput({ ...good(), vendor: { code: 'V/9' } }), /vendor code looks wrong/);
 });
 
 test('through the door: signed in, made once; the same request again gives the same answer and writes nothing', async () => {

@@ -507,6 +507,27 @@ function fgiRenderStock(stock) {
   fgiStockNote(rows, onlyStock, alloc);
   if (sought) $('fgMsg').textContent = sought + ' · ' + $('fgMsg').textContent;
   ptImgFill(rows.slice(0, 600).map(r => r.sku), false, ptImgPatch);
+  if (typeof srvOn === 'function' && srvOn('finished-goods')) fgiSrvCheck(stock, rows, alloc);
+}
+
+/** THE R-ONE SERVER'S STOCK LIST BESIDE THIS ONE (25 Dec), for comparing only, on the Test page only (core/erp-server.js); the list above is
+ *  already drawn. The server knows the register (what came in, went out and is left), not who the stock is shared between: with stock shared
+ *  (alloc) the whole register the list is made from is compared, without the filters; otherwise exactly the list on the screen. Not asked
+ *  before the master database is in (the server would know the names and rates, the page not), nor for the Amazon filter (the server has no
+ *  listings). The order of the rows is not compared: photoshoot requests come first here. */
+function fgiSrvCheck(stock, rows, alloc) {
+  if (FGI.err || !FGI.rows || PTG.err || !(PTG.mdb || []).length) return;
+  const filters = alloc ? {} : fgiSrvQuery();
+  if (filters.amz) return;
+  const own = b => {
+    const m = fgiMaster(b.sku), set = (FGI.set || {})[b.sku] || {}, price = parseFloat(m.inventoryValuationPrice), has = isFinite(price);
+    return Object.assign({ brand: String(m.brand || '').trim(), articleType: m.articleType, subtype: m.subtype, color: m.color, size: m.size, status: fgiStatus(b.sku, b.current),
+      remark: set.remark, reorder: set.reorder, price: has ? price : null, value: has ? b.current * price : null }, b);
+  };
+  const word = r => (r.status || {}).txt;
+  srvRead('finished-goods', { key: [filters, srvGen('finished-goods', [FGI.rows, FGI.set, PTG.mdb])], body: { filters },
+    rows: () => (alloc ? [...stock.values()].map(own) : rows), keyOf: r => r.sku, serverKeyOf: r => r.sku,
+    fields: ['opening', 'received', 'issued', 'fba', 'pending', 'current', 'moves', 'last', 'brand', 'articleType', 'subtype', 'color', 'size', 'remark', 'reorder', 'price', 'value', ['status', word, word]] });
 }
 
 /**
@@ -714,6 +735,12 @@ async function fgiTransferSave() {
     updates['pt_pressInventory/' + (r.id || r._key) + '/transferredQty'] = fgiNum(r.transferredQty) + p.qty;
     added.push({ rec, r, qty: p.qty });
   }
+  /* the R-one server's own version of this save, for comparing only (Test page); it takes 200 rows at a time */
+  if (typeof srvOn === 'function' && picks.length <= 200 && srvOn('fg-transfer-to-store')) {
+    const wait = await fgiTry('fg-transfer-to-store', () => ({ picks, remarks }), () => updates, { ids: /^pt_fgiLedger\/TRF-[^/]+/, ignore: ['_id'] });
+    if (wait) return wait;
+    added.forEach(a => { a.r = (PTG.press || []).find(x => (x.id || x._key) === (a.r.id || a.r._key)) || a.r; });   // the list may have been read again meanwhile
+  }
   await ptPatch(updates);
   added.forEach(({ rec, r, qty }) => {
     FGI.rows = (FGI.rows || []).concat(rec);
@@ -748,9 +775,12 @@ function fgiReceiveOpen(id) {
   });
 }
 
+/** How the server's version of a count or a return is compared (fgiTry): the marker is new on both sides, each with its own times. */
+const FGI_COUNT_LIKE = { ids: /^pt_fgiLedger\/(RCV|RET)-[^/]+/, ignore: ['_id', 'confirmedAt', 'reversedAt'] };
+
 async function fgiReceiveSave(id) {
   if (!fgiCanEdit()) return FGI_NO_EDIT;
-  const tr = (FGI.rows || []).find(r => (r._id || r.id) === id); if (!tr) return 'That transfer is gone.';
+  let tr = (FGI.rows || []).find(r => (r._id || r.id) === id); if (!tr) return 'That transfer is gone.';
   const got = parseInt(($('fgrGot') || {}).value, 10);
   if (!isFinite(got) || got < 0) return 'Put in how many pieces you counted.';
   const sent = fgiNum(tr.qty);
@@ -762,13 +792,19 @@ async function fgiReceiveSave(id) {
     receivedBy: ME.email, createdAt: now, createdBy: ME.email };
   /* Both in one PATCH: a confirmed transfer with no marker, or a marker with an unconfirmed
    * transfer, would each leave the ledger telling two different stories. */
-  await ptPatch({
+  const updates = {
     ['pt_fgiLedger/' + (tr._id || tr.id) + '/confirmed']: true,
     ['pt_fgiLedger/' + (tr._id || tr.id) + '/confirmedAt']: now,
     ['pt_fgiLedger/' + (tr._id || tr.id) + '/receivedBy']: ME.email,
     ['pt_fgiLedger/' + (tr._id || tr.id) + '/receivedQty']: got,
     ['pt_fgiLedger/' + marker._id]: marker,
-  });
+  };
+  if (typeof srvOn === 'function' && srvOn('fg-count-transfer')) {
+    const wait = await fgiTry('fg-count-transfer', () => ({ op: 'count', id: tr._id || tr.id, counted: got, remarks: marker.remarks }), () => updates, FGI_COUNT_LIKE);
+    if (wait) return wait;
+    tr = (FGI.rows || []).find(r => (r._id || r.id) === id) || tr;
+  }
+  await ptPatch(updates);
   tr.confirmed = true; tr.confirmedAt = now; tr.receivedBy = ME.email; tr.receivedQty = got;
   FGI.rows = (FGI.rows || []).concat(marker);
   fgiSrvStale();
@@ -780,7 +816,7 @@ async function fgiReceiveSave(id) {
 
 async function fgiReturnSave(id) {
   if (!fgiCanEdit()) return FGI_NO_EDIT;
-  const tr = (FGI.rows || []).find(r => (r._id || r.id) === id); if (!tr) return 'That transfer is gone.';
+  let tr = (FGI.rows || []).find(r => (r._id || r.id) === id); if (!tr) return 'That transfer is gone.';
   const why = String(($('fgrRemarks') || {}).value || '').trim();
   if (!why) return 'Say why it is going back — that remark is the only record of what was wrong.';
   /* Another PC may have counted this transfer in, or sent it back, since this screen read it. Counted in, it is stock and
@@ -794,7 +830,7 @@ async function fgiReturnSave(id) {
   const now = new Date().toISOString();
   const marker = { _id: fgiNewId('RET'), txnType: 'RETURN_TO_PRESS', sku: obUC(tr.sku), qty: fgiNum(tr.qty),
     linkedTransferId: tr._id || tr.id, remarks: why, createdAt: now, createdBy: ME.email };
-  const press = (PTG.press || []).find(x => (x.id || x._key) === tr.fromPress);
+  let press = (PTG.press || []).find(x => (x.id || x._key) === tr.fromPress);
   const updates = {
     ['pt_fgiLedger/' + (tr._id || tr.id) + '/reversed']: true,
     ['pt_fgiLedger/' + (tr._id || tr.id) + '/reversedAt']: now,
@@ -802,6 +838,12 @@ async function fgiReturnSave(id) {
   };
   // The pieces become available on the press row again, or they are lost to both sides.
   if (press) updates['pt_pressInventory/' + (press.id || press._key) + '/transferredQty'] = Math.max(0, fgiNum(press.transferredQty) - fgiNum(tr.qty));
+  if (typeof srvOn === 'function' && srvOn('fg-count-transfer')) {
+    const wait = await fgiTry('fg-count-transfer', () => ({ op: 'back', id: tr._id || tr.id, remarks: why }), () => updates, FGI_COUNT_LIKE);
+    if (wait) return wait;
+    tr = (FGI.rows || []).find(r => (r._id || r.id) === id) || tr;
+    if (press) press = (PTG.press || []).find(x => (x.id || x._key) === tr.fromPress) || press;
+  }
   await ptPatch(updates);
   tr.reversed = true; tr.reversedAt = now;
   if (press) press.transferredQty = Math.max(0, fgiNum(press.transferredQty) - fgiNum(tr.qty));
@@ -909,6 +951,11 @@ async function fgiOpeningSave() {
       createdAt: now, createdBy: ME.email };
     updates['pt_fgiLedger/' + rec._id] = rec; recs.push(rec);
   });
+  if (typeof srvOn === 'function' && out.length <= 500 && srvOn('fg-opening-stock')) {      // the server takes 500 lines at a time
+    const wait = await fgiTry('fg-opening-stock', () => ({ lines: out, remarks }), () => updates,
+      { ids: /^pt_fgiLedger\/OPN-[^/]+/, ignore: ['_id'], skus: out.filter(r => r.qty < 0).map(r => r.sku) });
+    if (wait) return wait;
+  }
   await ptPatch(updates);
   FGI.rows = (FGI.rows || []).concat(recs);
   fgiSrvStale();

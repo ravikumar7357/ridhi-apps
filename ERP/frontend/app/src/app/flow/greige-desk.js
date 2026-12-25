@@ -705,6 +705,7 @@ function fabEntryCheck(e) {
   var kind = e.txnType, lot = String(e.lot || '').trim(), fabric = String(e.fabric || '').trim();
   var qty = parseFloat(e.qty) || 0;
   var kept = qty - (parseFloat(e.returned) || 0);
+  if (typeof GD_HELD !== 'undefined' && GD_HELD) return GD_HELD;   // only with the server check on: the lots do not show that cloth gone yet (gdHold)
   if (!FAB_SIGN[kind]) return 'Pick what kind of movement this is.';
   if (!e.date) return 'Put a date on it.';
   if (!lot) return 'Every movement belongs to a lot. Give it one.';
@@ -2215,6 +2216,12 @@ function rdSave() {
   var lastOne = $('dClose').checked && !$('dCloseWrap').hidden, endWords = '';
   if (lastOne) endWords = ' ' + poLastChallan(po, no, meUser().name);
   else if (po.closeAsk && gpoStatus(po) === 'received') gpoClearAsk(po, meUser().name, 'everything has come');
+  gdAsk('greige-po', function () {
+    return { body: { op: 'receive', poNo: po.poNo, no: no, date: typed, invoice: inv, lr: lr, transporter: trn, close: lastOne,
+      lines: lines.map(function (l) { return { li: l.li, supplement: l.sup > 0, pieces: l.pieces.map(function (p) { return { than: p.than, m: p.m }; }) }; }) },
+      /* new here: every ledger row, and any PO but the one received against (the supplement PO) */
+      ids: new RegExp('^pt_gdTest/(fab/[^/]+|gpo/(?!' + String(po.id).replace(/[^\w-]/g, '\\$&') + '$)[^/]+)$'), ignore: ['/id', '/chId'] };
+  });
   lmSaveDb();
   PV.openPo[po.poNo] = true; PV.openCh[chId] = true;
   var c = chBy(chId);
@@ -2294,6 +2301,8 @@ function poLastChallan(po, no, who) {
 
 /* ---- the buttons ---- */
 var NOT_ACCOUNTS = 'Closing, cancelling and reopening a greige PO is for the accounts department. Ask them to do it.';
+/** What the server is asked for a press that changes only the PO itself (the check, gdWrite). */
+function poAskFor(op, po) { return function () { return { body: { op: op, poNo: po.poNo } }; }; }
 /** Close the PO / Reopen the PO (each asks for a second press). */
 function poCloseToggle(no, btn) {
   var po = poFind(no); if (!po) return;
@@ -2301,13 +2310,13 @@ function poCloseToggle(no, btn) {
   var who = meUser().name;
   if (po.closed) {
     if (!armed(btn, 'Press again to reopen ' + po.poNo)) return;
-    gpoReopen(po, who); lmSaveDb(); render();
+    gpoReopen(po, who); gdAsk('greige-po', poAskFor('reopen', po)); lmSaveDb(); render();
     lmSay('ok', po.poNo + ' is open again: ' + nf(gpoProgress(po).pending) + ' m due.');
     return;
   }
   var due = gpoProgress(po).pending;
   if (!armed(btn, 'Press again to close with ' + nf(due) + ' m not supplied')) return;
-  gpoClose(po, who, 'by hand'); lmSaveDb(); render();
+  gpoClose(po, who, 'by hand'); gdAsk('greige-po', poAskFor('close', po)); lmSaveDb(); render();
   lmSay('ok', po.poNo + ' closed. ' + nf(due) + ' m was not supplied.');
 }
 /** Cancel the PO / Undo cancel (each asks for a second press). */
@@ -2316,10 +2325,10 @@ function poCancelToggle(no, btn) {
   if (!canPoClose()) { lmSay('warn', NOT_ACCOUNTS); return; }
   var who = meUser().name, undo = gpoStatus(po) === 'cancelled';
   if (!armed(btn, undo ? 'Press again to bring ' + po.poNo + ' back' : 'Press again to cancel ' + po.poNo)) return;
-  if (undo) { gpoUncancel(po, who); lmSaveDb(); render(); lmSay('ok', po.poNo + ' is back: ' + nf(gpoProgress(po).pending) + ' m due.'); return; }
+  if (undo) { gpoUncancel(po, who); gdAsk('greige-po', poAskFor('uncancel', po)); lmSaveDb(); render(); lmSay('ok', po.poNo + ' is back: ' + nf(gpoProgress(po).pending) + ' m due.'); return; }
   var why = gpoCancel(po, who);
   if (why) { lmSay('warn', why); return; }
-  lmSaveDb(); render(); lmSay('ok', po.poNo + ' cancelled. It no longer counts as due.');
+  gdAsk('greige-po', poAskFor('cancel', po)); lmSaveDb(); render(); lmSay('ok', po.poNo + ' cancelled. It no longer counts as due.');
 }
 /** The accounts head approves a close request, or turns it down with the reason typed beside it. */
 function poAskDecide(no, approve, btn) {
@@ -2330,7 +2339,7 @@ function poAskDecide(no, approve, btn) {
   if (!approve && !armed(btn, 'Press again to turn it down')) return;
   var why = gpoDecideAsk(po, meUser().name, approve, reason);
   if (why) { lmSay('warn', why); return; }
-  lmSaveDb(); render();
+  gdAsk('greige-po', function () { return { body: { op: 'decide', poNo: po.poNo, approve: !!approve, reason: reason } }; }); lmSaveDb(); render();
   lmSay(approve ? 'ok' : 'warn', approve ? po.poNo + ' closed. ' + nf(gpoNotSupplied(po)) + ' m was not supplied.'
     : 'Turned down: ' + po.poNo + ' stays open. The reason is on the PO.');
 }
@@ -2589,6 +2598,12 @@ function poSave(after) {
     po.poNo = gpoNewNo(); po.date = lmToday(); po.id = uid(); po.sent = { at: po.date };
     DB.gpo.push(po);
   }
+  gdAsk('greige-po', function () {
+    var body = { op: 'save', mill: po.mill, pay: po.pay, disp: po.disp, dest: po.dest, terms: po.terms, other: po.other, tc: po.tc,
+      lines: po.lines.map(function (l) { return { rfd: l.rfd, greige: l.greige, desc: l.desc, due: l.due, metres: l.metres, rate: l.rate, disc: l.disc }; }) };
+    if (PO_DRAFT.editId) { body.id = po.id; return { body: body }; }
+    return { body: body, ids: /^pt_gdTest\/gpo\/[^/]+$/, ignore: ['/id'] };
+  });
   lmSaveDb();
   $('lmPo').classList.add('hide');
   lmSay('ok', (PO_DRAFT.editId ? po.poNo + ' updated' : 'PO ' + po.poNo + ' raised on ' + po.mill) + ' — ' + nf(gpoTotals(po).metres) + ' m, '
@@ -2738,6 +2753,13 @@ function issSave() {
   if (!errs.length && !rows.length) errs.push('Tick the bales that are going out.');
   if (errs.length) { $('issErr').innerHTML = uniq(errs).map(esc).join('<br>'); $('issErr').classList.remove('hide'); return; }
   rows.forEach(function (r) { DB.fab.push(r); });
+  gdAsk('greige-store', function () {
+    /* the metres as they were typed (blank = the whole bale): rounding each bale first could change the lot's sum */
+    var typedM = function (lot, t) { var v = (ISS.bq || {})[lot + '|' + t]; return v == null ? '' : v; };
+    return { body: { op: 'issue', poNo: po.poNo, processor: proc, lr: $('issLr').value.trim(), rate: rateTxt, remark: $('issRem').value.trim(),
+      lots: rows.map(function (r) { return r.bales ? { lot: r.lot, bales: r.bales.map(function (t) { return { than: t, m: typedM(r.lot, t) }; }) } : { lot: r.lot, qty: r.qty }; }) },
+      ids: /^pt_gdTest\/fab\/[^/]+$/, ignore: ['/id'] };
+  });
   lmSaveDb();
   $('lmIss').classList.add('hide');
   var m = rows.reduce(function (s, r) { return s + r.qty; }, 0), n = rows.reduce(function (s, r) { return s + ((r.bales || []).length); }, 0);
@@ -2886,6 +2908,11 @@ function cutSave() {
     bill: '', orderNo: g.poNo || '', done: false, by: meUser().name };
   if (picked) row.thans = picked.map(function (t) { return t.than; });
   if ($('cutRem').value.trim()) row.remark = $('cutRem').value.trim();
+  gdAsk('greige-cut', function () {
+    return { body: { op: 'cut', lot: row.lot, thans: row.thans, qty: picked ? undefined : q, to: $('cutTo').value.trim(), remark: row.remark || '',
+      lines: cutLinesPicked().map(function (l) { return { key: l.key, orderNo: l.orderNo, metres: l.metres }; }) },
+      ids: /^pt_gdTest\/fab\/[^/]+$/, ignore: ['/id', 'cutEntry'] };   // cutEntry is the new row's own id
+  });
   var flowPatch = cutLinesPatch(row, cutLinesPicked());
   DB.fab.push(row); lmSaveDb(flowPatch); cutFlowKeep(flowPatch);
   $('lmCut').classList.add('hide');
@@ -2993,7 +3020,12 @@ function ctsSave() {
     size: { w: spec.w, l: spec.l }, pcs: spec.pcs, cutToSize: true,
     approval: { status: 'pending', ask: 'Cut ' + nf(spec.pcs) + ' pcs of ' + ctsSizeText(spec) + ' (' + ctsN(c.metres) + ' m) from RFD ' + spec.rfd + ', lot ' + CUT.lot, by: by, at: new Date().toISOString() } };
   if ($('cutRem').value.trim()) row.remark = $('cutRem').value.trim();
-  DB.fab.push(row); lmSaveDb();
+  DB.fab.push(row);
+  gdAsk('greige-cut', function () {
+    return { body: { op: 'size', lot: row.lot, w: spec.w, l: spec.l, pcs: spec.pcs, to: $('cutTo').value.trim(), remark: row.remark || '' },
+      ids: /^pt_gdTest\/fab\/[^/]+$/, ignore: ['/id'] };
+  });
+  lmSaveDb();
   $('lmCut').classList.add('hide');
   lmSay('ok', 'Saved — waits for the production head or accounts head to approve.');
   CUT = null; render();
@@ -3016,6 +3048,7 @@ function ctsDecide(id, ok, why) {
   var r = (DB.fab || []).filter(function (x) { return x.id === id; })[0];
   if (!r || !r.cutToSize || !r.approval || r.approval.status !== 'pending') return 'This cut is not waiting for approval any more.';
   if (!canCutApprove()) return 'Only the production head or accounts head can approve cutting to size.';
+  if (ok && typeof GD_HELD !== 'undefined' && GD_HELD) return GD_HELD;   // see gdHold
   var g = fabLot(r.lot), now = { ask: r.approval.ask, by: meUser().name, at: new Date().toISOString() };
   if (ok && (!g || fabQty(r) > g.rfdLeft + 1e-9)) {
     return 'Lot ' + r.lot + ' holds ' + ctsN(g ? g.rfdLeft : 0) + ' m of RFD now, less than the ' + ctsN(fabQty(r)) + ' m this cut needs. Refuse it, or approve once more RFD is in.';
@@ -3029,7 +3062,7 @@ function ctsSaveApproval(row) {
   var patch = {};
   if (GD_SNAP && GD_SNAP.fab) GD_SNAP.fab[row.id] = JSON.stringify(row);   // the row is not written whole: only its approval, below
   patch[GD_NODE + '/fab/' + row.id + '/approval'] = JSON.parse(JSON.stringify(row.approval));
-  lmSaveDb(patch);
+  gdAsk('greige-cut', function () { return { body: { op: 'size-decide', id: row.id, approve: row.approval.status === 'approved', reason: row.approval.why || '' } }; }); lmSaveDb(patch);
 }
 function ctsDecideButtons(r) {
   if (!canCutApprove()) return '<span class="muted">for the production head or accounts head</span>';
@@ -3211,6 +3244,14 @@ async function gdOpeningCutSave(lines) {
   if (!isAdmin()) throw new Error('Only an admin may load the opening cut stock.');
   if (GD_STATE !== 'ok' || !DB) throw new Error('The Greige Desk could not be read, so nothing was saved.');
   var who = meUser().name, at = new Date().toISOString(), done = { added: 0, already: 0 };
+  /* THE SERVER CHECK (Test page only, see gdWrite): asked once for all the lines still to write, before the first is written. A second press meanwhile is
+   * refused by the loader itself (OCS.saving). The desk may have been read again in those seconds, so it is looked at once more. */
+  if (typeof srvOn === 'function' && srvOn('greige-opening')) {
+    var held = gdOpeningCutHeld(), fresh = lines.filter(function (l) { return held.indexOf(l.id) < 0; });
+    if (fresh.length) await srvTry('greige-opening', function () { return { lines: fresh.map(function (l) { return { id: l.id, fabric: l.fabric, w: l.w, l: l.l, pcs: l.pcs }; }) }; },
+      function () { var up = {}; fresh.forEach(function (l) { up[GD_NODE + '/fab/' + l.id] = gdOpeningCutRow(l, who, at); }); return up; }, { ignore: ['doneBy', 'doneAt'] });
+    if (GD_STATE !== 'ok' || !DB) throw new Error('The Greige Desk could not be read, so nothing was saved.');
+  }
   try {
     for (var i = 0; i < lines.length; i++) {
       if (gdOpeningCutHeld().indexOf(lines[i].id) >= 0) continue;
@@ -3309,6 +3350,9 @@ async function ctsSendWrite(v, fabric, plan, note) {
     unplanned: picks.filter(function (p) { return !p.line.printer; }).map(function (p) { return p.line.key; }) });
   if (err) return { err: err };
   ctsSentRows(fabric, z, plan.pcs, vname, ch.no).forEach(function (r) { DB.fab.push(r); });
+  gdAsk('greige-cut-pieces', function () {
+    return { body: { op: 'sent', fabric: fabric, challan: ch.no, w: z.w, l: z.l, pcs: plan.pcs, party: vname }, ids: /^pt_gdTest\/fab\/[^/]+$/, ignore: ['/id'] };
+  });
   lmSaveDb();
   return { no: ch.no };
 }
@@ -3534,6 +3578,10 @@ function rrSave() {
   if (!errs.length && !rows.length) errs.push('Type at least one than with its metres.');
   if (errs.length) { $('rrErr').innerHTML = uniq(errs).map(esc).join('<br>'); $('rrErr').classList.remove('hide'); return; }
   rows.forEach(function (r) { DB.fab.push(r); });
+  gdAsk('greige-store', function () {
+    return { body: { op: 'rfd-receive', poNo: po.poNo, no: no, date: typed, lots: rows.map(function (r) { return { lot: r.lot, thans: r.pieces, last: !!RR.last[r.lot] }; }) },
+      ids: /^pt_gdTest\/fab\/[^/]+$/, ignore: ['/id', 'askedBy'] };
+  });
   lmSaveDb();
   $('lmRr').classList.add('hide');
   var m = rows.reduce(function (s, r) { return s + r.qty; }, 0);
@@ -3580,9 +3628,19 @@ async function gdDateDecide(id, ok, why) {
   if (!canDateApprove()) return 'Only Ravi, or the accounts head, can decide a changed receive date.';
   if (!ok && !String(why || '').trim()) return 'Type why the date is refused, so the store knows.';
   var patch = {}, now = new Date().toISOString(), rows = gdDateAskRows(r);
+  var answer = function (ask) { return Object.assign({}, ask, { status: ok ? 'approved' : 'refused', decidedBy: meUser().id, decidedAt: now }, ok ? {} : { why: String(why).trim() }); };
+  if (typeof srvOn === 'function' && srvOn('greige-store')) {   // the server's check, Test page only (gdWrite): asked before the first write
+    if (GD_DECIDING) return 'A receive date is still being decided. Try again in a few seconds.';
+    GD_DECIDING = true;
+    try { await gdDateTry(rows, ok, why, answer); } finally { GD_DECIDING = false; }
+    /* the desk may have been read again, or the date decided, while the server was asked */
+    r = ((DB && DB.fab) || []).filter(function (x) { return x.id === id; })[0];
+    if (!r || !r.dateAsk || r.dateAsk.status !== 'waiting') return 'Already decided — this date is not waiting any more.';
+    rows = gdDateAskRows(r);
+  }
   for (var i = 0; i < rows.length; i++) {
     var row = rows[i], ask = row.dateAsk, path = GD_NODE + '/fab/' + row.id;
-    var decided = Object.assign({}, ask, { status: ok ? 'approved' : 'refused', decidedBy: meUser().id, decidedAt: now }, ok ? {} : { why: String(why).trim() });
+    var decided = answer(ask);
     var lost = '';
     try { if (typeof ptCas === 'function' && await ptCas(path + '/dateAsk', ask, decided)) lost = 'changed'; } catch (e) { return 'Could not save: ' + (e && e.message || e); }
     if (lost) return 'Already decided by someone else — open the Greige Desk again to see it.';
@@ -3592,6 +3650,20 @@ async function gdDateDecide(id, ok, why) {
   }
   lmSaveDb(patch);
   return '';
+}
+var GD_DECIDING = false;   // true only while the server is asked about a date
+/** What the server would write for this decision. The page writes two fields of each receipt, the server the whole receipt: `before` lets the
+ *  comparison tell a changed field from one that is only repeated. */
+async function gdDateTry(rows, ok, why, answer) {
+  while (GD_QUEUE) await GD_QUEUE;
+  await srvTry('greige-store', function () { return { op: 'date-decide', id: rows[0].id, approve: !!ok, reason: ok ? '' : String(why).trim() }; }, function () {
+    var up = {};
+    rows.forEach(function (x) { var p = GD_NODE + '/fab/' + x.id; up[p + '/dateAsk'] = answer(x.dateAsk); if (ok) up[p + '/date'] = x.dateAsk.date; });
+    return up;
+  }, { ignore: ['decidedAt', 'decidedBy'], before: function (path) {
+    var at = String(path).split('/'), row = at[1] === 'fab' ? rows.filter(function (x) { return x.id === at[2]; })[0] : null;
+    return row ? at.slice(3).reduce(function (v, k) { return v == null ? undefined : v[k]; }, row) : undefined;
+  } });
 }
 /** Approve / Refuse pressed on the card: a refusal asks for its reason first. */
 function gdDateDecideOnScreen(id, ok) {
@@ -3672,7 +3744,7 @@ function rrDecide(id, ok, btn) {
   var r = (DB.fab || []).filter(function (x) { return x.id === id; })[0]; if (!r || !canApprove()) return;
   if (!ok && !armed(btn, 'Press again to reject')) return;
   r.approval.status = ok ? 'approved' : 'rejected'; r.approval.by = meUser().name; r.approval.on = lmToday();
-  lmSaveDb(); render();
+  gdAsk('greige-store', function () { return { body: { op: 'rfd-decide', id: r.id, approve: !!ok } }; }); lmSaveDb(); render();
   lmSay(ok ? 'ok' : 'warn', ok ? 'Approved: ' + nf(fabQty(r)) + ' m of RFD on ' + r.lot + ' is in stock (' + r.approval.pct + '% shrinkage).'
     : 'Rejected: the receipt on ' + r.lot + ' does not count. Receive it again with the right thans.');
 }
@@ -5287,7 +5359,11 @@ function wireLedger() {
        * is a fact, and a tick cannot alter it. */
       if (!canLedgerEdit()) { lmSay('warn', 'Marking a movement fulfilled needs the right to correct the fabric ledger.'); return; }
       var dr = (DB.fab || []).filter(function (x) { return x.id === g('data-done'); })[0];
-      if (dr) { markFulfilled(dr, !dr.done, meUser().name); lmSaveDb(); render(); }
+      if (dr) {
+        markFulfilled(dr, !dr.done, meUser().name);
+        gdAsk('greige-ledger', function () { return { body: { op: 'done', id: dr.id, done: dr.done }, ignore: ['doneBy', 'doneAt'] }; }); lmSaveDb();
+        render();
+      }
       return;
     }
     if (g('data-del')) {
@@ -6170,6 +6246,14 @@ function entrySave() {
   } else {
     DB.fab.push(row);
   }
+  /* The server's ledger save takes the three kinds that start here and corrections that keep their kind; the other kinds are made on their own
+   * screens, so an entry of them written from this box is not compared. */
+  var inLedger = was ? was.txnType === kind : !correcting && ['DAMAGE', 'OPENING_RFD', 'PURCHASE_RFD'].indexOf(kind) >= 0;
+  gdAsk(inLedger ? 'greige-ledger' : '', function () {
+    var body = { op: was ? 'edit' : 'add', date: e.date, lot: e.lot, fabric: e.fabric, qty: e.qty, party: e.party, bill: e.bill, remark: e.remark, returned: e.returned };
+    if (!was) return { body: Object.assign(body, { kind: kind }), ids: /^pt_gdTest\/fab\/[^/]+$/, ignore: ['/id'] };
+    return { body: Object.assign(body, { id: was.id, poNo: e.poNo }, kind === 'RECEIVE_RFD' ? { final: row.final } : {}) };
+  });
   lmSaveDb();
   entryClose();
   lmSay('ok', correcting
@@ -6207,6 +6291,7 @@ function wireEntry() {
     /* Every figure in the app is worked out from these rows, so the button says what goes first. */
     if (!armed(this, 'Press again to remove ' + nf(fabQty(r)) + ' m from lot ' + r.lot)) return;
     DB.fab = DB.fab.filter(function (x) { return x.id !== EN_ID; });
+    gdAsk('greige-ledger', function () { return { body: { op: 'delete', id: r.id } }; });
     var back = cutLinesUndoPatch(r);   // a cutting entry's products wait for cloth again
     lmSaveDb(back); cutFlowKeep(back); entryClose(); render();
     lmSay('ok', (FAB_LABEL[r.txnType] || r.txnType) + ' of ' + nf(fabQty(r)) + ' m taken off lot ' + r.lot + '.');
@@ -6315,6 +6400,7 @@ function gdSnap() {
 /** Saves what changed on the desk as one patch. alsoWrite (optional) is more paths written in that same patch -- the
  *  flow's lines a cutting entry is for -- so the two never land apart. */
 function lmSaveDb(alsoWrite) {
+  var ask = GD_ASK; GD_ASK = null;   // the server check's question for this one save, if any (gdAsk)
   if (!DB || GD_STATE !== 'ok') return;   // never write a desk this screen could not read
   var now = gdSnap(), was = GD_SNAP || { gpo: {}, fab: {}, mst: '', ven: '', co: '' }, patch = Object.assign({}, alsoWrite || {});
   ['gpo', 'fab'].forEach(function (k) {
@@ -6323,7 +6409,51 @@ function lmSaveDb(alsoWrite) {
   });
   ['mst', 'ven', 'co'].forEach(function (k) { if (was[k] !== now[k]) patch[GD_NODE + '/' + k] = JSON.parse(now[k]); });
   GD_SNAP = now;
-  if (Object.keys(patch).length) Promise.resolve(ptPatch(patch)).catch(function (e) { lmSay('err', 'Not saved: ' + (e && e.message || e)); });
+  if (Object.keys(patch).length) gdWrite(patch, ask);
+}
+/* THE R-ONE SERVER, CHECKED AGAINST THIS DESK (24 Dec, Test page only: core/erp-server.js). Just before a save is written, the server is asked
+ * what IT would write. With the check off -- always so on the live ERP -- the patch is written at once, exactly as before. With it on, the
+ * screen still goes on at once (the entry is on the desk and its window closed, so a second press cannot save it twice); only the write
+ * waits for the answer, at most 5 seconds. Whatever is saved meanwhile waits behind it, so the database gets everything in the order it was
+ * done, and reading the desk again (gdLoad) waits too, or it would put back a desk without the entry. Closing the browser tab in those
+ * seconds asks first. GD_QUEUE is what still waits; null, always with the check off, when nothing does.
+ * gdAsk(name, make) goes right before the lmSaveDb it is about: the server's name for that save, and make() = { body, ids, ignore } (see
+ * srvTry). With the check off it keeps nothing and make is never called. The desk's lists (mst, ven, co) ride along in the first patch after opening; they belong to
+ * no single save, so they are left out of the comparison. */
+var GD_QUEUE = null, GD_ASK = null, GD_LEAVE = false, GD_HELD = '';   // GD_HELD: why a save that takes cloth must wait (gdHold)
+function gdAsk(name, make) { GD_ASK = name && typeof srvOn === 'function' && srvOn(name) ? { name: name, make: make } : null; }
+function gdWrite(patch, ask) {
+  var send = function (p) { return Promise.resolve(ptPatch(p)).catch(function (e) { lmSay('err', 'Not saved: ' + (e && e.message || e)); }); };
+  if (!ask && !GD_QUEUE) { send(patch); return; }
+  /* copied now: the desk goes on changing while this waits */
+  var mine = JSON.parse(JSON.stringify(patch)), rows = {}, o = null;
+  Object.keys(mine).forEach(function (p) { if (!/^pt_gdTest\/(mst|ven|co)$/.test(p)) rows[p] = mine[p]; });
+  if (ask && Object.keys(rows).length) {
+    try { o = ask.make(); o.body = JSON.parse(JSON.stringify(o.body)); }
+    catch (e) { o = null; console.warn('[server check] ' + ask.name + ': the question could not be made', e); }   // the save goes on without it
+  }
+  gdLeaveAsk();
+  var turn = Promise.resolve(GD_QUEUE)
+    .then(function () { return o ? srvTry(ask.name, function () { return o.body; }, function () { return rows; }, o) : null; })
+    .catch(function () { /* the check is never a reason not to save */ })
+    .then(function () { return send(mine); })
+    .catch(function (e) { lmSay('err', 'Not saved: ' + (e && e.message || e)); })
+    .then(function () { if (GD_QUEUE === turn) GD_QUEUE = null; });
+  GD_QUEUE = turn;
+}
+function gdLeaveAsk() {
+  if (GD_LEAVE || typeof window === 'undefined' || !window.addEventListener) return;
+  GD_LEAVE = true;
+  window.addEventListener('beforeunload', function (ev) { if (GD_QUEUE) { ev.preventDefault(); ev.returnValue = ''; } });
+}
+/** For a save that writes by itself (cut pieces), only with its server check on: takes the queue's place while it asks and writes, so another cutting
+ *  list waits, the desk's writes queue behind it and the desk is not read again under it. The saves that count the lots at once (send to cutting,
+ *  approve a cut, a ledger entry) do not wait: they are refused with GD_HELD, or they would give the same metres out twice. A read already on its way
+ *  can still answer meanwhile. Called right after GD_QUEUE was seen empty; answers the function that ends it. */
+function gdHold() {
+  var free, turn = new Promise(function (r) { free = r; });
+  gdLeaveAsk(); GD_QUEUE = turn; GD_HELD = 'Cloth for a cutting list is still being saved. Try again in a few seconds.';
+  return function () { if (GD_QUEUE === turn) GD_QUEUE = null; GD_HELD = ''; free(); };
 }
 function gdFromStore(v) {
   var list = function (o) { return Object.keys(o || {}).map(function (k) { var x = o[k]; if (x && !x.id) x.id = k; return x; }).filter(Boolean); };
@@ -6387,6 +6517,7 @@ function gdLoad() {
      * writes nothing, says so (GD_STATE), and the next open asks again. Only a read that ANSWERED "nothing here" seeds
      * the masters and saves them. */
     var v = null, failed = '';
+    while (typeof GD_QUEUE !== 'undefined' && GD_QUEUE) await GD_QUEUE;   // only with the server check on: a save still waiting is written first
     try { v = await ptGet(GD_NODE); } catch (e) { failed = String((e && e.message) || e || 'read failed'); }
     if (failed) { DB = null; GD_STATE = 'err: ' + failed; GD_READY = null; return; }
     if (v == null) {
@@ -6467,6 +6598,7 @@ function gdCutCheck(fabric, metres) {
   return metres <= have + 0.005 ? '' : 'The Greige Desk lots of ' + fabric + ' hold ' + ctsN(have) + ' m of RFD, less than the ' + ctsN(metres) + ' m ticked. Tick fewer products.';
 }
 async function gdCutIssue(fabric, no, lines) {
+  while (typeof GD_QUEUE !== 'undefined' && GD_QUEUE) await GD_QUEUE;   // see gdWrite
   var short = gdCutCheck(fabric, lines.reduce(function (a, l) { return a + l.metres; }, 0)); if (short) return short;
   var lots = gdCutLots(fabric), rows = [], by = meUser().name;
   lines.forEach(function (l) {
@@ -6480,10 +6612,18 @@ async function gdCutIssue(fabric, no, lines) {
   });
   var patch = {}, ready = gdCutReady(fabric, lines, rows);
   rows.forEach(function (r) { patch[GD_NODE + '/fab/' + r.id] = r; });
-  try { await ptPatch(Object.assign(patch, ready)); } catch (e) { return 'The cloth could not be taken off the shelf (' + ((e && e.message) || e) + '). Nothing was saved.'; }
-  rows.forEach(function (r) { DB.fab.push(r); if (GD_SNAP) GD_SNAP.fab[r.id] = JSON.stringify(r); });
-  cutFlowKeep(ready);
-  return '';
+  /* the server's answer beside it, Test page only (see gdWrite): the row ids are made up on each side, so they are not compared */
+  var free = typeof srvOn === 'function' && srvOn('greige-cut-pieces') ? gdHold() : null;
+  try {
+    if (free) await srvTry('greige-cut-pieces', function () {
+      return { op: 'issue', fabric: fabric, no: no, lines: lines.map(function (l) { return { key: l.key, orderNo: l.orderNo, sku: l.sku, pcs: l.pcs, metres: l.metres, noPrint: !!l.noPrint }; }) };
+    }, function () { return Object.assign({}, patch, ready); }, { ids: /^pt_gdTest\/fab\/[^/]+$/, ignore: ['/id', 'cutEntry'] });
+    try { await ptPatch(Object.assign(patch, ready)); } catch (e) { return 'The cloth could not be taken off the shelf (' + ((e && e.message) || e) + '). Nothing was saved.'; }
+    /* DB is looked at again: a read already on its way can have failed during the wait (the cloth is saved all the same) */
+    rows.forEach(function (r) { if (DB) DB.fab.push(r); if (GD_SNAP) GD_SNAP.fab[r.id] = JSON.stringify(r); });
+    cutFlowKeep(ready);
+    return '';
+  } finally { if (free) free(); }
 }
 /** A line with no printing is marked "fabric ready" in the same save, as Send to cutting did, so Cutting Data shows its lot. */
 function gdCutReady(fabric, lines, rows) {
@@ -6496,17 +6636,26 @@ function gdCutReady(fabric, lines, rows) {
 }
 /** `back` (a line with no printing): its fabric-ready mark goes back to what it was, in the same save. */
 async function gdCutReturn(no, key, back) {
+  while (typeof GD_QUEUE !== 'undefined' && GD_QUEUE) await GD_QUEUE;   // see gdWrite
   if (GD_STATE !== 'ok' || !DB) return 'The Greige Desk could not be read, so the cloth is not back on the shelf.';
   /* no challan number: every cut row of the line (a test order being deleted) */
   var gone = DB.fab.filter(function (r) { return r.cutNo && r.lineKey === key && (!no || r.cutNo === no); }), patch = {};
   gone.forEach(function (r) { patch[GD_NODE + '/fab/' + r.id] = null; });
   var mark = {};
   if (back) mark['pt_flowDemand/' + key + '/fabricReady'] = back.was;
-  try { if (gone.length || back) await ptPatch(Object.assign(patch, mark)); } catch (e) { return 'The piece is taken back, but its cloth could not be returned to the shelf (' + ((e && e.message) || e) + '). Tell the office.'; }
-  cutFlowKeep(mark);
-  DB.fab = DB.fab.filter(function (r) { return gone.indexOf(r) < 0; });
-  gone.forEach(function (r) { if (GD_SNAP) delete GD_SNAP.fab[r.id]; });
-  return '';
+  var free = (gone.length || back) && typeof srvOn === 'function' && srvOn('greige-cut-pieces') ? gdHold() : null;   // the server check, as in gdCutIssue
+  try {
+    if (free) await srvTry('greige-cut-pieces', function () { return { op: 'return', no: no || '', key: key, back: back ? { was: back.was || null } : null }; },
+      function () { return Object.assign({}, patch, mark); });
+    try { if (gone.length || back) await ptPatch(Object.assign(patch, mark)); } catch (e) { return 'The piece is taken back, but its cloth could not be returned to the shelf (' + ((e && e.message) || e) + '). Tell the office.'; }
+    cutFlowKeep(mark);
+    /* by id, not by object: a read that answered during the wait made new objects of the same rows, and a row left here but gone from
+     * GD_SNAP would be written back by the next save of the desk */
+    var ids = gone.map(function (r) { return r.id; });
+    if (DB) DB.fab = DB.fab.filter(function (r) { return ids.indexOf(r.id) < 0; });
+    ids.forEach(function (id) { if (GD_SNAP) delete GD_SNAP.fab[id]; });
+    return '';
+  } finally { if (free) free(); }
 }
 function gdRfdShelf(name) {
   if (!DB) return 0;

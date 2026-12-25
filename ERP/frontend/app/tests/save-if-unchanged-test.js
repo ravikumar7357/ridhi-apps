@@ -23,6 +23,10 @@ function cut(file, startRe, endMarker) {
 }
 const HELPERS = cut(HISTORY, /function lineHoldOn\(\)/, '/** A single update touching many paths at once.');
 const GPO = cut(GREIGE, /async function gpoSave\(v\)/, '/* ---- the document ---- */');
+/* what gpoSave asks before it saves with the switch on: the one number rule and the one date rule (core/helpers.js), as they stand */
+const HELP = path.join(APP, 'core', 'helpers.js'), RULES = [cut(HELP, /^const PT_NUM_BIG/m, '\n'), cut(HELP, /^function ptNumBig\(/m, '\n}') + '\n}',
+  cut(HELP, /^const dDiff = /m, ';') + ';', cut(HELP, /^const PT_DATE_BACK_DAYS/m, ';') + ';', cut(HELP, /^const dTodayIndia = /m, ';') + ';', cut(HELP, /^const ptDayWords = /m, ';') + ';',
+  cut(HELP, /^function ptDateErr\(/m, '\n}') + '\n}', cut(HELP, /^function ptDateOrderErr\(/m, '\n}') + '\n}'].join('\n');
 const VOS = cut(RESERVE, /async function voSetStatus\(key, status\)/, 'const voMoveLog =');
 
 function world(o) {
@@ -40,7 +44,7 @@ function world(o) {
   };
   vm.createContext(ctx);
   ctx.__on = !!o.on;
-  vm.runInContext(HELPERS + '\n' + GPO + '\n' + VOS + '\nlineHoldOn = () => __on;   /* the test decides the switch, not storage */\n;this.__t = { ptSaveIfUnchanged, gpoSave, gpoCancel, voSetStatus };', ctx);
+  vm.runInContext(RULES + '\n' + HELPERS + '\n' + GPO + '\n' + VOS + '\nlineHoldOn = () => __on;   /* the test decides the switch, not storage */\n;this.__t = { ptSaveIfUnchanged, gpoSave, gpoCancel, voSetStatus };', ctx);
   return { ctx, db, log, T: ctx.__t };
 }
 const rec = (db, p) => clone(db[p]);

@@ -15,11 +15,21 @@
  *            still-wrong pieces; they are scrapped as a QC rejection on the SKU's oldest unfinished order (the page's qcAltScrapChecks),
  *            written together with the return, all or none
  * Rights: issue = admin, "Can edit production entries" (prodEdit) or the QC tab 'qcalt'; edit / receive = admin or prodEdit (the page's
- * ptCanEdit); delete = admin. Never a vendor. */
+ * ptCanEdit); delete = admin. Never a vendor.
+ *
+ * 25 Dec, so that it agrees with the page:
+ *   - the Edit box sends its date for everybody (for a person who is not shown it, the entry's own day): the same day is no change, only
+ *     ANOTHER day needs an admin
+ *   - what the item is comes from the master, then the SKU's first Job Work entry (qcParts), not from its QC checks
+ *   - pieces received count the completed Job Work entries too (pt_baseDone/<day>); that part is large, so it is read only when needed
+ *   - `id`: the page's own id of a new issue (qci_…) or return (qcr_…); a repeat finds the record under it
+ *   - `lineHold: false`: the page's switch is off on that browser, so no reason is asked and nothing is scrapped, as there */
 
 import type { Sql } from '../../lib/pg.ts';
 import { txKit, requestKey, valuesOf } from './tx-kit.ts';
-import { REJ_REASONS, istStamp } from './qc-pass.ts';
+import { REJ_REASONS, istStamp, dtMs, skuPartsOf } from './qc-pass.ts';
+import { mergeBase } from '../order-alerts.ts';
+import { binCopy } from './qc-entry.ts';
 
 export const QCA_NO_ISSUE = 'Issuing pieces for alteration needs permission. Ask an admin to give you the "QC — issue for alteration" tab or "Can edit production entries".';
 export const QCA_NO_EDIT = 'Changing an entry needs permission. Ask an admin to switch on "Can edit production entries" for your account — you can still add new entries.';
@@ -33,10 +43,13 @@ export interface QcaDeps {
   employeeOf?: (sql: Sql, type: string, name: string) => Promise<string | null>;
   /** the SKU's oldest unfinished order ('' when none) — where still-wrong pieces are scrapped (page: qcScrapOrderOf). Not given = a return with still-wrong pieces is refused. */
   scrapOrderOf?: (sql: Sql, sku: string) => Promise<string>;
+  /** the SKU's master row, a custom SKU filled from its look-alike (page: cutSkuOf). Not given = the two lists are read here, with no fill. */
+  skuOf?: (sql: Sql, sku: string) => Promise<any>;
 }
 export interface QcaInput {
   requestId: string; op: 'issue' | 'edit' | 'delete' | 'receive';
-  target?: 'issue' | 'check'; id?: string;                       // edit / delete: which record
+  target?: 'issue' | 'check'; id?: string;                       // edit / delete: which record; issue / receive: the id the page gives the new one
+  lineHold?: boolean;                                              // the page's switch; not sent = on
   sku?: string; employmentType?: string; employee?: string; pieces?: number | string;     // issue (edit issue: employee, pieces)
   issuanceId?: string; receivedBy?: string; received?: number | string; reworkedOk?: number | string; stillRejected?: number | string;   // receive
   checkedBy?: string; checked?: number | string; forAlteration?: number | string; rejected?: number | string;                          // edit check
@@ -78,13 +91,10 @@ function reasonErr(pcs: number, why: string, note: string): string {
 }
 const reasonOf = (pcs: number, why: string, note: string) => (pcs > 0 && why ? { rejWhy: why, ...(note ? { rejNote: note } : {}) } : {});
 
-/** ptStampFrom: the picked day, the time that was already on the record. */
-function stampFrom(old: unknown, day: string, nowMs: number): string {
-  const m = s(old).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})[,\s]+(\d{1,2}):(\d{2})/);
-  if (!m) return istStamp(nowMs, day);
-  const [y, mo, d] = day.split('-').map(Number), p = (n: number) => String(n).padStart(2, '0');
-  return `${p(d || 1)}/${p(mo || 1)}/${y}, ${p(+m[4]!)}:${m[5]}`;
-}
+/** ptStampFrom: the picked day, the time that was already on the record (none: the time now). */
+export const stampFrom = (old: unknown, day: string, nowMs: number): string => istStamp(dtMs(old) || nowMs, day);
+/** ptIsoDate: the day a record is dated, as a date box shows it; '' when it has none. */
+export const dayOf = (v: unknown): string => { const ms = dtMs(v); return ms ? new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10) : ''; };
 
 export function checkQca(x: any): string {
   if (!x || typeof x !== 'object') return 'Nothing was sent.';
@@ -95,6 +105,8 @@ export function checkQca(x: any): string {
     if (!ID_OK.test(s(x.id))) return 'Which entry is this? Press Refresh and try again.';
   }
   if (x.op === 'receive' && !ID_OK.test(s(x.issuanceId))) return 'Pick what is coming back.';
+  if ((x.op === 'issue' || x.op === 'receive') && s(x.id) && !(x.op === 'issue' ? /^qci_[a-z0-9_]{4,60}$/ : /^qcr_[a-z0-9_]{4,60}$/).test(s(x.id))) return 'The id of the new entry looks wrong. Refresh the page and try again.';
+  if (x.lineHold !== undefined && typeof x.lineHold !== 'boolean') return 'The lineHold switch is wrong.';
   for (const k of ['employmentType', 'employee', 'receivedBy', 'checkedBy', 'remarks', 'rejNote', 'sku']) if (s(x[k]).length > 500) return 'A text box is too long (500 letters at most).';
   if (x.date !== undefined && x.date !== null && x.date !== '' && !DAY.test(s(x.date))) return 'The date must look like 2026-12-03.';
   return '';
@@ -109,8 +121,10 @@ export async function qcAlteration(email: string, x: QcaInput, d: QcaDeps): Prom
   const p = await d.perms(email);
   if (x.op === 'issue' ? !mayIssue(p) : !mayEdit(p)) throw new Error(x.op === 'issue' ? QCA_NO_ISSUE : QCA_NO_EDIT);
   if (x.op === 'delete' && p!.admin !== true) throw new Error(QCA_NO_DELETE);
-  if (s(x.date) && p!.admin !== true) throw new Error('Only an admin can change the date of an entry.');
-  const nowMs = d.now(), nowIso = new Date(nowMs).toISOString();
+  const nowMs = d.now(), nowIso = new Date(nowMs).toISOString(), hold = x.lineHold !== false;
+  /** another day than the one it has (a new entry: than today) is an admin's alone */
+  const mayDate = (own: string) => { if (s(x.date) && s(x.date) !== own && p!.admin !== true) throw new Error('Only an admin can change the date of an entry.'); };
+  if (x.op === 'issue' || x.op === 'receive') mayDate(dayOf(istStamp(nowMs)));
 
   return d.tx(async sql => {
     const t = txKit(sql);
@@ -133,38 +147,41 @@ export async function qcAlteration(email: string, x: QcaInput, d: QcaDeps): Prom
       if (!sku) throw new Error('Select a QC-flagged article.');
       const pcs = whole(x.pieces, 'Pieces', false);
       await t.lock('qc|' + sku);
-      const id = 'qci_' + requestKey(email, 'qc-alteration', x.requestId);
+      const id = s(x.id) || 'qci_' + requestKey(email, 'qc-alteration', x.requestId);
       const had: any = await t.get('pt_qcIssuance/' + id);
       if (had && had.sku) return { ok: true, repeat: true, id, sku: uc(had.sku), pieces: num(had.pieces) };
       const f = await figures(sku), avail = f.alt - f.iss;
       if (f.alt <= 0) throw new Error(`Nothing has been flagged for alteration on ${sku} — record a QC check first.`);
       if (pcs > avail) throw new Error(`Only ${nf(avail)} piece(s) available to issue for ${sku} — identified ${nf(f.alt)}, already issued ${nf(f.iss)}.`);
-      const like = f.checks.find(r => s(r.articleType) || s(r.color)) || {};     // what the SKU is, as its own checks spell it
-      const rec = { id, date: istStamp(nowMs), employee: emp, employmentType: type, brand: s(like.brand), articleType: s(like.articleType), subtype: s(like.subtype),
-        color: s(like.color), size: s(like.size), sku, pieces: pcs, remarks: s(x.remarks), addedBy: email, addedAt: nowIso };
+      const like = await skuPartsOf(sql, sku, d.skuOf);
+      const rec = { id, date: istStamp(nowMs), employee: emp, employmentType: type, brand: like.brand, articleType: like.at, subtype: like.sub,
+        color: like.col, size: like.size, sku, pieces: pcs, remarks: s(x.remarks), addedBy: email, addedAt: nowIso };
       await t.save([{ k: 'put', p: 'pt_qcIssuance/' + id, v: rec, t: nowIso }], 'server · QC alteration issue');
       return { ok: true, repeat: false, id, sku, pieces: pcs, employee: emp, left: avail - pcs };
     }
 
     /* ---- receive back ---- */
     if (x.op === 'receive') {
-      const issuanceId = s(x.issuanceId), iss: any = await t.get('pt_qcIssuance/' + issuanceId);
-      if (!iss || !s(iss.sku)) throw new Error('That issue is not on the list any more — press Refresh.');
+      const issuanceId = s(x.issuanceId), GONE = 'That issue is not on the list any more — press Refresh.';
+      let iss: any = await t.get('pt_qcIssuance/' + issuanceId);
+      if (!iss || !s(iss.sku)) throw new Error(GONE);
       const sku = uc(iss.sku);
       await t.lock('qc|' + sku);
-      const id = 'qcr_' + requestKey(email, 'qc-alteration', x.requestId);
+      const id = s(x.id) || 'qcr_' + requestKey(email, 'qc-alteration', x.requestId);
       const had: any = await t.get('pt_qcReturns/' + id);
       if (had && had.issuanceId) return { ok: true, repeat: true, id, sku, received: num(had.received) };
+      iss = await t.get('pt_qcIssuance/' + issuanceId);      // read again under the lock: it may have been edited or deleted while this waited
+      if (!iss || uc(iss.sku) !== sku) throw new Error(GONE);
       const by = s(x.receivedBy);
       if (!by) throw new Error('Say who received them.');
       const got = whole(x.received, 'Pieces back', false), ok = whole(x.reworkedOk, 'Mended', true), badPcs = whole(x.stillRejected, 'Still wrong', true);
       const pend = Math.max(0, num(iss.pieces) - await backOf(issuanceId));
       if (got > pend) throw new Error(`Only ${nf(pend)} piece(s) are still out with ${s(iss.employee) || 'them'} on this issue.`);
       if ((ok || badPcs) && ok + badPcs !== got) throw new Error(`Mended + still wrong (${nf(ok + badPcs)}) must equal what came back (${nf(got)}).`);
-      const why = s(x.rejWhy), note = s(x.rejNote), whyErr = reasonErr(badPcs, why, note);
+      const why = s(x.rejWhy), note = s(x.rejNote), whyErr = hold ? reasonErr(badPcs, why, note) : '';
       if (whyErr) throw new Error(whyErr);
       let order = '';
-      if (badPcs > 0) {
+      if (badPcs > 0 && hold) {
         if (!d.scrapOrderOf) throw new Error('The order for scrapped pieces cannot be worked out on this server yet, so pieces that are still wrong cannot be received back here — nothing was saved.');
         order = s(await d.scrapOrderOf(sql, sku)).toUpperCase();
       }
@@ -206,11 +223,13 @@ export async function qcAlteration(email: string, x: QcaInput, d: QcaDeps): Prom
       } else if (f.alt - num(cur.forAlteration) < f.iss) {
         throw new Error(`${nf(f.iss)} piece(s) of ${sku} have already been issued for alteration — deleting this check would leave that standing on nothing.`);
       }
-      await t.save([{ k: 'put', p: path, v: null, t: nowIso }], 'server · QC alteration delete ' + (isIssue ? 'issue' : 'check'));
+      const screen = 'server · QC alteration delete ' + (isIssue ? 'issue' : 'check');
+      await t.save([...binCopy(path, cur, nowMs, email, screen), { k: 'put', p: path, v: null, t: nowIso }], screen);      // a copy to the recycle bin with it
       return { ok: true, repeat: false, id: s(x.id), removed: 1 };
     }
 
     // edit
+    mayDate(dayOf(cur.date));
     const day = s(x.date), date = day ? stampFrom(cur.date, day, nowMs) : cur.date;
     if (isIssue) {
       const pcs = whole(x.pieces, 'Pieces', false), employee = s(x.employee);
@@ -226,20 +245,21 @@ export async function qcAlteration(email: string, x: QcaInput, d: QcaDeps): Prom
     const ch = whole(x.checked, 'Pieces checked', false), al = whole(x.forAlteration, 'For alteration', true), rj = whole(x.rejected, 'Rejected', true);
     if (al + rj > ch) throw new Error(`For alteration + rejected (${nf(al + rj)}) is more than the ${nf(ch)} checked.`);
     const why = s(x.rejWhy), note = s(x.rejNote), wasOld = num(cur.rejected) > 0 && !cur.rejWhy;
-    if (wasOld && (rj > num(cur.rejected) || why))      // rejOldErr: a rejection from before reasons were asked may not grow or turn into scrap
+    if (hold && wasOld && (rj > num(cur.rejected) || why))      // rejOldErr: a rejection from before reasons were asked may not grow or turn into scrap
       throw new Error(`These ${nf(num(cur.rejected))} rejected pieces were recorded before a reason was asked and count as before — record any more rejected pieces as a new QC check, with their reason.`);
     const needReason = rj > num(cur.rejected) || cur.rejWhy || why ? rj : 0;      // rejEditPcs
-    const whyErr = reasonErr(needReason, why, note);
+    const whyErr = hold ? reasonErr(needReason, why, note) : '';
     if (whyErr) throw new Error(whyErr);
-    const base = valuesOf(await t.get('pt_baseData', 'sku', sku)).filter(b => uc(b.sku) === sku);
-    const received = base.reduce((a, b) => a + num(b.receivedPieces), 0), checkedAll = f.checks.reduce((a, c) => a + num(c.checked), 0);
-    const avail = received - checkedAll + num(cur.checked);       // this row's own pieces come out of the ceiling
+    const receivedOf = (rows: any) => valuesOf(rows).filter(b => uc(b.sku) === sku).reduce((a, b) => a + num(b.receivedPieces), 0);
+    const others = f.checks.reduce((a, c) => a + num(c.checked), 0) - num(cur.checked);       // this row's own pieces come out of the ceiling
+    const open = await t.get('pt_baseData', 'sku', sku);
+    let avail = receivedOf(open) - others;
+    if (ch > avail) avail = receivedOf(mergeBase(open, await t.get('pt_baseDone'))) - others;     // the completed entries count too (qcReceived)
     if (ch > avail) throw new Error(`Only ${nf(avail)} piece(s) available to check for ${sku}.`);
     const altAfter = f.alt - num(cur.forAlteration) + al;
     if (altAfter < f.iss) throw new Error(`${nf(f.iss)} piece(s) of ${sku} have already been issued for alteration — for-alteration cannot drop to ${nf(altAfter)}.`);
     const next: any = { ...cur, checkedBy: s(x.checkedBy) || cur.checkedBy, checked: ch, forAlteration: al, rejected: rj, ok: ch - al - rj, remarks: s(x.remarks), date, editedBy: email, editedAt: nowIso };
-    delete next.rejWhy; delete next.rejNote;
-    Object.assign(next, reasonOf(rj, why, note));
+    if (hold) { delete next.rejWhy; delete next.rejNote; Object.assign(next, reasonOf(rj, why, note)); }      // rejWhyOnEdit: switch off = the reason stays as it was
     await t.save([{ k: 'put', p: path, v: next, t: nowIso }], 'server · QC alteration edit check');
     return { ok: true, repeat: false, id: s(x.id), sku, checked: ch };
   }, email);

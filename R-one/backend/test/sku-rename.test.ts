@@ -11,7 +11,10 @@ const START = () => ({
   'pt_masterDB/m4': { sku: 'RPC72-1717' },
   'pt_baseData/b1': { id: 'b1', sku: 'RPC72-1616', issuePieces: 5 },
   'pt_baseData/b2': { id: 'b2', sku: 'RTC-6060' },
-  'pt_baseDone/d1': { sku: 'RPC72-1616' },
+  'pt_baseDone/2026-11-02/d1': { sku: 'RPC72-1616' },
+  'pt_baseDone/2026-11-03/d2': { sku: 'RTC-6060' },
+  'pt_baseDone/_ver/2026-11-02': 1,
+  'pt_baseDone/_ver/2026-11-03': 1,
   'pt_cuttingData/c1': { sku: 'RPC72-1616' },
   'pt_pressInventory/p1': { sku: 'RPC72-1616' },
   'pt_qcChecks/q1': { sku: 'RPC72-1616' },
@@ -44,7 +47,7 @@ test('rename rewrites every register together, keeps skuWas on the order book, m
   const db = fakeTxDb(START());
   const r = await skuRename(E, X('rename', [R('rpc72-1616', 'rpc072-1616')]), deps(db, { admin: true }));
   assert.equal(r.ok, true); assert.equal(r.repeat, false);
-  for (const n of ['pt_baseData/b1', 'pt_baseDone/d1', 'pt_cuttingData/c1', 'pt_pressInventory/p1', 'pt_qcChecks/q1', 'pt_qcIssuance/i1', 'pt_fgiLedger/f1', 'pt_accLedger/a1', 'pt_customSkus/cs1', 'pt_orderBook/o1'])
+  for (const n of ['pt_baseData/b1', 'pt_baseDone/2026-11-02/d1', 'pt_cuttingData/c1', 'pt_pressInventory/p1', 'pt_qcChecks/q1', 'pt_qcIssuance/i1', 'pt_fgiLedger/f1', 'pt_accLedger/a1', 'pt_customSkus/cs1', 'pt_orderBook/o1'])
     assert.equal(db.store[n + '/sku'], 'RPC072-1616', n);
   assert.equal(db.store['pt_orderBook/o1/skuWas'], 'RPC72-1616');
   assert.equal(db.store['pt_baseData/b2/sku'], undefined);                       // another SKU is not touched
@@ -54,6 +57,20 @@ test('rename rewrites every register together, keeps skuWas on the order book, m
   assert.equal(db.store['pt_vendorOrders/V1/v1/lines/0/sku'], 'RPC072-1616');     // a line in another letter case is found
   assert.equal(db.store['pt_skuPriority/RPC072-1616'], 7); assert.equal('pt_skuPriority/RPC72-1616' in db.store, false);
   assert.equal(r.moved, 12); assert.equal(db.commits(), 1);
+  // the completed day that was written to has a new version (browsers keep their copy of a day until it moves); another day has not
+  assert.equal(db.store['pt_baseDone/_ver/2026-11-02'], NOW); assert.equal(db.store['pt_baseDone/_ver/2026-11-03'], 1);
+  assert.equal(Object.keys(db.store).some(k => k.startsWith('pt_skuRenameRuns')), false);
+});
+
+test('a completed entry written to again at its old address: the change goes where the page would write it, once', async () => {
+  // no sku on the open part: the entry's sku is the completed one, and the open part is where writes go
+  const a = fakeTxDb({ ...START(), 'pt_baseData/d1': { remarks: 'late note' } });
+  await skuRename(E, X('rename', [R('RPC72-1616', 'NEW-1')]), deps(a));
+  assert.equal(a.store['pt_baseData/d1/sku'], 'NEW-1'); assert.equal(a.store['pt_baseDone/2026-11-02/d1/sku'], undefined); assert.equal(a.store['pt_baseDone/_ver/2026-11-02'], 1);
+  // the open part already says another SKU: that is what the entry is, so nothing of it moves
+  const b = fakeTxDb({ ...START(), 'pt_baseData/d1': { sku: 'RTC-6060' } });
+  await skuRename(E, X('rename', [R('RPC72-1616', 'NEW-1')]), deps(b));
+  assert.equal(b.store['pt_baseData/d1/sku'], undefined); assert.equal(b.store['pt_baseDone/2026-11-02/d1/sku'], undefined);
 });
 
 test('a repeat of the same request writes nothing', async () => {

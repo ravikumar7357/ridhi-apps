@@ -476,8 +476,19 @@ function vprHistEditForm(r) {
     + `<button type="button" class="ghost" data-vprhx="1" style="width:auto;padding:4px 10px">Cancel</button>`
     + `<span data-vprhmsg class="err" style="flex-basis:100%"></span></div></td></tr>`;
 }
+/** THE R-ONE SERVER'S OWN SAVE BESIDE THESE REJECTS (core/erp-server.js; never under a vendor's sign-in: srvOn is off there), before the first
+ *  write. '' = go on with the page's save; else why nothing is saved: what it was worked out from moved while the server was asked.
+ *  still() = those figures now. The new record's id differs by nature. */
+async function vprSrvAsk(body, updates, still) {
+  const was = still(), shut = typeof PTD !== 'undefined' && PTD ? flowSrvWindow() : () => '';
+  await srvTry('printer-reject', body, updates, { ids: /rj_[a-z0-9]+$/, ignore: ['seenAt', 'seenBy'] });
+  return shut() || (still() === was ? '' : 'This was changed while it was being saved, so nothing was saved. Look at it again and do it once more if it is still needed.');
+}
+/** Which line of which printer order, in the server's words. */
+const vprSrvLine = (o, l) => ({ code: VP.code, printer: VP.name || VP.code, voId: o.id, line: voLines(o).indexOf(l), lineId: l.lineId || '', sku: l.sku || '' });
 /** Take q of one received line off its receipt and make it a reject; '' when saved, else what is wrong (nothing is saved then). */
-async function vprRejectReceived(id, q, reason, note) {
+async function vprRejectReceived(id, q, reason, note, asked) {
+  if (!asked && typeof srvOn === 'function' && srvOn('printer-reject')) return flowSrvOnce('printer-reject', () => vprRejectReceived(id, q, reason, note, true));
   if (!ME.admin) return 'Only an admin can change a receipt.';
   const [no, rid, key] = String(id).split('|'), c = (FLOW.ch || {})[no], rc = c && (c.receipts || {})[rid], l = c && (c.lines || []).find(x => x.key === key);
   const had = rc ? +((rc.items || {})[key]) || 0 : 0;
@@ -490,7 +501,7 @@ async function vprRejectReceived(id, q, reason, note) {
   if (reason === 'Other' && !note) return 'Write what is wrong in the note.';
   const o = (VP.rows || []).find(x => x && voLines(x).some(m => vprKeys(m).includes(key))), m = o && voLines(o).find(x => vprKeys(x).includes(key));
   if (!m) return `${what}: its printer order is not on this printer's view — reject it on the challan instead.`;
-  const g = await flowGuard('ch_' + no); if (g) return g;
+  if (!asked) { const g = await flowGuard('ch_' + no); if (g) return g; }
   const at = new Date().toISOString(), rk = 'rj_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), left = flowR2(had - q);
   const later = { key, qty: q, reason, note, at, by: ME.email || '' };
   const rec = { lineId: m.lineId || '', sku: m.sku || '', qty: q, unit, reason, note, at, by: ME.email || '', fromReceipt: no + '/' + rid };
@@ -501,6 +512,12 @@ async function vprRejectReceived(id, q, reason, note) {
     [`pt_vendorOrders/${VP.code}/${o.id}/vRej/${rk}`]: rec, [`pt_recvRejects/${rk}`]: notice };
   const reopen = !!(c.closed && !c.closed.short);
   if (reopen) patch[`pt_flowChallans/${no}/closed`] = null;
+  if (asked) {   // the guard waits until the server was asked: it tells everybody that something was saved
+    const er = await vprSrvAsk(() => Object.assign({ op: 'received', no, receipt: rid, key, qty: q, reason, note }, vprSrvLine(o, m)), () => patch,
+      () => JSON.stringify([(FLOW.ch || {})[no], (VP.rows || []).includes(o)]));
+    if (er) return er;
+    const g = await flowGuard('ch_' + no); if (g) return g;
+  }
   try { await ptPatch(patch); } catch (e) { return 'Could not save: ' + ((e && e.message) || e); }
   const items = Object.assign({}, rc.items); if (left > 0) items[key] = left; else delete items[key];
   const nrc = Object.assign({}, rc, { items, rejectedLater: Object.assign({}, rc.rejectedLater, { [rk]: later }) });
@@ -571,7 +588,8 @@ function vprRejectOpen(id) {
     saveLabel: 'Reject', onSave: async () => vprReject(id, flowR2(+$('vprRejQ').value || 0), $('vprRejWhy').value, String($('vprRejNote').value || '').trim()) });
 }
 /** Reject q of one portal line: '' when saved, else what is wrong (nothing is written then). */
-async function vprReject(id, q, reason, note) {
+async function vprReject(id, q, reason, note, asked) {
+  if (!asked && typeof srvOn === 'function' && srvOn('printer-reject')) return flowSrvOnce('printer-reject', () => vprReject(id, q, reason, note, true));
   const [oid, i] = String(id).split('|'), o = (VP.rows || []).find(r => r && r.id === oid), l = o && voLines(o)[+i];
   if (!l) return 'That line is not on screen any more — press Refresh.';
   const v = vprOffer(o, l), what = `${o.orderNo || o.id} ${l.sku || ''}`.trim();
@@ -585,7 +603,13 @@ async function vprReject(id, q, reason, note) {
   const fabric = (vprFabricOf(o, l) || {}).cloth || '';
   const notice = Object.assign({ status: 'pending', code: VP.code, printer: VP.name || VP.code, orderNo: o.orderNo || o.id, voId: o.id, fabric,
     item: o.orderType === 'running' ? [l.fabricType, l.printDirection].filter(Boolean).join(' · ') : (l.articleSubtype || l.articleType || '') }, rec);
-  try { await ptPatch({ [`pt_vendorOrders/${VP.code}/${o.id}/vRej/${key}`]: rec, [`pt_recvRejects/${key}`]: notice }); }
+  const patch = { [`pt_vendorOrders/${VP.code}/${o.id}/vRej/${key}`]: rec, [`pt_recvRejects/${key}`]: notice };
+  if (asked) {
+    const er = await vprSrvAsk(() => Object.assign({ op: 'reject', qty: q, reason, note, fabric }, vprSrvLine(o, l)), () => patch,
+      () => JSON.stringify([(VP.rows || []).includes(o), vprOffer(o, l).pending]));
+    if (er) return er;
+  }
+  try { await ptPatch(patch); }
   catch (e) { return 'Could not save: ' + ((e && e.message) || e); }
   VP.rows = VP.rows.map(r => (r === o ? Object.assign({}, o, { vRej: Object.assign({}, o.vRej, { [key]: rec }) }) : r));
   if (VPR_REJ.rows) VPR_REJ.rows = VPR_REJ.rows.concat(Object.assign({ id: key }, notice));
@@ -603,8 +627,11 @@ async function vprRejLoad() {
   catch (e) { console.warn('[rejects] not read:', (e && e.message) || e); }
 }
 const vprRejPending = () => (VPR_REJ.rows || []).filter(r => r.status === 'pending');
-async function vprRejSeen(id) {
-  try { await ptPatch({ [`pt_recvRejects/${id}/status`]: 'seen', [`pt_recvRejects/${id}/seenBy`]: ME.email || '', [`pt_recvRejects/${id}/seenAt`]: new Date().toISOString() }); }
+async function vprRejSeen(id, asked) {
+  if (asked !== true && typeof srvOn === 'function' && srvOn('printer-reject')) return flowSrvOnce('printer-reject', () => vprRejSeen(id, true));
+  const patch = { [`pt_recvRejects/${id}/status`]: 'seen', [`pt_recvRejects/${id}/seenBy`]: ME.email || '', [`pt_recvRejects/${id}/seenAt`]: new Date().toISOString() };
+  if (asked === true) await srvTry('printer-reject', () => ({ op: 'seen', id }), () => patch, { ignore: ['seenAt', 'seenBy'] });
+  try { await ptPatch(patch); }
   catch (e) { return 'Could not save: ' + ((e && e.message) || e); }
   VPR_REJ.rows = (VPR_REJ.rows || []).filter(r => r.id !== id);
   return '';

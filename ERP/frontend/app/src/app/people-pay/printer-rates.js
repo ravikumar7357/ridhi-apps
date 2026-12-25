@@ -41,12 +41,19 @@ const PR_WAIT = 'Another change to these rates is still being saved. Try again i
 async function prTry(ask, patch) {
   const snap = PR_SNAP;
   HR.prAsking = true;
-  try { await srvTry(ask.name, ask.body, () => patch, { ignore: ask.ignore }); } finally { HR.prAsking = false; }
+  try { await srvTry(ask.name, ask.body, () => patch, { ignore: ask.ignore, ids: ask.ids }); } finally { HR.prAsking = false; }
   /* Reloaded meanwhile (Refresh): the screen now holds the database's rows, and this change was made to the old ones. */
   if (PR_SNAP !== snap) throw new Error('The list was reloaded while this was being saved, so nothing was saved. Make the change again.');
 }
 
-/** `ask`: { name, body, ignore } for the server check of this save; nothing when it is not checked. */
+/** The server check of a rate added, changed or loaded from a file. New rows get a key of their own on each side, so they are compared by
+ *  what is in them. */
+const prEditAsk = (op, more) => (typeof srvOn === 'function' && srvOn('printer-rate-edit')
+  ? { name: 'printer-rate-edit', body: () => Object.assign({ op }, more()), ignore: ['approvedAt'], ids: op === 'edit' ? undefined : /pt_printerRates\/[^/]+/ } : null);
+/** Does this row say anything new but the time? Saving a form unchanged writes only the time, which the server takes for a repeat. */
+const prOnlyTime = (was, now) => { const c = r => hrCanon(Object.assign(prBare(r), { at: '', approvedAt: '' })); return c(was) === c(now); };
+
+/** `ask`: { name, body, ignore, ids } for the server check of this save; nothing when it is not checked. */
 async function hrSavePrRate(ask) {
   const rows = HR.prate || [];
   /* A row with no key is new. The index is in the name because an upload makes a hundred of these in
@@ -831,7 +838,9 @@ $('hrPrFile').onchange = async e => {
   }
   if (HR.prAsking) return say(PR_WAIT, true);
   HR.prate = (HR.prate || []).concat(plan.rows.map(prRec));
-  try { await hrSavePrRate(); }
+  /* the server reads the file's cells itself: text and numbers as they are, anything else as this page reads it */
+  const ask = prEditAsk('import', () => ({ sheet: rows.map(r => (Array.isArray(r) ? Array.from(r, c => (c == null ? null : typeof c === 'number' ? c : String(c))) : [])) }));
+  try { await hrSavePrRate(ask); }
   catch (err) { return say('Not saved: ' + (err.message || err), true); }
   PRU = { rows: null, name: '' };
   renderHr();
@@ -866,7 +875,7 @@ $('hrPrNew').onclick = () => ptOpenDialog({
     if (bad.length) return bad.slice(0, 4).join(' ') + (bad.length > 4 ? ` …and ${nf(bad.length - 4)} more.` : '');
     if (HR.prAsking) return PR_WAIT;
     HR.prate = (HR.prate || []).concat(add);
-    await hrSavePrRate();
+    await hrSavePrRate(prEditAsk('add', () => ({ values: v })));
     renderHr();
     $('hrMsg').className = 'muted';
     const tail = prCanApprove() ? '' : ' It prices nothing until somebody who can approve rates does.';
@@ -956,7 +965,9 @@ function prEdit(i) {
       if (HR.prAsking) return PR_WAIT;
       HR.prate[i] = Object.assign({}, prRec(v), { addedAt: r.addedAt || r.at },
         r._key != null ? { _key: r._key } : {});
-      await hrSavePrRate();
+      let ask = prEditAsk('edit', () => ({ key: r._key, values: v }));
+      if (ask && prOnlyTime(r, HR.prate[i])) { srvNote(ask.name, 'none', 'nothing but the time was changed: the server takes that for a repeat and writes nothing'); ask = null; }
+      await hrSavePrRate(ask);
       renderHr();
       return '';
     },
@@ -992,8 +1003,9 @@ $('hrEmpNew').onclick = () => ptOpenDialog({
     // The same name in two departments is real; the same name in the SAME one is a duplicate.
     if ((HR.emp || []).some(e => hrN(e[1]) === hrN(name) && hrN(e[2]) === hrN(v.dept)))
       return `${name} is already listed under ${v.dept}.`;
+    if (HR.lstAsking) return HR_WAIT;
     HR.emp = (HR.emp || []).concat([[String(v.type).trim(), name, String(v.dept).trim(), String(v.phone || '').trim()]]);
-    await hrSaveEmp();
+    await hrSaveEmp(hrAsk('save-employee', () => ({ op: 'add', name, type: v.type, dept: v.dept, phone: v.phone })));
     renderHr();
     return '';
   },
@@ -1023,8 +1035,10 @@ function hrEditEmp(i) {
       if (!name) return 'Enter the name.';
       if ((HR.emp || []).some((x, j) => j !== i && hrN(x[1]) === hrN(name) && hrN(x[2]) === hrN(v.dept)))
         return `${name} is already listed under ${v.dept}.`;
+      if (HR.lstAsking) return HR_WAIT;
+      const was = HR.emp[i] || e;      // the row this replaces (after a Refresh it may be another one than the form shows)
       HR.emp[i] = [String(v.type).trim(), name, String(v.dept).trim(), String(v.phone || '').trim()];
-      await hrSaveEmp();
+      await hrSaveEmp(hrAsk('save-employee', () => ({ op: 'edit', was: { name: was[1], dept: was[2] }, name, type: v.type, dept: v.dept, phone: v.phone })));
       renderHr();
       return '';
     },
@@ -1036,8 +1050,10 @@ function hrEditEmp(i) {
       const n = u.base + u.hours + u.qc;
       if (n) return `${e[1]} cannot be removed — named in ${nf(u.base)} Job Work Register row(s), `
         + `${nf(u.hours)} extra-hours entr${u.hours === 1 ? 'y' : 'ies'} and ${nf(u.qc)} QC alteration(s).`;
+      if (HR.lstAsking) return HR_WAIT;
+      const gone = HR.emp[i] || e;
       HR.emp = HR.emp.filter((_, j) => j !== i);
-      await hrSaveEmp();
+      await hrSaveEmp(hrAsk('save-employee', () => ({ op: 'delete', was: { name: gone[1], dept: gone[2] } })));
       renderHr();
       return '';
     },
@@ -1080,6 +1096,10 @@ function hrRateFields(r) {
 const hrRateRec = v => [String(v.at).trim(), String(v.sub).trim(), String(v.size).trim(),
   String(v.for).trim(), parseFloat(v.rate) || 0, String(v.comm || '').trim() || 'NA'];
 
+/** The same change told to the server check: which rate it was, and what it becomes. */
+const hrRateBody = (op, was, v) => Object.assign({ op }, was ? { was: { at: was[0], sub: was[1], size: was[2], for: was[3] } } : {},
+  v ? { at: v.at, sub: v.sub, size: v.size, for: v.for, rate: v.rate, comm: v.comm } : {});
+
 function hrRateCheck(v, skipIndex) {
   if (!String(v.at || '').trim()) return 'Select the article type.';
   if (!String(v.sub || '').trim()) return 'Select the subtype.';
@@ -1104,8 +1124,9 @@ $('hrRateNew').onclick = () => ptOpenDialog({
   onSave: async v => {
     const err = hrRateCheck(v, -1);
     if (err) return err;
+    if (HR.lstAsking) return HR_WAIT;
     HR.rate = (HR.rate || []).concat([hrRateRec(v)]);
-    await hrSaveRate();
+    await hrSaveRate(hrAsk('save-pay-rate', () => hrRateBody('add', null, v)));
     renderHr();
     return '';
   },
@@ -1121,14 +1142,18 @@ function hrEditRate(i) {
     onSave: async v => {
       const err = hrRateCheck(v, i);
       if (err) return err;
+      if (HR.lstAsking) return HR_WAIT;
+      const was = HR.rate[i] || r;
       HR.rate[i] = hrRateRec(v);
-      await hrSaveRate();
+      await hrSaveRate(hrAsk('save-pay-rate', () => hrRateBody('edit', was, v)));
       renderHr();
       return '';
     },
     onDelete: async () => {
+      if (HR.lstAsking) return HR_WAIT;
+      const gone = HR.rate[i] || r;
       HR.rate = HR.rate.filter((_, j) => j !== i);
-      await hrSaveRate();
+      await hrSaveRate(hrAsk('save-pay-rate', () => hrRateBody('delete', gone)));
       renderHr();
       return '';
     },
@@ -1183,8 +1208,12 @@ $('hrEhNew').onclick = () => {
       /* Held by day and person: closed and filled in again during the wait, this form would log the same day twice. */
       const dayKey = date + '|' + hrN(name);
       if (ehHeld(dayKey)) return EH_WAIT;
-      if (typeof srvOn === 'function' && srvOn('log-extra-hours')) await ehTry('log-extra-hours', [dayKey], () => ({ date, dept, name, from: v.from, to: v.to, remarks: v.remarks }),
-        () => ({ ['pt_extraHours/' + row.id]: row }), { ids: /pt_extraHours\/[^/]+/, ignore: ['id', 'enteredAt'] });
+      if (typeof srvOn === 'function' && srvOn('log-extra-hours')) {
+        await ehTry('log-extra-hours', [dayKey], () => ({ date, dept, name, from: v.from, to: v.to, remarks: v.remarks }),
+          () => ({ ['pt_extraHours/' + row.id]: row }), { ids: /pt_extraHours\/[^/]+/, ignore: ['id', 'enteredAt'] });
+        /* a Refresh during the wait can have brought in this day, logged by somebody else */
+        if ((HR.eh || []).some(r => r.date === date && hrN(r.empName) === hrN(name))) return `${name} already has an entry on ${date}. Edit that one instead.`;
+      }
       await ptPut('pt_extraHours/' + row.id, row);
       HR.eh = (HR.eh || []).concat(Object.assign({ _key: row.id }, row));
       renderHr();

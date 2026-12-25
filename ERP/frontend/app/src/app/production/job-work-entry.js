@@ -342,16 +342,21 @@ function bdCustomLists() {
   if ($('bwColList')) $('bwColList').innerHTML = of('color', r => (!at || ptNorm(r.articleType) === at) && (!sub || ptNorm(r.subtype) === sub));
   if ($('bwSzList')) $('bwSzList').innerHTML = of('size', r => (!at || ptNorm(r.articleType) === at) && (!sub || ptNorm(r.subtype) === sub));
 }
+/** The Custom SKUs record a custom issue adds, or null when the master or that list already has the SKU. */
+function bdCustomRec(e) {
+  if (!e || !e.sku || mdbOf(e.sku) || (typeof ptCustomOf === 'function' && ptCustomOf(e.sku))) return null;
+  const tc = typeof ptTcCutReq === 'function' ? ptTcCutReq(e.articleType, e.articleSubtype) : null;
+  return { sku: e.sku, articleType: e.articleType, subtype: e.articleSubtype, color: e.color, size: e.size, brand: '', packOf: '',
+    cuttingRequired: tc == null ? true : tc, isCustom: true, customOrder: e.custOrder || '', source: 'Custom Order (Job Work)',
+    addedBy: ME.email || '', addedAt: new Date().toISOString() };
+}
 /** A new custom SKU onto the Custom SKUs list the forms also read — never into the master.
  * MASTER STAYS MASTER (Ravi, 14 Nov: "mera real masterdata master database me hi rhna chahiye — custom sku wala sirf sku padhne ke kam
  * aay, orders me data fill krne ke kam aay"). Until 14 Nov a custom SKU minted here went into pt_masterDB whenever the person could edit
  * the master (291 rows by then, source 'Custom Order (Job Work)'); now it always goes to pt_customSkus. */
 async function bdCustomMaster(e) {
-  if (!e || !e.sku || mdbOf(e.sku) || (typeof ptCustomOf === 'function' && ptCustomOf(e.sku))) return '';
-  const tc = typeof ptTcCutReq === 'function' ? ptTcCutReq(e.articleType, e.articleSubtype) : null;
-  const rec = { sku: e.sku, articleType: e.articleType, subtype: e.articleSubtype, color: e.color, size: e.size, brand: '', packOf: '',
-    cuttingRequired: tc == null ? true : tc, isCustom: true, customOrder: e.custOrder || '', source: 'Custom Order (Job Work)',
-    addedBy: ME.email || '', addedAt: new Date().toISOString() };
+  const rec = bdCustomRec(e);
+  if (!rec) return '';
   try {
     await ptPut('pt_customSkus/' + e.sku, rec);
     if (typeof MDBX !== 'undefined') MDBX.custom = (MDBX.custom || []).concat(Object.assign({ _key: e.sku }, rec));
@@ -691,6 +696,45 @@ function bdTwinOf(entry) {
 
 const BD_DRAFTS = new Map();   // unsaved karigar issues from the issue form, Order Console and SHP board → the id each is written under (lineHoldDraftId)
 
+/* ---- THE SERVER CHECK of a new issue (core/erp-server.js; the Test page only) ----
+ * The screen that saves puts its question beside the entry (BD_ASK) and bdWrite asks it just before the write. That can take 5 seconds, so the
+ * same issue pressed again meanwhile is told to wait, and the order's room is looked at once more afterwards. */
+const BD_ASK = new WeakMap();   // entry → { name, body: what the entry alone does not say }
+const BD_ASKING = new Set();    // the issues being saved, by bdAskKey
+const BD_WAIT = 'This issue is still being saved. Try again in a few seconds.';
+const bdAskKey = e => [e.empName, e.sku, e.orderNo || e.custOrder || '', e.issuePieces].join('|');
+/** The zipper and ruffle lines ptConsumeZippers and ptConsumeRuffle (inventory/accessories.js) will post for this entry, worked out beforehand. */
+function bdStockLines(entry) {
+  const m = cutSkuOf(entry.sku), pcs = parseInt(entry.issuePieces, 10) || 0, date = String(entry.issueDate || '').slice(0, 10), out = {};
+  const more = { auto: true, srcEntryId: entry.id, createdBy: ME.email, createdAt: entry.addedAt };
+  if (m && m.isZip === true && !isNaN(parseFloat(m.chainLength))) {
+    const said = parseFloat(entry.zipsIssued), need = isFinite(said) && said >= 0 ? said : pcs * mdbZipQty(m), item = accListNow().find(it => accCode(it.code) === accCode(m.chainLength));
+    /* a length that is not on the list, or too few on the shelf: the page saves the issue without the line and says so */
+    if (need > 0 && item && ptAccBalance(item.code) - need >= 0) out['pt_accLedger/acc_auto_' + entry.id] = Object.assign({ _id: 'acc_auto_' + entry.id, txnType: 'OUT', itemCode: item.code, qty: need, date,
+      issuedTo: String(entry.empName || '').trim(), ref: 'AUTO · ' + entry.sku, remarks: `Automatic zipper consumption — ${nf(entry.issuePieces)} piece(s) issued to ${entry.empName || ''}` }, more);
+  }
+  const metres = parseFloat(entry.ruffleMetres), typed = isFinite(metres) && metres > 0, cloth = String(entry.ruffleFabricUsed || '').trim();
+  if (ptIsRuffle(m) && pcs > 0 && !(isFinite(metres) && metres <= 0)) {
+    const r = ptRuffleOf(m);
+    /* the page reads the recipes again at the save itself, so what it will post is not known yet */
+    if (!r && !(typed && cloth)) throw new Error('Not compared: no ruffle metres are known for this SKU, so the page looks them up again while it saves.');
+    const id = 'fab_ruf_' + entry.id;
+    out['pt_fabInvLedger/' + id] = Object.assign({ _id: id, id, date, txnType: 'ISSUE_TO_STITCHERS', fabricType: cloth || r.fabric, colour: '', qty: Math.round((typed ? metres : pcs * r.meters) * 100) / 100, form: 'RUNNING', state: 'RFD',
+      counterparty: 'STITCHING', counterpartyName: entry.empName || '', orderNo: entry.orderNo || '', remarks: `Ruffle for ${nf(pcs)} × ${entry.sku} ` + (typed ? '(entered on the issue)' : `(${r.meters} m each)`), status: 'CLOSED' }, more);
+  }
+  return out;
+}
+/** '' = go on and save, else the sentence to show. */
+async function bdTry(entry) {
+  const q = BD_ASK.get(entry), t = /^(\d{2})\/(\d{2})\/(\d{4}), (\d{2}:\d{2})/.exec(entry.issueDate) || [];
+  BD_ASK.delete(entry);
+  await srvTry(q.name, () => Object.assign({ id: entry.id, empType: entry.empType, empName: entry.empName, sku: entry.sku, orderNo: entry.orderNo, pieces: entry.issuePieces, date: `${t[3]}-${t[2]}-${t[1]}`, time: t[4],
+    remarks: entry.remarks, zipsIssued: entry.zipsIssued, ruffleMetres: entry.ruffleMetres, ruffleFabricUsed: entry.ruffleFabricUsed }, q.body),
+    () => { const rec = entry.custOrder ? bdCustomRec(entry) : null; return Object.assign({ ['pt_baseData/' + entry.id]: entry }, bdStockLines(entry), rec ? { ['pt_customSkus/' + entry.sku]: rec } : {}); }, { ignore: ['addedAt'] });
+  const full = entry.orderNo ? bdGuard(entry.orderNo, entry.sku, entry.issuePieces, undefined, !!entry.extraReason) : '';
+  return full ? 'Not saved — ' + full : '';
+}
+
 /** The karigar issue, saved while this screen holds the order line: the issues on this SKU are read from the database and the
  *  order's limits checked on them, so two screens cannot issue the same cut pieces. '' when saved, else the sentence to show. */
 function bdSaveHeld(entry) {
@@ -706,6 +750,7 @@ function bdSaveHeld(entry) {
     if (PT.base.some(r => r && r.id === entry.id)) return '';   // an earlier press of Save reached the database
     const full = bdGuard(entry.orderNo, entry.sku, entry.issuePieces, undefined, !!entry.extraReason);
     if (full) { renderPbase(); return 'Not saved — ' + full; }
+    if (typeof srvOn === 'function' && BD_ASK.has(entry)) { const no = await bdTry(entry); if (no) return no; }
     await ptPut('pt_baseData/' + entry.id, entry);
     return '';
   });
@@ -714,11 +759,15 @@ function bdSaveHeld(entry) {
 /** Writes one new karigar issue, for the issue form and the order screens alike: '' when saved, else the sentence to show.
  *  A database write that fails throws. A custom issue has no order line to hold; its id alone keeps a repeated Save to one. */
 async function bdWrite(entry) {
-  const why = entry.orderNo && lineHoldOn() ? await bdSaveHeld(entry) : await ptPut('pt_baseData/' + entry.id, entry).then(() => '');
-  if (why) return why;
-  lineHoldDraftDone(BD_DRAFTS, entry.id);
-  PT.base = (PT.base || []).filter(r => !(r && r.id === entry.id)).concat(Object.assign({ _key: entry.id }, entry));
-  return '';
+  const asked = typeof srvOn === 'function' && BD_ASK.has(entry), key = asked ? bdAskKey(entry) : '';
+  if (asked) { if (BD_ASKING.has(key)) return BD_WAIT; BD_ASKING.add(key); }
+  try {
+    const why = entry.orderNo && lineHoldOn() ? await bdSaveHeld(entry) : (asked && await bdTry(entry)) || await ptPut('pt_baseData/' + entry.id, entry).then(() => '');
+    if (why) return why;
+    lineHoldDraftDone(BD_DRAFTS, entry.id);
+    PT.base = (PT.base || []).filter(r => !(r && r.id === entry.id)).concat(Object.assign({ _key: entry.id }, entry));
+    return '';
+  } finally { if (asked) BD_ASKING.delete(key); }
 }
 
 $('bwSave').onclick = async () => {
@@ -813,6 +862,10 @@ This would be a SECOND, identical issue — and a second payment. OK saves it an
   bdFormMsg('Saving…');
   /* WhatsApp is opened now, while this is still the click — see waPreOpen. */
   const waWin = waPreOpen(entry);
+  /* A custom item's code goes to the server only when it was typed: else the server finds or makes one itself, and the two are compared. */
+  const ask = custom ? 'issue-custom-job-work' : 'issue-job-work';
+  if (typeof srvOn === 'function' && srvOn(ask)) BD_ASK.set(entry, { name: ask, body: Object.assign({ again: !!twin },
+    custom ? { custOrder, articleType: at, subtype: sub, color: col, size: sz, bigOk: true, sku: $('bwSku').dataset.typed ? entry.sku : undefined } : {}) });
   try {
     const why = await bdWrite(entry);
     if (why) { waPreClose(waWin); bdFormMsg(why, true); $('bwSave').disabled = false; return; }

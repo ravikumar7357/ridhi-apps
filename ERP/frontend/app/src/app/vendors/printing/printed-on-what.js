@@ -115,6 +115,55 @@ $('ptmTable').addEventListener('click', e => {
   if (b) recipeEdit(b.getAttribute('data-rec-edit'));
 });
 
+/* ---- the server tries the same recipe saves (core/erp-server.js): used only while its check is on ----
+ *
+ * One save here is two writes: the recipe, then the blanks of its SKUs (recipeFillBlanks). The server does both at once, so both are worked out
+ * before the first is written. recipeStored and recipeApplyPatch are what recipeSave / recipeSeedRun and recipeApplyRun (inventory/store.js)
+ * write, without writing it; tests/erp-server-masters-2-test.js holds them to the real writes. */
+/** A recipe as it is stored: an unsaid field goes, yes/no as words, metres to two places. */
+function recipeStored(rec, stamps) {
+  const next = Object.assign({}, rec, stamps);
+  RECIPE_FIELDS.forEach(([f, , kind]) => {
+    if (!recSaid(next[f])) { delete next[f]; return; }
+    next[f] = kind === 'yn' ? (recNorm(next[f]) === 'yes' ? 'yes' : 'no')
+      : (MDB_M2.indexOf(f) >= 0 && mdbM2(next[f]) != null ? String(mdbM2(next[f])) : String(next[f]).trim());
+  });
+  return next;
+}
+/** The fields a plan puts on the SKUs, by path. */
+function recipeApplyPatch(plan) {
+  const bySku = new Map(), patch = {};
+  plan.fill.concat(plan.change).forEach(x => { if (!bySku.has(x.sku)) bySku.set(x.sku, {}); bySku.get(x.sku)[x.field] = x.to; });
+  (PTG.mdb || []).forEach(m => {
+    const ch = bySku.get(m.sku); if (!ch) return;
+    const row = Object.assign({}, m, ch);
+    MDB_M2.forEach(f => { if (f in ch && ch[f] != null && ch[f] !== '') row[f] = mdbM2(ch[f]); });
+    if (row.isZip !== true) { row.chainLength = null; row.zipQty = null; } else if (!(mdbNum(row.zipQty) > 0)) row.zipQty = 1;
+    if (row.isRuffle !== true) { row.ruffleMeters = null; row.ruffleFabric = ''; }
+    if (row.isPiping !== true) row.pipingMeters = null;
+    if (row.fillerFabricRequired !== true) row.standardFillingQty = null;
+    Object.keys(ch).forEach(f => { patch['pt_masterDB/' + (m._key || m.sku) + '/' + f] = row[f]; });
+  });
+  return patch;
+}
+/** The blanks that will be filled once these recipes (key → recipe) are the ones in force. The recipes in force are put back before it returns. */
+function recipeFillPatch(recs) {
+  const map = new Map(recipeMap()), was = RECIPE_IX;
+  recs.forEach((rec, key) => map.set(key, rec));
+  RECIPE_IX = { src: was.src, map };
+  try { return recipeApplyPatch({ fill: recipeApplyPlan((PTG.mdb || []).filter(m => m && recs.has(recKey(m)))).fill, change: [] }); }
+  finally { RECIPE_IX = was; }
+}
+/** Ask, and say what the page must do next: '' = write as always, else the words to show and nothing is written (mstAsk, masters/masters.js).
+ *  A window closed during the wait is a person who changed their mind. */
+async function recipeAsk(body, updates) {
+  const now = () => (typeof PTD === 'undefined' ? null : PTD), was = now();
+  const no = await mstAsk('recipes', body, updates, { ignore: ['reqKey', 'editedAt', 'uploadedAt', 'seededAt'] });
+  if (no || now() === was) return no;
+  $('ptmMsg').className = 'err';
+  return ($('ptmMsg').textContent = 'The window was closed while the recipes were being saved, so nothing was written. Do it once more if it is still needed.');
+}
+
 $('ptmRecSeed').onclick = async () => {
   const plan = recipeSeedPlan();
   if (!plan.rows.length) {
@@ -145,6 +194,11 @@ $('ptmRecSeed').onclick = async () => {
       + '</div>',
     saveLabel: 'Write them',
     onSave: async () => {
+      if (typeof srvOn === 'function' && srvOn('recipes') && mdbCanEdit()) {
+        const no = await recipeAsk(() => ({ op: 'seed' }),
+          () => Object.fromEntries(plan.rows.map(r => ['pt_masters/recipe/' + recPath(r.key), recipeStored(r.rec, { seededBy: ME.email })])));
+        if (no) return no;
+      }
       const err = await recipeSeedRun(plan.rows);
       if (err) return err;
       renderPmdb();
@@ -180,6 +234,10 @@ $('ptmRecApply').onclick = async () => {
       + '</div>',
     saveLabel: 'Write them',
     onSave: async () => {
+      if (typeof srvOn === 'function' && srvOn('recipes') && mdbCanEdit()) {
+        const no = await recipeAsk(() => ({ op: 'apply' }), () => recipeApplyPatch(plan));
+        if (no) return no;
+      }
       const err = await recipeApplyRun(plan);
       if (err) return err;
       renderPmdb();
@@ -324,6 +382,14 @@ async function recipeUploadRun(plan) {
     patch['pt_masters/recipe/' + recPath(key)] = next;
     keep[recPath(key)] = next;
   });
+  if (typeof srvOn === 'function' && srvOn('recipes')) {
+    const rows = new Map();                       // the sheet's cells that say something new, one row a combination
+    all.forEach(x => { if (!rows.has(x.key)) rows.set(x.key, { articleType: x.rec.articleType, subtype: x.rec.subtype, size: x.rec.size, row: x.row, vals: {} });
+      rows.get(x.key).vals[x.field] = x.to; });
+    const no = await recipeAsk(() => ({ op: 'upload', entries: [...rows.values()] }),
+      () => Object.assign({}, patch, recipeFillPatch(new Map([...byKey.keys()].map(k => [k, keep[recPath(k)]])))));
+    if (no) return no;
+  }
   try { await ptPatch(patch); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   const masters = Object.assign({}, PTG.masters || {});
@@ -482,6 +548,14 @@ function recipeEdit(key) {
     }),
     saveLabel: 'Save the recipe',
     onSave: async v => {
+      if (typeof srvOn === 'function' && srvOn('recipes') && mdbCanEdit() && c.key !== '||') {
+        const rec = Object.assign({ articleType: c.articleType, subtype: c.subtype, size: c.size }, v);
+        const no = await recipeAsk(() => ({ op: 'save', rec }), () => {
+          const next = recipeStored(rec, { editedBy: ME.email });
+          return Object.assign({ ['pt_masters/recipe/' + recPath(c.key)]: next }, recipeFillPatch(new Map([[c.key, next]])));
+        });
+        if (no) return no;
+      }
       const err = await recipeSave(Object.assign({ articleType: c.articleType, subtype: c.subtype, size: c.size }, v));
       if (err) return err;
       renderPmdb();

@@ -12,6 +12,7 @@
 
 import type { Sql } from '../../lib/pg.ts';
 import { txKit } from './tx-kit.ts';
+import { binCopy } from './qc-entry.ts';
 
 export const PRESS_NO_EDIT = 'Changing an entry needs permission. Ask an admin to switch on "Can edit production entries" for your account.';
 export const PRESS_NO_DELETE = 'Deleting a press entry is for an admin only.';
@@ -113,7 +114,8 @@ export async function pressEdit(email: string, x: PressInput, d: PressDeps): Pro
       if (!cur || typeof cur !== 'object') return { ok: true, repeat: true, id, removed: 0 };   // already gone: a second press is not an error
       const day = stampDay(cur.entryDate);
       if (await frozen(day)) throw new Error(`${monthOf(day)} is frozen — press entries for that month are locked.`);
-      await t.save([{ k: 'put', p: path, v: null, t: nowIso }], 'server · press entry delete');
+      const screen = 'server · press entry delete';      // a copy goes to the recycle bin in the same save, as the page's ptDelete keeps one
+      await t.save([...binCopy(path, cur, d.now(), email, screen), { k: 'put', p: path, v: null, t: nowIso }], screen);
       return { ok: true, repeat: false, id, removed: 1, sku: uc(cur.sku), pieces: parseInt(String(cur.pieces), 10) || 0 };
     }
 

@@ -68,7 +68,7 @@ async function fgiEditApply(id, input) {
   /* Judged on the ledger as it is in the database now, read before the row is picked up: an edit worked out on an old copy
    * could take a SKU below zero, or leave a transfer counted in on another PC looking as if it were still waiting. */
   const unread = await fgiStockReread(); if (unread) return unread;
-  const r = (FGI.rows || []).find(x => fgiRowId(x) === id); if (!r) return 'That movement is gone — somebody deleted it.';
+  let r = (FGI.rows || []).find(x => fgiRowId(x) === id); if (!r) return 'That movement is gone — somebody deleted it.';
   if (fgiIsMarker(r)) return 'That row is a marker for a transfer and cannot be edited.';
   /* An FBA dispatch is the one row somebody ELSE writes to — read it again, or an edit made on a
    * stale screen would change pieces the FBA team has just accepted. */
@@ -155,6 +155,19 @@ async function fgiEditApply(id, input) {
   if (kept) return kept;
   const repeat = typeof fapEditRefusal === 'function' ? fapEditRefusal(fgiFbaEditWants(r, after)) : '';
   if (repeat) return repeat;
+  /* The R-one server's own version of this edit, for comparing only (Test page). An approved request is asked as that approval.
+   * Not asked: an edit that sends more to FBA (its shop holds are worked out afresh inside the page's save). */
+  const ask = input._extra ? 'fg-correction' : 'fg-change';
+  if (typeof srvOn === 'function' && srvOn(ask) && !fgiFbaEditWants(r, after).length) {
+    const wait = await fgiTry(ask, () => {
+      if (input._extra) return { op: 'approve', id, again: true };
+      const body = { op: 'edit', id };
+      ['txnType', 'date', 'sku', 'qty', 'who', 'orderNo', 'reason', 'remarks'].forEach(f => { if (has(f)) body[f] = input[f]; });
+      return body;
+    }, () => updates, { ids: FGI_EDIT_LINE, ignore: ['answeredAt'], skus: [...hit.keys()] });
+    if (wait) return wait;
+    r = (FGI.rows || []).find(x => fgiRowId(x) === id) || r;                                 // the list may have been read again meanwhile
+  }
   const write = () => ptPatch(updates);
   if (typeof shpHoldOn === 'function' && shpHoldOn()) {
     const refused = await fgiFbaWrite(fgiFbaEditWants(r, after), write);
@@ -263,6 +276,10 @@ async function fgiCorrSave(id) {
   const rec = { id, status: 'pending', kind, change, why, by: ME.email, at, sku: obUC(r.sku), txnType: r.txnType, qty: fgiNum(r.qty), snapshot: snap };
   if (cur) rec.previous = (Array.isArray(cur.previous) ? cur.previous : []).concat({ status: cur.status, kind: cur.kind, why: cur.why || '',
     at: cur.at || '', answeredBy: cur.answeredBy || '', answeredAt: cur.answeredAt || '', note: cur.note || '' });
+  if (typeof srvOn === 'function' && srvOn('fg-correction')) {
+    const wait = await fgiTry('fg-correction', () => ({ op: 'ask', id, kind, why, change }), () => ({ ['pt_fgiCorrReqs/' + id]: rec }), {});
+    if (wait) return wait;
+  }
   await ptPut('pt_fgiCorrReqs/' + id, rec);
   FGC.rows = Object.assign({}, FGC.rows || {}, { [id]: rec });
   fgiCorrBadge();
@@ -338,8 +355,13 @@ async function fgiCorrApprove(id) {
   const answer = { ['pt_fgiCorrReqs/' + id + '/status']: 'approved', ['pt_fgiCorrReqs/' + id + '/answeredBy']: ME.email,
     ['pt_fgiCorrReqs/' + id + '/answeredAt']: at };
   if (!r) {
-    await ptPatch({ ['pt_fgiCorrReqs/' + id + '/status']: 'closed', ['pt_fgiCorrReqs/' + id + '/note']: 'the entry was already gone',
-      ['pt_fgiCorrReqs/' + id + '/answeredBy']: ME.email, ['pt_fgiCorrReqs/' + id + '/answeredAt']: at });
+    const closed = { ['pt_fgiCorrReqs/' + id + '/status']: 'closed', ['pt_fgiCorrReqs/' + id + '/note']: 'the entry was already gone',
+      ['pt_fgiCorrReqs/' + id + '/answeredBy']: ME.email, ['pt_fgiCorrReqs/' + id + '/answeredAt']: at };
+    if (typeof srvOn === 'function' && srvOn('fg-correction')) {
+      const wait = await fgiTry('fg-correction', () => ({ op: 'approve', id }), () => closed, { ignore: ['answeredAt'] });
+      if (wait) return wait;
+    }
+    await ptPatch(closed);
     FGC.rows[id] = Object.assign({}, q, { status: 'closed' }); fgiCorrBadge(); renderFgi();
     return 'That entry has already been deleted — the request has been closed.';
   }
@@ -384,8 +406,13 @@ async function fgiCorrReject(id, note) {
   const q = fgiCorrOf(id);
   if (!q || q.status !== 'pending') return 'That request is no longer waiting.';
   const at = new Date().toISOString();
-  await ptPatch({ ['pt_fgiCorrReqs/' + id + '/status']: 'rejected', ['pt_fgiCorrReqs/' + id + '/note']: String(note).trim(),
-    ['pt_fgiCorrReqs/' + id + '/answeredBy']: ME.email, ['pt_fgiCorrReqs/' + id + '/answeredAt']: at });
+  const no = { ['pt_fgiCorrReqs/' + id + '/status']: 'rejected', ['pt_fgiCorrReqs/' + id + '/note']: String(note).trim(),
+    ['pt_fgiCorrReqs/' + id + '/answeredBy']: ME.email, ['pt_fgiCorrReqs/' + id + '/answeredAt']: at };
+  if (typeof srvOn === 'function' && srvOn('fg-correction')) {
+    const wait = await fgiTry('fg-correction', () => ({ op: 'reject', id, note: String(note).trim() }), () => no, { ignore: ['answeredAt'] });
+    if (wait) return wait;
+  }
+  await ptPatch(no);
   FGC.rows[id] = Object.assign({}, q, { status: 'rejected', note: String(note).trim(), answeredBy: ME.email, answeredAt: at });
   fgiCorrBadge();
   renderFgi();

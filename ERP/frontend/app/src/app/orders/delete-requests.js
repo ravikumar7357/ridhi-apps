@@ -66,6 +66,23 @@ function odrWork(r) {
   return w;
 }
 
+/* What would the server write? Compared and logged only (core/erp-server.js), the page's save goes on as before. It can take 5 s, so a
+ * second press waits, and what this save was worked out from is read once more: `ids` still waiting for an answer, `sos` (order number → the
+ * sales order as it was read) unchanged. Returns why nothing may be saved, or ''. Never called with the check off (the live ERP). */
+let ODR_ASKING = false;
+const ODR_WAIT = 'Another answer on order lines is still being saved. Try again in a few seconds.';
+async function odrTry(body, updates, ids, sos) {
+  ODR_ASKING = true;
+  try {
+    await srvTry('delete-requests', body, () => updates, { ignore: ['answeredAt', 'answerKey'] });
+    const reqs = await Promise.all((ids || []).map(id => ptGet('pt_obDeleteReqs/' + id)));
+    if (reqs.some(r => !r || r.status !== 'pending')) return 'Those requests are no longer waiting — somebody has answered them. Nothing was saved.';
+    const nos = Object.keys(sos || {}), now = await Promise.all(nos.map(no => ptGet('pt_salesOrders/' + no)));
+    const moved = nos.filter((no, i) => JSON.stringify(now[i] || null) !== sos[no]);
+    return moved.length ? `Nothing was saved: ${moved.join(', ')} was changed by someone else in the meantime. Open the requests again.` : '';
+  } finally { ODR_ASKING = false; }
+}
+
 /* ---- asking, from the Order Console ---- */
 function odrAskOpen() {
   if (!odrCanAsk()) return;
@@ -98,6 +115,7 @@ async function odrAskSave(keys) {
   const why = String((($('odrWhy') || {}).value) || '').trim();
   if (!why) return 'Say why — the sales team has to decide from that.';
   if (!keys.length) return 'Tick the line(s) first.';
+  if (ODR_ASKING) return ODR_WAIT;
   await odrLoad(true);
   const all = new Map(ordLines().map(l => [l.orderNo + '|' + l.sku, l]));
   const now = new Date().toISOString(), updates = {}, recs = [], skipped = [];
@@ -119,6 +137,13 @@ async function odrAskSave(keys) {
   });
   const skipText = skipped.length ? ` · ${nf(skipped.length)} skipped (${[...new Set(skipped)].join(', ')})` : '';
   if (!recs.length) return 'Nothing was sent' + skipText + '.';
+  if (typeof srvOn === 'function' && srvOn('delete-requests')) {
+    if (ODR_ASKING) return ODR_WAIT;
+    const err = await odrTry(() => ({ op: 'ask', lines: recs.map(r => ({ orderNo: r.orderNo, sku: r.sku })), why }), updates);
+    if (err) return err;
+    await odrLoad(true);
+    if (recs.some(r => odrPendingOf(r.orderNo, r.sku))) return 'Nothing was sent: somebody else asked for one of these lines in the meantime. Try once more.';
+  }
   await ptPatch(updates);
   const ids = new Set(recs.map(r => r.id));
   ODR.rows = (ODR.rows || []).filter(r => !ids.has(r.id)).concat(recs);
@@ -181,16 +206,18 @@ $('ptDlgBody').addEventListener('change', e => {
 async function odrDeleteRun(ids) {
   if (!odrCanAnswer()) return ODR_NO_DELETE_RIGHT;
   if (!ids.length) return 'Tick at least one request.';
+  if (ODR_ASKING) return ODR_WAIT;
   await odrLoad(true);
   const reqs = ids.map(id => odrPending().find(r => r.id === id)).filter(Boolean);
   if (!reqs.length) return 'Those requests are no longer waiting — somebody has answered them.';
-  return odrDeleteReqs(reqs);
+  return odrDeleteReqs(reqs, true);
 }
 
 /** Takes the lines of these requests off the order book and off their sales orders, and files each request as deleted, in one save.
  * It is handed the requests themselves, so the Sent back by PPC card deletes a line without first saving a "pending" request:
- * that first save was refused when the same line had been deleted before (Ravi, 21 Dec, SHP-RBP11404). */
-async function odrDeleteReqs(reqs) {
+ * that first save was refused when the same line had been deleted before (Ravi, 21 Dec, SHP-RBP11404).
+ * `filed`: the requests are saved and waiting. Only then is the server asked: it answers a filed request, and the card has none. */
+async function odrDeleteReqs(reqs, filed) {
   if (!odrCanAnswer()) return ODR_NO_DELETE_RIGHT;
 
   /* Read again: the order book and every sales order involved. A line may have been re-added, a
@@ -198,6 +225,7 @@ async function odrDeleteReqs(reqs) {
   const ob = ptList(await ptGet('pt_orderBook'));
   const orders = [...new Set(reqs.map(r => obUC(r.orderNo)))];
   const sos = await Promise.all(orders.map(no => ptGet('pt_salesOrders/' + no)));
+  const asked = filed && typeof srvOn === 'function' && srvOn('delete-requests') ? Object.fromEntries(orders.map((no, i) => [no, JSON.stringify(sos[i] || null)])) : null;   // as read, for after the server check
   const soNext = new Map();
   orders.forEach((no, i) => {
     const so = sos[i];
@@ -244,6 +272,11 @@ async function odrDeleteReqs(reqs) {
     updates['pt_salesOrders/' + no + '/removedLines'] = s.removed;
     updates['pt_salesOrders/' + no + '/updatedAt'] = now;
   });
+  if (asked) {
+    if (ODR_ASKING) return ODR_WAIT;
+    const err = await odrTry(() => ({ op: 'delete', ids: reqs.map(r => r.id) }), updates, reqs.map(r => r.id), asked);
+    if (err) return err;
+  }
   await ptPatch(updates);
   for (const line of goneLines) await b2bpsReleaseOnChange(line);
 
@@ -274,6 +307,7 @@ async function odrKeepRun(ids) {
   if (!ids.length) return 'Tick at least one request.';
   const note = String((($('odrNote') || {}).value) || '').trim();
   if (!note) return 'Say why these lines stay — production asked for a reason, and gets one back.';
+  if (ODR_ASKING) return ODR_WAIT;
   await odrLoad(true);
   const reqs = ids.map(id => odrPending().find(r => r.id === id)).filter(Boolean);
   if (!reqs.length) return 'Those requests are no longer waiting — somebody has answered them.';
@@ -283,6 +317,11 @@ async function odrKeepRun(ids) {
     const { _key, ...keep } = r;
     updates['pt_obDeleteReqs/' + r.id] = Object.assign({}, keep, { status: 'kept', answeredBy: ME.email, answeredAt: now, note });
   });
+  if (typeof srvOn === 'function' && srvOn('delete-requests')) {
+    if (ODR_ASKING) return ODR_WAIT;
+    const err = await odrTry(() => ({ op: 'keep', ids: reqs.map(r => r.id), note }), updates, reqs.map(r => r.id));
+    if (err) return err;
+  }
   await ptPatch(updates);
   const done = new Set(reqs.map(r => r.id));
   ODR.rows = (ODR.rows || []).map(r => (done.has(r.id) ? Object.assign({}, r, { status: 'kept', answeredBy: ME.email, answeredAt: now, note }) : r));

@@ -26,7 +26,9 @@ function code(mutate) {
     cut('core/helpers.js', /^function ptDateErr\(/m), cut('core/helpers.js', /^const PT_NUM_BIG/m, ';'), cut('core/helpers.js', /^function ptNumErr\(/m),
     pure,
     cut(STO, /^const ST_UNITS/m, '\n'), cut(STO, /^const stNum = /m, '\n'), cut(STO, /^const stKey = /m, '\n'), cut(STO, /^const stName = /m, '\n'), cut(STO, /^const ST_MANUAL_ONLY/m, ')();'),
-    cut(STO, /^const ST_KINDS/m, ']];'), cut(STO, /^async function stSave\(/m), cut(STO, /^function stFlowMoves\(/m), cut(STO, /^function stStart\(/m), cut(STO, /^function stMoves\(/m), cut(STO, /^function stBalances\(/m),
+    cut(STO, /^const ST_KINDS/m, ']];'), cut(STO, /^async function stSave\(/m),
+    /* the flow starts at the first opening count since 19 Dec (none here, so it moves nothing) */
+    cut(STO, /^const ST_AUTO_FROM/m, '\n'), cut(STO, /^const ST_NOT_YET/m, '\n'), cut(STO, /^let ST_FROM/m, '\n'), cut(STO, /^function stFlowFrom\(/m), cut(STO, /^function stFlowMoves\(/m), cut(STO, /^function stStart\(/m), cut(STO, /^function stMoves\(/m), cut(STO, /^function stBalances\(/m),
     cut(STO, /^const ST_ORD_RE/m, '\n'), cut(STO, /^function stIssueOrder\(/m), cut(STO, /^function stIssuedForLine\(/m), cut(STO, /^function stReturnLeft\(/m), cut(STO, /^async function stReturnSave\(/m),
     cut(OPS, /^const SO_DRAFTS/m, '\n', ops), cut(OPS, /^const stHeldWhy/m, '\n', ops), cut(OPS, /^function stHeldSave\(/m, '\n}', ops), cut(OPS, /^async function stHeldBook\(/m, '\n}', ops),
     cut(OPS, /^async function soAcceptSave\(/m, '\n}', ops), cut(OPS, /^async function soIssueSave\(/m, '\n}', ops), cut(OPS, /^async function stReturnHeld\(/m, '\n}', ops),

@@ -35,6 +35,7 @@ import { txKit, requestKey, valuesOf } from './tx-kit.ts';
 import { PT_NO_EDIT, ptStampFrom } from './job-work-correction.ts';
 import { PT_DATE_BACK_DAYS } from './job-work.ts';
 import { cutDateErr } from './cutting.ts';
+import { mergeBase } from './report-reads.ts';
 import { s, uc, nf, spKey, spKeySafe, spNum, entriesOf, lineOf, masterOf, mayEdit, type ShopPerms, type Tx } from './shopify-production.ts';
 
 export const BULK_MAX_ENTRIES = 300;
@@ -507,7 +508,10 @@ async function workDone(t: Tx, no: string, sku: string): Promise<number> {
   n += entriesOf(await t.get('pt_cuttingData', 'orderNo', no)).filter(same).reduce((a, r) => a + Math.max(0, (parseInt(r.pieces, 10) || 0) - (r.rejected === true ? parseInt(r.rejPieces, 10) || 0 : 0)), 0);
   n += entriesOf(await t.get('pt_pressInventory', 'orderNo', no)).filter(same).reduce((a, r) => a + (parseInt(r.pieces, 10) || 0), 0);
   n += entriesOf(await t.get('pt_qcChecks', 'orderNo', no)).filter(same).reduce((a, r) => a + (Number(r.ok) || 0), 0);
-  for (const reg of ['pt_baseData', 'pt_baseDone']) n += entriesOf(await t.get(reg, 'orderNo', no)).filter(same).reduce((a, r) => a + (Number(r.issuePieces) || 0) + (Number(r.receivedPieces) || 0), 0);
-  return n;
+  const worked = (rows: any[]) => rows.filter(same).reduce((a, r) => a + (Number(r.issuePieces) || 0) + (Number(r.receivedPieces) || 0), 0);
+  n += worked(entriesOf(await t.get('pt_baseData', 'orderNo', no)));
+  if (n > 0) return n;   // the caller only asks whether there is any: the big register of completed work is not read for nothing
+  /* completed work is kept by day, pt_baseDone/<day>/<id> (the page: core/job-work-split.js), so it cannot be asked by order */
+  return worked(entriesOf(mergeBase(null, await t.get('pt_baseDone'))));
 }
 void ID_OK;

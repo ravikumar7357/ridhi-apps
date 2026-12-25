@@ -272,6 +272,16 @@ async function mtgFreightSave(rows) {
   if (!p.rows.length) return 'The sheet has no freight rows.';
   const patch = {}; const now = new Date().toISOString();
   p.rows.forEach(r => { patch['pt_freight/' + r.id] = Object.assign({}, r, { by: ME.email, at: now }); });   // the same date + number again replaces it
+  /* The R-one server's own version, for comparing only (Test page). It writes only the lines that are new or changed, so only those are
+   * laid beside it; not asked when none is, or when the stored lines are not read yet. */
+  if (typeof srvOn === 'function' && MTG.freight && rows.length <= 2001 && srvOn('report-saves-b')) {
+    const had = new Map(MTG.freight.map(r => [r.id, r]));
+    const news = p.rows.filter(r => { const o = had.get(r.id); return !o || Object.keys(r).some(f => o[f] !== r[f]); });
+    if (news.length) {
+      const wait = await repTry('report-saves-b', () => ({ op: 'freight-sheet', rows }), () => Object.fromEntries(news.map(r => ['pt_freight/' + r.id, patch['pt_freight/' + r.id]])));
+      if (wait) return wait;
+    }
+  }
   await ptPatch(patch);
   const keep = new Map((MTG.freight || []).map(r => [r.id, r])); p.rows.forEach(r => keep.set(r.id, Object.assign({}, r, { by: ME.email, at: now })));
   MTG.freight = [...keep.values()];
@@ -425,6 +435,16 @@ function renderMtg() {
 /* ---------- writes ---------- */
 async function mtgSaveNote(wk, key, text) {
   if (!mtgCanWrite()) return 'Not allowed.';
+  /* The R-one server's own version, for comparing only (Test page), in turn: two quick changes are saved in the order they were made.
+   * Not asked when the box already says that, or for spaces only (the page keeps them, the server clears the note). */
+  if (typeof srvOn === 'function' && srvOn('report-saves-b')) {
+    const say = String(text || '').slice(0, 4000);
+    await repTurn(async () => {
+      const had = (((MTG.meet || {})[wk] || {}).notes || {})[key] || '';
+      if (say === had || (say && !say.trim()) || !/^\d{4}-\d{2}-\d{2}$/.test(wk)) return;
+      await srvTry('report-saves-b', () => ({ op: 'meeting-note', week: wk, key, text: say }), () => ({ ['pt_meeting/' + wk + '/notes/' + key]: say }), {});
+    });
+  }
   await ptPut('pt_meeting/' + wk + '/notes/' + key, String(text || '').slice(0, 4000));
   MTG.meet = MTG.meet || {}; MTG.meet[wk] = MTG.meet[wk] || {}; (MTG.meet[wk].notes = MTG.meet[wk].notes || {})[key] = String(text || '').slice(0, 4000);
   return '';

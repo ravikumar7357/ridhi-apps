@@ -184,6 +184,13 @@ test('create: an existing colour keeps its spelling and is not added again; ever
   assert.equal(tr.size, '8 ft'); assert.equal(tr.brand, 'Ridhi');
 });
 
+test('create: the row is copied as the page holds it: yes/no texts are true/false, an embroidery article is not cut', async () => {
+  const db = fakeTxDb({ ...START(), 'pt_masterDB/m1': { ...START()['pt_masterDB/m1'], cuttingRequired: 'yes', isZip: 'no' } });
+  await skuCodes(ME, X('create', { colour: 'Blue', code: '555', brand: 'Ridhi' }), deps(db));
+  const made = newSkus(db).find(([, v]) => v.sku === 'RTC555-6060')![1];
+  assert.equal(made.cuttingRequired, true); assert.equal(made.isZip, false);
+});
+
 test('create: a brand with no saved base rows gets them from its own SKUs in the master', async () => {
   const st = START(); delete (st as any)['pt_masters/skuCode/s4'];     // CPC has no saved base rows now
   const db = fakeTxDb(st);

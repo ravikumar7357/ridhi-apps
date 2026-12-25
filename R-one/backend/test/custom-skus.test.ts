@@ -14,7 +14,7 @@ const START = () => ({
   'pt_baseData/b1': { sku: 'TC-CUST-260820-09', issuePieces: 10 },
   'pt_baseData/b2': { sku: 'CC-CUST-260801-01', issuePieces: 5 },
   'pt_baseData/b3': { sku: 'B2B-CUST-261128-01', issuePieces: 7, articleType: 'Tablecloth', articleSubtype: 'Square', color: 'Green', size: '60x60' },
-  'pt_baseDone/d1': { sku: 'HDC-CUST-261209-07', issuePieces: 1 },
+  'pt_baseDone/2026-11-02/d1': { sku: 'HDC-CUST-261209-07', issuePieces: 1 },
   'pt_cuttingData/c1': { sku: 'TC-CUST-260820-09' },
   'pt_orderBook/o1': { sku: 'TC-CUST-260820-09', orderNo: 'B2B-1' },
   'pt_orderBook/o2': { sku: 'CC-CUST-260801-01', orderNo: 'B2B-2' },
@@ -82,8 +82,18 @@ test('B2B: a line with no code is given one, brand initials + India date + next 
   assert.equal(rec.cuttingRequired, false);                   // a plain tablecloth is a cut piece
   assert.equal(rec.brand, 'Home Decor Co'); assert.equal(rec.shopName, 'Tablecloth'); assert.equal(rec.b2bOrder, 'B2B-20261209-01');
   assert.equal(rec.color, 'Ivory'); assert.equal(rec.imageUrl, 'http://i/1.jpg'); assert.equal(rec.isCustom, true); assert.equal(rec.fromB2B, true); assert.equal(rec.addedBy, ME);
-  assert.equal(db.store['pt_customSkus/HDC-CUST-261209-09'].articleType, '');   // not one of the master's articles
+  assert.equal(db.store['pt_customSkus/HDC-CUST-261209-09'].articleType, 'Mystery Item');   // not one of the master's articles: the buyer's words
   assert.equal(db.store['pt_customSkus/HDC-CUST-261209-09'].cuttingRequired, true);
+});
+
+test('B2B: the buyer\'s subtype is kept, and says whether a tablecloth is cut; 1,200 lines and a long picture link are fine', async () => {
+  const db = fakeTxDb(START()), img = 'http://i/' + 'x'.repeat(1500);
+  await customSkus(ME, NEW({ lines: [{ sku: 'N-1', qty: 1, itemName: 'tablecloth', subtype: ' Ruffle Round ', img }, { sku: 'N-2', qty: 1, itemName: 'Tablecloth', subtype: 'Plain' }, { sku: 'N-3', qty: 1, itemName: 'Tote Bag', subtype: 'Canvas' }] }), deps(db));
+  const got = (k: string) => { const r = db.store['pt_customSkus/' + k]; return [r.articleType, r.subtype, r.cuttingRequired]; };
+  assert.deepEqual([got('N-1'), got('N-2'), got('N-3')], [['Tablecloth', 'Ruffle Round', true], ['Tablecloth', 'Plain', false], ['Tote Bag', 'Canvas', true]]);
+  assert.equal(db.store['pt_customSkus/N-1'].imageUrl, img);
+  assert.equal(checkCsk(NEW({ lines: Array.from({ length: 1200 }, (_, i) => ({ sku: 'K-' + i, qty: 1 })) })), '');
+  assert.match(checkCsk(NEW({ lines: Array.from({ length: 2001 }, () => ({ sku: 'K', qty: 1 })) })), /too many lines/);
 });
 
 test('B2B: a repeat of the request gives the same codes and writes nothing; a new request takes the next numbers', async () => {
@@ -181,6 +191,20 @@ test('sheet: a new real code with no master row is ADDED from the Job Work row a
   const w = db.writes();
   assert.equal((await customSkus(ME, FIX([{ from: 'B2B-CUST-261128-01', to: 'RTC-GREEN' }], { requestId: 'req-55556666' }), deps(db, { admin: true }))).repeat, true);
   assert.equal(db.writes(), w);
+});
+
+test('sheet: completed Job Work moves too, where it is kept, and its day gets a new version; the copied row is read as the page reads it', async () => {
+  const db = fakeTxDb({ ...START(), 'pt_baseDone/2026-11-03/d2': { sku: 'TC-CUST-260820-09' }, 'pt_baseDone/_ver/2026-11-02': 1, 'pt_baseDone/_ver/2026-11-03': 1,
+    // made and finished: only a completed entry says what it was, with an empty subtype beside the other name of the field
+    'pt_baseDone/2026-11-03/d3': { sku: 'B2B-CUST-261128-09', articleType: 'Embroidery Cushion', subtype: '', articleSubtype: 'Sq', color: 'Teal', size: '18x18' },
+    'pt_masterDB/mdb_9': { sku: 'EMB-18', articleType: 'Embroidery Cushion', subtype: 'Sq', color: 'Red', size: '18x18', isZip: 'yes', isRuffle: 'no' } });
+  const r = await customSkus(ME, FIX([{ from: 'TC-CUST-260820-09', to: 'RTC-6060' }, { from: 'B2B-CUST-261128-09', to: 'EMB-18-TEAL' }]), deps(db, { admin: true }));
+  assert.equal(r.merged, 1); assert.equal(r.created, 1);
+  assert.equal(db.store['pt_baseDone/2026-11-03/d2/sku'], 'RTC-6060'); assert.equal(db.store['pt_baseDone/2026-11-03/d2/skuWas'], 'TC-CUST-260820-09');
+  assert.equal(db.store['pt_baseDone/2026-11-03/d3/sku'], 'EMB-18-TEAL');
+  assert.equal(db.store['pt_baseDone/_ver/2026-11-03'], NOW); assert.equal(db.store['pt_baseDone/_ver/2026-11-02'], 1);
+  const rec: any = Object.entries(db.store).find(([k, v]: any) => k.startsWith('pt_masterDB/') && v && v.sku === 'EMB-18-TEAL')![1];
+  assert.equal(rec.subtype, 'Sq'); assert.equal(rec.isZip, true); assert.equal(rec.isRuffle, false); assert.equal(rec.cuttingRequired, false);
 });
 
 test('sheet: one bad row refuses the whole sheet, said by row; nothing is written', async () => {

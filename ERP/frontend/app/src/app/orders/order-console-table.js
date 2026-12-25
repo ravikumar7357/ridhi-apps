@@ -489,6 +489,8 @@ async function spIssueReal(orderNo, sku, type, name, pcs, date, remarks, extraRe
     addedBy: ME.email, addedAt: new Date().toISOString(),
   };
   const entry = Object.assign({ id: lineHoldDraftId(BD_DRAFTS, 'bd_', fields) }, fields);
+  /* the server check (bdTry in production/job-work-entry.js); an identical issue is not asked about here, so again: true */
+  if (typeof srvOn === 'function' && srvOn('issue-job-work')) BD_ASK.set(entry, { name: 'issue-job-work', body: { src: 'SHP', extraReason: extra, remarks: String(remarks || '').trim(), again: true } });
   try { const why = await bdWrite(entry); if (why) { waPreClose(waWin); return why; } }
   catch (e) { waPreClose(waWin); return 'Not saved: ' + (e.message || e); }
   if (!SP_QUIET) SP_WA_NOTE = await waAfterIssue(waWin, entry);

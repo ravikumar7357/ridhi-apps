@@ -95,12 +95,48 @@ function jwCorrDiff(r, change) {
   return out;
 }
 
+/* ---- THE SERVER CHECK of the saves in this file (core/erp-server.js; the Test page only) ----
+ * Just before the page writes, the server is asked what it would write. That can take 5 seconds, so meanwhile no other save of the same
+ * entry starts from here, and when the entry, its request or QC's pieces changed in that time (a receipt, a Refresh), nothing is saved. */
+const JW_ASKING = new Set();   // ids of the entries being asked about
+const JW_WAIT = 'This entry is still being saved. Try again in a few seconds.';
+const JW_MOVED = 'the entry changed, or the list was read again, in the meantime. Look at it again and save once more.';
+/** Newly rejected pieces are logged under an id made here: the server is given it, or the two could never agree. */
+const jwRejId = (r, next) => { const id = Object.keys(next.rejections || {}).find(k => !(r.rejections || {})[k]); return id ? { rejId: id } : {}; };
+/** A receiving date stamped by this very save carries the minute, which can turn between the page and the server. */
+const jwStamped = (r, next) => (!r.receivingDate && next.receivingDate ? ['receivingDate'] : []);
+/** The zipper and ruffle lines the entry posted, as deletes. Deleting one that was never posted writes nothing, so it is not listed. null = not known. */
+async function jwStock(rowId) {
+  const at = ['pt_accLedger/acc_auto_' + rowId, 'pt_fabInvLedger/fab_ruf_' + rowId];
+  try {
+    const had = await Promise.race([Promise.all(at.map(p => ptGet(p))), new Promise((res, no) => setTimeout(() => no(new Error('no answer')), 3000))]);
+    return Object.fromEntries(at.filter((p, i) => had[i] !== null && had[i] !== undefined).map(p => [p, null]));
+  } catch (e) { return null; }
+}
+/** '' = go on and save, else why not. reqId: the request being answered, '' when one is being asked, null when there is none. o.stock: the entry's stock lines go too. */
+async function jwTry(name, rowId, reqId, body, updates, o) {
+  if (JW_ASKING.has(rowId)) return JW_WAIT;   // pressed twice while a new SKU was still looked up
+  const rt = typeof baseRoutePath === 'function' ? baseRoutePath('pt_baseData/' + rowId) : null, day = rt ? rt.day : '';   // a completed entry lives under its day
+  const held = () => JSON.parse(JSON.stringify([(PT.base || []).find(x => x && x.id === rowId) || null, reqId === null ? null : (reqId ? (JWC.rows || {})[reqId] : jwCorrOfRow(rowId)) || null, qcTookOf(rowId)]));
+  const was = held();
+  JW_ASKING.add(rowId);
+  try {
+    const stock = o.stock ? await jwStock(rowId) : {};
+    /* the day's version number is a clock time, so it is not compared; that both sides move it is not checked either */
+    if (stock) await srvTry(name, () => Object.assign(body(), day ? { doneDay: day } : {}), () => { const u = Object.assign(updates(), stock); return day ? baseRouteUpdates(u).updates : u; },
+      { ids: o.ids, ignore: ['editedAt', 'answeredAt', 'closedAt', 'rk'].concat(o.ignore || [], day ? [day] : []) });
+    else srvNote(name, 'none', 'The stock lines of the entry could not be read.');
+  } finally { JW_ASKING.delete(rowId); }
+  return ptSame(was, held()) ? '' : JW_MOVED;
+}
+
 async function jwCorrAsk(rowId, change, why, kind) {
   if (!(ME.tabs || []).includes('pbase')) return 'This screen is not open to your account.';
   const r = (PT.base || []).find(x => x && x.id === rowId);
   if (!r) return 'That entry is gone — press Refresh.';
   if (!String(why || '').trim()) return 'Say what is wrong — the person approving it has to know.';
   if (jwCorrOfRow(rowId)) return 'A change to this entry is already waiting for approval.';
+  if (typeof srvOn === 'function' && JW_ASKING.has(rowId)) return JW_WAIT;
   /* DELETE AS A CORRECTION (Ravi, 19 Nov: "correction me entry delete correction bhi jodo"): the whole entry goes, approved by an admin. */
   const del = kind === 'delete';
   const clean = {};
@@ -119,6 +155,11 @@ async function jwCorrAsk(rowId, change, why, kind) {
     snapshot: Object.assign({}, r, { _key: undefined }), change: clean, why: String(why).trim(),
     by: ME.email, at: now, status: 'pending', ...(del ? { kind: 'delete' } : {}) };
   delete rec.snapshot._key;
+  if (typeof srvOn === 'function' && srvOn('job-work-correction')) {
+    const no = await jwTry('job-work-correction', rowId, '', () => ({ op: 'ask', rowId, change: del ? {} : change, why: String(why), kind: del ? 'delete' : '', lineHold: lineHoldOn() }),
+      () => ({ ['pt_jwCorrReqs/' + id]: rec }), { ids: /^pt_jwCorrReqs\/jwc_[^/]+$/, ignore: ['/id'] });
+    if (no) return 'Not saved: ' + no;
+  }
   try { await ptPut('pt_jwCorrReqs/' + id, rec); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   JWC.rows = Object.assign({}, JWC.rows || {}, { [id]: rec });
@@ -137,6 +178,7 @@ async function jwCorrApprove(id) {
     return 'It changes the SKU or a date, which only an admin may change — an admin has to approve it.';
   const r = (PT.base || []).find(x => x && x.id === q.rowId);
   if (!r) return 'The entry it is about has been deleted — reject the request.';
+  if (typeof srvOn === 'function' && JW_ASKING.has(r.id)) return JW_WAIT;
   if (q.kind === 'delete') {
     if (!ME.admin) return 'Deleting an entry is an admin\'s to approve.';
     if (qcTookOf(r.id) > 0) return `QC has already taken ${nf(qcTookOf(r.id))} piece(s) of this entry — it cannot be deleted. Use Close (debit) instead.`;
@@ -145,6 +187,11 @@ async function jwCorrApprove(id) {
      * saves all four or none. Before, four saves one after another: a failure in the middle left the entry deleted with the
      * stock not given back, or the request still "pending". ptPatch finds a completed entry where it lives and copies it to
      * the recycle bin first, as ptDelete did. A ledger line that was never posted is simply nothing to delete. */
+    if (typeof srvOn === 'function' && srvOn('job-work-correction')) {
+      const no = await jwTry('job-work-correction', r.id, id, () => ({ op: 'approve', id, lineHold: lineHoldOn() }),
+        () => ({ ['pt_baseData/' + r.id]: null, ['pt_jwCorrReqs/' + id]: Object.assign({}, q, { status: 'approved', answeredBy: ME.email, answeredAt: at }) }), { stock: true });
+      if (no) return 'Not deleted: ' + no;
+    }
     try {
       await ptPatch({
         ['pt_baseData/' + r.id]: null,
@@ -170,6 +217,11 @@ async function jwCorrApprove(id) {
   const now = new Date().toISOString();
   const next = Object.assign(plan.next, { editedBy: ME.email, editedAt: now, correctedBy: q.by, correctionId: id });
   const done = Object.assign({}, q, { status: 'approved', answeredBy: ME.email, answeredAt: now });
+  if (typeof srvOn === 'function' && srvOn('job-work-correction')) {
+    const no = await jwTry('job-work-correction', r.id, id, () => Object.assign({ op: 'approve', id, lineHold: lineHoldOn() }, jwRejId(r, next)),
+      () => ({ ['pt_baseData/' + r.id]: next, ['pt_jwCorrReqs/' + id]: done }), { ignore: jwStamped(r, next) });
+    if (no) return 'Not saved: ' + no;
+  }
   try { await ptPatch({ ['pt_baseData/' + r.id]: next, ['pt_jwCorrReqs/' + id]: done }); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   PT.base = (PT.base || []).map(x => (x && x.id === r.id ? Object.assign({ _key: r.id }, next) : x));
@@ -183,7 +235,12 @@ async function jwCorrReject(id, note) {
   const q = (JWC.rows || {})[id];
   if (!q || q.status !== 'pending') return 'That request has already been answered.';
   if (!String(note || '').trim()) return 'Say why it is refused — the person who asked will see it.';
+  if (typeof srvOn === 'function' && JW_ASKING.has(q.rowId)) return JW_WAIT;
   const done = Object.assign({}, q, { status: 'rejected', answeredBy: ME.email, answeredAt: new Date().toISOString(), answerNote: String(note).trim() });
+  if (typeof srvOn === 'function' && srvOn('job-work-correction')) {
+    const no = await jwTry('job-work-correction', q.rowId, id, () => ({ op: 'reject', id, note: String(note), lineHold: lineHoldOn() }), () => ({ ['pt_jwCorrReqs/' + id]: done }), {});
+    if (no) return 'Not saved: ' + no;
+  }
   try { await ptPut('pt_jwCorrReqs/' + id, done); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   JWC.rows = Object.assign({}, JWC.rows, { [id]: done });
@@ -222,6 +279,7 @@ async function jwCorrClose(id) {
   const q = (JWC.rows || {})[id];
   if (!q || q.status !== 'pending') return 'That request has already been answered.';
   if (q.by === ME.email && !ME.admin) return 'You asked for this change — somebody else has to close it.';
+  if (typeof srvOn === 'function' && JW_ASKING.has(q.rowId)) return JW_WAIT;
   const r = (PT.base || []).find(x => x && x.id === q.rowId);
   let L; try { L = await jwCorrRates(); } catch (e) { return 'The job work rates could not be read, so the debit cannot be worked out: ' + (e.message || e); }
   const now = new Date().toISOString();
@@ -231,6 +289,10 @@ async function jwCorrClose(id) {
     rowRecvDate: r.receivingDate || '' } : null;
   const done = Object.assign({}, q, { status: 'closed', answeredBy: ME.email, answeredAt: now, closedAt: now,
     answerNote: 'Closed — the entry had moved on (QC / later steps), so it was left as it is' + (debit ? '; the pay difference goes on the next bill' : ''), ...(debit ? { debit } : {}) });
+  if (typeof srvOn === 'function' && srvOn('job-work-correction')) {
+    const no = await jwTry('job-work-correction', q.rowId, id, () => ({ op: 'close', id, lineHold: lineHoldOn() }), () => ({ ['pt_jwCorrReqs/' + id]: done }), {});
+    if (no) return 'Not saved: ' + no;
+  }
   try { await ptPut('pt_jwCorrReqs/' + id, done); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   JWC.rows = Object.assign({}, JWC.rows, { [id]: done });
@@ -358,6 +420,7 @@ $('bdmSave').onclick = async () => {
   const r = BD_M; if (!r) return;
   /* A page left open while the right is withdrawn still has the dialog on it. The lock is here. */
   if (!ptCanEdit()) return bdModalMsg(PT_NO_EDIT, true);
+  if (typeof srvOn === 'function' && JW_ASKING.has(r.id)) return bdModalMsg(JW_WAIT, true);
   const admin = !!ME.admin;
   const name = $('bdmName').value.trim();
   const type = $('bdmType').value.trim();
@@ -440,6 +503,12 @@ $('bdmSave').onclick = async () => {
   $('bdmSave').disabled = true;
   bdModalMsg('Saving…');
   try {
+    if (typeof srvOn === 'function' && srvOn('edit-job-work')) {
+      const change = Object.assign({ empName: name, empType: type, issuePieces: issued, receivedPieces: recv, rejectionPieces: rej, remarks: next.remarks, rejWhy: reason.why, rejNote: reason.note },
+        admin ? { sku, issueDate: $('bdmIssueDate').value, receivingDate: $('bdmRecvDate').value } : {});   // read now: the window may show another entry before the server is asked
+      const no = await jwTry('edit-job-work', r.id, null, () => Object.assign({ id: String(r.id), change }, jwRejId(r, next)), () => ({ ['pt_baseData/' + next.id]: next }), { ignore: jwStamped(r, next) });
+      if (no) throw new Error(no);
+    }
     await ptPut('pt_baseData/' + next.id, next);
     PT.base = (PT.base || []).map(x => (x.id === next.id ? Object.assign({ _key: next.id }, next) : x));
     bdModalClose();
@@ -534,7 +603,13 @@ async function apvAnswer(key, approve, note) {
     const live = (PT.base || []).find(x => x && x.id === id);
     if (!live) { await apvDrop(key); return 'That entry is already gone. The request has been cleared.'; }
     if (qcTookOf(id) > 0) return `QC has already taken ${nf(qcTookOf(id))} piece(s) of this entry — it cannot be deleted. Correct its figures instead.`;
+    if (typeof srvOn === 'function' && JW_ASKING.has(id)) return JW_WAIT;
     try {
+      /* the entry and its stock lines only: the request itself (pt_approvals) is cleared by the page afterwards, a register the server's delete does not know */
+      if (typeof srvOn === 'function' && srvOn('delete-job-work')) {
+        const no = await jwTry('delete-job-work', id, null, () => ({ id: String(id) }), () => ({ ['pt_baseData/' + id]: null }), { stock: true });
+        if (no) throw new Error(no);
+      }
       await ptDelete('pt_baseData/' + id);
       // Same as the Delete button: the zippers and ruffle cloth it spent go back to stock with it.
       await ptUnconsumeZippers(id);
@@ -568,6 +643,7 @@ $('bdmAsk').onclick = async () => {
 $('bdmDelete').onclick = async () => {
   const r = BD_M; if (!r || !ME.admin) return;
   if (qcTookOf(r.id) > 0) return bdModalMsg(`QC has already taken ${nf(qcTookOf(r.id))} piece(s) of this entry — it cannot be deleted. Correct its figures instead.`, true);
+  if (typeof srvOn === 'function' && JW_ASKING.has(r.id)) return bdModalMsg(JW_WAIT, true);
   /* Deleting a production record removes pieces from every count built on it — payroll included —
    * so the confirmation says exactly what is going, not "are you sure?". */
   const what = `${nf(ptNum(r.issuePieces))} piece(s) of ${r.sku} issued to ${r.empName}`
@@ -577,6 +653,10 @@ $('bdmDelete').onclick = async () => {
   $('bdmDelete').disabled = true;
   bdModalMsg('Deleting…');
   try {
+    if (typeof srvOn === 'function' && srvOn('delete-job-work')) {
+      const no = await jwTry('delete-job-work', r.id, null, () => ({ id: String(r.id) }), () => ({ ['pt_baseData/' + r.id]: null }), { stock: true });
+      if (no) throw new Error(no);
+    }
     await ptDelete('pt_baseData/' + r.id);
     // Its zipper consumption goes with it, or the stock stays spent on an entry that no longer exists.
     await ptUnconsumeZippers(r.id);

@@ -3,14 +3,14 @@
  * Page: Replenish-App/src/app/core/look-alike-skus.js (cwSave, cutWrite, cutSaveHeld, cutGuard), core/edit-dialog.js (cutEdit, cutBelowIssued).
  * Register pt_cuttingData/<id>. Today the page checks and writes by itself (ptPut / ptDelete); here, as the signed-in person, in ONE
  * transaction, under a lock on the order line:
- *   add     the SKU is in the master (or the Custom SKUs list); whole pieces; the fabric (from the Fabric Type master, or the SKU's own cloth, or
- *           "other cloth": rejected tablecloth / wastage); cloth figures not negative and waste not more than the cloth used; a real date,
+ *   add     the SKU is in the master (or the Custom SKUs list); whole pieces; the fabric (from the Fabric Type master, or the line's own cloth:
+ *           its PPC plan's or its master row's; or "other cloth": rejected tablecloth / wastage); cloth figures not negative and waste not more than the cloth used; a real date,
  *           not ahead, at most 60 days back (an admin may go further back); an Order ID; the order's room (cutGuard — a page lookup, see deps);
  *           the month not frozen (pt_cuttingFreezes). The id comes from the request, so a repeat writes nothing twice.
  *   edit    pieces / fabric / order / remarks / cloth figures / (admin) cut date; the order's room with THIS entry left out; the cut on an order
  *           never goes below what karigars were already given (cutBelowIssued — a page lookup); frozen months; a box sent empty clears the cloth figure
  *   delete  admin only; refused while it would take the cut below what was issued, and in a frozen month
- * Rights: add = admin or the Cutting Data screen ('pcut'); edit = admin or "Can edit production" (prodEdit); delete = admin. Never a vendor.
+ * Rights: add = admin, the Cutting Data screen ('pcut'), or the Cut button of the boards (mayCutOnBoard: they save through the same form); edit = admin or "Can edit production" (prodEdit); delete = admin. Never a vendor.
  *
  * DEPS the page works out (page code, like job-work-page.ts): cutGuard, belowIssued, and optionally skuOf (look-alike fill) and qcDirect.
  * Without cutGuard / belowIssued the action refuses in words (nothing guessed); without skuOf it reads the master and Custom SKUs itself.
@@ -27,7 +27,9 @@ export const CUT_NO_EDIT = 'Changing an entry needs permission. Ask an admin to 
 export const CUT_NO_DELETE = 'Deleting an entry is an admin\'s only.';
 export const CUT_DATE_BACK_DAYS = 60;
 
-export interface CutPerms { admin?: boolean; vendor?: boolean; prodEdit?: boolean; tabs?: string[]; replTabs?: string[] }
+/** The boards' own rights, one per button (page: SHPB_BD in orders/shp-board.js). */
+const BOARD_RIGHTS = ['bdCut', 'bdIssue', 'bdRecv', 'bdQc', 'bdPress', 'bdFill'] as const;
+export interface CutPerms extends Partial<Record<typeof BOARD_RIGHTS[number], boolean>> { admin?: boolean; vendor?: boolean; prodEdit?: boolean; tabs?: string[]; replTabs?: string[] }
 export interface CutDeps {
   tx: <T>(work: (sql: Sql) => Promise<T>, asEmail: string) => Promise<T>;
   perms: (email: string) => Promise<CutPerms | null>;
@@ -46,6 +48,7 @@ export interface CutInput {
   sku?: string; orderNo?: string; pieces?: number | string; fabric?: string; clothFrom?: '' | 'rejected' | 'waste';
   fabricUsed?: number | string | null; fabricWaste?: number | string | null; fabricWasteWidth?: number | string | null;
   remarks?: string; cutDate?: string;    // YYYY-MM-DD
+  cutTime?: string;                      // add only, "HH:MM": the minute Save was pressed (the page stamps it into the date); without it, now
 }
 
 const s = (v: unknown) => String(v == null ? '' : v).trim();
@@ -57,9 +60,15 @@ const hasTab = (p: CutPerms, t: string) => ([] as string[]).concat(p.tabs || [],
 const strip = (v: any) => { if (v && typeof v === 'object' && !Array.isArray(v)) { const o = { ...v }; delete o._key; return o; } return v; };
 const p2 = (n: number) => String(n).padStart(2, '0');
 const isLegacy = (no: unknown) => /^LEG-/i.test(s(no));
+/** page: flowKey, the key of a line's PPC plan */
+const flowKey = (orderNo: string, sku: string) => (uc(orderNo) + '__' + uc(sku)).replace(/[.#$[\]/]/g, '_');
 
 /** Right to add: admin or the Cutting Data screen. */
 export const mayAdd = (p: CutPerms | null) => !!p && !p.vendor && (p.admin === true || hasTab(p, 'pcut'));
+/** Right to add from a board of the Order Console (page: shpbMay('cut')), for somebody who can open one ('ord', 'shopprod', or 'shpacc': the boards
+ *  alone). Given any board right, a person does exactly those steps; given none, the "To cut" section ('flcut') is enough. */
+export const mayCutOnBoard = (p: CutPerms | null) => !!p && !p.vendor && ['ord', 'shopprod', 'shpacc'].some(t => hasTab(p, t))
+  && (BOARD_RIGHTS.some(k => p[k] === true) ? p.bdCut === true : hasTab(p, 'flcut'));
 /** Right to edit: admin or prodEdit (the page's ptCanEdit). */
 export const mayEditCut = (p: CutPerms | null) => !!p && !p.vendor && (p.admin === true || p.prodEdit === true);
 
@@ -119,9 +128,10 @@ export function checkCutting(x: any): string {
   if (x.op !== 'add' && !ID_OK.test(s(x.id))) return 'Which cutting entry? (id)';
   if (x.op === 'delete') return '';
   for (const k of ['sku', 'orderNo', 'fabric', 'cutDate']) if (x[k] != null && typeof x[k] !== 'string') return `"${k}" must be text.`;
-  if ([x.sku, x.orderNo, x.fabric].some(f => s(f).length > 200) || s(x.remarks).length > 500) return 'A box is too long.';
+  if ([x.sku, x.orderNo, x.fabric].some(f => s(f).length > 200) || s(x.remarks).length > 5000) return 'A box is too long.';   // the page has no limit on a remark; this one only stops nonsense
   if (x.clothFrom != null && !['', 'rejected', 'waste'].includes(x.clothFrom)) return 'The other cloth must be "rejected" or "waste".';
   if (x.op === 'add' && !uc(x.sku)) return 'Enter the SKU.';
+  if (x.op === 'add' && x.cutTime != null && !(typeof x.cutTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.cutTime))) return 'The time of the entry must be like 09:05.';
   return '';
 }
 
@@ -131,7 +141,7 @@ export async function cutting(email: string, x: CutInput, d: CutDeps): Promise<a
   const p = await d.perms(email);
   if (!p || p.vendor) throw new Error(CUT_NO_SCREEN);
   const admin = p.admin === true;
-  if (x.op === 'add' && !mayAdd(p)) throw new Error(CUT_NO_SCREEN);
+  if (x.op === 'add' && !mayAdd(p) && !mayCutOnBoard(p)) throw new Error(CUT_NO_SCREEN);
   if (x.op === 'edit' && !mayEditCut(p)) throw new Error(CUT_NO_EDIT);
   if (x.op === 'delete' && !admin) throw new Error(CUT_NO_DELETE);
   if (x.op !== 'delete' && !d.cutGuard) throw new Error('The order\'s room for cutting cannot be checked on this server yet, so a cutting entry cannot be saved here — nothing was saved.');
@@ -165,7 +175,11 @@ export async function cutting(email: string, x: CutInput, d: CutDeps): Promise<a
       if (!fabric && !from) throw new Error('Pick the fabric.');
       if (!from) {
         const names = new Set(entriesOf(await t.get('pt_masters/fabricType')).filter(f => f.active !== false).map(f => s(f.desc || f.code)).filter(Boolean));
-        if (names.size && !names.has(fabric) && fabric !== s(m.fabric)) throw new Error(`"${fabric}" is not in the Fabric Type master. Add it there first.`);
+        /* the line's own cloth may be cut even where the master does not list it: the PPC plan's (the Cutting Desk fills that in), or the master row's */
+        if (names.size && !names.has(fabric) && fabric !== s(m.fabric)) {
+          const plan: any = orderNo ? await t.get('pt_ppc/' + flowKey(orderNo, sku)) : null;
+          if (fabric !== s(plan?.fabric?.name)) throw new Error(`"${fabric}" is not in the Fabric Type master. Add it there first.`);
+        }
       }
       const cloth: Record<string, number> = {};
       for (const [k, label] of [['fabricUsed', 'Fabric used'], ['fabricWaste', 'Fabric waste'], ['fabricWasteWidth', 'Waste width']] as const) {
@@ -178,8 +192,9 @@ export async function cutting(email: string, x: CutInput, d: CutDeps): Promise<a
       const gErr = await d.cutGuard!(sql, orderNo, sku, pcs, ''); if (gErr) throw new Error('Not saved — ' + gErr);
       const fz = await frozen(s(x.cutDate).slice(0, 10)); if (fz) throw new Error(fz);
       const qcDirect = d.qcDirect ? await d.qcDirect(sql, orderNo, sku) : false;
-      const rec = { id, sku, articleType: s(m.articleType), articleSubtype: s(m.subtype || m.articleSubtype), color: s(m.color), size: s(m.size), pieces: pcs,
-        cutDate: cutStamp(s(x.cutDate), nowTime), fabricWidth: from ? CLOTH_OTHER[from] : fabric, ...(from ? { clothFrom: from } : {}), ...cloth,
+      /* the item fields as the master row has them, not trimmed: that is what the page stores */
+      const rec = { id, sku, articleType: m.articleType || '', articleSubtype: m.subtype || '', color: m.color || '', size: m.size || '', pieces: pcs,
+        cutDate: cutStamp(s(x.cutDate), x.cutTime || nowTime), fabricWidth: from ? CLOTH_OTHER[from] : fabric, ...(from ? { clothFrom: from } : {}), ...cloth,
         orderNo, remarks: s(x.remarks), ...(qcDirect ? { qcDirect: true } : {}), addedBy: email, addedAt: nowIso };
       await t.save([{ k: 'put', p: 'pt_cuttingData/' + id, v: rec, t: nowIso }], 'server · cutting add');
       return { ok: true, repeat: false, id, sku, pieces: pcs, orderNo };
@@ -226,7 +241,8 @@ export async function cutting(email: string, x: CutInput, d: CutDeps): Promise<a
       const n = figure(v, label);
       if (n === undefined) delete next[k]; else next[k] = n;   // a box emptied empties the field: a blank and a nought are different
     }
-    const ww = wasteWhy(next.fabricUsed, next.fabricWaste); if (ww) throw new Error(ww);
+    // asked only of cloth figures that were changed here: an older entry with waste and no cloth used must still take a new remark, order or count
+    if (s(next.fabricUsed) !== s(r.fabricUsed) || s(next.fabricWaste) !== s(r.fabricWaste)) { const ww = wasteWhy(next.fabricUsed, next.fabricWaste); if (ww) throw new Error(ww); }
     await t.save([{ k: 'put', p: 'pt_cuttingData/' + id, v: next, t: nowIso }], 'server · cutting edit');
     return { ok: true, repeat: false, id, sku: uc(r.sku), pieces: pcs, orderNo: ord };
   }, email);

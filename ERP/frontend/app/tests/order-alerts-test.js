@@ -409,7 +409,8 @@ console.log('Nothing writes to the database except the four helpers');
 const WRITERS = {
   http: { 'core/history.js': 5 },                                 // ptAuditWrite (1) + ptPut, ptCas, ptPatch, ptDelete
   post: { 'replenishment/india-usa-express.js': 1, 'vendors/portal/phone-pin.js': 2, 'core/mirror.js': 1,        // Apps Script / sign-in PIN / the copy sent to the new database (Supabase), not Firebase
-    'core/access-shadow.js': 1, 'inventory/finished-goods.js': 1, 'orders/board-report.js': 2 },                 // the Access shadow write / a bulk read that takes a body, so POST / the board-report PDF upload + its signed link (both Supabase storage)
+    'core/erp-server.js': 1,                                      // questions to the R-one server, compare only (23 Dec): it writes nothing, and which questions is checked by itself below
+    'core/access-shadow.js': 1, 'inventory/finished-goods.js': 1, 'orders/board-report.js': 2 },               // the Access shadow write / a bulk read that takes a body, so POST / the board-report PDF upload + its signed link (both Supabase storage)
   fire: { 'core/mirror.js': 9,                                    // the shared Firestore write helper itself: other screens now call it instead of writing setDoc/addDoc/deleteDoc themselves
     'replenishment/fba-box-template.js': 1, 'replenishment/follow-ups.js': 3, 'replenishment/new-launch.js': 2, 'replenishment/packing-list-labels.js': 1,
     'replenishment/purchase-orders.js': 3 },   // Firestore documents (settings, requests), not the production database
@@ -431,6 +432,15 @@ function scanWrites(files) {
   const bad = scanWrites(files);
   ok('every database write is one of the four helpers (or a listed writer)', bad.length === 0, bad.join('; '));
   ok('the alert list has no write of its own (it goes through ptAuditWrite)', !/method:|setDoc|fetch\(/.test(ALERTS) && /ptAuditWrite\(/.test(ALERTS));
+  /* The one POST of core/erp-server.js may ask /erp/read/ (rows) and /erp/dry/ (a save worked out and thrown away on the server), and nothing else: a call
+   * to /erp/action/ or any other address would really save. Everything there goes through srvPost, and nobody else may call it. */
+  const asksOnly = fs2 => { const t = fs2['core/erp-server.js'] || '', calls = t.match(/(?<!function )\bsrvPost\([^,]*,/g) || [];
+    return (t.match(/\bfetch\(/g) || []).length === 1 && /async function srvPost\(path, body, ms\)[\s\S]*?\bfetch\(srvBase\(\) \+ path, \{ method: 'POST'/.test(t)
+      && calls.length > 0 && calls.every(c => /^srvPost\('\/erp\/(read|dry)\/' \+ name,$/.test(c))
+      && Object.keys(fs2).every(f => f === 'core/erp-server.js' || !/\bsrvPost\b/.test(fs2[f])); };
+  ok('the R-one server is only asked, never told to save (/erp/read/ and /erp/dry/)', asksOnly(files));
+  ok('teeth: a real save through the server, or a call of its POST from a screen, is caught', !asksOnly(Object.assign({}, files, { 'core/erp-server.js': files['core/erp-server.js'].replace("'/erp/dry/'", "'/erp/action/'") }))
+    && !asksOnly(Object.assign({}, files, { 'orders/sneaky.js': "await srvPost('/erp/action/x', {});" })));
   const sneak = Object.assign({}, files, { 'orders/sneaky.js': "await fetch(url, { method: 'PUT', body: x });" });
   ok('teeth: a stray PUT in another file is caught', scanWrites(sneak).length === 1);
   const sneak2 = Object.assign({}, files, { 'orders/sneaky.js': 'await setDoc(doc(db, "a", "b"), {});' });

@@ -331,6 +331,44 @@ async function flowClaim(path, value) {
   if (typeof ptCas !== 'function') return '';
   return (await ptCas(path, null, value)) ? 'taken' : '';
 }
+/* THE SERVER CHECK AND A SECOND PRESS (24 Dec, core/erp-server.js). While the check is on, a save waits up to 5 s for the server's answer
+ * before its first write; the window can be closed and opened again meanwhile. So one save of a kind at a time, and a save that never comes
+ * back stops blocking after two minutes. Called only while the check is on: the live ERP never comes here. */
+const FLOW_SRV_BUSY = {};
+async function flowSrvOnce(name, save) {
+  const had = FLOW_SRV_BUSY[name];
+  if (had && Date.now() - had.at < 120000) return 'The last one is still being saved — wait a moment, then look at the list again.';
+  const mine = FLOW_SRV_BUSY[name] = { at: Date.now() };
+  try { return await save(); } finally { if (FLOW_SRV_BUSY[name] === mine) delete FLOW_SRV_BUSY[name]; }
+}
+/** The window as it is before the wait. The answer, asked after it: '' while the same window is open, else why nothing is saved — also said
+ *  on the screen, since the window that would show it is gone. Nothing is judged where there is no window. */
+function flowSrvWindow() {
+  const now = () => (typeof PTD === 'undefined' ? null : PTD), was = now();
+  return () => { if (now() === was) return '';
+    const say = 'The window was closed while this was being saved, so nothing was saved. Open it and do it once more if it is still needed.';
+    try { $('flMsg').className = 'err'; $('flMsg').textContent = say; } catch (e) { /* no such line on this screen */ }
+    return say; };
+}
+/** The id the server makes from a request (requestKey in R-one's tx-kit.ts), so a record named after it can be laid beside the page's. */
+function flowSrvKey(action, requestId) {
+  const s = String(ME.email || '').toLowerCase() + '|' + action + '|' + requestId; let a = 0x811c9dc5, b = 0x01000193;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0; }
+  return a.toString(36) + b.toString(36);
+}
+/** THE SERVER'S ANSWER BESIDE ONE SAVE (25 Dec, core/erp-server.js), for the smaller saves on a challan. Asked right before the page's first
+ *  write, compared and logged only. The answer can take 5 s, so afterwards what the save was worked out from (held()) must be as it was, and
+ *  the window still open where the save has one (o.window). '' = go on with the page's own save, else why nothing is saved.
+ *  body() is the question; updates(key) is what the page is about to write, `key` naming what the server names after the request. */
+async function flowSrvBeside(name, held, body, updates, o) {
+  o = o || {};
+  const is = () => JSON.stringify(held()), was = is(), shut = o.window ? flowSrvWindow() : () => '';
+  try { const rq = 'try-' + auditId(), key = flowSrvKey(name, rq); await srvTry(name, () => Object.assign({ requestId: rq }, body()), () => updates(key), o); }
+  catch (e) { console.warn(`[server check] ${name} was not asked:`, e); }
+  return shut() || (is() === was ? '' : 'This changed while it was being saved, so nothing was saved. Look at it and do it once more if it is still needed.');
+}
+/** One save at a time while its server check is on (flowSrvOnce); without the check the save runs as it always did. save(asking) */
+const flowSrvSave = (name, save) => (typeof srvOn === 'function' && srvOn(name) ? flowSrvOnce(name, () => save(true)) : save(false));
 
 /* ---- THE RULE: which bucket a line is in ----
  * Read straight off the registers, in the order the work moves; the first step not finished is the bucket.

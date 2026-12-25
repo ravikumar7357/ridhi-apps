@@ -132,6 +132,18 @@ function renderMdbCons() {
   $('ptmMsg').className = 'muted';
   $('ptmMsg').textContent = rows.length > 600
     ? `Showing the first 600 of ${nf(rows.length)}. Apply works on all ${nf(rows.length)}.` : '';
+  if (typeof srvOn === 'function' && srvOn('cloth-per-piece')) consSrvCheck(f, rows, { skusShown: rows.length, workedOut: done.length, cannotBeWorkedOut: blocked.length,
+    noFigureStored: blank.length, wouldChange: changed.length, atZeroWaste: zeroWaste.length, singleRectangleNoRule: noPanels.length });
+}
+/** The server works out the same cloth for the same filters (core/erp-server.js): compared, never drawn. Every row, not only the 600 drawn. */
+const CONS_SRV_FIELDS = ['fabric', 'widthIn', 'across', 'lay', 'waste', 'panels', 'metres'].map(k => [k, x => (x.plan.why ? '' : x.plan[k]), r => r[k]])
+  .concat([['why', x => x.plan.why, r => r.why], ['sku', x => x.row.sku, r => r.sku], ['stored', x => x.stored, r => r.stored], ['turned', x => (!x.plan.why && x.plan.turned ? 1 : ''), r => (r.turned ? 1 : '')]]);
+function consSrvCheck(f, rows, tiles) {
+  try {
+    if (PTG.busy || PTG.err || !PTG.masters || !ptHas(PTG_MASTER)) return;
+    srvRead('cloth-per-piece', { body: f, key: [f, tiles /* Apply changes the stored figures in place */, srvGen('cloth-per-piece', [PT.mdb, PTG.masters, PTG.masters.fabricType, PTG.masters.printRule])],
+      rows: () => rows, keyOf: x => x.row._key, serverKeyOf: r => r.key, fields: CONS_SRV_FIELDS, extra: out => srvFigures('card', tiles, out.kpis) });
+  } catch (e) { srvNote('cloth-per-piece', 'none', 'the page could not ask: ' + (e.message || e)); }
 }
 
 /** Write the worked-out figures onto the SKUs on screen — after saying what that would do. */
@@ -157,6 +169,11 @@ async function mdbConsApply() {
       change.forEach(x => { if (x.row._key) upd['pt_masterDB/' + x.row._key + '/consumption'] = mdbM2(x.plan.metres); });
       const missing = change.filter(x => !x.row._key).length;
       if (!Object.keys(upd).length) return 'None of these rows has a key to write to.';
+      if (typeof srvOn === 'function' && srvOn('asin-consumption')) {
+        const mine = change.filter(x => x.row._key);
+        const stop = await mstAsk('asin-consumption', () => ({ op: 'consumption-apply', keys: mine.map(x => x.row._key), shown: Object.fromEntries(mine.map(x => [x.row._key, x.plan.metres])) }), () => upd);
+        if (stop) return stop;
+      }
       try { await ptPatch(upd); } catch (e) { return 'Not written: ' + (e.message || e); }
       change.forEach(x => { if (x.row._key) x.row.consumption = mdbM2(x.plan.metres); });
       MDB_IX = { src: null, n: -1, map: null };

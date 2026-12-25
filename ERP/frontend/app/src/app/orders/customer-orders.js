@@ -41,7 +41,7 @@ async function ensureCx() {
     /* Read together: the ledger and the orders need nothing from the order book. */
     await Promise.all([
       ptNeed(PTG_MASTER, { why: 'customer-orders', has: 'mdb' }),
-      FGI.rows === null && ptGet('pt_fgiLedger').then(v => { FGI.rows = ptList(v); }, () => { FGI.rows = []; }),
+      FGI.rows === null && ptGet('pt_fgiLedger').then(v => { FGI.rows = ptList(v); CX.noStock = null; }, () => { FGI.rows = []; CX.noStock = FGI.rows; }),
       ptGet('pt_cxOrders').then(v => { CX.rows = ptList(v); CX.err = ''; },
         e => { CX.err = e.message || String(e); CX.rows = CX.rows || []; }),
     ]);
@@ -134,6 +134,25 @@ function renderCx() {
     + ' · Amazon first, then India — a piece already at Amazon ships tomorrow'
     + (nowhere ? ` · ${nf(nowhere)} open line(s) have neither and have to be made` : '');
   ptImgFill(rows.slice(0, 600).map(r => r.sku), false, ptImgPatch);
+  /* The server's own list beside this one (compared and logged only, core/erp-server.js). Not when the store's ledger could not be read:
+   * the list above then shows 0 in India for every line. What Amazon holds is compared only when the server has the snapshot. */
+  if (typeof srvOn === 'function' && srvOn('customer-orders') && CX.rows && Array.isArray(FGI.rows) && FGI.rows !== CX.noStock) srvRead('customer-orders', {
+    key: [fSt, fCh, q, CX.at, srvGen('customer-orders', [CX.rows, FGI.rows])],
+    body: { status: fSt, channel: fCh, q },
+    rows: () => rows, keyOf: r => r.id || r._key, serverKeyOf: r => r.id,
+    fields: [...['orderNo', 'orderDate', 'channel', 'sku', 'articleType', 'color', 'size', 'routeRef', 'remarks'].map(f => [f, r => String(r[f] == null ? '' : r[f]), r => r[f]]),
+      ['qty', r => parseInt(r.qty, 10) || 0, r => r.qty], ['status', r => String(r.status || 'Open'), r => r.status], ['india', r => indiaOf(r.sku), r => r.india]],
+    extra: out => {
+      const tiles = { lines: all.length, open: open.length, fulfilled: c('Fulfilled-Amazon') + c('Fulfilled-India'), indiaCoversOpen: open.filter(r => indiaOf(r.sku) >= (parseInt(r.qty, 10) || 0)).length };
+      const amz = out.amazonFrom === 'snapshot';
+      const d = srvFigures('tile', amz ? Object.assign(tiles, { fromAmz, fromIndia, nowhere }) : tiles, out.kpis);
+      const ch = [...new Set(all.map(r => String(r.channel || '').trim()).filter(Boolean))].sort().join(' | ');
+      if (ch !== (out.channels || []).join(' | ')) d.push(`channels: page ${ch} / server ${(out.channels || []).join(' | ')}`);
+      if (amz) { const mine = new Map(rows.map(r => [String(r.id || r._key), amzOf(r.sku)]));   // the first 600 rows the server sent
+        out.rows.forEach(s => { const a = mine.get(String(s.id)); if (a !== undefined && a !== (s.amazon == null ? null : s.amazon)) d.push(`${s.id} · at Amazon: page ${a} / server ${s.amazon}`); }); }
+      return d;
+    },
+  });
 }
 
 /* ---- the decision ---- */

@@ -24,6 +24,7 @@ type Obj = Record<string, any>;
 export const productionAnalysisPaths: string[] = [...productionFactsPaths];
 export const DEFAULT_TARGET = 20000;
 export const TREND_WEEKS = 8;
+export const PA_MAX_ROWS = 2000;
 
 export interface PaQuery { week: string; target: number; basis: 'week' | '4w' }
 
@@ -130,10 +131,15 @@ export class ProductionAnalysisService {
     try {
       const chk = checkPaQuery(raw);
       if ('error' in chk) return { ok: false as const, error: chk.error };
+      const o = (raw ?? {}) as Obj, offset = Number(o.offset ?? 0), limit = Number(o.limit ?? PA_MAX_ROWS);
+      if (!Number.isInteger(offset) || offset < 0) return { ok: false as const, error: 'offset must be a whole number, 0 or more.' };
+      if (!Number.isInteger(limit) || limit < 1 || limit > PA_MAX_ROWS) return { ok: false as const, error: `limit must be 1 to ${PA_MAX_ROWS}.` };
       const cur = await this.feed.current('production analysis');
       const nowMs = (this.d.now || Date.now)();
       const a = buildProductionAnalysis(cur.regs, chk.q, nowMs, { budgetMs: this.d.budgetMs });
-      return { ok: true as const, at: new Date(cur.at).toISOString(), ...a };
+      // total / rows: the week's people once more, paged like every other list, so the page can compare them the same way
+      const people = a.facts.people;
+      return { ok: true as const, at: new Date(cur.at).toISOString(), ...a, total: people.length, offset, rows: people.slice(offset, offset + limit) };
     } catch (e: any) {
       return { ok: false as const, error: (e instanceof BudgetError ? 'Too slow: ' : '') + String(e?.message || e).slice(0, 300) };
     }

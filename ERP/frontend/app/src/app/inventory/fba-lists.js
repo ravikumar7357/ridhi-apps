@@ -109,6 +109,35 @@ function fblShowing(lists) {
   return out;
 }
 
+/* ---- the server check (core/erp-server.js; Test page only) ----
+ * Before each save the R-one server is asked what it would write. Every save is then worked out AGAIN from the lists as they are after the
+ * wait, so what somebody else did meanwhile is seen. FBL_ASKING holds a list's id only while its question waits (5 s at most): a second
+ * press on that list saves nothing. With the check off it is always empty. */
+const FBL_ASKING = new Set();
+const FBL_WAIT = 'Your last press on this FBA list is still being saved. Try again in a few seconds.';
+const fblStamp = () => ({ by: ME.email, at: new Date().toISOString() });
+async function fblAsk(id, body, updates, o) {
+  FBL_ASKING.add(id);
+  try { await srvTry('fba-list', body, updates, o); }
+  finally { FBL_ASKING.delete(id); }
+}
+/** The question for a new list. The page writes all the lists at once; what it adds is this one. */
+async function fblMakeAsk(id, checked) {
+  if (fgiHoldRefusal(checked.wants)) return;   // the page will refuse too
+  const { rec } = checked;
+  await fblAsk(id, () => Object.assign({ op: 'make', account: rec.account, lane: rec.lane,
+    lines: Object.values(rec.lines).map(l => ({ sku: l.sku, qty: l.qty })) }, rec.orderNo ? { orderNo: rec.orderNo } : {}),
+  () => {
+    const plan = fgiReleasePlan(fgiHoldNode(), checked.wants, fblStamp()), used = Object.keys(plan.used).length > 0;
+    return Object.assign({ [FBL_PATH + '/' + id]: used ? Object.assign({}, rec, { released: plan.used }) : rec }, used ? { [SHP_HOLD_PATH + '/releases']: plan.next } : {});
+  }, { ids: /pt_fgiSettings\/_fbaLists\/[^/]+/ });
+}
+/** The releases with pieces given back, as an update, or {} when nothing goes back. */
+function fblBackUpdate(used) {
+  const { releases } = fgiHoldNode();
+  return Object.keys(used || {}).length && releases ? { [SHP_HOLD_PATH + '/releases']: fgiReleaseReturned(releases, used, fblStamp()) } : {};
+}
+
 /* ---- making ---- */
 /** The pieces of a SKU this lane of this store may still take without a release. */
 const fblShare = (want, book) => fgaListShare(want, fgiOf(want.sku).current, fgiHoldNode(), book);
@@ -153,16 +182,17 @@ async function fblMake(v) {
   if (blocked) return blocked;
   const made = fblNewList(v);
   if (made.err) return made.err;
+  if (FBL_ASKING.has(v.id)) return FBL_WAIT;
   try {
     for (let i = 0; i < FBL_TRIES; i++) {
-      const answer = await fblMakeTry(v.id, made.rec);
+      const answer = await fblMakeTry(v.id, made.rec, i > 0);
       if (answer !== 'changed') return answer;
     }
   } catch (e) { return `The list was not saved: ${e.message || e} — check the connection and press Save again.`; }
   return 'The list was not saved — the FBA lists kept changing. Press Save again.';
 }
 /** One try, on figures read now: '' saved, 'changed' somebody saved a list meanwhile, else the sentence to show. */
-async function fblMakeTry(id, rec) {
+async function fblMakeTry(id, rec, asked) {
   const unread = await fgiStockReread();
   if (unread) return unread;
   const [seen, finished] = await Promise.all([ptGetFresh(FBL_PATH), ptGetFresh(FBL_DONE_PATH + '/' + id)]);
@@ -172,6 +202,11 @@ async function fblMakeTry(id, rec) {
     : 'This form has already saved a different list — close it and make a new one.';
   const checked = fblCheck(rec);
   if (checked.err) return checked.err;
+  if (!asked && typeof srvOn === 'function' && srvOn('fba-list')) {
+    if (FBL_ASKING.has(id)) return FBL_WAIT;   // a second press that was reading while the first one began to ask
+    await fblMakeAsk(id, checked);
+    return fblMakeTry(id, rec, true);
+  }
   return fblWriteNew(id, checked, seen);
 }
 /** The limits of a new list: { err }, or { rec (repeat approvals noted), wants for the releases }. */
@@ -238,9 +273,10 @@ function fblPackedLines(list, packed) {
   return { lines };
 }
 /** SAVE WHAT IS PACKED. packed: { SKU: pieces }. No stock moves. '' when saved, else the sentence to show. */
-async function fblPackSave(id, packId, packed) {
+async function fblPackSave(id, packId, packed, asked) {
   const blocked = fblBlocked();
   if (blocked) return blocked;
+  if (FBL_ASKING.has(id)) return FBL_WAIT;
   try {
     const { open } = await fblReadOne(id);
     if (!open || !['open', 'packed'].includes(open.status)) return 'This FBA list is no longer open for packing — press Refresh.';
@@ -248,6 +284,11 @@ async function fblPackSave(id, packId, packed) {
     if (err) return err;
     const status = Object.values(lines).some(l => l.packed > 0) ? 'packed' : 'open';
     const next = Object.assign({}, open, { lines, status, packId });
+    if (!asked && typeof srvOn === 'function' && srvOn('fba-list')) {
+      if (FBL_ASKING.has(id)) return FBL_WAIT;
+      await fblAsk(id, () => ({ op: 'pack', id, packId, packed }), () => ({ [FBL_PATH + '/' + id]: next }));
+      return fblPackSave(id, packId, packed, true);
+    }
     if (await ptCas(FBL_PATH + '/' + id, open, next)) return FBL_MOVED;
     fblKeep('_fbaLists', id, next);
   } catch (e) { return `The packing was not saved: ${e.message || e} — press Save again.`; }
@@ -407,7 +448,7 @@ async function fblShipClaim(id, shipment, shown) {
   } catch (e) { return { err: `Not shipped: ${e.message || e} — check the connection and try again.` }; }
 }
 /** Check the stock afresh and write the shipment. '' when written, else the sentence to show. */
-async function fblShipWrite(id, claim, qty, head) {
+async function fblShipWrite(id, claim, qty, head, asked) {
   try {
     const unread = await fgiStockReread();
     if (unread) return unread;
@@ -422,6 +463,13 @@ async function fblShipWrite(id, claim, qty, head) {
     const done = fblShippedRec(repeat.list, qty, head, fblReleaseSplit(claim, qty, fgiHoldNode().releases));
     const patch = { [FBL_PATH + '/' + id]: null, [FBL_DONE_PATH + '/' + id]: done };
     rows.forEach(r => { patch['pt_fgiLedger/' + r._id] = r; });
+    if (!asked && typeof srvOn === 'function' && srvOn('fba-list')) {
+      /* The claim keeps a second press out. The pieces to give back are settled after the shipment here, together with it there. */
+      await fblAsk(id, () => ({ op: 'ship', id, shipment: head.shipment, date: head.shipDate.split('/').reverse().join('-'), claimAt: claim.claimAt,
+        packed: Object.fromEntries(Object.entries(claim.lines).map(([key, l]) => [l.sku, qty[key]])) }),
+      () => Object.assign({}, patch, fblBackUpdate(done.owed.back)), { ignore: ['owed', 'shippedAt', 'fbaAcceptedAt', 'fbaShippedAt'] });
+      return fblShipWrite(id, claim, qty, head, true);
+    }
     const lost = await fblClaimLostWhy(FBL_PATH + '/' + id, claim);
     if (lost) return 'Not shipped — ' + lost;
     const unsure = await fblShipSend(id, patch, head);
@@ -505,8 +553,9 @@ async function fblUnclaim(id, claim, was) {
 
 /* ---- cancelling ---- */
 /** CANCEL A LIST not yet shipped: its pieces are free again and its releases go back. '' when done, else the sentence. */
-async function fblCancel(id) {
+async function fblCancel(id, asked) {
   if (!fblOn()) return FBL_OFF;
+  if (FBL_ASKING.has(id)) return FBL_WAIT;
   let next, used;
   try {
     const { open, done } = await fblReadOne(id);
@@ -518,6 +567,12 @@ async function fblCancel(id) {
     used = open.released || {};
     next = Object.assign({}, open, { status: 'cancelled', cancelledBy: ME.email, cancelledAt: new Date().toISOString() });
     delete next.released; delete next.claimBy; delete next.claimAt;
+    if (!asked && typeof srvOn === 'function' && srvOn('fba-list')) {
+      if (FBL_ASKING.has(id)) return FBL_WAIT;
+      await fblAsk(id, () => ({ op: 'cancel', id }), () => Object.assign({ [FBL_PATH + '/' + id]: null, [FBL_DONE_PATH + '/' + id]: next }, fblBackUpdate(used)),
+        { ignore: ['cancelledAt'] });
+      return fblCancel(id, true);
+    }
     if (await ptCas(FBL_PATH + '/' + id, open, next)) return FBL_MOVED;
   } catch (e) { return `Not cancelled: ${e.message || e} — try again.`; }
   await fblFileCancelled(id, next);
@@ -556,8 +611,9 @@ function fblShippedMovements(id) {
 }
 /** UNDO A SHIPMENT: its movements are deleted and the list is packed again, in one save. Allowed with the switch off, as it
  *  touches only what that list wrote. '' when done, else the sentence. */
-async function fblUndoShip(id) {
+async function fblUndoShip(id, asked) {
   if (!fbaCan()) return FBL_NOT_TEAM;
+  if (FBL_ASKING.has(id)) return FBL_WAIT;
   try {
     const owing = await fblSettle(id);   // the releases go back before the shipment that freed them is taken apart
     if (owing) return 'The shipment was not undone yet — ' + owing;
@@ -570,6 +626,12 @@ async function fblUndoShip(id) {
     if (unread) return unread;
     const { ids, err } = fblShippedMovements(id);
     if (err) return err;
+    if (!asked && typeof srvOn === 'function' && srvOn('fba-list')) {
+      if (FBL_ASKING.has(id)) return FBL_WAIT;
+      await fblAsk(id, () => ({ op: 'undo', id }), () => Object.assign({ [FBL_DONE_PATH + '/' + id]: null, [FBL_PATH + '/' + id]: fblUnshipped(done) },
+        Object.fromEntries(ids.map(rowId => ['pt_fgiLedger/' + rowId, null]))));
+      return fblUndoShip(id, true);
+    }
     const claim = Object.assign({}, done, { claimBy: ME.email, claimAt: new Date().toISOString() });
     if (await ptCas(FBL_DONE_PATH + '/' + id, done, claim)) return FBL_MOVED;
     const refused = await fblWriteUndo(id, claim, ids);

@@ -59,6 +59,16 @@ test('good input: CC half frozen with the page\'s exact row and meta shape; othe
   assert.deepEqual(rec.periods['2'], other.periods['2']);
 });
 
+test('a line with no name is frozen, as the page freezes it (an external line is the firm\'s); no pieces is still refused', async () => {
+  const db = fakeDb({});
+  const bare = { articleType: 'Bedsheet', subtype: 'Fitted', size: 'K', recvPcs: 4, rate: 2, amount: 8 };
+  await freezePayout('admin@x.com', { ...base, kind: 'ec', per: 1, on: true, rows: [bare, { ...bare, empName: '' }] }, deps(db));
+  const rec = db.store['pt_payoutFreezes/External Contractor|2026-11'];
+  assert.deepEqual([rec.meta['1'].lines, rec.meta['1'].pieces, rec.periods['1'][0]], [2, 8, bare]);
+  assert.equal(checkFreezeInput({ ...base, kind: 'cc', per: 1, on: true, rows: [bare] }), '');
+  assert.match(checkFreezeInput({ ...base, kind: 'ec', per: 1, on: true, rows: [{ ...bare, recvPcs: undefined }] }), /no pieces/);
+});
+
 test('vendor freeze: vendor row shape, meta without pieces', async () => {
   const db = fakeDb({});
   await freezePayout('admin@x.com', { ...base, kind: 'vpay', per: 2, on: true, rows: [vRow(4)] }, deps(db));

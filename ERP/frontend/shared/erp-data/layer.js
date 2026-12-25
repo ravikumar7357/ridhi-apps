@@ -285,11 +285,19 @@
   function doorSave(changes, screen, tok, of) {
     return of(DOOR + '/erp/save', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ idToken: tok, changes: changes, screen: screen }) })
       .then(function (r) { return r.json(); })
-      .then(function (j) { if (!j || !j.ok) throw new Error('ERP server: ' + ((j && j.error) || 'no answer')); return j.saved; });
+      .then(function (j) {
+        /* THE GO-BACK SWITCH (25 Dec): the server says everything is on the old way, before it began to save. So this save, and the ones of
+         * the next minute, go straight to ERP data as they always did. Only on that plain answer: after an error or no answer the save may
+         * have been made, and sending it again here could make it twice. */
+        if (j && j.ok === false && j.code === 'old_way') { DOOR_REST = Date.now() + 60000; return directSave(changes, screen, tok, of); }
+        if (!j || !j.ok) throw new Error('ERP server: ' + ((j && j.error) || 'no answer')); return j.saved;
+      });
   }
+  var DOOR_REST = 0;
+  function directSave(changes, screen, tok, of) { return sbRpc('rt_save', { p_changes: changes, p_screen: screen }, tok, of); }
   R1.sbSave = function (changes, screen, tok, of) {
     screen = screen || (C.app + ' ' + String(location.hash || '').slice(1, 30));
-    return (DOOR ? doorSave(changes, screen, tok, of || R1.origFetch) : sbRpc('rt_save', { p_changes: changes, p_screen: screen }, tok, of || R1.origFetch))
+    return (DOOR && Date.now() >= DOOR_REST ? doorSave : directSave)(changes, screen, tok, of || R1.origFetch)
       .then(function (n) { touched(changes.map(function (c) { return c.p; })); R1.saves += changes.length; return n; });
   };
   function sbWrite(url, method, init, of) {

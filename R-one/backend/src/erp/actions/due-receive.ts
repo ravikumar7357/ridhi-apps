@@ -32,6 +32,8 @@ export interface DueReceiveInput {
     lines: { key: string; sku?: string; orderNo?: string; pcs?: number; metres?: number; [k: string]: unknown }[];
     items: Record<string, number>;
   };
+  /** received without the printer's own entry (24 Dec, orders/board-receive-bypass.js): why. Every receipt says who did it and why. */
+  noPrinterEntry?: { why: string };
 }
 
 const NO_OK = /^T?RFD-\d{6}-\d{3,}$/;
@@ -55,6 +57,12 @@ export function checkDueInput(x: any, today: string): string {
   if (typeof x.requestId !== 'string' || x.requestId.length < 8 || x.requestId.length > 100) return 'The request has no id (requestId). Refresh the page and try again.';
   if (!DAY.test(String(x.typedDate || ''))) return 'The date must look like 2026-11-30.';
   if (x.typedDate > today) return `The goods cannot have come after today (${today}). Put the day they came.`;
+  if (String(x.note ?? '').length > 5000) return 'The note is too long.';   // refused, not cut: the page keeps all of it
+  if (x.noPrinterEntry !== undefined) {
+    const why = x.noPrinterEntry && x.noPrinterEntry.why;
+    if (typeof why !== 'string' || !why.trim()) return 'Say why it is received without the printer\'s entry.';
+    if (why.length > 5000) return 'The reason is too long.';
+  }
   if (!Array.isArray(x.receipts) || x.receipts.length > 100) return 'The receipts list is wrong.';
   const seen = new Set<string>();
   for (const r of x.receipts) {
@@ -120,7 +128,8 @@ export async function dueReceive(email: string, x: DueReceiveInput, d: DueDeps):
   const key = requestKey(email, 'due-receive', x.requestId);
   const receiptId = d.newId ? d.newId() : 'r' + key;
   const dateAsk = x.typedDate !== today ? { at: nowIso, by: email, date: x.typedDate, status: 'waiting' } : null;
-  const note = String(x.note || '').trim().slice(0, 500);
+  const note = String(x.note || '').trim();
+  const noEntry = x.noPrinterEntry ? { noPrinterEntry: { at: nowIso, by: email, why: x.noPrinterEntry.why.trim() } } : {};
 
   return d.tx(async sql => {
     const get = async (p: string) => (await sql.query('select core.rt_get($1, null, null, null) as v', [p]))[0]?.v ?? null;
@@ -137,7 +146,7 @@ export async function dueReceive(email: string, x: DueReceiveInput, d: DueDeps):
       const c = await get(path);
       if (c && typeof c === 'object' && c.no && !NO_OK.test(String(c.no))) throw new Error(`Challan ${r.no} does not look like an RFD challan.`);
       if (c && c.receipts && c.receipts[receiptId]) { received.push(r.no); if (c.closed) closed.push(r.no); continue; }   // this request's receipt is already on it
-      const rc: any = { date: today, note, at: nowIso, by: email, via: 'printed fabric in' };
+      const rc: any = { date: today, note, at: nowIso, by: email, via: 'printed fabric in', ...noEntry };
       if (dateAsk) rc.dateAsk = dateAsk;
       const out = addReceipt(c, r.no, r.items, rc, receiptId, email, nowIso);
       if ('error' in out) throw new Error(out.error);
@@ -161,7 +170,7 @@ export async function dueReceive(email: string, x: DueReceiveInput, d: DueDeps):
         at: nowIso, by: email, recordOnly: true, noChallan: true, deduct: rec.deduct !== false, requestKey: key,
         note: 'Printed goods received with no RFD challan — the cloth went without one' + (note ? ' · ' + note : ''),
         lines: rec.lines,
-        receipts: { r0: { date: today, at: nowIso, by: email, items, note, via: 'printed fabric in', ...(dateAsk ? { dateAsk } : {}) } },
+        receipts: { r0: { date: today, at: nowIso, by: email, items, note, via: 'printed fabric in', ...(dateAsk ? { dateAsk } : {}), ...noEntry } },
         closed: { at: nowIso, by: email, why: 'received with no RFD challan — record' },
       };
       if (await cas('pt_flowChallans/' + recordNo, null, ch) === 'changed') throw new Error('The new challan number was taken just now — nothing was saved. Try again.');

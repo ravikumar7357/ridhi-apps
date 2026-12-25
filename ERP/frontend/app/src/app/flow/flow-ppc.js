@@ -366,6 +366,30 @@ function flowMasterPatch(rows, plans, pick, need) {
   return { patch, said };
 }
 
+/** THE SERVER'S ANSWER BESIDE THIS PLAN (core/erp-server.js), compared and logged only, before the page's first write. The print orders and, since
+ *  25 Dec, the Vendor Orders of a real order go with it (flowPapersAsk).
+ *  The page writes in steps (print orders, plan, master data); the server does all of it at once, so all of it is laid beside. The answer can
+ *  take 5 s: what this save was worked out from must then still be so, or nothing is saved. '' = go on.
+ *  o = { locked, cover, prints(i, which), needDir(i), mneed, placed, local } from the form and the save (flowVoPrepare, flowPoSync). */
+async function flowPpcTry(rows, plans, pick, patch, o) {
+  const at = rows.map((x, i) => i).filter(i => pick(i)), nos = flowPoNosIn(patch), lines = at.map(i => rows[i].s.key);
+  const master = () => flowMasterPatch(rows, plans, pick, o.mneed), shut = flowSrvWindow();
+  const is = () => JSON.stringify([rows.map((x, i) => pick(i)), master().said.map(x => [x.sku, x.vals]), lines.map(k => [(FLOW.ppc || {})[k] || null, ((FLOW.dem || {})[k] || {}).fabricReady || null]), FLOW.res || null,
+    flowPapersHeld(patch)]), was = is();
+  try {
+    const mp = ME.admin || ME.mdbEdit ? master().patch : {}, mrow = {};   // without the right the database refuses the master data to both
+    Object.keys(mp).forEach(p => { const k = p.split('/'), f = k.pop(), r = k.join('/'); if (f !== 'updatedAt' && f !== 'updatedBy') (mrow[r] = mrow[r] || {})[f] = mp[p]; });
+    await srvTry('ppc-plan', () => Object.assign({ test: nos.length > 0 && nos.every(no => !!(o.local[no] || {}).test), voNeeded: false,
+      lines: at.map(i => { const x = rows[i], p = plans[i], printed = flowPrinted(p.route), rsv = patch['pt_accReserve/' + x.s.key], m = cutSkuOf(x.r.sku) || {}, name = String(m.fabric || '').trim();
+        return Object.assign({ key: x.s.key, orderNo: p.orderNo, sku: p.sku, qty: p.qty, plan: p, expectAt: (x.s.plan && x.s.plan.at) || null, cover: o.cover[i] || {},
+          prints: { body: printed && o.prints(i, true) === 'body', ruffle: printed && o.prints(i, true) === 'ruffle' }, needDir: printed && !!o.needDir(i), masterFabric: name ? { name, perPc: +m.consumption || 0 } : null,
+          locked: !!(o.locked && x.s.plan), ruffleLocked: !!(o.locked && flowChIndex()[x.s.key + FLOW_RUF]), bigOk: true }, rsv ? { reserve: rsv.items } : {}); }),
+      master: Object.keys(mrow).map(p => ({ path: p, fields: mrow[p] })) }, flowPapersAsk(patch, o.placed, o.local)),
+    () => Object.assign({}, patch, mp), flowPapersBeside(patch));
+  } catch (e) { console.warn('[server check] ppc-plan was not asked:', e); }
+  return shut() || is() === was ? shut() : 'Something on this order changed while the plan was being saved, so nothing was saved. Look at the lines and press the button again.';
+}
+
 /* THE WAY A LINE GOES, in the order the floor does it (Ravi, 24 Nov: "correct the flow" — the plan window said "printed by a
  * vendor, then cut & stitched here" over a tablecloth whose pieces are cut first and printed on the SKU itself). Which way
  * is still the master row's ("Cutting required"), through flowPrintWhat; this only says it. */
@@ -609,6 +633,9 @@ function flowPpcOpen(orderNo, onlySku, keys) {
       /* …and for a real order, the Vendor Order(s) the printer sees — asked first, because the printer sees it at once. */
       const vop = await flowVoPrepare(pos.local, patch, key => patch['pt_ppc/' + key]);
       if (vop.ask && !confirm(vop.ask)) { vop.undo(); return 'Not saved — no Vendor Order was placed or changed.'; }
+      if (typeof srvOn === 'function' && srvOn('ppc-plan')) {   // the server check: before the reservation mark and the first print order
+        const stop = await flowSrvOnce('ppc-plan', () => flowPpcTry(rows, plans, pick, patch, { locked, cover, mneed, placed: vop.placed, local: pos.local, prints: printsAt, needDir: i => flowPrintWhat(rows[i].r, plans[i]).needDir }));
+        if (stop) { vop.undo(); return stop; } }
       /* Reservations made here take from the shared shelf: only if nobody else reserved since this screen read it. */
       if (Object.entries(patch).some(([k, v]) => k.startsWith('pt_accReserve/') && v) && await flowGuard('acc')) {
         Object.keys(patch).filter(k => k.startsWith('pt_accReserve/') && patch[k]).forEach(k => { delete patch[k]; });

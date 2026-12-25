@@ -294,6 +294,16 @@ async function vmAddPrinter() {
   const row = { code, name, phone, email, category: cat, active: true,
     address: '', gstin: '', poc: '', state: '', stateCode: '',
     createdAt: now, createdBy: ME.email, modifiedAt: now, modifiedBy: ME.email };
+  /* What would the server write for this new vendor? Compared and logged only (core/erp-server.js); the write below is the page's own. The wait
+   * can take 5 seconds: a second press meanwhile is told so, and if the list got this code or this key by then, nothing is written over it. */
+  if (typeof srvOn === 'function' && srvOn('vendor-master')) {
+    if (VM_ASKING) return VM_WAIT;
+    VM_ASKING = true;
+    try { await srvTry('vendor-master', () => ({ op: 'add', code, name, category: cat, email, phone }), () => ({ ['pt_masters/vendor/' + key]: row }), { ids: /v_[^/]+$/, ignore: ['modifiedAt', 'modifiedBy'] }); }
+    finally { VM_ASKING = false; }
+    const all = (PTG.masters || {}).vendor || {};
+    if (all[key] || ptList(all).some(v => String(v.code || '').toUpperCase() === code)) return 'The vendor list was changed while this was being saved, so nothing was written. Press Refresh and look at it again.';
+  }
   await ptPut('pt_masters/vendor/' + key, row);
   PTG.masters.vendor = PTG.masters.vendor || {};
   PTG.masters.vendor[key] = row;

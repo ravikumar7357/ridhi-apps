@@ -228,6 +228,38 @@ const SP_NO_ASSIGN = 'Giving a line to a printer needs permission. Ask an admin 
 /* Looking at the portal "as printer" (VP.viewAs) is not being a printer (test cycle 1 Dec, F8: Send for approval then said "A vendor cannot raise an order"). */
 const spIsVendor = () => !!(!ME.admin && VP && VP.code && !VP.viewAs);
 
+/* ---- the server check of a line's saves (core/erp-server.js), on the Test page only ----
+ *
+ * The page asks the R-one server what IT would write and waits for that, up to 5 s, right before its own save. While it waits the same line
+ * is not saved by a second press, and a line that somebody else changed meanwhile is not written over. With the check off nothing here runs:
+ * SP_ASKING stays empty and every save goes out as it always did. */
+const SP_ASKING = new Set(), SP_WAIT = 'This line is still being saved. Try again in a few seconds.';
+const SP_MOVED = 'This line was changed in the meantime. Nothing was saved. Look at it again and repeat it.';
+/* A sheet of 300 lines saves them one by one: the first 30 in a minute are compared, the rest are saved without asking. */
+const SP_ASK_MAX = 30, SP_ASKED = { at: [], told: 0 };
+function spAskRoom() {
+  const now = Date.now();
+  SP_ASKED.at = SP_ASKED.at.filter(t => now - t < 60000);
+  if (SP_ASKED.at.length < SP_ASK_MAX) { SP_ASKED.at.push(now); return true; }
+  if (now - SP_ASKED.told >= 60000) { SP_ASKED.told = now; srvNote('shopify-production', 'none', `more than ${SP_ASK_MAX} saves in a minute: the rest are not compared`); }
+  return false;
+}
+/** keys: the lines about to be saved; body: the same work in the server's words; updates(): what the page is about to write ({ path: value }).
+ *  '' = go on and save, else why this press saves nothing. Never throws. A moment written by whichever side saves is not compared; the name
+ *  written beside it is, so a hand-over only one side makes is still found. rk is the server's own mark against a repeat. */
+async function spAsk(keys, body, updates) {
+  if (keys.length > 100) { srvNote('shopify-production', 'none', 'more than 100 lines at once: not compared'); return ''; }
+  if (!spAskRoom()) return '';
+  const held = () => JSON.stringify(srvPlain(keys.map(k => (PTG.shopProd || {})[k] || null))), was = held();   // read again but the same: not a change
+  keys.forEach(k => SP_ASKING.add(k));
+  try {
+    const up = await updates();
+    await srvTry('shopify-production', () => body, () => up, { ignore: ['rk', 'handedAt', 'assignedAt', 'printedAt', 'quiltAt', 'staffUpdatedAt'] });
+  } catch (e) { srvNote('shopify-production', 'none', 'the page could not ask: ' + ((e && e.message) || e)); }
+  finally { keys.forEach(k => SP_ASKING.delete(k)); }
+  return held() === was ? '' : SP_MOVED;
+}
+
 /**
  * Record what has happened to one Shopify line.
  *
@@ -241,6 +273,7 @@ async function spSave(orderNo, sku, v) {
   if (!ptCanEdit()) return PT_NO_EDIT;
   const key = spKey(orderNo, sku);
   if (!spKeySafe(key)) return 'That order and SKU cannot be made into a database key.';
+  if (typeof srvOn === 'function' && SP_ASKING.has(key)) return SP_WAIT;
   const line = (ordLines() || []).find(l => obUC(l.orderNo) === obUC(orderNo) && obUC(l.sku) === obUC(sku));
   if (!line) return 'That line is no longer in the order book.';
 
@@ -274,6 +307,10 @@ async function spSave(orderNo, sku, v) {
     cut, issued, received, pressed,
     remarks: String(v.remarks || '').trim(),
     at: new Date().toISOString(), by: ME.email });
+  if (typeof srvOn === 'function' && srvOn('shopify-production')) {
+    const no = await spAsk([key], { op: 'progress', orderNo: rec.orderNo, sku: rec.sku, cut, issued, received, pressed, remarks: rec.remarks }, () => ({ ['pt_shopProd/' + key]: rec }));
+    if (no) return no;
+  }
   try { await ptPut('pt_shopProd/' + key, rec); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   PTG.shopProd = PTG.shopProd || {};
@@ -308,21 +345,11 @@ function spShopQty(orderNo, sku) {
   return Math.max(0, obPieces(spObRow(orderNo, sku) || {}));
 }
 
-/**
- * Put the line on the printer's order, or take it off.
- *
- * READ, MERGE, WRITE — never a blind overwrite. The printer writes to this same order every time
- * they record a dispatch, and a whole-node write from here would throw that away. The read is of
- * their one order, not the whole node, so it is cheap.
- */
-async function spMirror(orderNo, sku, code, add) {
-  code = String(code || '').trim();
-  if (!code) return '';
+const spShopOrderPath = code => 'pt_vendorOrders/' + code + '/' + spShopOrderId(code);
+/** The printer's order (as just read) with the line put on it or taken off, ready to be saved; null when no line is left on it.
+ *  Apart from spMirror so the server check compares the same record that is then saved. */
+function spMirrorRec(order, orderNo, sku, code, add) {
   const key = spKey(orderNo, sku);
-  const path = 'pt_vendorOrders/' + code + '/' + spShopOrderId(code);
-  let order = null;
-  try { order = await ptGet(path); } catch (e) { return 'Could not read the printer\'s orders: ' + (e.message || e); }
-
   const lines = (order && Array.isArray(order.lines) ? order.lines : []).filter(l => l && l.shopKey !== key);
   if (add) {
     /* NOT IN THE MASTER: its look-alike's article, colour and size, so the printer sees what it is (2026-09-28). */
@@ -354,23 +381,41 @@ async function spMirror(orderNo, sku, code, add) {
     });
   }
 
+  if (!lines.length) return null;
+  const now = new Date().toISOString();
+  return Object.assign({
+    id: spShopOrderId(code),
+    orderNo: spShopOrderNo(code),
+    orderType: 'cut',
+    status: 'Placed',
+    orderDate: voTodayDMY(),
+    vendorName: voName(code),
+    demandSource: 'shopify',
+    notes: 'Orders assigned to you for printing.',
+    createdAt: now, createdBy: ME.email,
+  }, order || {}, { lines, staffUpdatedAt: now, staffUpdatedBy: ME.email });
+}
+
+/**
+ * Put the line on the printer's order, or take it off.
+ *
+ * READ, MERGE, WRITE — never a blind overwrite. The printer writes to this same order every time
+ * they record a dispatch, and a whole-node write from here would throw that away. The read is of
+ * their one order, not the whole node, so it is cheap.
+ */
+async function spMirror(orderNo, sku, code, add) {
+  code = String(code || '').trim();
+  if (!code) return '';
+  const path = spShopOrderPath(code);
+  let order = null;
+  try { order = await ptGet(path); } catch (e) { return 'Could not read the printer\'s orders: ' + (e.message || e); }
+
   /* Nothing left on it means the printer has nothing from Shopify, and an empty order on their
    * screen is a question they cannot answer. */
-  if (!lines.length) {
+  const rec = spMirrorRec(order, orderNo, sku, code, add);
+  if (!rec) {
     if (order) { try { await ptDelete(path); } catch (e) { return 'Not saved: ' + (e.message || e); } }
   } else {
-    const now = new Date().toISOString();
-    const rec = Object.assign({
-      id: spShopOrderId(code),
-      orderNo: spShopOrderNo(code),
-      orderType: 'cut',
-      status: 'Placed',
-      orderDate: voTodayDMY(),
-      vendorName: voName(code),
-      demandSource: 'shopify',
-      notes: 'Orders assigned to you for printing.',
-      createdAt: now, createdBy: ME.email,
-    }, order || {}, { lines, staffUpdatedAt: now, staffUpdatedBy: ME.email });
     try { await ptPut(path, rec); } catch (e) { return 'Not saved: ' + (e.message || e); }
     /* Keep what is on screen in step, if this screen has the vendor orders loaded at all. */
     if (Array.isArray(VO.rows)) {
@@ -385,10 +430,21 @@ async function spMirror(orderNo, sku, code, add) {
   return '';
 }
 
+/** Every record that giving this line to `want` (or taking it off) writes: the line's own, and the printers' orders as they stand now. For
+ *  the server check only; spMirror reads them again when it saves. The reads get 1 s: too slow, and this one is not compared. */
+async function spAssignWrites(orderNo, sku, wasCode, want, rec) {
+  const up = { ['pt_shopProd/' + spKey(orderNo, sku)]: rec };
+  const read = p => { let t = 0; return Promise.race([ptGet(p), new Promise((res, rej) => { t = setTimeout(() => rej(new Error('the printer\'s order could not be read in 1 s')), 1000); })]).finally(() => clearTimeout(t)); };
+  const to = [[wasCode, false], [want, true]].filter(([c, add]) => c && (add || c !== want)), orders = await Promise.all(to.map(([c]) => read(spShopOrderPath(c))));
+  to.forEach(([c, add], i) => { const next = spMirrorRec(orders[i], orderNo, sku, c, add); if (next || orders[i]) up[spShopOrderPath(c)] = next; });
+  return up;
+}
+
 async function spAssign(orderNo, sku, code, opts) {
   if (!spCanAssignOrder(orderNo)) return spNoAssignFor(orderNo);
   const key = spKey(orderNo, sku);
   if (!spKeySafe(key)) return 'That order and SKU cannot be made into a database key.';
+  if (typeof srvOn === 'function' && SP_ASKING.has(key)) return SP_WAIT;
   const want = String(code || '').trim();
   if (want && flowOwnsOrder(orderNo)) return flowOwnsMsg([obUC(orderNo)], 'its printer is planned in PPC · Production flow, not given here.');
   if (want && !voMasterRow(want)) return 'That printer is not in the vendor master.';
@@ -409,6 +465,11 @@ async function spAssign(orderNo, sku, code, opts) {
   }
   const rec = Object.assign({}, was, { orderNo: obUC(orderNo), sku: obUC(sku), printer: want,
     assignedAt: want ? new Date().toISOString() : '', assignedBy: want ? ME.email : '' });
+  if (typeof srvOn === 'function' && srvOn('shopify-production')) {
+    const no = await spAsk([key], { op: 'assign', printer: want, lines: [{ orderNo: rec.orderNo, sku: rec.sku }] },
+      () => spAssignWrites(orderNo, sku, String(was.printer || '').trim(), want, rec));
+    if (no) return no;
+  }
   try { await ptPut('pt_shopProd/' + key, rec); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   PTG.shopProd = PTG.shopProd || {};
@@ -441,6 +502,7 @@ async function spPrint(orderNo, sku, qty) {
       : 'Nobody has been given this line to print yet.';
   }
   const key = spKey(orderNo, sku);
+  if (typeof srvOn === 'function' && SP_ASKING.has(key)) return SP_WAIT;
   const line = (ordLines() || []).find(l => obUC(l.orderNo) === obUC(orderNo) && obUC(l.sku) === obUC(sku));
   if (!line) return 'That line is no longer in the order book.';
   const v = parseFloat(qty);
@@ -458,6 +520,10 @@ async function spPrint(orderNo, sku, qty) {
   }
   const rec = Object.assign({}, was, { orderNo: obUC(orderNo), sku: obUC(sku), printed,
     printedAt: new Date().toISOString(), printedBy: ME.email });
+  if (typeof srvOn === 'function' && srvOn('shopify-production')) {
+    const no = await spAsk([key], { op: 'printed', orderNo: rec.orderNo, sku: rec.sku, printed }, () => ({ ['pt_shopProd/' + key]: rec }));
+    if (no) return no;
+  }
   try { await ptPut('pt_shopProd/' + key, rec); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   PTG.shopProd = PTG.shopProd || {};

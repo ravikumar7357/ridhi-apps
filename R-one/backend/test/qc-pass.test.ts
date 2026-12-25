@@ -123,6 +123,47 @@ test('rights refused where the page refuses; a cut row straight to QC works', as
   assert.deepEqual([c.karigar, c.date, c.checked], ['Cut after embroidery', '02/12/2026, 12:00', 6]);
 });
 
+test('what the page sends: its draft id has a "_" inside, and its date box says today for everybody', async () => {
+  assert.equal(checkQcInput({ ...base, id: 'qc_1764743400000_4fzyo8' }), '');
+  assert.match(checkQcInput({ ...base, id: 'qc_A/b' }), /check id looks wrong/);
+  const db = fakeDb({ 'pt_baseData/b1': row('b1') });
+  await qcPass('qc@x.com', { ...base, id: 'qc_1764743400000_4fzyo8', passed: 1, date: '2026-12-03' }, deps(db));     // not an admin
+  assert.equal(db.store['pt_qcChecks/qc_1764743400000_4fzyo8'].date, '03/12/2026, 12:00');
+});
+
+test('a completed entry is found where it lives: by the day the page names, or without one', async () => {
+  const done = row('b1', { frozen: true, receivingDate: '01/12/2026, 10:00' });
+  const a = fakeDb({ 'pt_baseDone/2026-12-01/b1': done });
+  await qcPass('qc@x.com', { ...base, passed: 4, doneDay: '2026-12-01' }, deps(a));
+  assert.equal(a.store['pt_qcChecks/qc_abcd1234'].checked, 4);
+  const b = fakeDb({ pt_baseDone: { _ver: { '2026-12-01': 1 }, '2026-12-01': { b1: done } } });
+  await qcPass('qc@x.com', { ...base, passed: 4 }, deps(b));
+  assert.equal(b.store['pt_qcChecks/qc_abcd1234'].karigar, 'Ramesh');
+  await assert.rejects(qcPass('qc@x.com', { ...base, baseId: 'gone', passed: 1 }, deps(b)), /no longer waiting/);
+  assert.match(checkQcInput({ ...base, doneDay: '../x' }), /must look like/);
+});
+
+test('old-form checks (no entry named) come off the order line\'s completed entries too, oldest first', async () => {
+  const done = row('b0', { receipts: { a: { at: '10/11/2026, 10:00', qty: 10 } } });
+  const old = { id: 'old', sku: 'CUSH-RED-S', orderNo: 'AMZ-1', checked: 12, date: '15/11/2026, 10:00' };
+  const db = fakeDb({ 'pt_baseData/b1': row('b1'), pt_baseDone: { '2026-11-10': { b0: done } }, 'pt_qcChecks/old': old });
+  await assert.rejects(qcPass('qc@x.com', { ...base, passed: 9 }, deps(db)), /only 8 piece/);     // 10 off the completed entry, 2 off this one
+  await qcPass('qc@x.com', { ...base, passed: 8 }, deps(db));
+});
+
+test('what the SKU is: the master, else the Custom SKUs, else the entry; the page\'s own lookup when it is given', async () => {
+  const brandOf = async (more: any, extra: any = {}) => {
+    const db = fakeDb({ 'pt_baseData/b1': row('b1'), ...more });
+    await qcPass('qc@x.com', { ...base, passed: 1 }, { ...deps(db), ...extra });
+    const c = db.store['pt_qcChecks/qc_abcd1234']; return [c.brand, c.articleType, c.subtype, c.color, c.size];
+  };
+  const m = { sku: 'CUSH-RED-S', articleType: 'Cushion cover', subtype: 'Plain', color: 'Dark red', size: '16x16', brand: 'Made-up' };
+  assert.deepEqual(await brandOf({ 'pt_masterDB/m1': m }), ['Made-up', 'Cushion cover', 'Plain', 'Dark red', '16x16']);
+  assert.deepEqual(await brandOf({ 'pt_customSkus/c1': { ...m, brand: '' } }), ['', 'Cushion cover', 'Plain', 'Dark red', '16x16']);
+  assert.deepEqual(await brandOf({}), ['', 'Cushion', '', 'Red', 'S']);
+  assert.deepEqual(await brandOf({}, { skuOf: async () => m }), ['Made-up', 'Cushion cover', 'Plain', 'Dark red', '16x16']);
+});
+
 test('plan: no check record when only spotting/touching; send ids are the check id + s / t', () => {
   const recs = planQcRecords({ id: 'b1', sku: 'x' }, { requestId: 'r', baseId: 'b1', spotting: 1, touching: 2 }, 'qc_zz11', 'd', 'a@b.c', 'n', null);
   assert.deepEqual(recs.map(r => r.id), ['qc_zz11s', 'qc_zz11t']);

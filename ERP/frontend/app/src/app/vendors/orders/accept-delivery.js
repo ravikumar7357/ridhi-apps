@@ -377,6 +377,10 @@ async function vlNoWrite(r, note, undo) {
   lines[r.li] = l;
   const next = Object.assign({}, found.o, { lines, staffUpdatedAt: new Date().toISOString(), staffUpdatedBy: ME.email });
   delete next.vendorCode;
+  if (typeof voAskOn === 'function' && voAskOn(found.o)) {
+    const stop = await voAskOrder(r.vendorCode, r.id, () => ({ op: undo ? 'arrived' : 'never', li: r.li, di: r.di, id: l.lineId, note: undo ? '' : String(note || '') }), next);
+    if (stop) return stop;
+  }
   await ptPut('pt_vendorOrders/' + r.vendorCode + '/' + r.id, next);
   VO.rows = (VO.rows || []).map(x => (x.id === r.id && x.vendorCode === r.vendorCode
     ? Object.assign({ vendorCode: r.vendorCode }, next) : x));
@@ -503,6 +507,7 @@ function renderVlog() {
       : 'Nothing has been recorded as received yet. A delivery appears here the moment a printer '
         + 'records it in their portal.';
     $('vlKpis').innerHTML = ''; ptEmpty('vlTable', 'No deliveries.');
+    if (typeof srvOn === 'function' && srvOn('vendor-deliveries')) vlSrvCheck(all, rows);
     return;
   }
 
@@ -641,6 +646,38 @@ function renderVlog() {
     + (waitingAll ? ` · ${nf(waitingAll)} still waiting for somebody to confirm the goods arrived` : ' · all accepted')
     + (undated ? ` · ${nf(undated)} could not have their date read and are grouped at the bottom` : '')
     + ' · cut is counted in pieces and running in metres, never added together';
+  if (typeof srvOn === 'function' && srvOn('vendor-deliveries')) vlSrvCheck(all, rows);
+}
+
+/** The server's own history of deliveries beside the one just drawn (core/erp-server.js). The Production flow's receipts and test orders are put
+ *  in by the page alone, so the tiles are counted again without them. The square metres need the master: until it is read, nothing is asked. */
+function vlSrvCheck(all, shown) {
+  try {
+    if (!voSrvReady() || !PTG.mdb) return;
+    const f = vlogFilters(), body = { vendor: f.vendor, type: f.type, from: f.from, to: f.to, state: f.state, q: f.q };
+    let tiles = {}, count = 0;
+    srvRead('vendor-deliveries', {
+      key: [body, srvGen('vendor-deliveries', [voSrvReal(), VO.map, PTG.masters, PTG.mdb])], body,
+      rows: () => {
+        const test = new Set((VO.rows || []).filter(o => o && o.virtual).map(o => o.vendorCode + '/' + o.id)), saved = r => !r.flow && !test.has(r.vendorCode + '/' + r.id);
+        const rows = shown.filter(saved), sqm = rows.map(r => voSqm(r, vlInHand(r))), no = r => !!(r.del && r.del.no && !r.ok);
+        const add = fn => rows.reduce((n, r) => n + fn(r), 0), num = fn => rows.filter(fn).length;
+        count = all.filter(saved).length;
+        tiles = { days: new Set(rows.map(r => r.key || 'zzz')).size, deliveries: rows.length, printers: new Set(rows.map(r => r.vendorCode)).size,
+          orders: new Set(rows.map(r => r.orderNo)).size, waiting: num(r => !r.ok && !no(r)), never: num(no), pcs: add(r => (r.run ? 0 : r.qty)), m: add(r => (r.run ? r.qty : 0)),
+          returned: add(r => (r.ok ? parseFloat(r.ok.rej) || 0 : 0)), overCount: num(r => vlOver(r.del) > 0), overQty: add(r => vlOver(r.del)),
+          sqm: sqm.reduce((n, x) => n + (x == null ? 0 : x), 0), sqmUnknown: sqm.filter(x => x == null).length, undated: num(r => !r.day), waitingAll: num(r => !r.ok) };
+        return rows;
+      },
+      keyOf: r => r.key2, serverKeyOf: r => r.key,
+      fields: ['day', 'vendor', 'orderNo', 'sku', 'qty', ['state', r => (r.del && r.del.no && !r.ok ? 'never' : r.ok ? 'accepted' : 'waiting'), r => r.state],
+        ...[['kept', 'qty', 'qty'], ['returned', 'rej', 'returned'], ['beyond the order', 'beyond', 'beyond']]
+          .map(([name, mine, theirs]) => [name, r => (r.ok ? parseFloat(r.ok[mine]) || 0 : null), r => (r.accepted ? r.accepted[theirs] : null)]),
+        ['short by', r => (r.ok ? Math.max(0, r.qty - (parseFloat(r.ok.qty) || 0) - (parseFloat(r.ok.rej) || 0) - (parseFloat(r.ok.beyond) || 0)) : 0), r => r.shortBy],
+        ['over', r => vlOver(r.del), r => r.over], ['m2', r => { const v = voSqm(r, vlInHand(r)); return v == null ? null : Math.round(v * 100) / 100; }, r => r.sqm]],
+      extra: out => [...srvFigures('tile', tiles, out.tiles), ...srvFigures('deliveries', { all: count }, out)],
+    });
+  } catch (e) { srvNote('vendor-deliveries', 'none', 'the page could not ask: ' + (e.message || e)); }
 }
 
 $('vlTable').addEventListener('click', e => {
@@ -775,7 +812,7 @@ function renderVo() {
   $('voAttrRow').classList.toggle('hide', !cards);
   $('voTableWrap').classList.toggle('hide', cards);
   $('voCards').classList.toggle('hide', !cards);
-  if (cards) { renderVoCards(rows); return; }
+  if (cards) { renderVoCards(rows); if (typeof srvOn === 'function' && srvOn('vendor-orders')) voSrvCheck(rows); return; }
 
   /* The tick column exists only for somebody who can act on it. Offering it to a reader would be a
    * control that does nothing, which this app treats as a bug elsewhere and should here too. */
@@ -830,6 +867,7 @@ function renderVo() {
     + sum(pcs.o, pcs.d, 'pcs', pcs.w) + sum(mtr.o, mtr.d, 'm', mtr.w)
     + (stale ? ` · on ${nf(stale)} line(s) the stored figure disagrees with the deliveries, and the deliveries are trusted` : '')
     + (unknown.length ? ` · vendor code(s) ${unknown.join(', ')} are not in the vendor list, so only the code can be shown` : '');
+  if (typeof srvOn === 'function' && srvOn('vendor-orders')) voSrvCheck(rows);
 }
 
 function voOpen(key) {

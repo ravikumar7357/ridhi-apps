@@ -39,7 +39,7 @@ const list = o => Object.keys(o).map(p => ({ p, v: o[p] }));
   { const on = o => page(o).T.srvOn('due-receive');
     const names = Object.keys(page().T.SRV_SAVES).concat(Object.keys(page().T.SRV_READS));
     [['live ERP (it carries the test flag too, with mode live)', { live: true }], ['a page with no flag', {}]].forEach(([what, o]) => {
-      ok(what + ': every connection is off', names.length === 22 && !names.some(n => page(o).T.srvOn(n)));
+      ok(what + ': every connection is off', names.length > 60 && !names.some(n => page(o).T.srvOn(n)));
       ok(what + ': nothing kept in a browser switches one on', !names.some(n => page(Object.assign({ store: { ['srv:' + n]: 'compare', erpBackend: 'https://erp.ridhiblockprint.info' } }, o)).T.srvOn(n))); });
     ok('teeth: the bare flag would have called the live ERP a test page', !!page({ live: true }).flag && page({ test: true }).T.srvOn('due-receive'));
     ok('one connection switched off does not switch off another', page({ test: true, store: { 'srv:due-receive': 'off' } }).T.srvOn('freeze-payout'));

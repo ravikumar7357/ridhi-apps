@@ -85,3 +85,44 @@ function fgigOverTaken(rec, ledgerWithout) {
 
 /** The live copy of the ledger is read, not downloaded again: it follows the database as it changes. */
 const FGIG_LIVE = { on: () => lineHoldOn(), readLedger: async () => ptList(await ptGet('pt_fgiLedger')), overTaken: fgigOverTaken };
+
+/* ---- THE R-ONE SERVER'S CHECK (24 Dec), Test page only (core/erp-server.js) ----
+ * The server is asked what it would write; the page then saves its own save. The question can take up to 5 seconds. In that time no
+ * other change of the store is started from this page, and what the save was worked out on must still be the same afterwards.
+ * Used only behind srvOn(name): on the live ERP none of this runs. */
+let FGI_ASKING = false;
+const FGI_WAIT = 'The last change is still being saved. Try again in a few seconds.';
+const FGI_MOVED = 'Nothing was saved: the store changed while the server was asked. Press save again.';
+
+/** The records at these paths as the screen holds them: Map path → record, null = there is none, undefined = the screen does not know. */
+function fgiSrvHeld(paths) {
+  const own = r => r.id || r._key, out = new Map(), lists = { pt_fgiLedger: [FGI.rows, fgiRowId], pt_pressInventory: [PTG.press, own], pt_orderBook: [PTG.ob, own] };
+  const want = new Map([...new Set(paths)].map(p => [p, String(p).split('/')]).filter(([, parts]) => parts.length === 2));
+  want.forEach(([reg, id], p) => out.set(p, lists[reg] ? (lists[reg][0] ? null : undefined)
+    : reg === 'pt_fgiSettings' ? (FGI.set ? FGI.set[id] || null : undefined)
+      : reg === 'pt_fgiCorrReqs' && typeof FGC !== 'undefined' ? (FGC.rows ? FGC.rows[id] || null : undefined) : undefined));
+  Object.keys(lists).forEach(reg => {
+    if (![...want.values()].some(w => w[0] === reg)) return;
+    (lists[reg][0] || []).forEach(r => { const p = r && reg + '/' + lists[reg][1](r); if (p && want.has(p) && !out.get(p)) out.set(p, r); });
+  });
+  return out;
+}
+const fgiSrvBefore = path => fgiSrvHeld([path]).get(path);
+
+/** Asks the server about this save. '' = go on and save; else the sentence to show, and nothing may be saved.
+ *  o = srvTry's { ids, ignore, before }; `skus`: the SKUs whose stock the save was judged on; `cas`: the save itself is a
+ *  compare-and-set, so what it was worked out on is not looked at again here. */
+async function fgiTry(name, body, updates, o) {
+  if (FGI_ASKING) return FGI_WAIT;
+  FGI_ASKING = true;
+  try {
+    const paths = o.cas ? [] : Object.keys(updates()).map(p => p.split('/').slice(0, 2).join('/')), off = new Set(['_key']);
+    const held = () => {
+      const stock = o.skus && o.skus.length ? fgiStock() : null;
+      return JSON.stringify([[...fgiSrvHeld(paths)].map(([p, r]) => [p, srvPlain(r, off)]), (o.skus || []).map(s => (stock.get(obUC(s)) || { current: 0 }).current)]);
+    };
+    const was = held();
+    await srvTry(name, body, updates, Object.assign({ before: fgiSrvBefore }, o));
+    return held() === was ? '' : FGI_MOVED;
+  } finally { FGI_ASKING = false; }
+}

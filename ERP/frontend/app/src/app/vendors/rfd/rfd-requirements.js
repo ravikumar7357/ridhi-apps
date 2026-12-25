@@ -205,3 +205,28 @@ function rfdPieceLinesBuild(o) {
 }
 const rfdPieceOf = (o, sku) => rfdPieceLines(o).find(x => obUC(x.sku) === obUC(sku)) || null;
 
+/** The server's own RFD cover beside the page's flowRfdCover (core/erp-server.js). For the Production flow's Demand → RFD list, after it has drawn.
+ *  Asked only when the whole of it is read: the flow, the order book, the fabric ledger, the RFD office and the Greige Desk — without the desk the
+ *  page itself says the stock is not known. */
+function rfdSrvCheck() {
+  try {
+    if (FLOW.busy || FLOW.err || !FLOW.readErr || FLOW.readErr.length || PTG.busy || PTG.err || FGI.err || !FGI.rows || !QC.checks) return;
+    /* an empty ledger may be one that could not be read: flowFabLoad says nothing then */
+    if (!(FAB.rows || []).length || FAB.busy || FAB.err || FAB_AUTO.err || !RFD.decisions) return;
+    if (flowGdState() !== 'ok' || flowTestsOn()) return;    // test lines are on this browser's list only
+    let cover = null;
+    srvRead('rfd-cover', {
+      key: [dToday(), FLOW.at, srvGen('rfd-cover', [flowRows(), FLOW.ch, FLOW.dem, FAB.rows, RFD.decisions])], body: {},
+      rows: () => { cover = flowRfdCover(); return Object.entries(cover.line); },
+      keyOf: ([key]) => key, serverKeyOf: l => l.key,
+      fields: [['fabric', ([, l]) => l.name, l => l.name], ['need', ([, l]) => l.need, l => l.need], ['there', ([, l]) => l.avail, l => l.avail], ['short', ([, l]) => l.short, l => l.short]],
+      extra: out => {
+        if (!out.stockKnown) return ['the server does not know the stock' + (out.stockNote ? ': ' + out.stockNote : '')];
+        const theirs = new Map((out.fabrics || []).map(f => [fabKey(f.name), f])), mine = Object.keys(cover.fab);
+        return [...mine.flatMap(k => { const f = cover.fab[k];
+          return srvFigures(k, { stock: f.stock, held: Math.round(f.held * 100) / 100, need: f.need, lines: f.lines, free: f.free, short: f.short }, theirs.get(k)); }),
+        ...[...theirs.keys()].filter(k => !cover.fab[k]).map(k => `${k}: only on the server`)];
+      },
+    });
+  } catch (e) { srvNote('rfd-cover', 'none', 'the page could not ask: ' + (e.message || e)); }
+}

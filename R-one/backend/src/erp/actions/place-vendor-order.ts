@@ -8,7 +8,7 @@
  * Here, in ONE database transaction, as the signed-in person (their rights, their name on every save):
  *   1. the right is checked by the server (not a vendor, and admin or "Approve vendor order requests" — as vrqCanApprove)
  *   2. the vendor is read FRESH from the vendor master (any category, active !== false)
- *   3. the printer cap is checked on FRESH sales orders and vendor orders (cut + printing + not Shopify)
+ *   3. the printer cap is checked on FRESH sales orders and vendor orders (cut + printing + not for a Shopify shop)
  *   4. the same-colour check for running cloth: the page's confirm() is the flag confirmDuplicate
  *   5. the number comes from the counter (core.next_no 'VPO' — the same one approve-vendor-order uses): VPO-YYMMDD-NNN
  *   6. custom SKUs, the order and the vendor's login are written with compare-and-set: anything changed in between,
@@ -124,7 +124,8 @@ export function capProblems(lines: any[], salesOrders: any[], vendorOrders: { co
   for (const { code, name, o } of vendorOrders) {
     if (!o || o.status === 'Cancelled' || (o.demandSource || 'bulk') !== 'bulk' || !isPrinting(o.service || 'Block print')) continue;
     for (const l of linesOf(o)) {
-      if (l.cancelled || (l.kind || o.orderType) !== 'cut' || !adding.has(uc(l.sku))) continue;
+      // the line says its own kind, and a line that says nothing is cut pieces (page: voKind) — old orders carry no kind at all
+      if (l.cancelled || l.kind === 'running' || l.kind === 'custom' || !adding.has(uc(l.sku))) continue;
       const s = uc(l.sku), q = Number(l.qty) || 0;
       held.set(s, (held.get(s) || 0) + q);
       const m = who.get(s) || new Map<string, number>(); m.set(name || code, (m.get(name || code) || 0) + q); who.set(s, m);
@@ -228,7 +229,8 @@ export async function placeVendorOrder(email: string, x: PlaceVoInput, d: PlaceV
     for (const [c, orders] of Object.entries(all || {})) for (const o of listOf(orders)) vos.push({ code: c, name: String(o.vendorName || c), o });
     const service = String(x.service || 'Block print');
 
-    if (x.kind === 'cut' && isPrinting(service) && x.channel !== 'Shopify') {
+    // no cap for either shop's own orders, Shopify and CPC Shopify alike (page: voPlace, !/Shopify/.test(channel))
+    if (x.kind === 'cut' && isPrinting(service) && !/Shopify/.test(String(x.channel || ''))) {
       const probs = capProblems(x.lines, listOf(await get('pt_salesOrders')), vos);
       if (probs.length) throw new Error('Over the cap: ' + probs.slice(0, 3).join(' · ') + (probs.length > 3 ? ` and ${probs.length - 3} more` : ''));
     }

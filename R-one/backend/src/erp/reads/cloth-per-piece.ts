@@ -69,7 +69,7 @@ export function pmdbApply(rows: readonly Obj[], f: Omit<ClothQuery, 'offset' | '
     if (skip !== 'maker' && f.maker === 'ridhi' && mdbIsReady(r)) return false;
     if (skip !== 'maker' && f.maker === 'ready' && !mdbIsReady(r)) return false;
     if (skip !== 'q' && f.q) {
-      const hay = [r.sku, r.articleType, r.subtype, r.color, r.size, r.fabric, r.brand, r.asin, r.parentAsin, r.manufacturer, r.pipingFabric, r.packMaterial].join(' ').toLowerCase();
+      const hay = [r.sku, r.articleType, r.subtype, r.color, r.size, r.fabric, r.brand, r.asin, r.parentAsin, r.manufacturer, r.pipingFabric, r.packMaterial, r.embThreadNo].join(' ').toLowerCase();
       if (!hay.includes(f.q)) return false;
     }
     return true;
@@ -100,7 +100,8 @@ export function buildClothPerPiece(regs: ClothRegs, q: ClothQuery) {
 
   const shown = rows.slice(q.offset, q.offset + q.limit).map(x => {
     const r = x.row, p = x.plan;
-    const base = { sku: r.sku ?? '', articleType: r.articleType ?? '', subtype: r.subtype ?? '', size: r.size ?? '', stored: x.stored };
+    // key: the master row's own, because two rows may carry one SKU
+    const base = { key: String(r._key ?? ''), sku: r.sku ?? '', articleType: r.articleType ?? '', subtype: r.subtype ?? '', size: r.size ?? '', stored: x.stored };
     if (p.why) return { ...base, why: p.why };
     if (![p.metres, p.waste, p.across, p.widthIn, p.panels].every(finite)) throw new Error(`the cloth for ${r.sku} came out as something that is not a number, so nothing is shown`);
     const d = p.metres! - x.stored;

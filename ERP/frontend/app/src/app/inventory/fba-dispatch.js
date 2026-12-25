@@ -239,6 +239,42 @@ function renderFba() {
   if (on && typeof fbrToolbar === 'function') fbrToolbar(view);
   fbaBadge();
   ptImgFill(drawn.skus, false, ptImgPatch);
+  if (typeof srvOn === 'function' && srvOn('fba-dispatch')) fbaSrvCheck(view);
+}
+
+/** Lay the screen's dispatches, tiles and waiting lists beside the R-one server's (core/erp-server.js; Test page only). The article view shows
+ *  the same dispatches added up, so the dispatches themselves are compared in every view. Asked only once everything behind the screen is
+ *  read; the sales orders say the lanes, and are read with the store. Changes nothing here, never throws. */
+function fbaSrvCheck(view) {
+  try {
+    const on = view.on;
+    if (!FGI.rows || !FGI_LOADED_MS || FGI_P || !PTG.mdb || PTG.err || (on && FGA_SALES.err)) return;
+    const val = id => String(($(id) || {}).value || ''), all = fbaAll().map(r => fbaState(r)), rows = FBA.shown;
+    const of = st => all.filter(s => s.st === st), sum = (list, f) => list.reduce((n, s) => n + f(s), 0), tile = st => sum(of(st), s => s.open);
+    const tiles = { waiting: tile('waiting'), 'waiting count': of('waiting').length, accepted: tile('accepted'), 'accepted count': of('accepted').length,
+      stale: fbaAll().filter(r => fbaStale(r) >= FBA_STALE_DAYS).length, shipped: tile('shipped'), 'shipped count': of('shipped').length,
+      returned: sum(all.filter(s => s.st !== 'sheet'), s => s.returned), sheet: view.history, 'not returned': sum(rows, x => x.s.open) };
+    const lists = typeof fblOn === 'function' && fblOn() ? fblvWaiting().length : null;
+    const body = { view: 'dispatch', status: val('fbaStatus'), q: val('fbaQ').trim().slice(0, 200), d1: val('fbaD1'), d2: val('fbaD2'), extended: on,
+      brand: on ? val('fbvBrand') : '', account: on ? val('fbvAccount') : '', age: on ? FBV.age : '' };
+    const day = (d, ts) => d || String(ts || '').slice(0, 10);
+    srvRead('fba-dispatch', {
+      key: [body, dToday(), FGI.at, srvGen('fba-dispatch', [FGI.rows, PTG.mdb, FGA_SALES.rows]), tiles, lists], body,
+      rows: () => rows, keyOf: x => fgiRowId(x.r), serverKeyOf: r => r.id, total: rows.length,
+      fields: [['date', x => day(x.r.date, x.r.createdAt), r => r.date], ['sku', x => obUC(x.r.sku), r => r.sku], ['status', x => x.s.st, r => r.status],
+        ['qty', x => x.s.qty, r => r.qty], ['open', x => x.s.open, r => r.open], ['returned', x => x.s.returned, r => r.returned],
+        ['staleDays', x => fbaStale(x.r), r => r.staleDays], ['issuedFor', x => x.r.issuedFor, r => r.issuedFor], ['acceptedAt', x => x.r.fbaAcceptedAt, r => r.acceptedAt],
+        ['shipment', x => x.r.fbaShipment, r => r.shipment], ['shipDate', x => day(x.r.fbaShipDate, x.r.fbaShippedAt), r => r.shipDate], ['listId', x => x.r.fbaListId, r => r.listId]]
+        .concat(on ? [['account', x => fbvAccountOf(x.r), r => r.account], ['age', x => fbvAgeOf(x.r), r => r.age],
+          ['lanes', x => fbvLanesOf(x.r, view.sales), r => r.lanes], ['orders', x => fbvParts(x.r), r => r.orders]] : []),
+      extra: out => {
+        const k = out.kpis || {}, w = k.waiting || {}, a = k.accepted || {}, s = k.shipped || {};
+        return srvFigures('tile', tiles, { waiting: w.pieces, 'waiting count': w.count, accepted: a.pieces, 'accepted count': a.count, stale: k.stale,
+          shipped: s.pieces, 'shipped count': s.count, returned: k.returnedPieces, sheet: k.sheet, 'not returned': out.notReturned })
+          .concat(lists == null || lists > 200 ? [] : srvFigures('FBA lists', { waiting: lists }, { waiting: ((out.lists || {}).waiting || []).length }));
+      },
+    });
+  } catch (e) { srvNote('fba-dispatch', 'none', 'the page could not ask: ' + (e.message || e)); }
 }
 
 /** The dispatches, read again from the database — somebody on the team may have acted on them since. */
@@ -316,10 +352,67 @@ async function fbaRelease(held) {
     catch (e) { console.warn('FBA Dispatch: the hold on ' + h.id + ' was not let go; it frees itself after 2 minutes:', e.message || e); }
   }));
 }
+/* ---- the server check (core/erp-server.js; Test page only) ----
+ * Before a save, the R-one server is asked what it would write. The dispatches are read for that question alone; afterwards the save reads,
+ * holds and decides again, so nothing that happened during the wait is missed. FBA.asking is set only while a question is waiting, so with
+ * the check off none of this is ever reached. */
+const FBA_WAIT = 'Your last press is still being saved. Try again in a few seconds.';
+const FBA_ASK_MAX = 300;   // the server takes no more in one question
+const fbaWaiting = ids => ids.map(id => ({ id, why: 'not touched, as your last press is still being saved' }));
+/** The dispatches as the database holds them now, for the question only: this screen's own copy is not touched. */
+async function fbaLook(ids) {
+  const got = await Promise.all(ids.map(id => ptGetFresh(FBA_LEDGER + id)));
+  return ids.map((id, i) => {
+    const r = got[i] && got[i].txnType === 'FBA' ? Object.assign({ _id: id }, got[i]) : null;
+    return Object.assign({ id, row: r }, r && fbaHoldLive(r) ? { busy: 'held' } : {});
+  });
+}
+/** Ask. rows: { dispatch id: the record as it is now }, to judge a whole record beside single fields. */
+async function fbaAsk(body, updates, rows, o) {
+  FBA.asking = true;
+  try { await srvTry('fba-dispatch', () => body, () => updates, Object.assign({ before: p => { const r = rows[p.slice(FBA_LEDGER.length)]; return r === undefined ? undefined : r; } }, o)); }
+  finally { FBA.asking = false; }
+}
+/** The question for a save of these ids: what plan would write now, beside ask(ids). Never throws. */
+async function fbaAskFirst(ids, plan, ask) {
+  FBA.asking = true;
+  try {
+    if (ids.length > FBA_ASK_MAX) { srvNote('fba-dispatch', 'none', `more than ${FBA_ASK_MAX} dispatches in one save`); return; }
+    const seen = await fbaLook(ids), planned = await plan(seen);
+    if (planned.refuse || !planned.done.length) return;   // the page writes nothing
+    const again = new Set(planned.again || []);
+    await fbaAsk(ask(ids.filter(id => !again.has(id))), planned.updates, Object.fromEntries(seen.map(x => [x.id, x.row])), {
+      ids: /pt_fgiLedger\/FBR-[^/]+/,   // each side makes its own id for a return row
+      ignore: ['_id', 'fbaPress', 'fbaAcceptedAt', 'fbaShippedAt', 'fbaReturnedAt', 'fbaHoldAt', 'fbaHoldBy'] });
+  } catch (e) { srvNote('fba-dispatch', 'none', 'the page could not ask: ' + (e.message || e)); }
+  finally { FBA.asking = false; }
+}
+/** What accepting would write, for the question (fbaAcceptStep does the real one). */
+function fbaAcceptPlan(seen) {
+  const now = new Date().toISOString(), updates = {}, done = seen.filter(x => x.row && fbaState(x.row).st === 'waiting');
+  done.forEach(({ id }) => { updates[FBA_LEDGER + id + '/fbaAcceptedAt'] = now; updates[FBA_LEDGER + id + '/fbaAcceptedBy'] = ME.email; });
+  return { updates, done };
+}
+/** The question for one step back. updates, backs: as fbaUndo worked them out. Never throws. */
+async function fbaUndoAsk(id, row, updates, backs) {
+  try {
+    const all = Object.assign({}, updates), wants = typeof shpHoldOn === 'function' && shpHoldOn() ? fgiFbaReturnWants(backs) : [];
+    if (wants.length) {
+      if (fgiHoldRefusal(wants)) return;   // the page will refuse too
+      const plan = fgiReleasePlan(fgiHoldNode(), wants, { by: ME.email, at: new Date().toISOString() });
+      if (Object.keys(plan.used).length) all[SHP_HOLD_PATH + '/releases'] = plan.next;
+    }
+    await fbaAsk({ op: 'undo', id }, all, { [id]: JSON.parse(JSON.stringify(row)) }, { ignore: ['_id'] });
+  } catch (e) { srvNote('fba-dispatch', 'none', 'the page could not ask: ' + (e.message || e)); }
+}
+
 /** THE ONE WAY A DISPATCH IS CHANGED BY A SAVE: hold the ids, let plan(held) decide on what was held, write its `updates`
  *  with the holds let go in the same patch. plan answers { refuse } (a sentence; nothing is written) or { updates, done, skipped }.
- *  Answers that plan, plus `held`. Holds are let go when there is nothing to write or the write fails. */
-async function fbaSaveHeld(ids, plan) {
+ *  Answers that plan, plus `held`. Holds are let go when there is nothing to write or the write fails.
+ *  ask(ids): the same save as the server's question (see fbaAskFirst), asked before anything is held. */
+async function fbaSaveHeld(ids, plan, ask) {
+  if (typeof srvOn === 'function' && FBA.asking) return { refuse: FBA_WAIT, held: [], done: [], again: [], backs: [], skipped: fbaWaiting(ids) };
+  if (ask && typeof srvOn === 'function' && srvOn('fba-dispatch')) await fbaAskFirst(ids, plan, ask);
   const held = await fbaHold(ids);
   try {
     const planned = await plan(held);
@@ -334,6 +427,8 @@ async function fbaSaveHeld(ids, plan) {
 
 /** Accept these dispatches, each read again first. Answers { done: the rows accepted, skipped: [{ id, why }] }. Draws nothing. */
 async function fbaAcceptStep(ids) {
+  if (typeof srvOn === 'function' && FBA.asking) return { done: [], skipped: fbaWaiting(ids) };
+  if (typeof srvOn === 'function' && srvOn('fba-dispatch')) await fbaAskFirst(ids, fbaAcceptPlan, some => ({ op: 'accept', ids: some }));
   const fresh = await fbaFresh(ids);
   const now = new Date().toISOString(), updates = {}, done = [], skipped = [];
   fresh.forEach(({ id, row }) => {

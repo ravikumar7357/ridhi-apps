@@ -451,8 +451,9 @@ function fsManualCheck(v, taken, seen) {
 const fsBuiltSkus = () => new Set(fsRows({}).filter(r => !r.manual).map(r => r.sku.toUpperCase()));
 const fsManKey = sku => String(sku).trim().toUpperCase().replace(/[.#$\[\]\/]/g, '_');
 
-/** Write rows added or changed by hand, in one go. */
-async function fsManualSave(recs) {
+/** Write rows added or changed by hand, in one go. `ask` = () => the same act as the R-one server takes it (action fabric-master), for the
+ *  server check: compared and logged only (mstAsk, masters/masters.js). The page's own write below is the save. */
+async function fsManualSave(recs, ask) {
   if (!mdbCanEdit()) return MDB_NO_EDIT;
   if (!recs.length) return 'There is nothing to save.';
   const cur = (PTG.masters || {}).fabricSku || {};
@@ -462,6 +463,10 @@ async function fsManualSave(recs) {
     const row = Object.assign({}, was || {}, r, was ? { editedBy: ME.email, editedAt: now } : { addedBy: ME.email, addedAt: now });
     patch['pt_masters/fabricSku/' + k] = row; keep[k] = row;
   });
+  if (ask && typeof srvOn === 'function' && srvOn('fabric-master')) {
+    const stop = await mstAsk('fabric-master', ask, () => patch, { ignore: ['req', 'addedAt', 'addedBy', 'editedAt', 'editedBy'] });
+    if (stop) return stop;
+  }
   try { await ptPatch(patch); } catch (e) { return 'Not saved: ' + (e.message || e); }
   PTG.masters = Object.assign({}, PTG.masters || {}, { fabricSku: Object.assign({}, cur, keep) });
   if (typeof VOF !== 'undefined' && VOF) VOF.fs = null;          // the vendor form's list is built again
@@ -493,7 +498,7 @@ function fsManualEdit(sku) {
       const r = fsManualCheck(Object.assign({}, v, sku ? { sku } : {}), fsBuiltSkus(), null);
       if (r.err) return r.err;
       if (!sku && ((PTG.masters || {}).fabricSku || {})[fsManKey(r.rec.sku)]) return `${r.rec.sku} is already added — find it in the list and press Edit.`;
-      const err = await fsManualSave([r.rec]);
+      const err = await fsManualSave([r.rec], () => Object.assign({ op: sku ? 'skuEdit' : 'skuAdd', values: v }, sku ? { sku } : {}));
       if (err) return err;
       renderPmdb();
       $('ptmMsg').className = 'muted'; $('ptmMsg').textContent = `${r.rec.sku} ${sku ? 'saved' : 'added to the fabric catalogue'}.`;
@@ -556,7 +561,7 @@ async function fsManualFile(file) {
         + (p.bad.length > 20 ? '<br>… and ' + nf(p.bad.length - 20) + ' more' : '') + '</div>' : ''),
     onSave: async () => {
       if (p.bad.length) return nf(p.bad.length) + ' row(s) need fixing — nothing has been saved.';
-      const err = await fsManualSave(p.add.concat(p.upd));
+      const err = await fsManualSave(p.add.concat(p.upd), () => ({ op: 'skuSheet', sheet: Array.from(rows, r => r || []) }));
       if (err) return err;
       renderPmdb();
       $('ptmMsg').className = 'muted';

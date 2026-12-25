@@ -358,6 +358,7 @@ async function qcSaveReturn() {
     return qcRetMsg(`Mended + still wrong (${nf(ok + bad)}) must equal what came back (${nf(got)}).`, true);
   const reason = rejWhyTyped('qcr'), whyErr = rejWhyErr(bad, reason) || (rejWhyNeeded(bad) ? qcScrapNotReady() : '');
   if (whyErr) return qcRetMsg(whyErr, true);
+  if (typeof srvOn === 'function' && QC_ASKING.has(qcNorm(r.sku))) return qcRetMsg(QC_WAIT, true);
 
   const fields = { date: ptStampDate(), issuanceId: String(r.id), receivedBy: by,
     employee: r.employee || '', employmentType: r.employmentType || '',
@@ -370,6 +371,10 @@ async function qcSaveReturn() {
     () => 'qcr_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)) }, fields);
   const scrapped = qcAltScrapChecks(row, reason);
   $('qcrSave').disabled = true;
+  if (typeof srvOn === 'function' && srvOn('qc-alteration')) {
+    const no = await qcReturnTry(r, row, scrapped, reason);
+    if (no) { $('qcrSave').disabled = false; return qcRetMsg(no, true); }
+  }
   try { await qcWriteReturn(row, scrapped); }
   catch (e) { return qcRetMsg('Not saved: ' + (e.message || e), true); } finally { $('qcrSave').disabled = false; }
   frmRemember('qcReturn', $('qcrBox'));
@@ -690,6 +695,7 @@ $('qciSave').onclick = async () => {
   const alt = qcAltTotal(sku), iss = qcIssuedTotal(sku), avail = alt - iss;
   if (alt <= 0) return qcIssueMsg(`Nothing has been flagged for alteration on ${sku} — record a QC check first.`, true);
   if (pcs > avail) return qcIssueMsg(`Only ${nf(avail)} piece(s) available to issue for ${sku} — identified ${nf(alt)}, already issued ${nf(iss)}.`, true);
+  if (typeof srvOn === 'function' && QC_ASKING.has(qcNorm(sku))) return qcIssueMsg(QC_WAIT, true);
 
   const p = qcParts(sku);
   const fields = {
@@ -701,6 +707,12 @@ $('qciSave').onclick = async () => {
   $('qciSave').disabled = true;
   qcIssueMsg('Saving…');
   try {
+    if (typeof srvOn === 'function' && srvOn('qc-alteration')) {
+      const no = await qcTry('qc-alteration', sku, () => ({ op: 'issue', id: rec.id, sku, employmentType: type, employee: emp[1], pieces: pcs, remarks: rec.remarks }),
+        () => ({ ['pt_qcIssuance/' + rec.id]: rec }), { ignore: ['date'] },
+        () => (pcs > qcAvailToIssue(sku) ? `Not saved — only ${nf(Math.max(0, qcAvailToIssue(sku)))} piece(s) of ${sku} are left to issue for alteration — somebody else has just issued some.` : ''));
+      if (no) { qcIssueMsg(no, true); $('qciSave').disabled = false; return; }
+    }
     const why = await qcSaveHeld({ sku, draft: rec.id, ids: [rec.id], saved: () => QC.issue,
       recheck: () => (pcs > qcAvailToIssue(sku) ? `only ${nf(Math.max(0, qcAvailToIssue(sku)))} piece(s) of ${sku} are left to issue for alteration — somebody else has just issued some.` : ''),
       write: () => ptPut('pt_qcIssuance/' + rec.id, rec) });
@@ -801,6 +813,7 @@ function qcEditIssue(id) {
     ],
     deleteWhat: `${nf(ptNum(r.pieces))} piece(s) of ${r.sku} issued to ${r.employee} for alteration on ${r.date}`,
     onSave: async v => {
+      if (typeof srvOn === 'function' && QC_ASKING.has(qcNorm(r.sku))) return QC_WAIT;
       const pcs = parseInt(v.pieces, 10);
       if (!isFinite(pcs) || pcs <= 0) return 'Pieces must be at least 1.';
       if (!String(v.employee || '').trim()) return 'Enter the employee.';
@@ -813,12 +826,23 @@ function qcEditIssue(id) {
         editedBy: ME.email, editedAt: new Date().toISOString(),
       });
       delete next._key;
+      if (typeof srvOn === 'function' && srvOn('qc-alteration')) {
+        /* an entry whose date cannot be read gets the minute of saving, which can turn between the two */
+        const no = await qcIssueTry(r.id, r.sku, () => ({ op: 'edit', target: 'issue', id: String(r.id), employee: next.employee, pieces: v.pieces, remarks: next.remarks, date: v.date || '' }), next,
+          ['editedAt'].concat(ptDtMs(r.date) ? [] : ['date']), () => (pcs > qcAvailToIssue(r.sku) + ptNum(r.pieces) ? `Only ${nf(qcAvailToIssue(r.sku) + ptNum(r.pieces))} piece(s) available to issue for ${r.sku}.` : ''));
+        if (no) return no;
+      }
       await ptPut('pt_qcIssuance/' + r.id, next);
       QC.issue = (QC.issue || []).map(x => (x.id === r.id ? Object.assign({ _key: r.id }, next) : x));
       renderQc();
       return '';
     },
     onDelete: async () => {
+      if (typeof srvOn === 'function' && QC_ASKING.has(qcNorm(r.sku))) return QC_WAIT;
+      if (typeof srvOn === 'function' && srvOn('qc-alteration')) {
+        const no = await qcIssueTry(r.id, r.sku, () => ({ op: 'delete', target: 'issue', id: String(r.id) }), null, [], () => '');
+        if (no) return no;
+      }
       await ptDelete('pt_qcIssuance/' + r.id);
       QC.issue = (QC.issue || []).filter(x => x.id !== r.id);
       renderQc();
@@ -1124,6 +1148,18 @@ async function qcInboxReceive(baseId) {
   const node = x.r.fromCut ? 'pt_cuttingData' : 'pt_baseData';
   /* qcReceivedOn (world time, to the second) starts QC pass's 30-second wait; qcReceivedPcs records what was received. */
   const stamp = { qcReceivedAt: ptNow(), qcReceivedBy: qcMyName(), qcReceivedOn: new Date().toISOString(), qcReceivedPcs: x.wait };
+  if (typeof srvOn === 'function' && QC_ASKING.has(qcNorm(x.r.sku))) return QC_WAIT;
+  if (typeof srvOn === 'function' && srvOn('qc-receive')) {
+    const at = qcDoneAt(x.r), updates = Object.fromEntries(Object.entries(stamp).map(([k, v]) => [`${node}/${baseId}/${k}`, v]));
+    let done = false;
+    const no = await qcTry('qc-receive', x.r.sku, () => Object.assign({ baseId, fromCut: !!x.r.fromCut }, at ? { doneDay: at.day } : {}), () => (at ? baseRouteUpdates(updates).updates : updates),
+      { ignore: ['qcReceivedAt', 'qcReceivedOn'].concat(at ? [at.day] : []) }, () => {      // the clock's fields, and the completed day's change mark
+        const y = qcInboxStatuses().find(e => e.r.id === baseId);
+        done = !!(y && y.received);
+        return done || (y && y.wait === x.wait) ? '' : QC_MOVED;
+      });
+    if (no || done) return no;      // somebody else pressed it meanwhile: it is received, and written once
+  }
   await ptPatch(Object.fromEntries(Object.entries(stamp).map(([k, v]) => [`${node}/${baseId}/${k}`, v])));
   const withStamp = list => (list || []).map(r => (r && (r.id || r._key) === baseId ? Object.assign({}, r, stamp) : r));
   PT = Object.assign({}, PT, x.r.fromCut ? { cut: withStamp(PT.cut) } : { base: withStamp(PT.base) });
@@ -1162,6 +1198,66 @@ function qcCheckRecords(r, entry, date, id) {
   return recs;
 }
 
+/* THE SERVER CHECK OF A QC PASS (core/erp-server.js; the Test page only): the server is asked what it would write, just before the page
+ * writes. That can take 5 seconds, so another pass of the same SKU waits, and what is still waiting is looked at again afterwards. */
+const QC_ASKING = new Set();
+const QC_WAIT = 'A QC check of this SKU is still being saved. Try again in a few seconds.';
+/* A pop-up's Save or Delete waits too, and it can be closed, or another one opened, meanwhile: then nothing is written (the dialog would save
+ * what was cancelled and close the other window). `was` = the pop-up before the wait, asked about only when there was one. */
+function qcShut() {
+  const why = 'The window was closed while this was being saved, so nothing was saved. Open it and do it once more if it is still needed.';
+  $('qcMsg').className = 'err'; $('qcMsg').textContent = why; return why;
+}
+async function qcPassTry(x, entry, id, now, recs, recheck) {
+  const sku = qcNorm(x.r.sku), at = !x.r.fromCut && typeof baseRoutePath === 'function' ? baseRoutePath('pt_baseData/' + x.r.id) : null, why = rejWhyOf(entry);
+  const body = () => Object.assign({ baseId: x.r.id, fromCut: !!x.r.fromCut, checkedBy: entry.checkedBy, remarks: entry.remarks, rejWhy: why.why, rejNote: why.note, date: entry.date || '' },
+    Object.fromEntries(QC_SPLIT.map(k => [k, entry[k]])), id ? { id } : {}, at ? { doneDay: at.day } : {});   // a completed entry lives under its day
+  /* today's stamp carries the minute, and the minute can turn between the two; another day that was picked is compared */
+  const ignore = ['addedAt'].concat(!entry.date || entry.date === ptIsoDate(now) ? ['date'] : [], id ? [] : ['/id']);
+  const was = typeof PTD === 'undefined' ? null : PTD;
+  QC_ASKING.add(sku);
+  try { await srvTry('qc-pass', body, () => Object.fromEntries(recs.map(c => ['pt_qcChecks/' + c.id, c])), Object.assign({ ignore }, id ? {} : { ids: /^pt_qcChecks\/qc_[^/]+$/ })); }
+  finally { QC_ASKING.delete(sku); }
+  const left = (was && PTD !== was ? qcShut() : '') || recheck(); if (left) throw new Error(left);
+}
+/* The same for the other QC saves (25 Dec). Called only while the check is on. `still` is the page's own question, asked again after the
+ * wait: '' = go on and write, else why nothing is written. */
+const QC_MOVED = 'Nothing was saved — the QC of this SKU changed in the meantime. Look at it again and save once more.';
+/** The day a completed Job Work entry lives under ({ day }), null for an open one or a cutting entry. */
+const qcDoneAt = r => (!r.fromCut && typeof baseRoutePath === 'function' ? baseRoutePath('pt_baseData/' + r.id) : null);
+async function qcTry(name, sku, body, updates, o, still) {
+  const was = typeof PTD === 'undefined' ? null : PTD;
+  QC_ASKING.add(qcNorm(sku));
+  try { await srvTry(name, body, updates, o); } finally { QC_ASKING.delete(qcNorm(sku)); }
+  return was && PTD !== was ? qcShut() : still();
+}
+/** An alteration issue edited (`next`) or deleted (null): it must still be the entry the window was opened on. */
+async function qcIssueTry(id, sku, body, next, ignore, still) {
+  const held = () => JSON.parse(JSON.stringify((QC.issue || []).find(x => x && x.id === id) || null)), was = held();
+  return qcTry('qc-alteration', sku, body, () => ({ ['pt_qcIssuance/' + id]: next }), { ignore }, () => (ptSame(was, held()) ? still() : QC_MOVED));
+}
+/** Pieces back from alteration: the return, and the rejection of those still wrong. The date is not compared: the page's cannot be read. */
+async function qcReturnTry(r, row, scrapped, reason) {
+  return qcTry('qc-alteration', r.sku, () => ({ op: 'receive', id: row.id, issuanceId: row.issuanceId, receivedBy: row.receivedBy, received: row.received, reworkedOk: row.reworkedOk,
+    stillRejected: row.stillRejected, rejWhy: reason.why, rejNote: reason.note, remarks: row.remarks, lineHold: lineHoldOn() }),
+  () => Object.assign({ ['pt_qcReturns/' + row.id]: row }, ...scrapped.map(c => ({ ['pt_qcChecks/' + c.id]: c }))), { ignore: ['date'] }, () => {
+    const y = (QC.issue || []).find(e => String(e.id) === String(r.id));
+    if (!y) return QC_MOVED;
+    if (row.received > qcPendingOf(y)) return `Only ${nf(qcPendingOf(y))} piece(s) are still out with ${y.employee || 'them'} on this issue.`;
+    return ((scrapped[0] || {}).orderNo || '') === (rejWhyNeeded(row.stillRejected) ? qcScrapOrderOf(row.sku) : '') ? '' : QC_MOVED;
+  });
+}
+/** A corrected QC check: what is replaced and what may be set must still be what the new split was checked against. */
+async function qcCorrectTry(x, fix, split, reason, recs, issued) {
+  const at = qcDoneAt(x.r), ids = Object.fromEntries(recs.map(c => [c.dept || 'check', c.id])), was = JSON.parse(JSON.stringify(fix.replace));
+  return qcTry('qc-correct', x.r.sku, () => Object.assign({ baseId: x.r.id, fromCut: !!x.r.fromCut, checkedBy: split.checkedBy, remarks: split.remarks, rejWhy: reason.why, rejNote: reason.note,
+    date: split.date || '', lineHold: lineHoldOn(), ids, replace: fix.replace.map(c => c.id) }, Object.fromEntries(QC_SPLIT.map(k => [k, split[k]])), at ? { doneDay: at.day } : {}),
+  () => Object.assign(Object.fromEntries(fix.replace.map(c => ['pt_qcChecks/' + c.id, null])), Object.fromEntries(recs.map(c => ['pt_qcChecks/' + c.id, c]))),
+  { ignore: ['editedAt', 'addedAt'].concat(fix.replace.length && ptDtMs(fix.date) ? [] : ['date']) }, () => {
+    const y = qcInboxStatuses().find(e => e.r.id === x.r.id), now = y && qcCorrectable(y);
+    return now && now.room === fix.room && ptSame(JSON.parse(JSON.stringify(now.replace)), was) && qcIssuedTotal(x.r.sku) === issued ? '' : QC_MOVED;
+  });
+}
 /**
  * Write one QC check out of Waiting for QC. '' or why not.
  * `entry` = { passed, forAlteration, rejected, spotting, touching, checkedBy, remarks, date } — any may be left out.
@@ -1170,13 +1266,15 @@ async function qcInboxSave(baseId, entry) {
   const x = qcInboxRows().find(e => e.r.id === baseId);
   if (!x) return 'That entry is no longer waiting — press Refresh.';
   const why = qcInboxRefusal(x, entry); if (why) return why;
+  if (typeof srvOn === 'function' && QC_ASKING.has(qcNorm(x.r.sku))) return QC_WAIT;
   const now = ptNow();
   const draft = qcDraftId('qc_', { baseId, entry }, qcNewCheckId);
   const recs = qcCheckRecords(x.r, entry, entry.date ? ptStampFrom(now, entry.date) : now, lineHoldOn() ? draft : '');
   const ids = recs.map(c => c.id);
-  const held = await qcSaveHeld({ sku: qcNorm(x.r.sku), draft, ids, saved: () => QC.checks,
-    recheck: () => { const y = qcInboxRows().find(e => e.r.id === baseId); return y ? qcInboxRefusal(y, entry) : 'that entry is no longer waiting — somebody else has just checked it.'; },
-    write: () => ptPatch(Object.fromEntries(recs.map(c => ['pt_qcChecks/' + c.id, c]))) });
+  const recheck = () => { const y = qcInboxRows().find(e => e.r.id === baseId); return y ? qcInboxRefusal(y, entry) : 'that entry is no longer waiting — somebody else has just checked it.'; };
+  const save = () => ptPatch(Object.fromEntries(recs.map(c => ['pt_qcChecks/' + c.id, c])));
+  const held = await qcSaveHeld({ sku: qcNorm(x.r.sku), draft, ids, saved: () => QC.checks, recheck,
+    write: () => (typeof srvOn === 'function' && srvOn('qc-pass') ? qcPassTry(x, entry, lineHoldOn() ? draft : '', now, recs, recheck).then(save) : save()) });
   if (held) return held;
   QC.checks = (QC.checks || []).filter(c => !(c && ids.includes(c.id))).concat(recs.map(c => Object.assign({ _key: c.id }, c)));
   return '';
@@ -1289,6 +1387,14 @@ async function qcSetCheckedBy(baseId, name) {
   const mine = (QC.checks || []).filter(c => c && c.baseId === baseId && !c.refId);
   if (!mine.length) return 'This entry has no QC check of its own to change.';
   const at = new Date().toISOString();
+  if (typeof srvOn === 'function' && QC_ASKING.has(qcNorm(mine[0].sku))) return QC_WAIT;
+  if (typeof srvOn === 'function' && srvOn('qc-checked-by')) {
+    const own = () => JSON.parse(JSON.stringify((QC.checks || []).filter(c => c && c.baseId === baseId && !c.refId))), was = own();
+    const no = await qcTry('qc-checked-by', mine[0].sku, () => ({ baseId, checkedBy: who }),
+      () => Object.assign({}, ...mine.map(c => ({ [`pt_qcChecks/${c.id}/checkedBy`]: who, [`pt_qcChecks/${c.id}/editedBy`]: ME.email, [`pt_qcChecks/${c.id}/editedAt`]: at }))),
+      { ignore: ['editedAt'] }, () => (ptSame(was, own()) ? '' : QC_MOVED));
+    if (no) return no;
+  }
   await ptPatch(Object.assign({}, ...mine.map(c => ({ [`pt_qcChecks/${c.id}/checkedBy`]: who, [`pt_qcChecks/${c.id}/editedBy`]: ME.email, [`pt_qcChecks/${c.id}/editedAt`]: at }))));
   const ids = new Set(mine.map(c => c.id));
   QC.checks = (QC.checks || []).map(c => (c && ids.has(c.id) ? Object.assign({}, c, { checkedBy: who, editedBy: ME.email, editedAt: at }) : c));
@@ -1312,9 +1418,11 @@ async function qcInboxCorrect(baseId, entry) {
   const rejected = qcPcs(split.rejected);
   const whyErr = rejOldErr(fix.values, rejected, reason) || rejWhyErr(rejEditPcs(fix.values, rejected, reason), reason);
   if (whyErr) return whyErr;
+  if (typeof srvOn === 'function' && QC_ASKING.has(qcNorm(x.r.sku))) return QC_WAIT;
   /* The correction keeps the day the pieces were first checked, unless the admin picked another in the date box. */
   const recs = qcCheckRecords(x.r, split, split.date ? ptStampFrom(fix.date, split.date) : fix.date).map(c => Object.assign(c, { editedBy: ME.email, editedAt: new Date().toISOString() }));
   const gone = new Set(fix.replace.map(c => c.id));
+  if (typeof srvOn === 'function' && srvOn('qc-correct')) { const no = await qcCorrectTry(x, fix, split, reason, recs, issued); if (no) return no; }
   await ptPatch(Object.assign(Object.fromEntries(fix.replace.map(c => ['pt_qcChecks/' + c.id, null])),
     Object.fromEntries(recs.map(c => ['pt_qcChecks/' + c.id, c]))));
   QC.checks = (QC.checks || []).filter(c => !gone.has(c && c.id)).concat(recs.map(c => Object.assign({ _key: c.id }, c)));
@@ -1371,6 +1479,7 @@ async function qcDeptBack(sendId, qty, reject, reason = rejWhyOf(null)) {
   const c = x.c, rejected = reject ? q : 0;
   const whyErr = rejWhyErr(rejected, reason) || (rejWhyNeeded(rejected) && !c.orderNo ? qcScrapNotReady() : '');
   if (whyErr) return whyErr;
+  if (typeof srvOn === 'function' && QC_ASKING.has(qcNorm(c.sku))) return QC_WAIT;
   const orderNo = c.orderNo || (rejWhyNeeded(rejected) ? qcScrapOrderOf(c.sku) : '');
   const fields = {
     date: ptNow(), checkedBy: String(ME.email || '').split('@')[0], brand: c.brand || '',
@@ -1381,9 +1490,12 @@ async function qcDeptBack(sendId, qty, reject, reason = rejWhyOf(null)) {
     remarks: reject ? 'Rejected after ' + x.dept : 'Back from ' + x.dept + ' — passed by QC', addedBy: ME.email, addedAt: new Date().toISOString(),
   };
   const rec = Object.assign({ id: qcDraftId('qc_', fields, qcNewCheckId) }, fields);
-  const held = await qcSaveHeld({ sku: qcNorm(c.sku), draft: rec.id, ids: [rec.id], saved: () => QC.checks,
-    recheck: () => { const y = qcDeptRows().find(e => e.c.id === sendId); return y && q <= y.left ? '' : `only ${nf(y ? y.left : 0)} piece(s) of this are still in ${x.dept} — somebody else has just recorded some.`; },
-    write: () => ptPut('pt_qcChecks/' + rec.id, rec) });
+  const recheck = () => { const y = qcDeptRows().find(e => e.c.id === sendId); return y && q <= y.left ? '' : `only ${nf(y ? y.left : 0)} piece(s) of this are still in ${x.dept} — somebody else has just recorded some.`; };
+  const save = () => ptPut('pt_qcChecks/' + rec.id, rec);
+  const asked = () => qcTry('qc-dept-back', c.sku, () => ({ sendId, qty: q, reject: !!reject, rejWhy: reason.why, rejNote: reason.note, id: rec.id, lineHold: lineHoldOn() }),
+    () => ({ ['pt_qcChecks/' + rec.id]: rec }), { ignore: ['date'] }, recheck).then(no => { if (no) throw new Error(no); });
+  const held = await qcSaveHeld({ sku: qcNorm(c.sku), draft: rec.id, ids: [rec.id], saved: () => QC.checks, recheck,
+    write: () => (typeof srvOn === 'function' && srvOn('qc-dept-back') ? asked().then(save) : save()) });
   if (held) return held;
   QC.checks = (QC.checks || []).filter(r => !(r && r.id === rec.id)).concat(Object.assign({ _key: rec.id }, rec));
   return '';

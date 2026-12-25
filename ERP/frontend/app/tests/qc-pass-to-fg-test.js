@@ -28,7 +28,7 @@ function pick(file, name) {
 const CODE = [
   ...['qcNorm', 'qcPcs', 'QC_DEPTS', 'qcSendRemark', 'qcNewCheckId', 'qcMyName', 'qcCheckRecords'].map(n => pick(QC_SRC, n)),
   ...['ordShareBySku', 'ordQcIndex', 'ordQcOf'].map(n => pick(VH_SRC, n)),
-  ...['flowFgToAccept', 'flowFgWaiting', 'flowFgLines'].map(n => pick(QCFG_SRC, n)),
+  ...['flowFgOf', 'flowFgClearedOf', 'flowFgToAccept', 'flowFgWaiting', 'flowFgLines'].map(n => pick(QCFG_SRC, n)),
 ].join('\n');
 
 /* The line in flow-core.js that turns the QC passed figure into the line's "made". */
@@ -38,7 +38,7 @@ function load(lines, plans) {
   const obUC = s => String(s == null ? '' : s).trim().toUpperCase();
   const ctx = {
     obUC, obKeyOf: (o, s) => obUC(o) + '|' + obUC(s), ptNum: v => +v || 0, ptDtMs: v => Date.parse(v) || 0, PT_NONE: Object.freeze([]),
-    ME: { email: 'qc.tester@example.com' }, QC: { checks: [] }, ORD_QC_IX: { src: null, n: -1, map: null },
+    ME: { email: 'qc.tester@example.com' }, FLOW: { fg: {} }, QC: { checks: [] }, ORD_QC_IX: { src: null, n: -1, map: null },
     qcParts: () => ({ at: 'Bedsheet', sub: '', col: 'Blue', size: 'King', brand: 'Test' }), rejWhySaved: () => ({}), rejWhyOf: () => ({ why: '', note: '' }),
     ordLines: () => lines, flowIsMto: r => /^(SHP|ONL)-/.test(obUC(r.orderNo)), console, Date, Math, Map, Set, Object, String, parseInt,
   };

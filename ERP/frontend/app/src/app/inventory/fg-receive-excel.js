@@ -289,6 +289,16 @@ async function fgiRecvXlSave() {
     if (kept) return kept + ' Nothing has been saved — choose the sheet again.';
   }
   const recs = p.good.map(x => x.rec);
+  /* The R-one server's own version of this sheet, for comparing only (Test page). Not asked: a sheet partly saved by an earlier press
+   * (the page writes those rows over themselves), or one larger than the server takes. */
+  const file = String(recs[0].source || '').replace(/^excel: /, '');
+  if (typeof srvOn === 'function' && recs.length <= 2000 && file.length <= 120 && srvOn('fg-excel') && fgiXlUnsaved(recs).length === recs.length) {
+    const wait = await fgiTry('fg-excel', () => ({ type: p.kind === 'ISSUE' ? 'ISSUE' : 'RECEIVE', fileName: file, rows: p.good.map(x => x.v) }),
+      () => Object.fromEntries(recs.map(r => ['pt_fgiLedger/' + r._id, r])),
+      { ids: /^pt_fgiLedger\/(RCP|ISS)-[^/]+/, ignore: ['_id'], skus: p.kind === 'ISSUE' ? [...new Set(recs.map(r => r.sku))] : [] });
+    if (wait) return wait;
+    if (FGI_XL !== p) return 'Nothing was saved: another sheet was chosen meanwhile. Check it and press save again.';
+  }
   const wrote = await fgiXlWrite(recs);
   FGI.rows = fgiXlMerge(recs.slice(0, wrote.saved));
   if (wrote.err) { renderFgi(); return fgiXlPartWhy(p, wrote); }

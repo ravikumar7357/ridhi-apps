@@ -125,6 +125,12 @@ async function vrqSubmit(d) {
     requestedBy: ME.email, requestedAt: now,
     log: [{ at: now, by: ME.email, what: 'Raised for ' + (d.vend.desc || d.vend.name || d.code) }],
   };
+  /* What would the server write for this request? Compared and logged only (voAsk, change-remove.js). The id and the number are each side's own. */
+  if (typeof srvOn === 'function' && srvOn('vendor-order-request')) {
+    const stop = await voAsk('vendor-order-request', () => ({ op: 'submit', vendorCode: d.code, service: d.service, kind: d.kind, channel: String(d.channel || ''), filler: String(d.filler || ''),
+      notes: d.notes, why: d.why, lines: rec.lines }), () => ({ ['pt_vendorOrderReqs/' + id]: rec }), { ids: /vrq_[^/]+$/, ignore: ['/id', '/reqNo', 'requestedAt'] });
+    if (stop) return stop;
+  }
   await ptPut('pt_vendorOrderReqs/' + id, rec);
   VRQ.rows = (VRQ.rows || []).filter(r => r.id !== id).concat([rec]);
   renderVrq();
@@ -269,6 +275,11 @@ async function vrqWrite(id, next) {
   return '';
 }
 
+/** The server's try of a rejection or a withdrawal, compared and logged only: '' = write as always, else the words to show (voAsk, change-remove.js).
+ *  Called only while the check is on. */
+const vrqAsk = (id, act, next) => voAsk('vendor-order-request', () => Object.assign({ id }, act), () => ({ ['pt_vendorOrderReqs/' + id]: next }),
+  { ignore: ['rejectedAt', 'withdrawnAt', 'answerKey'] }, () => vrqOf(id));
+
 /** Refuse it. The reason is required: the person who asked has to know what to change. */
 async function vrqReject(id, reason) {
   if (!vrqCanApprove()) return VRQ_NO_APPROVE;
@@ -281,6 +292,7 @@ async function vrqReject(id, reason) {
   const next = Object.assign({}, r, { status: 'rejected', rejectedBy: ME.email, rejectedAt: now, rejectReason: why,
     log: (Array.isArray(r.log) ? r.log : []).concat([{ at: now, by: ME.email, what: 'Rejected — ' + why }]) });
   delete next._key;
+  if (typeof srvOn === 'function' && srvOn('vendor-order-request')) { const stop = await vrqAsk(id, { op: 'reject', reason: why }, next); if (stop) return stop; }
   try { const clash = await vrqWrite(id, next); if (clash) return clash; } catch (e) { return 'Not saved: ' + (e.message || e); }
   VRQ.rows = (VRQ.rows || []).map(x => (x.id === id ? next : x));
   renderVrq();
@@ -299,6 +311,7 @@ async function vrqWithdraw(id) {
   const next = Object.assign({}, r, { status: 'withdrawn', withdrawnBy: ME.email, withdrawnAt: now,
     log: (Array.isArray(r.log) ? r.log : []).concat([{ at: now, by: ME.email, what: 'Withdrawn' }]) });
   delete next._key;
+  if (typeof srvOn === 'function' && srvOn('vendor-order-request')) { const stop = await vrqAsk(id, { op: 'withdraw' }, next); if (stop) return stop; }
   try { const clash = await vrqWrite(id, next); if (clash) return clash; } catch (e) { return 'Not saved: ' + (e.message || e); }
   VRQ.rows = (VRQ.rows || []).map(x => (x.id === id ? next : x));
   renderVrq();
@@ -547,6 +560,36 @@ function renderVrq() {
     + (VRQ_KPI ? ` · only "${VRQ_STAGE[VRQ_KPI].label}" — click the tile again to show all` : '')
     + (pend ? ` · ${nf(pend)} waiting for ${canOk ? 'you' : 'approval'}` : '')
     + (rows.length > 500 ? ' · showing the first 500' : '');
+  if (typeof srvOn === 'function' && srvOn('vendor-order-requests')) vrqSrvCheck(all, base, rows);
+}
+
+/** The server's own list of requests beside the one just drawn (core/erp-server.js): every row, not only the 500 on the screen. What a request
+ *  became is read from the vendor orders, so nothing is asked before they are read. */
+function vrqSrvCheck(all, base, shown) {
+  try {
+    if (!voSrvReady()) return;
+    const v = id => ($(id) || {}).value || '';
+    const body = { status: v('vrqStatus'), kpi: VRQ_KPI, work: v('vrqWork'), vendor: v('vrqVendor'), who: v('vrqWho'), q: v('vrqQ').trim() };
+    let counts = {}, figures = {};
+    srvRead('vendor-order-requests', {
+      key: [body, dToday(), srvGen('vendor-order-requests', [VRQ.rows, voSrvReal(), VO.map, PTG.masters])], body,
+      rows: () => {
+        counts = Object.fromEntries(Object.keys(VRQ_STAGE).map(k => [k, base.filter(r => vrqStage(r) === k).length]));
+        figures = { all: all.length, pendingWaiting: base.filter(r => r.status === 'pending').length };
+        return shown;
+      },
+      keyOf: r => r.id, serverKeyOf: r => r.id,
+      fields: ['status', ['stage', r => vrqStage(r), r => r.stage], ['work', r => voServiceOf(r), r => r.service], ['unit', r => vrqUnit(r), r => r.unit],
+        ['vendor', r => (r.sentTo && String(r.sentTo) !== String(r.vendorCode) ? r.sentToName || voName(r.sentTo) : r.vendorName || voName(r.vendorCode)), r => r.vendorShown],
+        ['lines', r => voLines(r).length, r => r.lines], ['qty', r => vrqTotal(r), r => r.total], ['wanted', r => vrqWanted(r), r => r.wanted],
+        ['vendor order', r => {
+          if (r.status !== 'approved') return null;
+          const o = vrqOrder(r); if (!o) return { found: false, orderNo: r.vendorOrderNo || '' };
+          const s = voSummary(o); return { found: true, orderNo: o.orderNo || '', orderStatus: o.status || 'Placed', unit: vrqUnit(r), ordered: s.ordered, done: s.done, owed: s.owed, pct: s.pct };
+        }, r => r.progress]],
+      extra: out => [...srvFigures('tile', counts, out.counts), ...srvFigures('requests', figures, out)],
+    });
+  } catch (e) { srvNote('vendor-order-requests', 'none', 'the page could not ask: ' + (e.message || e)); }
 }
 
 $('vrqTable').addEventListener('click', async e => {

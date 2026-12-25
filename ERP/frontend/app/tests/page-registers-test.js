@@ -383,7 +383,40 @@ async function offRun(src, how) {
   if (!process.env.GATES_SRC) {
     console.log('\nScreen check: what each screen can reach, following calls across every file');
     const G = require('./page-registers-graph.js');
-    const g = G.build(tree);
+    /* FALSE ALARMS, READ BY HAND (25 Dec; every one was there on the committed code too). The graph follows names, so it cannot see these. Each
+     * entry holds only while its reason is still true in the source: when it is not, the call is followed again and the screen fails.
+     *   waits: the piece uses the order data only once the whole set is there, so nothing behind it is charged to the screen (a gate)
+     *   not:   the names this piece does not really call, or calls only on registers it has just read itself
+     *   there: registers it takes only when they are there already */
+    const comes = (p, a, b) => { const i = p.orig.indexOf(a), j = p.orig.indexOf(b); return i >= 0 && j > i; };
+    const BY_HAND = {
+      dmBuildLine: { not: ['tabs'], why: p => /\blet reloads = 0,[^;]*\btabs = 0;/.test(p.text) },   // its own counter; core/access-design.js has a function of that name
+      cutLinesFor: { waits: 1, why: p => comes(p, 'if (!gdFlowReady()) {', 'return flowCutLines(rfd)') },   // "Loading…" until all nine are in
+      cuLines: { waits: 1, why: p => comes(p, 'if (!gdFlowReady()) return null;', 'flowRfdCover().line') },
+      /* the cut-pieces card: opened only after the flow has read everything, and its lines are worked out only while it is open */
+      ctsSendOpen: { waits: 1, why: p => comes(p, 'try { await flowEnsureData(); }', 'CTS_SEND = {') },
+      ctsLinesFor: { waits: 1, why: (p, g2) => { const o = (g2.byName.get('ctsSendOpen') || [])[0], desk = g2.all.filter(x => x.file === p.file).map(x => x.orig).join('');
+        return !!o && comes(o, 'try { await flowEnsureData(); }', 'CTS_SEND = {') && (desk.match(/\bCTS_SEND = \{/g) || []).length === 1 && (desk.match(/\bctsLinesFor\(/g) || []).length === 2; } },
+      ctsSendBlocked: { not: ['flowRows', 'flowEnsureData', 'flowShLine', 'flowChallanWrite'], why: p => !/(?<!typeof )\b(flowRows|flowEnsureData|flowShLine|flowChallanWrite)\b/.test(p.text) },   // only asks whether they are there
+      /* the cloth at printers: only the PPC column asks for it, after its own "are all nine in"; the "N waiting approval" note: only beside Send to printer, which shows only with PPC's figures */
+      gdPrinterFreeMap: { waits: 1, why: (p, g2) => { const o = (g2.byName.get('gdPpcMap') || [])[0], desk = g2.all.filter(x => x.file === p.file).map(x => x.text).join('');
+        return !!o && comes(o, 'if (!gdFlowReady() ||', 'gdPrinterFreeMap()') && comes(o, 'return { __loading: true };', 'gdPrinterFreeMap()') && (desk.match(/\bgdPrinterFreeMap\(/g) || []).length === 2; } },
+      gdPrnWaitingPill: { waits: 1, why: (p, g2) => { const c = (g2.byName.get('invRfdCell') || [])[0], n = (g2.byName.get('invNeeds') || [])[0], desk = g2.all.filter(x => x.file === p.file).map(x => x.text).join('');
+        return !!c && !!n && /\(send \? '<button[\s\S]*?gdPrnWaitingPill\(r\.fabric\) : ''\) : ''\)/.test(c.orig) && n.orig.includes("if (k === 'send') return !!(r.ppc && r.ppc.lines > 0) &&") && (desk.match(/\bgdPrnWaitingPill\(/g) || []).length === 2; } },
+      /* Send to printer: the card reads the flow's data, all nine with it, before it is worked out; the flow takes the QC checks along if they are there */
+      flowShelfChallanOpen: { waits: 1, why: p => comes(p, 'await flowEnsureData();', 'flowShelfChallanShow(') },
+      flowEnsureData: { there: ['qc'], why: p => (p.text.match(/\bPTG\s*\.\s*\w+/g) || []).length === 3 && /QC\.checks == null && PTG\.qc && PTG\.qc\.length\) QC\.checks = PTG\.qc;/.test(p.orig) },
+      /* an issue for a customer's order: the order book and the hand-overs are read again just before, and the shares take nothing else from a line */
+      cxFromIndia: { not: ['fgaIssueRefusal'], why: (p, g2) => { const r = (g2.byName.get('fgaReread') || [])[0]; return comes(p, 'await fgiStockReread(); if (unread) return unread;', 'fgaIssueRefusal([') && !!r && /ptReadReg\('ob'\), ptReadReg\('shopProd'\)/.test(r.orig); } },
+    };
+    const build = (t, extra) => { const g2 = G.build(t, extra);
+      Object.keys(BY_HAND).forEach(n => (g2.byName.get(n) || []).forEach(p => { const h = BY_HAND[n]; p.byHand = h.why(p, g2); if (!p.byHand) return;
+        if (h.waits) p.gate = true; (h.there || []).forEach(r => p.regs.delete(r)); p.calls.forEach(q => { if ((h.not || []).includes(q.name)) p.calls.delete(q); }); }));
+      return g2; };
+    /* NOT in that list, because it is so: the Greige Desk's Inventory works out the approvals waiting (invApprovalsN) and the cloth in Cut to size (invAll)
+     * from the flow's lines without asking first whether they are all in. Its screen check below fails until the page asks. */
+    const g = build(tree);
+    Object.keys(BY_HAND).forEach(n => { const l = g.byName.get(n) || []; ok('read by hand: "' + n + '" is still as it was read', l.length === 1 && l[0].byHand === true); });
     const MASTER = ['masters', 'mdb'];
     /* group B screens (narrowed to the master set) and a few whole-set screens as controls */
     const PR_SCREENS = [
@@ -449,18 +482,29 @@ async function offRun(src, how) {
       const r = G.reach(g, entries); ok('control: "' + name + '" really reaches order registers, so it keeps the whole set', ['ob', 'cut', 'base', 'press'].some(x => r.regs.has(x)), [...r.regs].join(','));
     }
     /* Teeth: take a guard away from the real code and the check must fail. */
-    const without = (file, needle) => { const t2 = Object.assign({}, tree); if (t2[file].indexOf(needle) < 0) return null; t2[file] = t2[file].replace(needle, ''); return G.build(t2); };
+    const without = (file, needle) => { const t2 = Object.assign({}, tree); if (t2[file].indexOf(needle) < 0) return null; t2[file] = t2[file].replace(needle, ''); return build(t2); };
     {
       const vrq = PR_SCREENS.find(x => x.name.indexOf('Vendor order requests') === 0), vlog = PR_SCREENS.find(x => x.name.indexOf('Vendor log') === 0), gd = PR_SCREENS.find(x => x.name === 'Greige Desk');
       const g1 = without('vendors/orders/vendor-order-requests.js', "if (prOn()) await ptNeed(PTG_ALL, { why: 'vendor-order-requests copy' });");
       ok('teeth: take the whole-set wait out of "Copy and send again" and the Vendor requests screen fails', !!g1 && check(vrq, g1).extra.indexOf('ob') >= 0);
       const g2 = without('vendors/orders/accept-delivery.js', "if (prOn()) { await ptNeed(PTG_ALL, { why: 'accept delivery' }); const wait = ptStillReading(); if (wait) return wait; }");
       ok('teeth: take the whole-set wait out of the accept-delivery save and the Vendor log screen fails', !!g2 && check(vlog, g2).extra.indexOf('ob') >= 0);
+      /* The Greige Desk's own check above fails for other pieces too, so "the desk fails" alone would prove nothing: the piece by itself must be clean with its wait and not without it. */
+      const bites = (n, g4) => { const e = [new RegExp('^(async )?function ' + n + '\\b')], had = r => ['ob', 'cut', 'base', 'press'].some(x => r.regs.has(x)); return !had(G.reach(g, e)) && !!g4 && had(G.reach(g4, e)); };
       const g3 = without('flow/greige-desk.js', "(typeof prOn === 'function' && prOn() && !ptHas(PTG_ALL))");
+      ok('teeth: ...and the PPC column by itself is clean with the wait, not without it', bites('gdPpcMap', g3));
       ok('teeth: take the whole-set wait out of the Greige Desk\'s PPC column and the Greige Desk fails', !!g3 && check(gd, g3).extra.indexOf('ob') >= 0);
+      /* the calls read by hand are followed again as soon as their reason is gone */
+      const cx = PR_SCREENS.find(x => x.name === 'Customer orders'), GD = 'flow/greige-desk.js';
+      [['the cutting card no longer waits for the flow', 'cutLinesFor', GD, 'if (!gdFlowReady()) {'], ['the custom orders list no longer waits', 'cuLines', GD, 'if (!gdFlowReady()) return null;'],
+        ['the cut-pieces card opens before the flow is read', 'ctsLinesFor', GD, 'try { await flowEnsureData(); }'], ['the PPC column no longer waits for the cloth at printers', 'gdPrinterFreeMap', GD, 'if (!gdFlowReady() ||'],
+        ['"N waiting approval" is shown without PPC\'s figures', 'gdPrnWaitingPill', GD, "if (k === 'send') return !!(r.ppc && r.ppc.lines > 0) &&"], ['Send to printer opens before the flow is read', 'flowShelfChallanOpen', 'flow/flow-challan.js', 'await flowEnsureData();'],
+        ['a customer issue no longer reads the book first', 'cxFromIndia', 'orders/customer-orders.js', 'const unread = await fgiStockReread(); if (unread) return unread;']]
+        .forEach(([name, piece, file, needle]) => ok('teeth: ' + name + ', and it is found', bites(piece, without(file, needle))));
+      ok('teeth: ...and then the Customer orders screen fails', check(cx, without('orders/customer-orders.js', 'const unread = await fgiStockReread(); if (unread) return unread;')).extra.indexOf('ob') >= 0);
     }
     /* The check has teeth of its own. */
-    const planted = (text, extraNames) => G.build(tree, [{ file: 'zz/planted.js', text }]);
+    const planted = (text, extraNames) => build(tree, [{ file: 'zz/planted.js', text }]);
     {
       const fake = { name: 'fake master screen', set: MASTER, entries: ['fakeMasterScreen'] };
       const g1 = planted('async function fakeMasterScreen() {\n  await ptNeed(PTG_MASTER, {});\n  return (PT.base || []).length;\n}\n');

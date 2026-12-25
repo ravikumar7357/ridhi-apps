@@ -20,8 +20,8 @@
  *  - the sort uses localeCompare of the server's locale, as the page uses the browser's; the order of lines that compare
  *    equal follows the register order the same way (stable sort), but equal-name lines can differ at the last decimal when
  *    summed in another order. Totals are over all filtered lines, in the sorted order, as the page sums them.
- *  - the page's drill-down ("which entries make up this line") and the other Finance/HR views (vendor payout, advance,
- *    salary slip, employee, rate, extra hours, vendor rates) are NOT served here.
+ *  - the page's drill-down ("which entries make up this line") is NOT served. The other Finance/HR views are answered next door:
+ *    employee, rate, extra hours, advance and salary slip in payout-lists.ts, vendor rates and vendor payout in vendor-pay.ts.
  * Refused rather than guessed: any line or total that is not a finite number (the page would draw "Rs.0.00" or garbage
  * there), a frozen half that is not a list, and any failed or incomplete register read. A failed refresh never answers
  * with an older copy: money is not served stale. */
@@ -133,7 +133,7 @@ export function payFrozen(regs: PayRegs, empType: string, yr: number, mo: number
 }
 
 /** The locked rows for a half, or null when that half is still live. (payFrozenRows) */
-function payFrozenRows(regs: PayRegs, empType: string, yr: number, mo: number, period: number): any[] | null {
+export function payFrozenRows(regs: PayRegs, empType: string, yr: number, mo: number, period: number): any[] | null {
   const r = (regs.freezes || {})[payFreezeKey(empType, yr, mo)];
   if (!r || !r.periods) return null;
   if (r.frozen && !r.frozen[period]) return null;

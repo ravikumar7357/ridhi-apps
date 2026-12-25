@@ -196,6 +196,9 @@ const SAVES = [
   ['a press entry edited', 'press-edit', press, S => { S.T.pressEdit('pp1'); return S.dlg.onSave({ sku: 'TESTSKU1', pieces: '7', remarks: ' second ', entryDate: '2026-12-15' }); }],
   ['a press entry moved to another day', 'press-edit', press, S => { S.T.pressEdit('pp2'); return S.dlg.onSave({ sku: 'TESTSKU2', pieces: '3', remarks: '', entryDate: '2026-12-17' }); }],
   ['a press entry deleted', 'press-edit', press, S => { S.T.pressEdit('pp1'); return S.dlg.onDelete(); }],
+  ['an external contractor half is frozen, a line with no name on it', 'freeze-payout', { db: { pt_payoutFreezes: {} }, live: [{ articleType: 'Quilt', subtype: 'AC', size: 'Queen', recvPcs: 4, rate: 12.5, amount: 50 }], boxes: month('ec', 1) }, S => S.T.paySetFreeze(true)],
+  ['a remark typed with a space after it', 'mark-attendance', attOf(attRow()), S => S.T.attSave(DAY, asha, { remarks: 'late ' })],
+  ['punched in, the employee list stored keyed after a gap', 'mark-attendance', Object.assign(attOf(null), { db: { pt_empList: { 0: EMP[0], 2: EMP[1] }, pt_attend: {} } }), S => S.T.attPunch('Binu Das', 'in')],
 ];
 
 /** A server that answers only when the test says so. */
@@ -298,6 +301,42 @@ function gate() { let open; const wait = new Promise(r => { open = r; }); return
     const a = S.T.fgiOverReview('R1'); await tick(); const b = await S.T.fgiOverReview('R1');
     S.ctx.FGI.rows = copy(Object.values(LEDGER)); S.open(); const r = await a;   // the ledger was read again meanwhile
     ok('more than ordered: marked once, and the list read again meanwhile shows it', r === '' && /still being saved/.test(b) && S.writes().length === 1 && S.ctx.FGI.rows[0].overStatus === 'reviewed', JSON.stringify([r, b])); }
+
+  console.log('== a Refresh while the server is waited for: nothing is built on the old rows ==');
+  /* `during` is what the Refresh (or another box) does to the page while the question is out; the answer is what the act returns, or throws */
+  const meanwhile = async (o, act, during) => { const S = slow(o), a = Promise.resolve(act(S)).catch(e => 'threw: ' + e.message); await tick(); during(S); S.open(); S.ret = await a; S.all = JSON.stringify([S.ret, S.said()]); return S; };
+  const refused = (what, S, words) => ok(what, words.test(S.all) && !S.writes().length, JSON.stringify([S.all, S.writes()]));
+  for (const [what, o, key] of [['freeze', SAVES[0][2], CC], ['vendor freeze', SAVES[2][2], V]]) {
+    const S = await meanwhile(o, S => S.T.paySetFreeze(true), S => { S.ctx.HR.freezes = { [key]: copy(FIRST_HALF) }; S.db.pt_payoutFreezes = { [key]: copy(FIRST_HALF) }; });
+    refused(`${what}: a half frozen by somebody else and read by a Refresh is not written over`, S, /Not saved: The list was reloaded/);
+    ok(`…it is still there, and the button can be pressed again (${what})`, same(S.db.pt_payoutFreezes[key], FIRST_HALF) && S.box('hrFreeze').disabled === false, JSON.stringify(S.db.pt_payoutFreezes));
+    const M = await meanwhile(o, S => S.T.paySetFreeze(true), S => { S.box('hrMonth').value = '2026-10'; });
+    ok(`${what}: the month box moved during the wait: the words name the month that was frozen`, /2026-12 is frozen/.test(M.said()[0]) && !!M.db.pt_payoutFreezes[key], M.said()[0]);
+  }
+  const reread = change => S => { S.ctx.HR.eh = listed(EH).map(change).filter(Boolean); };      // a new list, as a Refresh makes one
+  const corrected = reread(x => (x.id === 'eh_1' ? Object.assign(x, { hours: 1 }) : x)), gone = reread(x => (x.id === 'eh_1' ? null : x));
+  const edit = S => { S.T.hrEditEh('eh_1'); return S.dlg.onSave({ from: '18:00', to: '21:00', remarks: 'late', status: 'authorized', date: '2026-12-10' }); };
+  for (const [what, act, during] of [['authorise, the entry corrected meanwhile', S => S.T.ehSetOne('eh_1', true), corrected],
+    ['authorise, the entry deleted meanwhile', S => S.T.ehSetOne('eh_1', true), gone],
+    ['authorise all, one of them corrected', S => S.box('hrAuthAll').onclick(), corrected],
+    ['the form\'s Save', edit, corrected], ['the form\'s Delete', S => { S.T.hrEditEh('eh_1'); return S.dlg.onDelete(); }, corrected]]) {
+    refused(`extra hours: ${what}: nothing is written, it says so`, await meanwhile(hrEh, act, during), /reloaded while this was being saved/);
+  }
+  for (const [what, during] of [['the list read again, nothing changed', reread(x => x)], ['another entry saved meanwhile', reread(x => (x.id === 'eh_2' ? Object.assign(x, { remarks: 'changed' }) : x))]]) {
+    const S = await meanwhile(hrEh, S => S.T.ehSetOne('eh_1', true), during);
+    ok(`extra hours: ${what}: saved as usual`, S.writes().length === 1 && S.db.pt_extraHours.eh_1.status === 'authorized', S.all);
+  }
+  refused('extra hours: the day logged by somebody else and read meanwhile is not logged twice', await meanwhile(hrEh,
+    S => { S.box('hrEhNew').onclick(); return S.dlg.onSave(copy(logForm)); },
+    S => { S.ctx.HR.eh = listed(EH).concat({ id: 'eh_9', date: logForm.date, empName: 'Asha Rao', hours: 1 }); }), /already has an entry on 2026-12-20/);
+  const remark = S => S.T.attSave(DAY, asha, { remarks: 'went to the doctor' }), attList = r => [Object.assign({ _key: r.id }, r)];
+  for (const [what, o, during] of [['another marker\'s out time read meanwhile', attOf(attRow()), S => { S.T.ATT.rows = attList(attRow({ outAt: '17:45' })); }],
+    ['a new day marked by somebody else meanwhile', attOf(null), S => { S.T.ATT.rows = attList(attRow()); }],
+    ['the register still being read', attOf(null), S => { S.T.ATT.rows = null; }]]) {
+    refused(`attendance: ${what}: nothing is written, it says so`, await meanwhile(o, remark, during), /register was reloaded, nothing was saved/);
+  }
+  { const S = await meanwhile(attOf(attRow()), remark, S => { S.T.ATT.rows = attList(attRow()); });
+    ok('attendance: the register read again, the row unchanged: saved as usual', S.ret === '' && S.writes().length === 1, S.all); }
 
   console.log('== a save that fails still says so, and frees the button ==');
   for (const [what, o, act] of [['freeze', SAVES[0][2], S => S.T.paySetFreeze(true)], ['a rate', hrPr, S => S.T.prSetOk(1, true)], ['extra hours', hrEh, S => S.T.ehSetOne('eh_1', true)]]) {

@@ -89,6 +89,8 @@ test('delete: admin only, gone for good, twice is fine, a frozen month is refuse
   const r = await pressEdit('a@x.com', X('delete'), deps(db, { admin: true }));
   assert.deepEqual([r.ok, r.repeat, r.removed], [true, false, 1]);
   assert.equal(db.store['pt_pressInventory/p1'], undefined); assert.ok(db.store['pt_pressInventory/p2']);
+  const bin = Object.keys(db.store).filter(k => k.startsWith('pt_trash/')).map(k => db.store[k]);      // the recycle bin has it, as after the page's Delete
+  assert.deepEqual(bin, [{ path: 'pt_pressInventory/p1', value: START()['pt_pressInventory/p1'], at: new Date(NOW).toISOString(), by: 'a@x.com', tab: 'server · press entry delete', why: 'delete' }]);
   const again = await pressEdit('a@x.com', X('delete'), deps(db, { admin: true }));
   assert.deepEqual([again.ok, again.repeat, again.removed], [true, true, 0]);
   await assert.rejects(pressEdit('a@x.com', X('delete', { id: 'p4' }), deps(db, { admin: true })), /2026-11 is frozen/);

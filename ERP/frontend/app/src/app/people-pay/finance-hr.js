@@ -48,7 +48,8 @@ const hrCanon = v => JSON.stringify(v === undefined ? null : v, (k, x) =>
  * from the truth, and the caller is told, by a throw: every one of these saves already runs inside
  * something that turns a throw into a message on screen.
  */
-async function hrPutList(node, value) {
+async function hrPutList(node, value, ask) {
+  if (ask) await hrTryList(ask, () => ({ [node]: value }));   // before the read below: the wait must not come between looking and writing
   const stored = await ptGet(node);
   if (HR_SEEN[node] !== undefined && hrCanon(stored) !== HR_SEEN[node]) {
     HR.emp = null;                       // the read guard — this forces every list to be re-read
@@ -60,6 +61,41 @@ async function hrPutList(node, value) {
   }
   await ptPut(node, value);
   HR_SEEN[node] = hrCanon(value);
+}
+
+/* THE SERVER CHECK of an employee, a pay rate or an advance (core/erp-server.js) is waited for before the save, up to 5 s. The list on
+ * screen already carries the change by then, so until the wait is over no other change to these lists is started: it would be saved
+ * along with this one. With the check off there is no `ask`, HR.lstAsking is never set and nobody waits. */
+const HR_WAIT = 'Another change to these lists is still being saved. Try again in a few seconds.';
+async function hrTryList(ask, updates) {
+  const seen = HR_SEEN;
+  HR.lstAsking = true;
+  try { await srvTry(ask.name, ask.body, updates, { ignore: ask.ignore }); } finally { HR.lstAsking = false; }
+  /* Reloaded meanwhile (Refresh): the screen now holds the database's rows, and this change was made to the old ones. */
+  if (HR_SEEN !== seen) throw new Error('The list was reloaded while this was being saved, so nothing was saved. Make the change again.');
+}
+/** What the server is asked for a save of one of these lists, or null when it is not checked. Pay rates and advances: the server lets
+ *  only an admin change them, this page everybody who has the screen. Who is right is for the owner to decide, so it is only noted. */
+function hrAsk(name, body, ignore) {
+  if (typeof srvOn !== 'function' || !srvOn(name)) return null;
+  if (name !== 'save-employee' && !ME.admin) { srvNote(name, 'none', 'not an admin: the server lets only an admin change pay, this page everybody with the screen (open question)'); return null; }
+  return { name, body, ignore };
+}
+
+/* THE SAME SCREENS ASKED OF THE SERVER, after they have drawn (compare only, never on the live ERP). */
+/** Can pay be compared? Only when every register behind it was really read: ensureHr goes on without the Job Work Register or the
+ *  corrections when one of them could not be read, and marks it. */
+const hrPayWhole = () => !!PT.base && HR.baseCut !== PT.base && !HR.jwCut;
+/** Goes up when a list behind these screens is read again, saved or changed: then the server is asked again. */
+const hrGen = name => srvGen(name, [PT.base, HR.emp, HR.rate, HR.eh, HR.adv, HR.freeze, HR.freezes, HR.jwAdj, HR_SEEN.pt_empList, HR_SEEN.pt_rateList]);
+const hrTxt = v => (v == null ? '' : String(v));
+/** The vendor rate list and the vendor payout. Asked only when everything behind them was really read: the vendor orders (ensureVo marks a
+ *  failed read) and the two masters. Not with the production flow's test orders among them: those exist in this browser only. */
+function hrVendorAsk(o) {
+  if (typeof srvOn !== 'function' || !srvOn('vendor-pay') || !SRV_QUIET.has('vendor-pay')) return;      // pay: never asked unless its figures stay out of the log
+  const masters = ptPeek('masters'), mdb = ptPeek('mdb');
+  if (!Array.isArray(VO.rows) || VO.err || VO.rows.some(x => x && x.virtual) || PTG.err || !masters || !mdb) return;
+  srvRead('vendor-pay', Object.assign({}, o, { key: o.key.concat(srvGen('vendor-pay', [HR.prate, PR_SNAP, VO.rows, VO.map, masters, mdb, HR.freezes])) }));
 }
 
 /** An array node can come back as an array or, if it ever goes sparse, as keyed values. */
@@ -76,7 +112,7 @@ async function ensureHr() {
       const only = hrEmpOnly(), skip = node => (only ? Promise.resolve(null) : ptGet(node));
       const [e, r, pr, h, f, pf, ad, jc] = await Promise.all([
         ptGet('pt_empList'), skip('pt_rateList'), skip('pt_printerRates'), ptGet('pt_extraHours'), skip('pt_ehFreezes'),
-        skip('pt_payoutFreezes'), skip('pt_advances'), only ? Promise.resolve(null) : ptGet('pt_jwCorrReqs').catch(() => null)]);
+        skip('pt_payoutFreezes'), skip('pt_advances'), only ? Promise.resolve(null) : ptGet('pt_jwCorrReqs').then(v => { HR.jwCut = false; return v; }, () => { HR.jwCut = true; return null; })]);   // jwCut: only the server check reads it
       /* the pay put right by closed correction requests (production/job-work-corrections.js, jwCorrClose) */
       HR.jwAdj = Object.values(jc || {}).filter(q => q && q.status === 'closed' && q.debit && q.debit.amount);
       /* What the DATABASE held, before any filtering — a save is compared against this, and it has
@@ -98,7 +134,7 @@ async function ensureHr() {
        * a failed refresh would compare against a stale snapshot and pass. */
       HR_SEEN = {}; }
     HR.at = ptStamp(); HR.busy = false;
-    if (!PT.base) { try { PT.base = ptList(await ptGet('pt_baseData')); } catch (e) { PT.base = PT.base || []; } }
+    if (!PT.base) { try { PT.base = ptList(await ptGet('pt_baseData')); } catch (e) { PT.base = PT.base || []; HR.baseCut = PT.base; } }   // baseCut: only the server check reads it
     /* The printer rates are read against the vendor orders — the usage count and the pickers are
      * both built from them, and without them every rate would read as matching nothing. */
     if (VO.rows === null && !hrEmpOnly()) { try { await ensureVo(); } catch (e) { /* the rates still list */ } }
@@ -208,6 +244,12 @@ function renderHr() {
     $('hrMsg').className = 'muted';
     $('hrMsg').textContent = `${nf(rows.length)} of ${nf((HR.emp || []).length)} employee(s)`
       + (hrCanEmpDelete() ? '' : ' · removing an employee needs "Can add and delete employees"');
+    /* an employee-list-only account may not read the pay registers this server read also needs: it would only be refused */
+    if (typeof srvOn === 'function' && srvOn('payout-lists') && !hrEmpOnly()) srvRead('payout-lists', {
+      key: ['emp', q, hrGen('payout-lists')], body: { view: 'emp', q }, rows: () => rows, keyOf: x => x.i, serverKeyOf: s => s.index,
+      fields: [['name', x => hrTxt(x.e[1]), s => s.name], ['type', x => hrTxt(x.e[0]), s => s.type], ['department', x => hrTxt(x.e[2]), s => s.department], ['phone', x => hrTxt(x.e[3]), s => s.phone]],
+      extra: out => srvFigures('tile', { people: rows.length, departments: depts.size, types: new Set((HR.emp || []).map(e => String(e[0] || '').trim()).filter(Boolean)).size,
+        noPhone: (HR.emp || []).filter(e => !String(e[3] || '').trim()).length }, out.summary) });
     return;
   }
 
@@ -231,6 +273,13 @@ function renderHr() {
       + '</tbody>';
     $('hrMsg').className = 'muted';
     $('hrMsg').textContent = `${nf(rows.length)} of ${nf((HR.rate || []).length)} rate(s)`;
+    if (typeof srvOn === 'function' && srvOn('payout-lists')) srvRead('payout-lists', {
+      key: ['rate', q, hrGen('payout-lists')], body: { view: 'rate', q }, rows: () => rows, keyOf: x => x.i, serverKeyOf: s => s.index,
+      fields: [['article', x => hrTxt(x.r[0]), s => s.articleType], ['subtype', x => hrTxt(x.r[1]), s => s.subtype], ['size', x => hrTxt(x.r[2]), s => s.size],
+        ['for', x => hrTxt(x.r[3]), s => s.applicableFor], ['rate', x => parseFloat(x.r[4]) || 0, s => s.rate],
+        ['commission', x => (String(x.r[5]) === 'NA' || !x.r[5] ? null : String(x.r[5])), s => s.commission]],
+      extra: out => srvFigures('tile', { rates: rows.length, subtypes: new Set(rows.map(({ r }) => r[1]).filter(Boolean)).size,
+        lowest: vals.length ? Math.min(...vals) : 0, highest: vals.length ? Math.max(...vals) : 0 }, out.summary) });
     return;
   }
 
@@ -252,6 +301,13 @@ function renderHr() {
       + met('Rs.' + (vals.length ? nf(Math.max(...vals)) : 0), 'Highest approved')
       + (waiting ? met(nf(waiting), 'Waiting for approval', '#7f6000') : '')
       + (unreached ? met(nf(unreached), 'Matching no live line', '#7f6000') : ''));
+    const beside = () => hrVendorAsk({
+      key: ['prate', sf, q], body: { view: 'prate', status: sf, q }, rows: () => rows, keyOf: x => x.r._key, serverKeyOf: s => s.key,
+      fields: [['vendor', x => hrTxt(voName(x.r.vendor)), s => s.vendor], ['known', x => voKnown(x.r.vendor), s => s.known], ['work', x => hrTxt(x.r.service || 'Block print'), s => s.service],
+        ['what', x => prWhat(x.r), s => s.what], ['rate', x => parseFloat(x.r.rate) || 0, s => s.rate], ['unit', x => prUnit(x.r), s => s.unit],
+        ['approval', x => prStatus(x.r), s => s.status], ['on live orders', x => prUsage(x.r), s => s.used], ['notes', x => hrTxt(x.r.notes), s => s.notes]],
+      extra: out => srvFigures('tile', { rates: rows.length, vendors: new Set(rows.map(({ r }) => r.vendor)).size, lowest: vals.length ? Math.min(...vals) : 0,
+        highest: vals.length ? Math.max(...vals) : 0, waiting, unreached }, out.summary) });
 
     if (!rows.length) {
       ptEmpty('hrTable', all.length ? (sf ? `No rate is ${sf.toLowerCase()}${q ? ' and matches that search' : ''}.` : 'No rate matches that search.')
@@ -261,6 +317,7 @@ function renderHr() {
         : 'Printing is priced by the metre; embroidery, cutting, stitching and filling by the piece. '
           + 'A filling rate also carries the filler and its weight, because the same quilt costs '
           + 'differently in surgical cotton and in cotton.';
+      beside();
       return;
     }
 
@@ -304,6 +361,7 @@ function renderHr() {
     $('hrMsg').className = 'muted';
     $('hrMsg').textContent = `${nf(rows.length)} of ${nf(all.length)} rate(s) across ${nf(vendors.length)} printer(s)`
       + (unreached ? ` · ${nf(unreached)} match no live order line` : '');
+    beside();
     return;
   }
 
@@ -344,10 +402,18 @@ function renderHr() {
   $('hrMsg').className = 'muted';
   $('hrMsg').textContent = `${nf(rows.length)} of ${nf((HR.eh || []).length)} entr${(HR.eh || []).length === 1 ? 'y' : 'ies'}`
     + (rows.length > 600 ? ' · showing the first 600' : '');
+  /* This list has no month, so the server is asked for all of them. */
+  if (typeof srvOn === 'function' && srvOn('payout-lists')) srvRead('payout-lists', {
+    key: ['eh', st, q, hrGen('payout-lists')], body: { view: 'eh', month: 'all', status: st, q }, rows: () => rows, keyOf: r => r.id, serverKeyOf: s => s.id,
+    fields: [['date', r => hrTxt(r.date), s => s.date], ['name', r => hrTxt(r.empName), s => s.empName], ['department', r => hrTxt(r.department), s => s.department],
+      ['from', r => hrTxt(r.fromTime), s => s.fromTime], ['to', r => hrTxt(r.toTime), s => s.toTime], ['hours', r => ptNum(r.hours), s => s.hours],
+      ['status', r => String(r.status || 'pending'), s => s.status], ['frozen', r => ehFrozen(r.date), s => s.frozen], ['remarks', r => hrTxt(r.remarks), s => s.remarks]],
+    extra: out => srvFigures('tile', { entries: rows.length, hours: rows.reduce((a, r) => a + ptNum(r.hours), 0), pendingHours: hrs('pending'),
+      authorisedHours: hrs('authorized'), people: new Set(rows.map(r => r.empName).filter(Boolean)).size }, out.summary) });
 }
 
 /* ---- writing ---- */
 
-const hrSaveEmp = () => hrPutList('pt_empList', HR.emp);
-const hrSaveRate = () => hrPutList('pt_rateList', HR.rate);
+const hrSaveEmp = ask => hrPutList('pt_empList', HR.emp, ask);
+const hrSaveRate = ask => hrPutList('pt_rateList', HR.rate, ask);
 

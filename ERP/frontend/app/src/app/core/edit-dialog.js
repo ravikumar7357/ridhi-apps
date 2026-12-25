@@ -269,6 +269,17 @@ function cutBelowIssued(orderNo, sku, exclId, pcs) {
 }
 /** Good pieces of a cutting entry with `pcs` cut: what was rejected after cutting is not cut the karigars can be given. */
 const cutGoodOf = (r, pcs) => Math.max(0, pcs - (r.rejected === true ? (parseInt(r.rejPieces, 10) || 0) : 0));
+/* THE SERVER CHECK OF A CUTTING EDIT OR DELETE (core/erp-server.js; the Test page only): the server is asked what it would write, just
+ * before the page writes. That can take 5 seconds, so another change of the same entry waits, and when the entry or its order's room
+ * changed meanwhile nothing is saved. `room`: the page's own order checks, '' = fine. Answers '' to go on, else why not. */
+const CUT_ASKING = new Set();
+const CUT_WAIT = 'This cutting entry is still being saved. Try again in a few seconds.';
+async function cutTry(id, body, next, room) {
+  const held = () => JSON.parse(JSON.stringify((PT.cut || []).find(x => x && x.id === id) || null)), was = held();
+  CUT_ASKING.add(id);
+  try { await srvTry('cutting', body, () => ({ ['pt_cuttingData/' + id]: next }), { ignore: ['editedAt', 'orderSetAt'] }); } finally { CUT_ASKING.delete(id); }
+  return ptSame(was, held()) ? room() : 'Nothing was saved — the entry changed, or the list was read again, in the meantime. Look at it again and save once more.';
+}
 function cutEdit(id) {
   const r = (PT.cut || []).find(x => x.id === id);
   if (!r) return;
@@ -295,6 +306,7 @@ function cutEdit(id) {
       + (r.orderNo ? ` against ${r.orderNo}` : '') + ` on ${r.cutDate}`,
     onSave: async v => {
       if (!ptCanEdit()) return PT_NO_EDIT;
+      if (typeof srvOn === 'function' && CUT_ASKING.has(r.id)) return CUT_WAIT;
       const pcs = parseInt(v.pieces, 10);
       if (!pcs || pcs < 1) return 'Pieces must be at least 1.';
       if (!String(v.fabricWidth || '').trim()) return 'Enter the fabric.';
@@ -326,6 +338,12 @@ function cutEdit(id) {
         if (Number.isFinite(n) && n >= 0) next[k] = n;
       });
       delete next._key;
+      if (typeof srvOn === 'function' && srvOn('cutting')) {
+        const no = await cutTry(r.id, () => ({ op: 'edit', id: String(r.id), orderNo: ord, pieces: pcs, fabric: String(v.fabricWidth), fabricUsed: v.fabricUsed, fabricWaste: v.fabricWaste,
+          fabricWasteWidth: v.fabricWasteWidth, remarks: String(v.remarks || ''), cutDate: v.cutDate ? String(v.cutDate) : '' }), next,
+        () => (ord ? cutGuard(ord, r.sku, pcs, ord === r.orderNo ? r.id : undefined) : '') || cutBelowIssued(r.orderNo, r.sku, r.id, ord === r.orderNo ? cutGoodOf(r, pcs) : 0));
+        if (no) return no;
+      }
       await ptPut('pt_cuttingData/' + r.id, next);
       PT.cut = (PT.cut || []).map(x => (x.id === r.id ? Object.assign({ _key: r.id }, next) : x));
       renderPcut();
@@ -336,6 +354,11 @@ function cutEdit(id) {
     onDelete: async () => {
       const below = cutBelowIssued(r.orderNo, r.sku, r.id, 0);
       if (below) return 'Not deleted — ' + below;
+      if (typeof srvOn === 'function' && CUT_ASKING.has(r.id)) return CUT_WAIT;
+      if (typeof srvOn === 'function' && srvOn('cutting')) {
+        const no = await cutTry(r.id, () => ({ op: 'delete', id: String(r.id) }), null, () => cutBelowIssued(r.orderNo, r.sku, r.id, 0));
+        if (no) return 'Not deleted — ' + no;
+      }
       await ptDelete('pt_cuttingData/' + r.id);
       PT.cut = (PT.cut || []).filter(x => x.id !== r.id);
       renderPcut();

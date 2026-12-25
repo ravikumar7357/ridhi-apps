@@ -296,7 +296,16 @@ function ptNow() {
  * and receipts are what piece-rate pay is counted from. */
 const BD_COUNTED = ['issuePieces', 'receivedPieces', 'rejectionPieces', 'pendingPieces', 'frozen'];
 class BdChangedError extends Error {}
+/** THE SERVER CHECK of a receipt (core/erp-server.js; the Test page only): what was entered, worked out from the row as it was and as it will
+ *  be: pieces added, the new rejected count with its reason, and the day and time the save stamps. */
+function bdRecvAsk(was, next) {
+  const add = ptNum(next.receivedPieces) - ptNum(was.receivedPieces), rej = ptNum(next.rejectionPieces), id = jwRejId(was, next), line = id.rejId ? next.rejections[id.rejId] : {};
+  const last = Object.values(next.receipts || {}).slice(-1)[0] || {}, t = /^(\d{2})\/(\d{2})\/(\d{4}), (\d{2}:\d{2})$/.exec((!was.receivingDate && next.receivingDate) || (add ? last.at : '') || '');
+  return Object.assign({ id: String(next.id), op: 'both', pieces: add }, rej !== ptNum(was.rejectionPieces) ? { rejected: rej, rejWhy: line.why || '', rejNote: line.note || '' } : {}, id,
+    t ? { date: `${t[3]}-${t[2]}-${t[1]}`, time: t[4] } : {});
+}
 async function bdSaveRow(next) {
+  if (typeof srvOn === 'function' && JW_ASKING.has(next.id)) throw new Error(JW_WAIT);   // the server is being asked about this very entry (job-work-corrections.js)
   const clean = Object.assign({}, next); delete clean._key;
   /* THE ROW IS READ AGAIN JUST BEFORE IT IS WRITTEN. If somebody else's save changed its pieces since this screen
    * read it, nothing is written: the screen takes their version and says so, and the entry is made again on top
@@ -317,6 +326,15 @@ async function bdSaveRow(next) {
   };
   const real = !!(now && typeof now === 'object' && Object.keys(now).length);
   if (was && real && BD_COUNTED.some(k => String(now[k] == null ? '' : now[k]) !== String(was[k] == null ? '' : was[k]))) takeTheirs(now);
+  if (typeof srvOn === 'function' && srvOn('receive-job-work') && was && real) {
+    const no = await jwTry('receive-job-work', next.id, null, () => bdRecvAsk(was, next), () => ({ [path]: clean }), {});
+    if (no) throw new Error(no);
+    /* The answer can take 5 seconds. A guarded row is compared at the write itself; any other is looked at once more. */
+    if (!guarded) {
+      let late = null; try { late = await ptGet(path); } catch (e) { late = null; }
+      if (late && typeof late === 'object' && BD_COUNTED.some(k => String(late[k] == null ? '' : late[k]) !== String(now[k] == null ? '' : now[k]))) takeTheirs(late);
+    }
+  }
   if (guarded && real) {
     /* Written only if the row is still what was just read. 'changed' = somebody saved in the last instant: their row is
      * read again and shown, and nothing of ours is written. A failed read above keeps the old plain write below. */

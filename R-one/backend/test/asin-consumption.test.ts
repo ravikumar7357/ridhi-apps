@@ -90,6 +90,13 @@ test('consumption: only the cloth field is written, rounded to 2 places; the res
   assert.equal(again.repeat, true); assert.equal(again.changed, 0); assert.equal(db.writes(), w);
 });
 
+test('consumption: a figure ending in half a centimetre is written again, as the page does (it counts as "would change" there)', async () => {
+  // 49 + 2 = 51 inches square on a 62 inch roll: one across, 51 x 0.0254 = 1.2954 -> 1.295; stored 1.3 is 0.005 and a hair away
+  const db = fakeTxDb({ ...FAB, 'pt_masterDB/h1': { sku: 'HALF-1', articleType: 'Cushion', subtype: 'Plain', size: '49x49', fabric: 'Sheeting 62', consumption: 1.3 } });
+  const r = await asinConsumption(ME, X('consumption-apply', { keys: ['h1'] }), deps(db));
+  assert.equal(Math.abs(1.295 - 1.3) > 0.005, true); assert.equal(r.changed, 1); assert.equal(db.store['pt_masterDB/h1/consumption'], 1.3);
+});
+
 test('consumption: a vanished key or a moved figure refuses everything; prodEdit is enough', async () => {
   const db = fakeTxDb(CONS());
   await assert.rejects(asinConsumption(ME, X('consumption-apply', { keys: ['c1', 'zzz'] }), deps(db)), /not in the master database any more/);

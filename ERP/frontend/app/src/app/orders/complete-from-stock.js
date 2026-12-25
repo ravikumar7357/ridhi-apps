@@ -39,6 +39,11 @@ async function ordStockWrite(l, v) {
   const now = new Date().toISOString(), d = new Date(), p2 = x => String(x).padStart(2, '0');
   const issue = { _id: fgiNewId('ISS'), txnType: 'ISSUE', sku: obUC(l.sku), qty: pcs, date: p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear(),
     issuedFor: 'Order ' + l.orderNo, reason: v.reason || 'Order Console — completed from ready stock', remarks: String(v.note || '').trim(), stockForOrder: l.orderNo, createdAt: now, createdBy: ME.email };
+  if (typeof srvOn === 'function' && srvOn('complete-from-stock')) {
+    const wait = await fgiTry('complete-from-stock', () => ordStockAsk(l, pcs, issue), () => ordStockPlan(l, pcs, issue, key, row),
+      { ids: /^pt_fgiLedger\/ISS-[^/]+/, ignore: ['_id', 'fgi'], skus: [issue.sku] });
+    if (wait) return wait;
+  }
   try {
     const lost = await fgigIssue(issue, fgigRowSaves(issue, () => ptPatch({ ['pt_fgiLedger/' + issue._id]: issue })));
     if (lost) return lost;
@@ -49,6 +54,21 @@ async function ordStockWrite(l, v) {
   PTG.ob = (PTG.ob || []).map(r => (r && (r.id || r._key) === key ? Object.assign({}, r, credited.lineNow) : r));
   if (typeof renderOrd === 'function') { try { renderOrd(); } catch (e) { /* the next draw shows it */ } }
   return '';
+}
+/* For comparing with the R-one server only (Test page): its question for this save, by the screen the save came from (each says so in
+ * the issue row's reason), and everything the page is about to write in its steps below, as one list. */
+function ordStockAsk(l, pcs, issue) {
+  if (issue.reason === SO_STOCK_REASON) return { op: 'approve', orderNo: l.orderNo, items: [{ sku: issue.sku, pcs }] };
+  const fromFg = issue.reason === FGC_REASON || issue.reason === FGC_REASON_IN_PRODUCTION;
+  return Object.assign({ op: 'console', orderNo: l.orderNo, sku: issue.sku, pcs, note: issue.remarks }, fromFg ? { from: 'fg' } : {},
+    issue.reason === FGC_REASON_IN_PRODUCTION ? { goOn: true } : {});
+}
+function ordStockPlan(l, pcs, issue, key, row) {
+  const credit = Math.min(pcs, ordStockOwed(l)), path = 'pt_orderBook/' + key, out = { ['pt_fgiLedger/' + issue._id]: issue };
+  if (!credit) return out;
+  out[path + '/stockDone'] = (parseInt(row.stockDone, 10) || 0) + credit;
+  out[path + '/stockLog'] = (Array.isArray(row.stockLog) ? row.stockLog.slice(-19) : []).concat([{ qty: credit, at: issue.createdAt, by: ME.email, fgi: issue._id, note: issue.remarks }]);
+  return out;
 }
 const ORD_STOCK_TRIES = 4;
 /** The line is credited with `credit` pieces made from stock: { lineNow } for the screen's copy of the line, or { err } (the issue row

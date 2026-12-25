@@ -45,7 +45,24 @@ test('a new SKU takes its recipe (size spelt another way), an existing SKU is up
   assert.equal(upd.isZip, false); assert.equal(upd.cuttingRequired, true);   // text yes/no read as the page reads them
 });
 
-test('a new SKU with no recipe is said so; the file wins over the recipe', async () => {
+test('the Printing and Embroidery thread number columns; a new SKU says when it was added; a box the old row never had is not a change', async () => {
+  const db = fakeTxDb(START()), H = HEAD.concat(['Printing', 'Embroidery thread number']);
+  const r = await masterImport('m@x.com', X([H, GOOD.concat(['Cut Piece', 'T-12']), ['RTC-6060', 'Tablecloth', 'Square', 'Blue', '60x60', 'running', '']]), deps(db));
+  assert.equal(r.added, 1); assert.equal(r.updated, 1);
+  const created: any = Object.values(db.store).find((v: any) => v && v.sku === 'RTC-9090');
+  assert.equal(created.printMode, 'cutpiece'); assert.equal(created.embThreadNo, 'T-12'); assert.equal(created.addedAt, new Date(NOW).toISOString());
+  assert.equal(db.store['pt_masterDB/mdb_1'].printMode, 'running');
+  // a file without those columns keeps what the row says
+  await masterImport('m@x.com', X([HEAD, ['RTC-6060', 'Tablecloth', 'Square', 'Navy', '60x60']], { requestId: 'req-55555555' }), deps(db));
+  assert.equal(db.store['pt_masterDB/mdb_1'].printMode, 'running');
+  // a full row from before the boxes existed, imported as it stands: nothing to write
+  const { printMode: _p, embThreadNo: _e, ...old } = db.store['pt_masterDB/mdb_1'];
+  const db2 = fakeTxDb({ 'pt_masterDB/mdb_1': { ...old, isZip: 'no' } });
+  const q = await masterImport('m@x.com', X([HEAD, ['RTC-6060', 'Tablecloth', 'Square', 'Navy', '60x60']]), deps(db2));
+  assert.equal(q.unchanged, 1); assert.equal(q.updated, 0);
+});
+
+test('a new SKU with no recipe is said so;the file wins over the recipe', async () => {
   const db = fakeTxDb(START());
   const r = await masterImport('m@x.com', X([HEAD.concat(['Fabric']), ['NEW-1', 'Cushion', 'Sq', 'Red', '16x16', ''], ['NEW-2', 'Tablecloth', 'Square', 'Red', '60x60', 'Typed']]), deps(db));
   assert.deepEqual(r.noRecipe, ['Cushion · Sq · 16x16']); assert.equal(r.noCloth, 1);

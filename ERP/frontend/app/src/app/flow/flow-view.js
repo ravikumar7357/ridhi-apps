@@ -185,6 +185,7 @@ function renderFlow() {
     .filter(Boolean).join('\n');
   /* The server's lines beside these: compares only. typeof: the harnesses load this screen without core/erp-server.js. */
   if (typeof srvOn === 'function' && srvOn('flow')) flowSrvCheck(q, ff, only, n, rows);
+  if (FLOW_VIEW === 'drfd' && typeof srvOn === 'function' && srvOn('rfd-cover')) rfdSrvCheck();
 }
 /* ---- THE R-ONE SERVER'S ANSWER BESIDE THE SCREEN'S OWN (23 Dec, core/erp-server.js) ----
  * Print orders and printed fabric in are not lists of lines, so the server has no answer for them; nor while a list is missing here. */

@@ -35,16 +35,34 @@ async function flowReserve(r, s) {
   const free = flowAccFree(), short = Object.entries(items).map(([c, n]) => [c, Math.ceil(n * left)]).filter(([c, n]) => n > 0 && (!free[c] || free[c].free < n));
   if (short.length) return 'Short: ' + short.map(([c, n]) => `${c} needs ${n}, ${free[c] ? Math.max(0, free[c].free) : 0} free`).join(' · ') + ' — buy or free some first.';
   const rec = { orderNo: r.orderNo, sku: obUC(r.sku), items, at: new Date().toISOString(), by: ME.email || '' };
-  const g = await flowGuard('acc'); if (g) return g;   // the shelf is shared: two reservations at once must not both take the same zips
-  try { await ptPatch({ ['pt_accReserve/' + s.key]: rec }); } catch (e) { return 'Could not save: ' + (e.message || e); }
-  FLOW.res = Object.assign({}, FLOW.res, { [s.key]: rec });
-  return '';
+  const save = async () => {
+    const g = await flowGuard('acc'); if (g) return g;   // the shelf is shared: two reservations at once must not both take the same zips
+    try { await ptPatch({ ['pt_accReserve/' + s.key]: rec }); } catch (e) { return 'Could not save: ' + (e.message || e); }
+    FLOW.res = Object.assign({}, FLOW.res, { [s.key]: rec });
+    return '';
+  };
+  return typeof srvOn === 'function' && srvOn('flow-acc-reserve') ? flowAccAsk('reserve', r, s, rec, save) : save();
 }
 async function flowUnreserve(s) {
-  const g = await flowGuard('acc'); if (g) return g;
-  try { await ptPatch({ ['pt_accReserve/' + s.key]: null }); } catch (e) { return 'Could not save: ' + (e.message || e); }
-  FLOW.res = Object.assign({}, FLOW.res); delete FLOW.res[s.key];
-  return '';
+  const save = async () => {
+    const g = await flowGuard('acc'); if (g) return g;
+    try { await ptPatch({ ['pt_accReserve/' + s.key]: null }); } catch (e) { return 'Could not save: ' + (e.message || e); }
+    FLOW.res = Object.assign({}, FLOW.res); delete FLOW.res[s.key];
+    return '';
+  };
+  return typeof srvOn === 'function' && srvOn('flow-acc-reserve') ? flowAccAsk('release', (FLOW.res || {})[s.key] || {}, s, null, save) : save();
+}
+/** The R-one server's own reserve / release tried beside the page's (core/erp-server.js), before anything is written. While it is asked
+ *  the plan, the line and what is free may move, so they are looked at once more; the page's save then goes on as always. */
+function flowAccAsk(op, r, s, rec, save) {
+  return flowSrvOnce('flow-acc-reserve', async () => {
+    const seen = () => { const x = flowRows().find(y => y.s.key === s.key), free = rec ? flowAccFree() : {};
+      return JSON.stringify([(FLOW.res || {})[s.key] || null, rec && [((x && x.s.plan) || {}).acc, x && x.r.qty, x && x.s.issued, Object.keys(rec.items).map(c => (free[c] || {}).free)]]); };
+    const was = seen(), held = (FLOW.res || {})[s.key];
+    if (r.__t) srvNote('flow-acc-reserve', 'none', 'a test order: its line is not on the order book, so the server was not asked');
+    else await srvTry('flow-acc-reserve', () => ({ op, key: s.key, orderNo: r.orderNo, sku: obUC(r.sku), expectAt: (held && held.at) || null }), () => ({ ['pt_accReserve/' + s.key]: rec }));
+    return seen() === was ? save() : 'These lines changed while this was being saved, so nothing was saved. Look at the list and do it once more if it is still needed.';
+  });
 }
 
 /** The store says the fabric for a line is ready: what, how much, a note. */
@@ -66,10 +84,22 @@ function flowFabricOpen(r, s) {
       const metres = +($('flfM').value || 0), need = (p.fabric && +p.fabric.metres) || 0;
       if (!undo && need && metres < need) return `PPC raised ${nf(need)} m; ${nf(metres)} m is not all of it. Ready means all of it.`;
       const val = undo ? null : { at: new Date().toISOString(), by: ME.email || '', what: $('flfWhat').value.trim(), metres, note: $('flfNote').value.trim() };
-      try { await ptPatch({ [`pt_flowDemand/${s.key}/fabricReady`]: val }); } catch (e) { return 'Could not save: ' + (e.message || e); }
-      FLOW.dem = Object.assign({}, FLOW.dem, { [s.key]: Object.assign({}, FLOW.dem[s.key] || {}, { fabricReady: val }) });
-      renderFlow();
-      return '';
+      const save = async () => {
+        try { await ptPatch({ [`pt_flowDemand/${s.key}/fabricReady`]: val }); } catch (e) { return 'Could not save: ' + (e.message || e); }
+        FLOW.dem = Object.assign({}, FLOW.dem, { [s.key]: Object.assign({}, FLOW.dem[s.key] || {}, { fabricReady: val }) });
+        renderFlow();
+        return '';
+      };
+      if (!(typeof srvOn === 'function' && srvOn('flow-fabric-ready'))) return save();
+      /* The R-one server's own save tried beside this one (core/erp-server.js); what moved while it was asked is not written over. */
+      return flowSrvOnce('flow-fabric-ready', async () => {
+        const seen = () => JSON.stringify([((FLOW.dem || {})[s.key] || {}).fabricReady || null, (FLOW.ppc || {})[s.key] || null]), was = seen(), gone = flowSrvWindow();
+        if (r.__t) srvNote('flow-fabric-ready', 'none', 'a test order: the server was not asked');
+        else await srvTry('flow-fabric-ready', () => ({ key: s.key, orderNo: r.orderNo, sku: obUC(r.sku), undo: !!undo, what: val ? val.what : '', metres, note: val ? val.note : '', expectAt: (cur && cur.at) || null }),
+          () => ({ [`pt_flowDemand/${s.key}/fabricReady`]: val }));
+        const shut = gone(); if (shut) return shut;
+        return seen() === was ? save() : 'These lines changed while this was being saved, so nothing was saved. Look at the list and do it once more if it is still needed.';
+      });
     },
   });
 }

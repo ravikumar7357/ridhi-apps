@@ -6,7 +6,6 @@
  * Fresh enough: the lines are worked out again when the data is older than `maxAgeMs` (default 30 s). Two requests at the
  * same moment share one refresh. A refresh that fails keeps answering the last good lines and says how old they are. */
 
-import { statSync } from 'node:fs';
 import { loadPage, type PageApp } from './page-code.ts';
 import { SOURCES, CONSOLE_SOURCES, mergeBase } from './order-alerts.ts';
 import type { RegistersCache } from './registers-cache.ts';
@@ -54,7 +53,7 @@ export interface LinesDeps {
 
 export class OrderLinesService {
   private d: LinesDeps;
-  private app: { app: PageApp; key: string; sha: string } | null = null;
+  private app: { app: PageApp; sha: string } | null = null;
   private lines: any[] | null = null;
   private at = 0;
   private release = '';
@@ -62,11 +61,11 @@ export class OrderLinesService {
   lastError = '';
   constructor(d: LinesDeps) { this.d = d; }
 
+  /** A new page for each refresh (24 Dec): the last one keeps its own copies of the lists (~100 MB with its indexes), and they go before the
+   *  new ones are made. A page that cannot be loaded leaves the last one in place. */
   private pageNow() {
     const src = this.d.page();
-    const key = src.path + '|' + statSync(src.path).mtimeMs;
-    if (!this.app || this.app.key !== key) this.app = { app: loadPage(src.path, { storage: this.d.storage || {} }), key, sha: src.sha || '' };
-    return this.app;
+    return (this.app = { app: loadPage(src.path, { storage: this.d.storage || {} }), sha: src.sha || '' });
   }
 
   private async refresh(): Promise<void> {

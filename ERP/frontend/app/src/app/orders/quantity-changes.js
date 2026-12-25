@@ -36,6 +36,18 @@ const ordQtyUnseenAll = () => {
     || String(x.id || '').localeCompare(String(y.id || '')));
 };
 
+/* What would the server write? Compared and logged only (core/erp-server.js), the page's save goes on as before. It can take 5 s, so a second
+ * press waits, and an order that changed on the screen meanwhile is not written over. Returns why nothing may be saved, or ''. Never called with
+ * the check off (the live ERP). Used by the approvals here and by the sheet of changes (orders/quantity-sheet.js). */
+let QTY_ASKING = false;
+async function ordQtyTry(body, patch, orders, opt) {
+  if (QTY_ASKING) return 'Another quantity change is still being saved. Try again in a few seconds.';
+  const held = () => JSON.stringify(orders.map(id => (SOX.rows || []).find(x => x && x._id === id) || null)), was = held();
+  QTY_ASKING = true;
+  try { await srvTry('quantity-changes', body, () => patch, opt); } finally { QTY_ASKING = false; }
+  return held() === was ? '' : 'Nothing was saved: the order was changed in the meantime. Look at it again and try once more.';
+}
+
 /** Who answers a quantity change: the people doing the work, and the admins. */
 const ordQtyCanApprove = () => !spIsVendor() && !!(ME.admin || (ME.tabs || []).includes('ord'));
 
@@ -85,6 +97,10 @@ async function ordQtyApprove(orderNo, logId) {
       if (t.said.length) console.info('[quantity change] ' + o._id + ' ' + a.sku + ': ' + t.said.join(' · '));
     } catch (e) { console.warn('[quantity change] the printers\' papers could not be trimmed:', e); }
   }
+  if (typeof srvOn === 'function' && srvOn('quantity-changes')) {
+    const err = await ordQtyTry(() => ({ op: 'approve', orderNo: o._id, logId }), patch, [o._id], { ignore: ['decidedAt', 'editedAt'] });
+    if (err) return err;
+  }
   try { await ptPatch(patch); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   /* THE SCREEN FROM WHAT WAS WRITTEN, never from a second run of the same reasoning. */
@@ -121,6 +137,10 @@ async function ordQtyReject(orderNo, logId, why) {
   const base = 'pt_salesOrders/' + o._id + '/qtyAdjustments/' + logId + '/';
   const patch = { [base + 'stage']: 'rejected', [base + 'decidedBy']: ME.email,
     [base + 'decidedAt']: now, [base + 'decidedWhy']: note };
+  if (typeof srvOn === 'function' && srvOn('quantity-changes')) {
+    const err = await ordQtyTry(() => ({ op: 'reject', orderNo: o._id, logId, why: note }), patch, [o._id], { ignore: ['decidedAt'] });
+    if (err) return err;
+  }
   try { await ptPatch(patch); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   const adj = Object.assign({}, o.qtyAdjustments);

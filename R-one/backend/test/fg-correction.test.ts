@@ -71,9 +71,23 @@ test('approve an edit: exactly what was asked, through the edit rules, answer in
   const r = await fgCorrection('head@x.com', { op: 'approve', id: 'r1' }, deps(db, HEAD));
   assert.deepEqual(r.changed.sort(), ['qty', 'reason']);
   const row = rec(db, 'pt_fgiLedger/r1');
-  assert.equal(row.qty, 45); assert.equal(row.reason, 'typo'); assert.equal(row.edits[0].requestedBy, 'maker@x.com'); assert.equal(row.edits[0].by, 'head@x.com');
+  assert.equal(row.qty, 45); assert.equal(row.reason, 'typo');
+  const h = Object.entries<any>(db.store).filter(([k]) => k.startsWith('pt_fgiLedger/r1/edits/')).map(([, v]) => v);   // one line, a child of its own
+  assert.equal(h.length, 1); assert.equal(h[0].requestedBy, 'maker@x.com'); assert.equal(h[0].by, 'head@x.com');
   const q = rec(db, 'pt_fgiCorrReqs/r1');
   assert.equal(q.status, 'approved'); assert.equal(q.answeredBy, 'head@x.com');
+});
+
+test('approve a change of kind: applied as asked, with the store-share check given', async () => {
+  const db = fakeTxDb(START());
+  db.store['pt_fgiLedger/i1'] = { ...db.store['pt_fgiLedger/i1'], qty: 10 };
+  await fgCorrection('maker@x.com', ask({ change: { txnType: 'ISSUE', who: 'Shop', orderNo: '', date: '' }, why: 'wrong type picked' }), deps(db, MAKER));
+  assert.deepEqual(rec(db, 'pt_fgiCorrReqs/r1').change, { txnType: 'ISSUE', who: 'Shop', orderNo: '', date: '' });
+  await assert.rejects(fgCorrection('head@x.com', { op: 'approve', id: 'r1' }, deps(db, HEAD)), /store-share check/);
+  await fgCorrection('head@x.com', { op: 'approve', id: 'r1' }, { ...deps(db, HEAD), shareRefusal: async () => '' });
+  const row = rec(db, 'pt_fgiLedger/r1');
+  assert.equal(row.txnType, 'ISSUE'); assert.equal(row.issuedFor, 'Shop'); assert.equal(row.date, '05/12/2026');
+  assert.equal(rec(db, 'pt_fgiCorrReqs/r1').status, 'approved');
 });
 
 test('approve is refused by the edit rules (below zero) and leaves the request waiting', async () => {

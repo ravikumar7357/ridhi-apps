@@ -5,8 +5,10 @@
  * buttons). A recipe is what one article + subtype + size is made of; it lives at pt_masters/recipe/<recPath(key)> and fills the blanks of every SKU
  * of that combination. Today the page works the plan out in the browser from whatever list it has loaded and writes it by itself; here the plan is
  * WORKED OUT AGAIN ON THE SERVER from the live master and recipes, as the signed-in person, in ONE transaction, under one lock ("recipes"):
- *   save    one recipe: needs article + subtype + size; every box checked (yes/no, a Fabric Type from the master, Polythene or Box, a number that is not
- *           negative); metres to 2 places; an empty box means "say nothing" and is removed; then the BLANKS of that combination's SKUs are filled
+ *   save    one recipe: needs an article, a subtype or a size (a combination without one of them is on the page's list too); every box checked
+ *           (yes/no, a Fabric Type from the master, Polythene or Box, a number that is not negative); metres to 2 places, other numbers as typed;
+ *           the form shows every field, so the recipe is written new: what it leaves empty is unsaid, and the stamps of an earlier seed or upload go;
+ *           then the BLANKS of that combination's SKUs are filled
  *   seed    for every combination, each field the recipe has not been told yet, where every SKU that has said anything says the SAME thing
  *           (a disagreement is left, counted, never decided); a recipe that already says something is never overwritten; all in ONE write
  *   upload  a filled sheet (rows read by the page): per row the combination must exist in the master, per cell the same checks as save; a blank cell
@@ -17,23 +19,29 @@
  *           blanksOnly (no change), keys (only these combinations) and expect {fill, change} (what the person saw: if the live plan is different
  *           nothing is written)
  * The sizes "16x16", "16 X 16" and "16 × 16" are one size (recNorm); a recipe is found by article | subtype | size.
- * SAFE TO REPEAT: save / seed / upload stamp reqKey (from the requestId) on the recipes they write, a repeat finds it and writes nothing; apply
- * is state-based, a repeat finds nothing left to do.
+ * SAFE TO REPEAT: save / seed / upload stamp reqKey (from the requestId) on the recipes they write, in front of the last few that were there, so a
+ * repeat finds its key and writes nothing also when somebody changed that recipe in between; apply is state-based, a repeat finds nothing left to do.
+ * THE SKUs: what is written on them is worked out once more from rows read under their own locks ("mdb-sku:<SKU>", as the master's edit, import and
+ * rename take), so a value typed on a SKU a moment ago is not written over by a recipe.
  * Rights: admin or "Can edit the master database" (mdbEdit), never a vendor — as the page's mdbCanEdit.
  *
  * KEPT FROM THE PAGE: ready products (manufacturer not Ridhi) are treated like any SKU; the recipe stays the default and a SKU's own value wins
  * unless apply is asked to change it; the page's refused upload rows do not stop the other rows.
- * DIFFERENT FROM THE PAGE, ON PURPOSE: (1) the page's apply wrote the yes/no as the TEXT "yes"/"no" onto the SKU, which then counted as "not true"
- * and wiped its zip/ruffle details — here they are written as true / false; (2) the page tidied (zip off = no size, ruffle off = no metres ...) only
- * in memory — here the tidied fields are written too, where they differ; (3) upload kept "2.5abc" as typed and did not round metres — here a number
- * must be a number and metres are 2 places; (4) a recipe is written to the path it already has (never a second copy under a different spelling);
- * (5) a recipe field the page does not know is refused.
+ * WRITTEN AS THE PAGE WRITES IT (25 Dec, laid beside the page): apply puts yes/no on the SKU as the TEXT "yes"/"no" (every reader of the master turns
+ * them into true / false, mdbYnFix, and so does this one) and writes the plan's own fields only; an uploaded number stays as typed ("1.2345", "2.50"):
+ * the SKU gets its metres at 2 places when it is filled.
+ * DIFFERENT FROM THE PAGE, ON PURPOSE: (1) the page counts the text "yes" it is about to write as "not true", so a recipe that switches a zip, a
+ * ruffle, a piping or a filler ON empties the size, count or metres written in the same press — here they are written; (2) a negative figure is
+ * refused; (3) a recipe is written to the path it already has (never a second copy under a different spelling); (4) a recipe field the page does not
+ * know is refused.
  * NOT PORTED: the sheet's reading (recipeSheetEntries, the page reads the file), the sheet / template downloads, the "what the SKUs say" display,
  * the screen refresh. */
 
 import { txKit, requestKey, type Tx } from './tx-kit.ts';
 import { MDB_NO_EDIT } from './master-database.ts';
 import type { MdbDeps } from './master-database.ts';
+import { mdbYnFix, cutFabrics } from '../rules-biz/master-data.ts';
+import type { Sql } from '../../lib/pg.ts';
 
 export type RecipesDeps = MdbDeps;
 export interface RecipesInput {
@@ -55,6 +63,9 @@ const FIELDS: [string, string, Kind][] = [
 const SPEC: Record<string, [string, Kind]> = Object.fromEntries(FIELDS.map(([f, l, k]) => [f, [l, k]]));
 const M2 = ['consumption', 'ruffleMeters', 'pipingMeters'];
 const MAX_ENTRIES = 3000;
+/** How many requests a recipe remembers; up to how many SKU rows are read again one by one; how many SKU locks one transaction takes at most
+ *  (the database has room for only so many: a larger apply is read again just before its save, without them). */
+const KEEP_KEYS = 10, ONE_BY_ONE = 25, LOCK_MAX = 2000;
 
 const s = (v: unknown) => String(v == null ? '' : v).trim();
 const nf = (n: number) => Number(n).toLocaleString('en-US');
@@ -66,6 +77,9 @@ const num = (v: unknown): number | null => { const t = s(v); if (t === '') retur
 const m2 = (v: unknown): number | null => { const n = num(v); return n == null ? null : Math.round(n * 100) / 100; };
 const packType = (v: unknown) => { const t = s(v).toLowerCase(); return !t ? '' : /^box|carton/.test(t) ? 'Box' : /^poly|bag/.test(t) ? 'Polythene' : ''; };
 const entriesOf = (v: any): [string, any][] => (v && typeof v === 'object' ? Object.entries(v) : []).filter(([, r]) => r && typeof r === 'object') as [string, any][];
+/** The requests a recipe was written by, newest first (reqKey), and the same with this one put in front. */
+const keysOf = (r: any): string[] => s(r && r.reqKey).split(',').filter(Boolean);
+const keysWith = (r: any, rk: string): string => [rk, ...keysOf(r).filter(k => k !== rk)].slice(0, KEEP_KEYS).join(',');
 
 export function checkRecipes(x: any): string {
   if (!x || typeof x !== 'object') return 'Nothing was sent.';
@@ -85,8 +99,10 @@ export function checkRecipes(x: any): string {
   return '';
 }
 
-/** One box checked and put in its stored spelling: { v } or { err }. `keep` = a fabric the recipe already has (the page's fabListOr). */
-function cleanValue(f: string, raw: unknown, fabrics: string[], keep = ''): { v: string } | { err: string } {
+/** One box checked and put in its stored spelling: { v } or { err }. `keep` = a fabric the recipe already has (the page's fabListOr). A number stays as
+ *  it was typed; `sheet`: a cell may say "2.5 m", which counts as 2.5 everywhere it is read (the page's mdbNum). Two fabrics may differ only in their
+ *  spaces: the form's pick is that very name, a sheet cell takes the first of the page's sorted list (recipeUploadPlan). */
+function cleanValue(f: string, raw: unknown, fabrics: string[], keep = '', sheet = false): { v: string } | { err: string } {
   const [label, kind] = SPEC[f];
   if (raw !== null && typeof raw === 'object') return { err: `${label} is not valid.` };
   if (kind === 'yn') {
@@ -94,35 +110,25 @@ function cleanValue(f: string, raw: unknown, fabrics: string[], keep = ''): { v:
     return k === 'yes' || k === 'no' ? { v: k } : { err: `${label} must be yes or no, not "${s(raw)}".` };
   }
   if (kind === 'fab') {
-    const hit = fabrics.find(x => recNorm(x) === recNorm(raw)) || (keep && recNorm(keep) === recNorm(raw) ? keep : '');
+    const hit = (keep && keep === s(raw) ? keep : '') || (!sheet && fabrics.includes(s(raw)) ? s(raw) : '') || fabrics.find(x => recNorm(x) === recNorm(raw)) || (keep && recNorm(keep) === recNorm(raw) ? keep : '');
     return hit ? { v: hit } : { err: `"${s(raw)}" is not in the Fabric Type master. Add it there first, or fix the spelling.` };
   }
   if (kind === 'pack') { const t = packType(raw); return t ? { v: t } : { err: `${label} must be Polythene or Box, not "${s(raw)}".` }; }
   if (kind === 'num') {
-    const n = Number(s(raw));
-    if (s(raw) === '' || !isFinite(n)) return { err: `${label} must be a number, not "${s(raw)}".` };
+    const n = sheet ? num(raw) : s(raw) === '' ? null : Number(s(raw));
+    if (n == null || !isFinite(n) || s(raw).length > 40) return { err: `${label} must be a number, not "${s(raw)}".` };
     if (n < 0) return { err: `${label} must not be negative.` };
-    return { v: String(M2.includes(f) ? Math.round(n * 100) / 100 : n) };
+    return { v: s(raw) };
   }
   return s(raw).length > 200 ? { err: `${label} is too long.` } : { v: s(raw) };
 }
 
-/** The Fabric Type master's names (page: cutFabrics): active ones, description or code, once each. */
-function fabricNames(v: any): string[] {
-  const seen = new Set<string>(), out: string[] = [];
-  for (const [, f] of entriesOf(v)) {
-    if (f.active === false) continue;
-    const name = s(f.desc || f.code); if (!name || seen.has(name.toLowerCase())) continue;
-    seen.add(name.toLowerCase()); out.push(name);
-  }
-  return out;
-}
-
-/** A recipe as it is stored: an unsaid field goes, yes/no as words, metres to 2 places (page: the loops in recipeSave / recipeSeedRun). */
-function tidyRecipe(next: any): any {
+/** A recipe as it is stored: an unsaid field goes, yes/no as words, metres to 2 places (page: the loops in recipeSave / recipeSeedRun);
+ *  `asTyped`: an uploaded sheet's metres are not rounded (recipeUploadRun). */
+function tidyRecipe(next: any, asTyped = false): any {
   for (const [f, , kind] of FIELDS) {
     if (!said(next[f])) { delete next[f]; continue; }
-    next[f] = kind === 'yn' ? (recNorm(next[f]) === 'yes' ? 'yes' : 'no') : (M2.includes(f) && m2(next[f]) != null ? String(m2(next[f])) : s(next[f]));
+    next[f] = kind === 'yn' ? (recNorm(next[f]) === 'yes' ? 'yes' : 'no') : (!asTyped && M2.includes(f) && m2(next[f]) != null ? String(m2(next[f])) : s(next[f]));
   }
   return next;
 }
@@ -132,9 +138,25 @@ interface Book { recipes: Map<string, { path: string; rec: any }>; rows: Row[]; 
 async function load(t: Tx): Promise<Book> {
   const recipes = new Map<string, { path: string; rec: any }>();
   for (const [path, rec] of entriesOf(await t.get('pt_masters/recipe'))) { const k = recKey(rec); if (k !== '||') recipes.set(k, { path, rec }); }
-  const rows = entriesOf(await t.get('pt_masterDB')).map(([key, r]) => ({ key, r })).filter(x => s(x.r.sku));
-  return { recipes, rows, fabrics: fabricNames(await t.get('pt_masters/fabricType')) };
+  const rows = masterOf(await t.get('pt_masterDB'));
+  return { recipes, rows, fabrics: cutFabrics({ fabricType: await t.get('pt_masters/fabricType') }) };
 }
+/** The master's rows as the page holds them: text "yes" is true. */
+const masterOf = (v: any): Row[] => entriesOf(v).map(([key, r]) => ({ key, r: mdbYnFix(r) })).filter(x => s(x.r.sku));
+
+/** The rows about to be written, locked SKU by SKU and read again. A row that is gone by then is left out: nothing is written under its key. */
+async function lockedRows(sql: Sql, t: Tx, rows: Row[]): Promise<Row[]> {
+  if (!rows.length) return rows;
+  const locks = [...new Set(rows.map(x => 'mdb-sku:' + s(x.r.sku).toUpperCase()))].sort();
+  // all in one statement, in this order: hundreds of single ones would not fit in a trial's few seconds
+  if (locks.length <= LOCK_MAX) await sql.query('select pg_advisory_xact_lock(hashtext(u.k)) from unnest($1::text[]) as u(k)', [locks]);
+  if (rows.length > ONE_BY_ONE) { const now = new Map(masterOf(await t.get('pt_masterDB')).map(x => [x.key, x])); return rows.flatMap(x => now.get(x.key) ?? []); }
+  const out: Row[] = [];
+  for (const x of rows) out.push(...masterOf({ [x.key]: await t.get('pt_masterDB/' + x.key) }));
+  return out;
+}
+/** The rows a plan writes on. */
+const planned = (rows: Row[], items: { key: string }[]) => { const keys = new Set(items.map(i => i.key)); return rows.filter(x => keys.has(x.key)); };
 
 /** Every combination in the master, with its SKUs (page: recipeCombos), and what they say about each field (recipeSays). */
 function combosOf(b: Book) {
@@ -186,7 +208,7 @@ function applyPlan(rows: Row[], b: Book) {
   return { fill, change };
 }
 
-/** The field-path writes of a plan (page: recipeApplyRun), with the same tidying — written, not only kept in memory. */
+/** The field-path writes of a plan (page: recipeApplyRun): the plan's own fields, a figure that belongs to something switched off is emptied. */
 function applyWrites(items: Item[], rows: Row[], nowIso: string): object[] {
   const byRow = new Map<string, Record<string, any>>();
   for (const x of items) { if (!byRow.has(x.key)) byRow.set(x.key, {}); byRow.get(x.key)![x.field] = x.val; }
@@ -199,11 +221,8 @@ function applyWrites(items: Item[], rows: Row[], nowIso: string): object[] {
     if (row.isRuffle !== true) { row.ruffleMeters = null; row.ruffleFabric = ''; }
     if (row.isPiping !== true) row.pipingMeters = null;
     if (row.fillerFabricRequired !== true) row.standardFillingQty = null;
-    const fields = new Set<string>([...Object.keys(ch), 'chainLength', 'zipQty', 'ruffleMeters', 'ruffleFabric', 'pipingMeters', 'standardFillingQty']);
-    for (const f of fields) {
-      if (!(f in ch) && (row[f] ?? null) === (m[f] ?? null)) continue;      // a tidied field that is already so is not written again
-      out.push({ k: 'put', p: `pt_masterDB/${key}/${f}`, v: row[f] === undefined ? null : row[f], t: nowIso });
-    }
+    for (const f of Object.keys(ch))
+      out.push({ k: 'put', p: `pt_masterDB/${key}/${f}`, v: SPEC[f][1] === 'yn' ? (row[f] === true ? 'yes' : 'no') : row[f] === undefined ? null : row[f], t: nowIso });
   }
   return out;
 }
@@ -222,33 +241,38 @@ export async function recipes(email: string, x: RecipesInput, d: RecipesDeps): P
     const t = txKit(sql);
     await t.lock('recipes');
     const b = await load(t);
-    const mine = () => [...b.recipes.values()].some(v => v.rec.reqKey === rk);
+    const mine = () => [...b.recipes.values()].some(v => keysOf(v.rec).includes(rk));
     const put = (key: string, rec: any) => { const at = b.recipes.get(key); const path = at ? at.path : recPath(key); b.recipes.set(key, { path, rec }); return { k: 'put', p: 'pt_masters/recipe/' + path, v: rec, t: nowIso }; };
     /** the blanks of these combinations' SKUs, from the recipes as they now stand (page: recipeFillBlanks) */
-    const fillBlanks = (keys: Set<string>) => {
-      const rows = b.rows.filter(r => keys.has(recKey(r.r)));
+    const fillBlanks = async (keys: Set<string>) => {
+      const of = (list: Row[]) => list.filter(r => keys.has(recKey(r.r)));
+      const first = of(b.rows), rows = of(await lockedRows(sql, t, planned(first, applyPlan(first, b).fill)));
       const plan = applyPlan(rows, b);
       return { writes: applyWrites(plan.fill, rows, nowIso), skus: new Set(plan.fill.map(i => i.key)).size, fields: plan.fill.length };
     };
 
     if (x.op === 'save') {
       const src = x.rec!, k = recKey(src);
-      if (k.split('|').some(part => !part)) throw new Error('A recipe needs an article, a subtype and a size.');
+      if (k === '||') throw new Error('A recipe needs an article, a subtype and a size.');
       const had = b.recipes.get(k);
-      if (had && had.rec.reqKey === rk) return { ok: true, repeat: true, key: k, path: had.path, filled: { skus: 0, fields: 0 } };
-      const next: any = { ...(had ? had.rec : {}) };
-      for (const [f] of FIELDS) delete next[f];                       // the form shows every field: what it leaves empty is unsaid
+      if (had && keysOf(had.rec).includes(rk)) return { ok: true, repeat: true, key: k, path: had.path, filled: { skus: 0, fields: 0 } };
+      const next: any = {};                                           // the form shows every field: what it leaves empty is unsaid
       for (const [f] of FIELDS) {
         if (!said(src[f])) continue;
         const c = cleanValue(f, src[f], b.fabrics, had ? s(had.rec[f]) : '');
         if ('err' in c) throw new Error(c.err);
         next[f] = c.v;
       }
-      Object.assign(next, { articleType: s(src.articleType), subtype: s(src.subtype), size: s(src.size), editedBy: email, editedAt: nowIso, reqKey: rk });
+      Object.assign(tidyRecipe(next), { articleType: s(src.articleType), subtype: s(src.subtype), size: s(src.size), editedBy: email, editedAt: nowIso, reqKey: keysWith(had && had.rec, rk) });
       const w = put(k, next);
-      const f = fillBlanks(new Set([k]));
+      const f = await fillBlanks(new Set([k]));
       await t.save([w, ...f.writes], 'server · recipe save');
       return { ok: true, repeat: false, key: k, path: b.recipes.get(k)!.path, filled: { skus: f.skus, fields: f.fields } };
+    }
+
+    // a sheet or a seed sent again is answered from its key, before any plan: what somebody changed since must not be written over
+    if ((x.op === 'seed' || x.op === 'upload') && mine()) {
+      return x.op === 'seed' ? { ok: true, repeat: true, combos: 0, fields: 0, skipped: 0 } : { ok: true, repeat: true, set: 0, change: 0, skipped: [], filled: { skus: 0, fields: 0 } };
     }
 
     if (x.op === 'seed') {
@@ -266,12 +290,11 @@ export async function recipes(email: string, x: RecipesInput, d: RecipesDeps): P
         if (filled) out.push({ key: c.key, rec, filled });
       }
       if (!out.length) {
-        if (mine()) return { ok: true, repeat: true, combos: 0, fields: 0, skipped };
         throw new Error('There is nothing to seed — every combination where the SKUs agree already has its recipe.' + (skipped ? ` ${nf(skipped)} field(s) are left because the SKUs contradict each other.` : ''));
       }
       const fields = out.reduce((a, r) => a + r.filled, 0);
       if (x.expect && ((x.expect.combos != null && x.expect.combos !== out.length) || (x.expect.fields != null && x.expect.fields !== fields))) throw new Error(stale('The SKUs or recipes'));
-      const writes = out.map(r => put(r.key, tidyRecipe({ ...r.rec, seededBy: email, seededAt: nowIso, reqKey: rk })));
+      const writes = out.map(r => put(r.key, tidyRecipe({ ...r.rec, seededBy: email, seededAt: nowIso, reqKey: keysWith(r.rec, rk) })));
       await t.save(writes, 'server · recipe seed');
       return { ok: true, repeat: false, combos: out.length, fields, skipped };
     }
@@ -286,17 +309,16 @@ export async function recipes(email: string, x: RecipesInput, d: RecipesDeps): P
         for (const [f, raw] of Object.entries(e.vals || {})) {
           if (!SPEC[f]) { skip.push({ row: e.row, key, why: `"${f}" is not a recipe field.` }); continue; }
           if (!said(raw)) continue;                                    // a blank cell says nothing
-          const cv = cleanValue(f, raw, b.fabrics);
+          const cv = cleanValue(f, raw, b.fabrics, '', true);
           if ('err' in cv) { skip.push({ row: e.row, key, why: cv.err }); continue; }
           const had = rc ? rc[f] : undefined;
-          if (said(had) && (SPEC[f][1] === 'yn' ? recNorm(had) : s(had)) === cv.v) continue;     // already says exactly that
+          if (said(had) && s(had) === cv.v) continue;    // already says exactly that
           (said(had) ? change : set).push({ row: e.row, key, field: f, label: SPEC[f][0], from: said(had) ? s(had) : '', to: cv.v,
             rec: { articleType: c.articleType, subtype: c.subtype, size: c.size, ...(rc || {}) } });
         }
       }
       const all = set.concat(change);
       if (!all.length) {
-        if (mine()) return { ok: true, repeat: true, set: 0, change: 0, skipped: skip, filled: { skus: 0, fields: 0 } };
         if (skip.length) throw new Error(`Nothing written. ${nf(skip.length)} row(s) refused: ` + skip.slice(0, 3).map(r => 'row ' + r.row + ': ' + r.why).join(' · ') + (skip.length > 3 ? ` and ${nf(skip.length - 3)} more.` : ''));
         return { ok: true, repeat: false, nothing: true, set: 0, change: 0, skipped: skip, filled: { skus: 0, fields: 0 } };   // every recipe already says exactly that
       }
@@ -304,18 +326,22 @@ export async function recipes(email: string, x: RecipesInput, d: RecipesDeps): P
       const byKey = new Map<string, any>();
       for (const i of all) { if (!byKey.has(i.key)) byKey.set(i.key, { ...i.rec }); byKey.get(i.key)[i.field] = i.to; }
       const writes: object[] = [];
-      for (const [key, rec] of byKey) writes.push(put(key, tidyRecipe({ ...rec, uploadedBy: email, uploadedAt: nowIso, reqKey: rk })));
-      const f = fillBlanks(new Set(byKey.keys()));
+      for (const [key, rec] of byKey) writes.push(put(key, tidyRecipe({ ...rec, uploadedBy: email, uploadedAt: nowIso, reqKey: keysWith(rec, rk) }, true)));
+      const f = await fillBlanks(new Set(byKey.keys()));
       await t.save([...writes, ...f.writes], 'server · recipe upload');
       return { ok: true, repeat: false, set: set.length, change: change.length, combos: byKey.size, skipped: skip, filled: { skus: f.skus, fields: f.fields } };
     }
 
     // apply
     const only = x.keys ? new Set(x.keys.map(k => recKey({ articleType: k.split('|')[0], subtype: k.split('|')[1], size: k.split('|')[2] }))) : null;
-    const rows = only ? b.rows.filter(r => only.has(recKey(r.r))) : b.rows;
-    const plan = applyPlan(rows, b);
-    const change = x.blanksOnly ? [] : plan.change;
-    if (!plan.fill.length && !change.length) return { ok: true, repeat: true, nothing: true, fill: 0, change: 0, skus: 0 };      // every SKU already matches (a repeat finds this)
+    const seen = only ? b.rows.filter(r => only.has(recKey(r.r))) : b.rows;
+    const planOf = (list: Row[]) => { const p = applyPlan(list, b); return { fill: p.fill, change: x.blanksOnly ? [] : p.change }; };
+    const none = { ok: true, repeat: true, nothing: true, fill: 0, change: 0, skus: 0 };      // every SKU already matches (a repeat finds this)
+    const first = planOf(seen), touched = planned(seen, first.fill.concat(first.change));
+    if (!touched.length) return none;
+    const rows = (await lockedRows(sql, t, touched)).filter(r => !only || only.has(recKey(r.r)));
+    const plan = planOf(rows), change = plan.change;
+    if (!plan.fill.length && !change.length) return none;
     if (x.expect && ((x.expect.fill != null && x.expect.fill !== plan.fill.length) || (x.expect.change != null && !x.blanksOnly && x.expect.change !== change.length))) throw new Error(stale('The SKUs or recipes'));
     await t.save(applyWrites(plan.fill.concat(change), rows, nowIso), 'server · recipes applied');
     return { ok: true, repeat: false, fill: plan.fill.length, change: change.length, skus: new Set(plan.fill.concat(change).map(i => i.key)).size };

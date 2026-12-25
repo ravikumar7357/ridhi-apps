@@ -211,16 +211,23 @@ function renderHideList() {
  * Merged rather than replaced, and a null clears one key — so two people tidying the list on the
  * same afternoon cannot wipe each other's work by both saving the whole thing.
  */
+let HIDE_WAIT = 0;   // saves waiting for the server check's answer (always 0 while the check is off)
 async function saveHidden(patch) {
+  if (HIDE_WAIT && Object.keys(patch).every(k => !patch[k] === !HIDDEN[k])) return;   // the same button pressed again during that wait
   Object.entries(patch).forEach(([k, v]) => { if (v) HIDDEN[k] = 1; else delete HIDDEN[k]; });
   R_VER++;
+  let written = null;
+  if (typeof srvOn === 'function' && srvOn('replen-notes')) {
+    HIDE_WAIT++;
+    try { written = await replSrvTry('replen-notes', { op: 'hidden', map: patch }, 'prodstatus', 'hidden', patch); } finally { HIDE_WAIT--; }
+  }
   try {
     await fsSetDoc(doc(db, 'repl', 'prodstatus'), { hidden: patch }, { merge: true });
     renderHideList();
     renderRepl();
   } catch (e) {
     $('hideMsg').textContent = 'Could not save: ' + (e.message || e);
-  }
+  } finally { if (written) written(); }
 }
 
 let REPL_SHOW_HIDDEN = false;

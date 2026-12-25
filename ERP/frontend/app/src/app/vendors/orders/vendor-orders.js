@@ -242,3 +242,39 @@ function voSummary(o) {
     pct: ordered ? Math.round(done / ordered * 100) : 0 };
 }
 
+/* ---- for the server check only (core/erp-server.js) ----
+ * The saved orders: the Production flow's test orders (`virtual`) are never saved, so the server cannot know them. The same list is given back
+ * while the orders themselves are the same, because VO.rows is a new list on every draw while the flow is on. */
+let VO_SRV_REAL = [];
+function voSrvReal() {
+  const now = (VO.rows || []).filter(o => o && !o.virtual);
+  if (now.length !== VO_SRV_REAL.length || now.some((o, i) => o !== VO_SRV_REAL[i])) VO_SRV_REAL = now;
+  return VO_SRV_REAL;
+}
+/** Everything the vendor screens are worked out from is read, and read without an error. */
+const voSrvReady = () => !!(VO.rows && VO.map && !VO.busy && !VO.err && PTG.masters && !PTG.busy && !PTG.err);
+/** The server's own list of vendor orders beside the one just drawn. Test orders are left out of both the rows and the totals. */
+function voSrvCheck(shown) {
+  try {
+    if (!voSrvReady()) return;
+    const v = id => ($(id) || {}).value || '', body = { vendor: v('voVendor'), status: v('voStatus'), type: v('voType'), q: v('voQ').trim() };
+    let pcs = null, m = null, all = {};
+    srvRead('vendor-orders', {
+      key: [body, dToday(), srvGen('vendor-orders', [voSrvReal(), VO.map, PTG.masters])], body,
+      rows: () => {
+        const rows = shown.filter(x => !x.o.virtual), add = (run, k) => rows.reduce((n, { o, s }) => n + (voRunning(o) === run ? s[k] : 0), 0);
+        pcs = { ordered: add(false, 'ordered'), delivered: add(false, 'done'), owed: add(false, 'owed') };
+        m = { ordered: add(true, 'ordered'), delivered: add(true, 'done'), owed: add(true, 'owed') };
+        all = { orders: rows.length, lines: rows.reduce((n, { s }) => n + s.lines, 0), stale: rows.reduce((n, { s }) => n + s.stale, 0), vendors: new Set(rows.map(x => x.o.vendorCode)).size };
+        return rows;
+      },
+      keyOf: x => x.o.vendorCode + '/' + x.o.id, serverKeyOf: r => r.key,
+      fields: [['vendor', x => voName(x.o.vendorCode), r => r.vendorName], ['type', x => x.o.orderType || 'cut', r => r.orderType], ['status', x => x.o.status, r => r.status],
+        ['raised', x => x.o.orderDate, r => r.orderDate],
+        ...['lines', 'live', 'cancelled', 'cancelledQty', 'ordered', 'done', 'owed', 'stale', 'unpromised', 'late', 'slipped', 'pct'].map(k => [k, x => x.s[k], r => (r.summary || {})[k]])],
+      extra: out => { const t = out.totals || {};
+        return [...srvFigures('total', all, t), ...srvFigures('pieces', pcs, t.pcs), ...srvFigures('metres', m, t.m), ...srvFigures('orders', { all: VO_SRV_REAL.length }, out)]; },
+    });
+  } catch (e) { srvNote('vendor-orders', 'none', 'the page could not ask: ' + (e.message || e)); }
+}
+

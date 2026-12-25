@@ -76,7 +76,7 @@ export interface FabricOut { name: string; stock: number; known: boolean; held: 
 export interface CoverInput { rows: unknown; challans: unknown; demand: unknown; stock: unknown }
 export type CoverAnswer =
   | { ok: true; stockKnown: boolean; stockNote?: string; skipped: number; totals: { fabrics: number; lines: number; shortLines: number; shortMetres: number };
-      fabrics: FabricOut[]; total: number; offset: number; lines: LineOut[] }
+      fabrics: FabricOut[]; total: number; offset: number; lines: LineOut[]; /** the same page of lines, under the name every paged read uses */ rows: LineOut[] }
   | { ok: false; error: string };
 
 const lookup = <T,>(m: Record<string, T> | undefined, name: string): T | undefined => {
@@ -139,10 +139,10 @@ export function buildRfdCover(input: CoverInput, q: RfdQuery): CoverAnswer {
     for (const f of fabrics) for (const n of [f.stock, f.held, f.need, f.free, f.short]) if (!Number.isFinite(n)) return { ok: false, error: `The cover for ${f.name} did not come out as numbers, so it is not shown.` };
     for (const l of lines) for (const n of [l.need, l.avail, l.short]) if (!Number.isFinite(n)) return { ok: false, error: `The cover for line ${l.key} did not come out as numbers, so it is not shown.` };
 
-    const shortLines = lines.filter(l => !l.ready);
+    const shortLines = lines.filter(l => !l.ready), page = lines.slice(q.offset, q.offset + q.limit);
     return { ok: true, stockKnown: st.deskRead, stockNote: st.deskRead ? undefined : (typeof st.note === 'string' ? st.note.slice(0, 300) : undefined), skipped,
       totals: { fabrics: fabrics.length, lines: lines.length, shortLines: shortLines.length, shortMetres: R2(shortLines.reduce((a, l) => a + l.short, 0)) },
-      fabrics, total: lines.length, offset: q.offset, lines: lines.slice(q.offset, q.offset + q.limit) };
+      fabrics, total: lines.length, offset: q.offset, lines: page, rows: page };
   } catch (e: any) {
     return { ok: false, error: String(e?.message || e).slice(0, 300) };
   }

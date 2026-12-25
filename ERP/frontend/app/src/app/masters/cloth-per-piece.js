@@ -385,6 +385,7 @@ function renderPa() {
   $('paMsg').className = 'muted';
   $('paMsg').textContent = 'Made = pieces received back in the Job Work Register, by receiving date. A karigar-day = one person on a working day with work in hand. Team sizes count every person under a name.'
     + (f.undated ? ` ${nf(f.undated)} piece(s) received on rows still open carry no date yet and are not counted.` : '');
+  if (typeof paSrvCheck === 'function') paSrvCheck();   // the server's answer beside these figures: compares only
 }
 
 /* ---------- KARIGAR ANALYSIS ---------- */
@@ -467,9 +468,8 @@ function renderKa() {
   ['kaD1', 'kaD2'].forEach(id => $(id).classList.toggle('hide', !custom));
   if (custom && !$('kaD1').value) { const n = new Date(); $('kaD1').value = paDayIso(new Date(n.getFullYear(), n.getMonth(), 1).getTime()); }
   if (custom && !$('kaD2').value) $('kaD2').value = paDayIso(Date.now());
-  if (grp === 'daily' || (grp === 'karigar' && custom)) return renderKaDaily();
-  if (grp === 'target') return renderKaTarget();
-  if (mix) return renderKaMix();
+  const other = grp === 'daily' || (grp === 'karigar' && custom) ? renderKaDaily : grp === 'target' ? renderKaTarget : mix ? renderKaMix : null;
+  if (other) { const out = other(); if (typeof kaSrvCheck === 'function') kaSrvCheck(); return out; }
   const t = kaTable($('kaMetric').value, $('kaGroup').value, parseInt($('kaWeeks').value, 10) || 8, deptSel.value, $('kaQ').value.trim());
   KA.last = t;
   const lowGood = !!t.metric.lowGood;
@@ -495,6 +495,7 @@ function renderKa() {
   $('kaMsg').textContent = `${nf(t.rows.length)} row(s) · ${t.metric.label} · green is the top quarter of that week, red is under half its median`
     + (group === 'karigar' ? ' · click a karigar for the detail' : '');
   kaRenderDetail();
+  if (typeof kaSrvCheck === 'function') kaSrvCheck();   // the server's answer beside these figures: compares only
 }
 
 /** One karigar, over the weeks shown: what they made, of what, what is still with them, and how fast. */

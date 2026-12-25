@@ -17,10 +17,12 @@ import type { Sql } from '../lib/pg.ts';
 import type { PageApp } from './page-code.ts';
 import { txKit, valuesOf } from './actions/tx-kit.ts';
 
+/** Pieces about to leave the store. `shoot`: they are for the photo shoot, which has pieces of its own (page: fgaIssueShortWhy). */
+export interface ShareWant { sku: string; qty: number; orders: { orderNo: string; qty: number }[]; shoot?: boolean }
 export interface FgEntryChecks {
   recvOrderCheck: (skuRows: any[], v: any) => Promise<any>;
   outOrderCheck: (skuRows: any[], v: any) => Promise<any>;
-  shareRefusal: (sql: Sql, skuRows: any[], wants: { sku: string; qty: number; orders: { orderNo: string; qty: number }[] }[]) => Promise<string>;
+  shareRefusal: (sql: Sql, skuRows: any[], wants: ShareWant[]) => Promise<string>;
 }
 
 const uc = (v: unknown) => String(v == null ? '' : v).trim().toUpperCase();
@@ -45,7 +47,7 @@ export class FgEntryPage implements FgEntryChecks {
   };
 
   /** '' = the issue may go ahead, else the page's own sentence. Throws only when the figures could not be read. */
-  shareRefusal = async (sql: Sql, skuRows: any[], wants: { sku: string; qty: number; orders: { orderNo: string; qty: number }[] }[]) => {
+  shareRefusal = async (sql: Sql, skuRows: any[], wants: ShareWant[]) => {
     const app = await this.base.ready();
     if (!app.has('fgaIssueRefusal')) throw new Error('this release of the page has no fgaIssueRefusal');
     const settings = await txKit(sql).get('pt_fgiSettings');

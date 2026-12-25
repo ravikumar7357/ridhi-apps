@@ -168,7 +168,9 @@ const { same, cut, line, whole, appFile, NOW, HOUR, iso, row, sent, ordLine, sto
     const back = async (how, o) => {
       const S = store(Object.assign({ rows: returned.map(r => Object.assign({}, r)) }, o));
       if (how === 'delete') {
-        Object.assign(S.ctx, { FGI_PICK: { ledger: new Set() } });
+        /* fgiDeleteRun works its plan out again from the fresh ledger (30 Nov). Under test here is what it does with one: the plan stays the one
+         * below, as in shop-hold-test.js. The plan itself is tested in fba-lists-test.js and fg-page-fixes-test.js. */
+        Object.assign(S.ctx, { FGI_PICK: { ledger: new Set() }, fgiDeletePlan: () => S.ctx.plan, fgiSrvStale: () => {} });
         S.run(whole('inventory/fg-change-remove.js', 'fgiDeleteRun'));
         S.ctx.plan = { gone: ['R'], rows: [returned[2]], refused: [], skus: [], updates: { x: null }, pressBack: new Map(), fbaBack: new Map() };
         return { S, said: await S.run('fgiDeleteRun(plan)') };

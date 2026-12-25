@@ -18,6 +18,7 @@ import { readFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { allowedOrigin, RateLimiter, callerAddress, publicError } from './guard.ts';
 import { LaneBusy, ReadLane, memMb } from './read-lane.ts';
+import { oldWayAnswer } from './old-way.ts';
 
 export interface ServerDeps extends Omit<Deps, 'routes'> {
   apiRoutes: Route[];
@@ -37,6 +38,8 @@ export interface ServerDeps extends Omit<Deps, 'routes'> {
   erpDry?: boolean;
   /** ERP_SAVES=off: this server saves nothing (the test server): the door, its actions and /save all refuse. */
   erpSavesOff?: boolean;
+  /** THE GO-BACK SWITCH (lib/old-way.ts): true = every screen read, dry run and save is refused with code 'old_way', so the page does its own work. */
+  oldWay?: () => Promise<boolean>;
   /** One database transaction as the signed-in person, for all-or-nothing actions (PgDb.tx). */
   erpTx?: DoorDeps['tx'];
   /** The page's own lookups for the server saves (Job Work, Finished Goods entry, FBA lists). Without them those saves refuse in plain words. */
@@ -85,8 +88,8 @@ function send(res: ServerResponse, a: Answer): void {
 
 class TooLarge extends Error {}
 
-/** the actions that can be tried without saving: the registered ones and the four the door calls by name */
-const DRY_NAMES = new Set([...TX_ACTION_NAMES, 'rfd-challan', 'approve-sales-order', 'approve-vendor-order', 'due-receive']);
+/** the actions that can be tried without saving: the registered ones and the five the door calls by name */
+const DRY_NAMES = new Set([...TX_ACTION_NAMES, 'rfd-challan', 'receive-challan', 'approve-sales-order', 'approve-vendor-order', 'due-receive']);
 
 const DRAIN_MAX = 5_000_000;   // a too-large body is read to its end (kept nowhere) only up to here; nginx lets no more through
 const DRAIN_MS = 10_000;       // …and only this long
@@ -195,6 +198,13 @@ export function requestHandler(d: ServerDeps) {
         res.end(html);
         return;
       }
+      // THE GO-BACK SWITCH: a screen read is turned away before any work (the door asks the switch itself, for /erp/save, /erp/action and /erp/dry)
+      if (d.oldWay && req.method === 'POST' && (path === '/save' || path.startsWith('/erp/read/')) && await d.oldWay()) {
+        req.resume();                                                        // the question is not read: let it run out
+        d.log?.({ path, ok: false, error: 'switched back to the old way' });
+        send(res, { status: 200, headers: JSON_HEADERS, body: JSON.stringify(oldWayAnswer(path === '/save')) });
+        return;
+      }
       if (path === '/erp/read/order-lines') {
         if (req.method === 'OPTIONS') { preflight('POST'); return; }
         const out = await orderLinesRead(d, req.method || 'GET', req.method === 'POST' ? await readBody(req) : '', turn);
@@ -223,7 +233,7 @@ export function requestHandler(d: ServerDeps) {
         if (req.method === 'OPTIONS') { preflight('POST'); return; }
         if (req.method !== 'POST' || !d.verifyIdToken) { send(res, { status: 200, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, error: 'The ERP door takes POST only.' }) }); return; }
         const raw = await readBody(req, MAX_ERP_BODY);
-        const out = await erpDoor({ verifyIdToken: d.verifyIdToken, rules: d.erpRules, ruleMode: d.erpRuleMode, accessMode: d.erpAccessMode, repeat, perPerson, log: d.log, now: d.now, fetch: d.erpFetch, savesOff: d.erpSavesOff, origin: String(req.headers.origin || ''), tx: d.erpTx, ...(d.erpPages || {}) }, door[1], raw);
+        const out = await erpDoor({ verifyIdToken: d.verifyIdToken, rules: d.erpRules, ruleMode: d.erpRuleMode, accessMode: d.erpAccessMode, repeat, perPerson, log: d.log, now: d.now, fetch: d.erpFetch, savesOff: d.erpSavesOff, oldWay: d.oldWay, origin: String(req.headers.origin || ''), tx: d.erpTx, ...(d.erpPages || {}) }, door[1], raw);
         send(res, { status: 200, headers: JSON_HEADERS, body: JSON.stringify(out) });
         return;
       }

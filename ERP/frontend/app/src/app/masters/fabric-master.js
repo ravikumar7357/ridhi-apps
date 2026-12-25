@@ -204,6 +204,10 @@ async function fmSave(list, id, k, raw) {
   const bad = fmCheck(k, v); if (bad) return bad;
   if (k === 'name' && !v) return 'A vendor needs a name.';
   const val = ['gw', 'rw', 'gr', 'rr'].includes(k) && v !== '' ? +v : v;
+  if (typeof srvOn === 'function' && srvOn('fabric-master')) {
+    const stop = await mstAsk('fabric-master', () => ({ op: 'field', list, id, field: k, value: v }), () => ({ [`pt_masters/${list}/${id}/${k}`]: val }));
+    if (stop) return stop;
+  }
   try { await ptPatch({ [`pt_masters/${list}/${id}/${k}`]: val }); } catch (e) { return 'Not saved: ' + (e.message || e); }
   const cur = Object.assign({}, (PTG.masters || {})[list] || {});
   cur[id] = Object.assign({}, cur[id] || {}, { [k]: val });
@@ -253,6 +257,10 @@ function fmAddFabric() {
       ['gw', 'rw', 'gr', 'rr'].forEach(k => { const s = String(v[k] || '').trim(); rec[k] = s === '' ? '' : +s; });
       /* written only where no fabric is yet (28 Nov): two people adding at once no longer overwrite each other's g<NN> */
       let id = fmNextId('greigeRfd', 'g');
+      if (typeof srvOn === 'function' && srvOn('fabric-master')) {
+        const stop = await mstAsk('fabric-master', () => ({ op: 'addFabric', values: v }), () => ({ [`pt_masters/greigeRfd/${id}`]: rec }), { ignore: ['addedAt', 'addedBy', 'req'] });
+        if (stop) return stop;
+      }
       try {
         let ok = false;
         for (let i = 0; i < 12 && !ok; i++) {
@@ -287,6 +295,10 @@ function fmAddVendor() {
       if (have.some(x => fmVKey(x.name) === fmVKey(rec.name) && x.type === rec.type)) return 'That vendor is already on the list for this type.';
       Object.assign(rec, { order: have.length + 1, note: '', addedBy: ME.email || '', addedAt: new Date().toISOString() });
       const id = fmNextId('vendorBook', 'v');
+      if (typeof srvOn === 'function' && srvOn('fabric-master')) {
+        const stop = await mstAsk('fabric-master', () => ({ op: 'addVendor', values: v }), () => ({ [`pt_masters/vendorBook/${id}`]: rec }), { ignore: ['addedAt', 'addedBy', 'req'] });
+        if (stop) return stop;
+      }
       try { await ptPatch({ [`pt_masters/vendorBook/${id}`]: rec }); } catch (e) { return 'Not saved: ' + (e.message || e); }
       PTG.masters = Object.assign({}, PTG.masters || {}, { vendorBook: Object.assign({}, (PTG.masters || {}).vendorBook || {}, { [id]: rec }) });
       FM.vOpen.add(rec.type); ptDlgClose(); fmRender(); return '';

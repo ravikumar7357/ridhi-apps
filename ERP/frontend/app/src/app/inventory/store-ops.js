@@ -803,7 +803,7 @@ async function soIssueWrite(z, f, id) {
   const why = soIssueWhy(z, f);
   if (why) { if (id) renderFab(); return why; }
   const ord = f.ordSku.split('|')[0], remark = ['Fabric issue', f.art ? 'for ' + f.art : '', ord, 'to ' + f.to, f.note].filter(Boolean).join(' · ');
-  return stSave({ id: id || undefined, kind: 'OUT', unit: 'm', fabric: z.fabric, colour: z.colour || '', qty: f.qty, date: attToday(), remark, orderNo: ord, forSku: f.ordSku.split('|')[1] || '', article: f.art, issuedTo: f.to });
+  return stSave({ id: id || undefined, kind: 'OUT', unit: 'm', fabric: z.fabric, colour: z.colour || '', qty: f.qty, date: attToday(), remark, orderNo: ord, forSku: f.ordSku.split('|')[1] || '', article: f.art, issuedTo: f.to }, () => soIssueWhy(z, f));
 }
 async function soAct(kind, key, act) {
   const r = soFind(kind, key); if (!r) return soSay('That row is not on the list any more - press Refresh.');

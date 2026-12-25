@@ -153,13 +153,20 @@ async function flowStandWrite(x, rec, extra) {
   return '';
 }
 /** Back to the store: unprinted → RFD again (the RFD count adds it back); printed → recorded, put in Store stock by hand. */
-async function flowStandBack(no, key, qty, as, note) {
+function flowStandBack(no, key, qty, as, note) { return flowSrvSave('challan-standing', asking => flowStandBackDo(no, key, qty, as, note, asking)); }
+async function flowStandBackDo(no, key, qty, as, note, asking) {   // asking: the server check is on
   if (!ME.admin) return 'Only an admin can settle standing cloth.';
   const x = flowStandOf(no, key); if (!x) return 'That standing cloth is not here any more — press Refresh.';
   const q = flowR2(+qty || 0);
   if (!(q > 0) || q > x.qty + 1e-9) return `Type how much came back — at most the ${flowQtyTxt(x.qty, x.unit)} still standing.`;
   if (x.unit === 'pcs' && q !== Math.round(q)) return 'Pieces are whole.';
-  return flowStandWrite(x, { at: new Date().toISOString(), by: ME.email || '', how: 'store', as: as === 'printed' ? 'printed' : 'rfd', qty: q, metres: flowR2(x.unit === 'pcs' ? q * x.clothPer : q), note: note || '' });
+  const rec = { at: new Date().toISOString(), by: ME.email || '', how: 'store', as: as === 'printed' ? 'printed' : 'rfd', qty: q, metres: flowR2(x.unit === 'pcs' ? q * x.clothPer : q), note: note || '' };
+  if (asking) {
+    const stop = await flowSrvBeside('challan-standing', () => (FLOW.ch || {})[no] || null, () => ({ op: 'back', no, key, qty: q, as: rec.as, note: rec.note }),
+      id => ({ [`pt_flowChallans/${no}/moved/${key}/settles/s${id}`]: rec }), { window: true });
+    if (stop) return stop;
+  }
+  return flowStandWrite(x, rec);
 }
 /** The order lines this standing cloth can go to: waiting for RFD, planned to this printer, the same fabric and unit. */
 function flowStandTargets(x) {
@@ -168,7 +175,8 @@ function flowStandTargets(x) {
     && flowFabKey((y.s.plan && y.s.plan.fabric && y.s.plan.fabric.name) || '') === flowFabKey(x.fabric) && (y.s.fabUnit || 'm') === x.unit && flowFabOwed(y.r, y.s).left > 0);
 }
 /** Used for another order: a challan to the same printer for that line, made from the standing cloth — nothing leaves the store. */
-async function flowStandUse(no, key, toKey, qty, note) {
+function flowStandUse(no, key, toKey, qty, note) { return flowSrvSave('challan-standing', asking => flowStandUseDo(no, key, toKey, qty, note, asking)); }
+async function flowStandUseDo(no, key, toKey, qty, note, asking) {   // asking: the server check is on
   if (!ME.admin) return 'Only an admin can settle standing cloth.';
   const x = flowStandOf(no, key); if (!x) return 'That standing cloth is not here any more — press Refresh.';
   const y = flowStandTargets(x).find(z => z.s.key === toKey); if (!y) return 'Pick the order line it goes to.';
@@ -180,6 +188,16 @@ async function flowStandUse(no, key, toKey, qty, note) {
   const ch = { no: cno, date, orderNo: y.r.orderNo, orders: [y.r.orderNo], vendor: { code: x.code, name: x.printer }, at: now, by: ME.email || '',
     standing: { from: no, key, sku: x.sku }, note: `From cloth standing with ${x.printer} (${no}, ${x.orderNo} · ${x.sku})${note ? ' — ' + note : ''}`,
     lines: [{ key: y.s.key, sku: obUC(y.r.sku), item: flowChItem(y.r), print: flowPrintWhat(y.r, y.s.plan), extras: [], fabric: (y.s.plan.fabric && y.s.plan.fabric.name) || x.fabric, pcs: x.unit === 'pcs' ? q : +y.r.qty || 0, metres }] };
+  /* the line's mark and the settlement, both under the number the challan has when they are asked for */
+  const ready = () => ({ at: now, by: ME.email || '', what: ch.lines[0].fabric, metres, note: `Challan ${cno} — standing cloth with ${x.printer}`, challan: cno, vendor: x.printer });
+  const settle = () => ({ at: now, by: ME.email || '', how: 'order', qty: q, metres, toNo: cno, toKey: y.s.key, toOrder: y.r.orderNo, note: note || '' });
+  if (asking) {   // the challan below is the first write
+    const l = ch.lines[0], held = () => { const z = flowRows().find(r => r.s.key === toKey); return [(FLOW.ch || {})[no] || null, (FLOW.ppc || {})[toKey] || null, (FLOW.dem || {})[toKey] || null, z ? flowFabOwed(z.r, z.s) : null]; };
+    const stop = await flowSrvBeside('challan-standing', held,
+      () => ({ op: 'use', no, key, qty: q, note: note || '', toKey, orderNo: ch.orderNo, sku: l.sku, item: l.item, print: l.print, pcs: l.pcs, metres, reservedNo: cno }),
+      id => ({ ['pt_flowChallans/' + cno]: ch, [`pt_flowDemand/${toKey}/fabricReady`]: ready(), [`pt_flowChallans/${no}/moved/${key}/settles/s${id}`]: settle() }), { window: true });
+    if (stop) return stop;
+  }
   for (let k = 0, taken = []; ; k++) {
     let er = ''; try { er = await flowClaim('pt_flowChallans/' + cno, ch); } catch (e) { return 'Could not save: ' + (e.message || e); }
     if (!er) break;
@@ -188,8 +206,8 @@ async function flowStandUse(no, key, toKey, qty, note) {
     taken.push(cno); cno = flowChallanNo(date, false, taken); ch.no = cno;
   }
   const extra = typeof ptCas === 'function' ? {} : { ['pt_flowChallans/' + cno]: ch };
-  extra[`pt_flowDemand/${y.s.key}/fabricReady`] = { at: now, by: ME.email || '', what: ch.lines[0].fabric, metres, note: `Challan ${cno} — standing cloth with ${x.printer}`, challan: cno, vendor: x.printer };
-  const er = await flowStandWrite(x, { at: now, by: ME.email || '', how: 'order', qty: q, metres, toNo: cno, toKey: y.s.key, toOrder: y.r.orderNo, note: note || '' }, extra);
+  extra[`pt_flowDemand/${y.s.key}/fabricReady`] = ready();
+  const er = await flowStandWrite(x, settle(), extra);
   if (er) return er;
   FLOW.ch = Object.assign({}, FLOW.ch, { [cno]: ch });
   FLOW.dem = Object.assign({}, FLOW.dem, { [y.s.key]: Object.assign({}, (FLOW.dem || {})[y.s.key], { fabricReady: extra[`pt_flowDemand/${y.s.key}/fabricReady`] }) });
@@ -575,13 +593,19 @@ function flowDateAsksWaiting(chs) {
   return out.sort((a, b) => String(a.ask.at || '').localeCompare(String(b.ask.at || '')));
 }
 /** Approve (the receipt moves to the asked day) or refuse (it stays today; the reason is kept). '' when done, else what stopped it. */
-async function flowDateDecide(no, id, ok, why) {
+function flowDateDecide(no, id, ok, why) { return flowSrvSave('challan-date-decide', asking => flowDateDecideDo(no, id, ok, why, asking)); }
+async function flowDateDecideDo(no, id, ok, why, asking) {   // asking: the server check is on
   if (!flowDateMay()) return 'Only Ravi, or the accounts head, can decide a changed receive date.';
   const rc = (((FLOW.ch || {})[no] || {}).receipts || {})[id], ask = rc && rc.dateAsk;
   if (!ask || ask.status !== 'waiting') return 'Already decided — press Refresh.';
   if (!ok && !String(why || '').trim()) return 'Type why the date is refused, so the store knows.';
   const decided = Object.assign({}, ask, { status: ok ? 'approved' : 'refused', decidedBy: ME.email || '', decidedAt: new Date().toISOString() }, ok ? {} : { why: String(why).trim() });
   const path = `pt_flowChallans/${no}/receipts/${id}`, moves = ok ? { [path + '/date']: ask.date } : {};
+  if (asking) {
+    const stop = await flowSrvBeside('challan-date-decide', () => (((FLOW.ch || {})[no] || {}).receipts || {})[id] || null, () => ({ no, id, approve: !!ok, reason: ok ? '' : String(why).trim() }),
+      () => Object.assign({ [path + '/dateAsk']: decided }, moves), { ignore: ['decidedAt', 'decidedBy'] });
+    if (stop) return stop;
+  }
   try {
     if (typeof ptCas === 'function') {
       if (await ptCas(path + '/dateAsk', ask, decided)) { await flowLoad(true); return 'Already decided by someone else — the screen has been read again.'; }
@@ -596,12 +620,12 @@ async function flowDateDecide(no, id, ok, why) {
  *  `patch` as flowDueRecvSave made them, `ch` the no-challan record when there is one. The server writes each challan whole and names its
  *  receipt after the request, so the page's receipts are laid beside it under that same name (stableId in R-one's tx-kit.ts). Never throws:
  *  a mistake here is a console line and the save goes on. */
-async function flowDueTry(typed, note, per, patch, ch, test) { try {
+async function flowDueTry(typed, note, per, patch, ch, test, why) { try {
   const rq = 'try-' + auditId(), nos = [...per.keys()];
   const stable = s => { let a = 0x811c9dc5, b = 0x01000193; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0; } return a.toString(36) + b.toString(36); };
   await srvTry('due-receive',
     () => Object.assign({ requestId: rq, typedDate: typed, note, receipts: [...per].map(([no, items]) => ({ no, items })) },
-      ch ? { record: { test, orders: ch.orders, vendor: ch.vendor, deduct: ch.deduct, lines: ch.lines, items: ch.receipts.r0.items } } : {}),
+      ch ? { record: { test, orders: ch.orders, vendor: ch.vendor, deduct: ch.deduct, lines: ch.lines, items: ch.receipts.r0.items } } : {}, why ? { noPrinterEntry: { why } } : {}),
     () => { const up = {}, id = 'r' + stable(String(ME.email || '').toLowerCase() + '|due-receive|' + rq);
       Object.keys(patch).forEach(p => { up[p.replace(/\/receipts\/[^/]+$/, '/receipts/' + id)] = patch[p]; });
       if (ch) up['pt_flowChallans/' + ch.no] = ch;
@@ -648,14 +672,14 @@ async function flowDueRecvDo(key, got, o) {
   if (!per.size && !extra.length) return 'Type what came back for at least one line.';
   /* flowGuard moves the challan's revision, which tells everybody else "saved": the receipts must follow at once. So while the server check
    * is on, it is asked first and the guard comes after its answer. */
-  const asking = !why && typeof srvOn === 'function' && srvOn('due-receive');   // the server does not know noPrinterEntry yet: comparing would only log a false "differs"
+  const asking = typeof srvOn === 'function' && srvOn('due-receive');
   const guardAll = async () => { for (const no of per.keys()) { const g = await flowGuard('ch_' + no); if (g) return g; } return ''; };
   /* THE LIST MAY BE READ AGAIN WHILE THE SERVER IS ASKED (24 Dec): the revision is then the new one and flowGuard lets the save through, but
    * the shares above were worked out on the old figures. So the challans and what these lines still owe must be as they were. */
   const owed = () => JSON.stringify([[...per.keys()].map(no => (FLOW.ch || {})[no] || null),
     flowDueOf(key).filter(x => flowR2(+got[x.l.key] || 0) > 0).map(x => [x.l.key, x.need, x.back, x.notSent, flowDueOpenChs(x.l.key).map(y => [y.c.no, y.rem])])]);
-  const was = asking ? owed() : '';
-  const afterAsk = async () => (owed() !== was ? 'These lines changed while this was being saved, so nothing was saved. Look at the list and do it once more if it is still needed.' : guardAll());
+  const was = asking ? owed() : '', shut = asking ? flowSrvWindow() : null;   // saving after its window was closed would close whatever window is open then
+  const afterAsk = async () => shut() || (owed() !== was ? 'These lines changed while this was being saved, so nothing was saved. Look at the list and do it once more if it is still needed.' : guardAll());
   if (!asking) { const g = await guardAll(); if (g) return g; }
   const patch = {}, made = [], chNew = {};   // chNew: only the challans this save changes
   per.forEach((items, no) => {
@@ -676,7 +700,7 @@ async function flowDueRecvDo(key, got, o) {
       recordOnly: true, noChallan: true, deduct, note: 'Printed goods received with no RFD challan — the cloth went without one' + (note ? ' · ' + note : ''),
       lines, receipts: { r0: Object.assign({ date, at: now, by: ME.email || '', items: Object.fromEntries(extra.map(({ x, q }) => [x.l.key, q])), note, via: 'printed fabric in' }, dateAsk ? { dateAsk } : {}, noEntry) },
       closed: { at: now, by: ME.email || '', why: 'received with no RFD challan — record' } };
-    if (asking) { await flowDueTry(typed, note, per, patch, ch, test); const g = await afterAsk(); if (g) return g; }   // here the record is the first write
+    if (asking) { await flowDueTry(typed, note, per, patch, ch, test, why); const g = await afterAsk(); if (g) return g; }   // here the record is the first write
     for (let k = 0, taken = []; ; k++) {
       let er = ''; try { er = await flowClaim('pt_flowChallans/' + no, ch); } catch (e) { return 'Could not save: ' + (e.message || e); }
       if (!er) break;
@@ -686,7 +710,7 @@ async function flowDueRecvDo(key, got, o) {
     }
     if (typeof ptCas !== 'function') patch['pt_flowChallans/' + no] = ch;
     chNew[no] = ch; made.push(no);
-  } else if (asking) { await flowDueTry(typed, note, per, patch, null, false); const g = await afterAsk(); if (g) return g; }
+  } else if (asking) { await flowDueTry(typed, note, per, patch, null, false, why); const g = await afterAsk(); if (g) return g; }
   try { if (Object.keys(patch).length) await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
   FLOW.ch = Object.assign({}, FLOW.ch, chNew);   // onto the list as it is now: it may have been read again meanwhile
   flowDueRecvSave.said = `Received from ${rows[0].printer}${per.size ? ` on ${[...per.keys()].join(', ')}` : ''}${made.length ? `${per.size ? '; ' : ' — '}no RFD challan for some of it, recorded on ${made.join(', ')}` : ''}.`;
@@ -928,6 +952,15 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
   const b = e.target && e.target.closest && e.target.closest('[data-flrx]');
   if (b) { e.preventDefault(); flowRecvCross(+b.dataset.flrx); }
 });
+/** THE SERVER'S ANSWER BESIDE A RECEIPT ON ONE CHALLAN (core/erp-server.js), as flowDueTry does for several: compared and logged only. The
+ *  server writes the challan whole and names the receipt after the request, so the page's receipt is laid beside it under that same name. */
+async function flowRecvTry(no, typed, rc, patch) { try {
+  const rq = 'try-' + auditId(), id = 'r' + flowSrvKey('receive-challan', rq);
+  await srvTry('receive-challan',
+    () => Object.assign({ requestId: rq, no, date: typed, items: rc.items, note: rc.note }, rc.notCame ? { notCame: rc.notCame } : {}),
+    () => Object.fromEntries(Object.entries(patch).map(([p, v]) => [p.replace(/\/receipts\/[^/]+$/, '/receipts/' + id), v])),
+    { before: p => { const k = p.split('/'); return k.length === 2 ? (FLOW.ch || {})[k[1]] : null; } });   // a receipt or a closing is new
+} catch (e) { console.warn('[server check] receive-challan was not asked:', e); } }
 /** Printed fabric back from the printer against a challan: metres per line. Closes by itself when all of it is back. */
 function flowReceiveOpen(no) {
   const c = (FLOW.ch || {})[no]; if (!c) return;
@@ -935,6 +968,46 @@ function flowReceiveOpen(no) {
   FLOW_RX = new Set(); FLOW_RX_WAS.clear();
   /* the picture of each line (20 Oct), from wherever the app has it — master, Shopify, the B2B sheet */
   const pic = sku => (typeof ptImgSpan === 'function' ? ptImgSpan(sku, 40) : '');
+  /* asking: the server check is on. It is asked before flowGuard, whose new revision tells everybody else "saved" (as in flowDueRecvDo). */
+  const save = async asking => {
+      const items = {};
+      const frac = [];
+      (c.lines || []).forEach((l, i) => { if (FLOW_RX.has(i) || flowChMoved(c, l)) return;       // not received this time / moved
+        const m = +((document.querySelector(`[data-flrm="${i}"]`) || {}).value || 0);
+        if (m > 0) { items[l.key] = flowR2(m); if (flowChUnit(l) === 'pcs' && m !== Math.round(m)) frac.push(l.sku); } });
+      if (!Object.keys(items).length) return 'Type what came back for at least one line.';
+      if (frac.length) return `Pieces are whole: ${frac.join(', ')}.`;
+      const typed = $('flrDate').value || dToday(), badDay = flowRecvDateErr(typed, c.date); if (badDay) return badDay;
+      if (!test) { const vb = (c.lines || []).filter(l => items[l.key] > 0).map(l => flowVsCheck(l.key, !!l.ruffleOnly, flowChUnit(l), null, items[l.key], l.sku)).filter(Boolean);
+        if (vb.length) return vb.join(' · '); }
+      /* Pieces back are pieces given — never more. Cloth may come back a little over (shrinkage, roll ends): up to 10%. */
+      const over = (c.lines || []).filter(l => (recv[l.key] || 0) + (items[l.key] || 0) > flowChSent(l) * (flowChUnit(l) === 'pcs' ? 1 : 1.1) + 1e-9).map(l => l.sku);
+      if (over.length) return `More came back than was given for ${over.join(', ')} — check the figure.`;
+      if (!asking) {
+        const g = await flowGuard('ch_' + no); if (g) return g;   // two people receiving on one challan at once
+      }
+      const now = new Date().toISOString(), id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const rc = { date: dToday(), items, note: $('flrNote').value.trim(), at: now, by: ME.email || '' };
+      const dateAsk = flowDateAsk(typed); if (dateAsk) rc.dateAsk = dateAsk;   // a changed day waits for accounts; the receipt counts today meanwhile
+      const notCame = (c.lines || []).filter((l, i) => FLOW_RX.has(i)).map(l => l.key);
+      if (notCame.length) rc.notCame = notCame;
+      const allBack = (c.lines || []).every(l => flowChMoved(c, l) || (recv[l.key] || 0) + (items[l.key] || 0) >= flowChSent(l) - 0.01);
+      const patch = { [`pt_flowChallans/${no}/receipts/${id}`]: rc };
+      if (allBack) patch[`pt_flowChallans/${no}/closed`] = { at: now, by: ME.email || '', why: 'all received' };
+      if (asking) {
+        const is = () => JSON.stringify((FLOW.ch || {})[no] || null), was = is(), shut = flowSrvWindow();
+        await flowRecvTry(no, typed, rc, patch);
+        const closed = shut(); if (closed) return closed;
+        if (is() !== was) return `${no} changed while this was being saved, so nothing was saved. Close this window, look at the challan and do it once more if it is still needed.`;
+        const g = await flowGuard('ch_' + no); if (g) return g;
+      }
+      try { await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
+      const nc = Object.assign({}, c, { receipts: Object.assign({}, c.receipts, { [id]: rc }) });
+      if (allBack) nc.closed = patch[`pt_flowChallans/${no}/closed`];
+      FLOW.ch = Object.assign({}, FLOW.ch, { [no]: nc });
+      renderFlow();
+      return '';
+  };
   ptOpenDialog({
     title: `Receive against ${no}`,
     subtitle: `${c.orderNo} · ${c.vendor && c.vendor.name}. Each line offers only what the printer says it sent on its portal — tick it, or type less if fewer came. Never more. When every line is back the challan closes and the lines move to the store by themselves.`,
@@ -955,36 +1028,7 @@ function flowReceiveOpen(no) {
           + `${left > 0 ? ` <button type="button" class="ghost" data-flrx="${i}" title="Not received this time — the line stays on the challan" style="width:auto;padding:2px 9px;font-size:13px;margin-left:4px">✕</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table><label style="display:block;margin-top:8px">Note (lot, vehicle, quality…)<input id="flrNote"></label>`,
     saveLabel: 'Received',
-    onSave: async () => {
-      const items = {};
-      const frac = [];
-      (c.lines || []).forEach((l, i) => { if (FLOW_RX.has(i) || flowChMoved(c, l)) return;       // not received this time / moved
-        const m = +((document.querySelector(`[data-flrm="${i}"]`) || {}).value || 0);
-        if (m > 0) { items[l.key] = flowR2(m); if (flowChUnit(l) === 'pcs' && m !== Math.round(m)) frac.push(l.sku); } });
-      if (!Object.keys(items).length) return 'Type what came back for at least one line.';
-      if (frac.length) return `Pieces are whole: ${frac.join(', ')}.`;
-      const typed = $('flrDate').value || dToday(), badDay = flowRecvDateErr(typed, c.date); if (badDay) return badDay;
-      if (!test) { const vb = (c.lines || []).filter(l => items[l.key] > 0).map(l => flowVsCheck(l.key, !!l.ruffleOnly, flowChUnit(l), null, items[l.key], l.sku)).filter(Boolean);
-        if (vb.length) return vb.join(' · '); }
-      /* Pieces back are pieces given — never more. Cloth may come back a little over (shrinkage, roll ends): up to 10%. */
-      const over = (c.lines || []).filter(l => (recv[l.key] || 0) + (items[l.key] || 0) > flowChSent(l) * (flowChUnit(l) === 'pcs' ? 1 : 1.1) + 1e-9).map(l => l.sku);
-      if (over.length) return `More came back than was given for ${over.join(', ')} — check the figure.`;
-      const g = await flowGuard('ch_' + no); if (g) return g;   // two people receiving on one challan at once
-      const now = new Date().toISOString(), id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      const rc = { date: dToday(), items, note: $('flrNote').value.trim(), at: now, by: ME.email || '' };
-      const dateAsk = flowDateAsk(typed); if (dateAsk) rc.dateAsk = dateAsk;   // a changed day waits for accounts; the receipt counts today meanwhile
-      const notCame = (c.lines || []).filter((l, i) => FLOW_RX.has(i)).map(l => l.key);
-      if (notCame.length) rc.notCame = notCame;
-      const allBack = (c.lines || []).every(l => flowChMoved(c, l) || (recv[l.key] || 0) + (items[l.key] || 0) >= flowChSent(l) - 0.01);
-      const patch = { [`pt_flowChallans/${no}/receipts/${id}`]: rc };
-      if (allBack) patch[`pt_flowChallans/${no}/closed`] = { at: now, by: ME.email || '', why: 'all received' };
-      try { await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
-      const nc = Object.assign({}, c, { receipts: Object.assign({}, c.receipts, { [id]: rc }) });
-      if (allBack) nc.closed = patch[`pt_flowChallans/${no}/closed`];
-      FLOW.ch = Object.assign({}, FLOW.ch, { [no]: nc });
-      renderFlow();
-      return '';
-    },
+    onSave: async () => (typeof srvOn === 'function' && srvOn('receive-challan') ? flowSrvOnce('receive-challan', () => save(true)) : save(false)),
   });
   if (typeof ptImgFill === 'function') ptImgFill((c.lines || []).map(l => l.sku), false, typeof ptImgPatch === 'function' ? ptImgPatch : null);
 }
@@ -996,15 +1040,20 @@ function flowCloseShortOpen(no) {
     subtitle: 'What has not come back will not come. The lines move on to the store with what was received.',
     html: '<label>Why (shortage, damage, the printer kept it…)<input id="flcWhy"></label>',
     saveLabel: 'Close the challan',
-    onSave: async () => {
+    onSave: () => flowSrvSave('challan-close-short', async asking => {
       const why = $('flcWhy').value.trim(); if (!why) return 'Say why it is closed short.';
+      const val = { at: '', by: ME.email || '', why, short: true };
+      if (asking) {   // before flowGuard, whose new revision tells everybody else "saved"
+        const stop = await flowSrvBeside('challan-close-short', () => (FLOW.ch || {})[no] || null, () => ({ no, why }), () => ({ [`pt_flowChallans/${no}/closed`]: val }), { window: true });
+        if (stop) return stop;
+      }
       const g = await flowGuard('ch_' + no); if (g) return g;
-      const val = { at: new Date().toISOString(), by: ME.email || '', why, short: true };
+      val.at = new Date().toISOString();
       try { await ptPatch({ [`pt_flowChallans/${no}/closed`]: val }); } catch (e) { return 'Could not save: ' + (e.message || e); }
       FLOW.ch = Object.assign({}, FLOW.ch, { [no]: Object.assign({}, c, { closed: val }) });
       renderFlow();
       return '';
-    },
+    }),
   });
 }
 

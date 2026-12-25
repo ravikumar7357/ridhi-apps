@@ -153,6 +153,14 @@ async function fgiDeleteRun(plan) {
   if (short.length) return `That would take ${short.map(x => `${x.sku} to ${nf(x.after)}`).join(', ')} — below zero. `
     + `Those pieces have already left the store, so the movement that took them out has to go first `
     + `(or be corrected) — a store cannot hold less than nothing.`;
+  /* The R-one server's own version of this delete, for comparing only (Test page). An approved request is asked as that approval.
+   * Not asked: a return of an FBA dispatch that stays (its shop holds are worked out afresh inside the page's save), or over 500 rows. */
+  const ask = plan.extra ? 'fg-correction' : 'fg-change';
+  if (typeof srvOn === 'function' && plan.ids.length <= 500 && srvOn(ask) && !fgiFbaReturnWants(plan.rows).length) {
+    const wait = await fgiTry(ask, () => (plan.extra ? { op: 'approve', id: plan.ids[0], again: true } : { op: 'delete', ids: plan.ids }), () => plan.updates,
+      { ignore: ['answeredAt'], skus: plan.skus.map(x => x.sku) });
+    if (wait) return wait;
+  }
   const write = () => ptPatch(plan.updates);
   if (typeof shpHoldOn === 'function' && shpHoldOn()) {
     const refused = await fgiFbaWrite(fgiFbaReturnWants(plan.rows), write);
@@ -267,6 +275,9 @@ function fgiBulkEditOpen() {
   });
 }
 
+/** A history line of a movement: each side makes its own id, so the server's is compared by what it says (fgiTry). */
+const FGI_EDIT_LINE = /\/edits\/[^/]+$/;
+
 async function fgiBulkEditSave() {
   if (!fgiCanEdit()) return FGI_NO_EDIT;
   const v = id => String((($(id) || {}).value) || '').trim();
@@ -297,6 +308,12 @@ async function fgiBulkEditSave() {
     touched.push([r, set, fgiEditAdd(updates, id, entry), entry]);
   });
   if (!touched.length) return 'Every ticked row already says that — nothing to change.';
+  if (typeof srvOn === 'function' && rows.length <= 500 && srvOn('fg-change')) {
+    const wait = await fgiTry('fg-change', () => ({ op: 'bulk-edit', ids: rows.map(fgiRowId), date: v('fgbDate'), who, reason, remarks }), () => updates, { ids: FGI_EDIT_LINE });
+    if (wait) return wait;
+    const now2 = new Map((FGI.rows || []).map(r => [fgiRowId(r), r]));                       // the list may have been read again meanwhile
+    touched.forEach(t => { t[0] = now2.get(fgiRowId(t[0])) || t[0]; });
+  }
   await ptPatch(updates);
   touched.forEach(([r, set, key, entry]) => { Object.assign(r, set); r.edits = fgiEditsWith(r, key, entry); });
   FGI_PICK.ledger = new Set();
@@ -411,6 +428,11 @@ async function fgiSkuEditSave(sku) {
     row = { reorder, remark, at: new Date().toISOString(), by: ME.email };
     updates['pt_fgiSettings/' + s] = row;
   }
+  if (typeof srvOn === 'function' && srvOn('fg-change')) {
+    const wait = await fgiTry('fg-change', () => ({ op: 'sku-edit', sku: s, count, reason, reorder: reorder == null ? '' : reorder, tag: remark }), () => updates,
+      { ids: /^pt_fgiLedger\/ADJ-[^/]+/, ignore: ['_id'], skus: [s] });
+    if (wait) return wait;
+  }
   await ptPatch(updates);
   if (rec) FGI.rows = (FGI.rows || []).concat(rec);
   if (row) { FGI.set = FGI.set || {}; FGI.set[s] = row; }
@@ -456,6 +478,10 @@ async function fgiSkuBulkEditSave() {
     updates['pt_fgiSettings/' + s + '/at'] = now;
     updates['pt_fgiSettings/' + s + '/by'] = ME.email;
   });
+  if (typeof srvOn === 'function' && skus.length <= 500 && srvOn('fg-change')) {
+    const wait = await fgiTry('fg-change', () => ({ op: 'sku-bulk-edit', skus, tag: keepTag ? undefined : tag, reorder: ro === '' ? undefined : n }), () => updates, {});
+    if (wait) return wait;
+  }
   await ptPatch(updates);
   FGI.set = FGI.set || {};
   skus.forEach(s => {

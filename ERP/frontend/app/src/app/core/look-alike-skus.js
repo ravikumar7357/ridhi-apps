@@ -429,18 +429,29 @@ function cutEntryId(fields) {
 /** Writes one new cutting entry, for the cutting form and the order screens alike: '' when saved, else the sentence to
  *  show. A database write that fails throws. */
 async function cutWrite(entry) {
-  if (lineHoldOn()) {
-    const why = await cutSaveHeld(entry);
-    if (why) return why;
-  } else await ptPut('pt_cuttingData/' + entry.id, entry);
+  /* The server check (cutAddTry, the Test page only). An entry from the order screens (spCutReal, the one with extraReason) is not asked:
+   * its fields, rights and rules are another save's. While the server is waited for, the same line is not saved a second time. */
+  const ask = typeof srvOn === 'function' && entry.extraReason === undefined && srvOn('cutting'), line = ask ? 'add:' + obUC(entry.orderNo) + '|' + obUC(entry.sku) : '';
+  if (ask) { if (CUT_ASKING.has(line)) return CUT_WAIT; CUT_ASKING.add(line); }
+  try {
+    if (lineHoldOn()) {
+      const why = await cutSaveHeld(entry, ask);
+      if (why) return why;
+    } else {
+      const no = ask ? await cutAddTry(entry) : '';
+      if (no) return no;
+      await ptPut('pt_cuttingData/' + entry.id, entry);
+    }
+  } finally { if (ask) CUT_ASKING.delete(line); }
   CUT_DRAFTS.forEach((d, sig) => { if (d.id === entry.id) CUT_DRAFTS.delete(sig); });
   PT.cut = (PT.cut || []).filter(r => r.id !== entry.id).concat(Object.assign({ _key: entry.id }, entry));
   return '';
 }
 
 /** The cutting entry, saved while this screen holds the order line: the register is read again and the ordered quantity
- *  checked on it, so two screens cannot both cut the same pieces. Answers '' when saved, else the sentence to show. */
-function cutSaveHeld(entry) {
+ *  checked on it, so two screens cannot both cut the same pieces. Answers '' when saved, else the sentence to show.
+ *  ask: the server check is on for this entry (cutWrite). */
+function cutSaveHeld(entry, ask) {
   return lineHoldRun({ register: 'cutting', orderNo: entry.orderNo, sku: entry.sku, form: entry.id }, async () => {
     /* The register as this screen has it, with this order's entries straight from the database laid over it: the live copy
      * can be a moment behind another PC's save. */
@@ -454,9 +465,30 @@ function cutSaveHeld(entry) {
     if (PT.cut.some(r => r && r.id === entry.id)) return '';   // an earlier press of Save reached the database
     const full = cutGuard(entry.orderNo, entry.sku, entry.pieces, undefined, !!entry.extraReason);
     if (full) { renderPcut(); return 'Not saved — ' + full; }
+    const no = ask ? await cutAddTry(entry) : '';
+    if (no) { renderPcut(); return no; }
     await ptPut('pt_cuttingData/' + entry.id, entry);
     return '';
   });
+}
+
+/** THE SERVER CHECK OF A NEW CUTTING ENTRY (core/erp-server.js; the Test page only): the server is asked what it would write for this
+ *  entry, just before the page writes it. The entry's own minute goes along, so both write the same date. That can take 5 seconds, so the
+ *  order's room is looked at once more afterwards: '' to go on, else why nothing is saved.
+ *  An entry made in a pop-up (the Cutting Desk, the boards) whose pop-up is no longer the open one is not saved either: when a save ends, the
+ *  shared dialog closes, or writes its answer into, whatever pop-up is open by then, and that may be another line being typed. */
+async function cutAddTry(entry) {
+  const dlg = () => (typeof PTD === 'undefined' ? null : PTD), was = dlg();
+  await srvTry('cutting', () => ({ op: 'add', sku: entry.sku, orderNo: entry.orderNo, pieces: entry.pieces, fabric: entry.fabricWidth, clothFrom: entry.clothFrom, fabricUsed: entry.fabricUsed,
+    fabricWaste: entry.fabricWaste, fabricWasteWidth: entry.fabricWasteWidth, remarks: entry.remarks, cutDate: ptIsoDate(entry.cutDate), cutTime: String(entry.cutDate).slice(-5) }),
+  () => ({ ['pt_cuttingData/' + entry.id]: entry }), { ids: /^pt_cuttingData\/cut_[^/]+$/, ignore: ['/id', 'addedAt'] });
+  if (was && dlg() !== was) {
+    const say = `Not saved — the window of ${entry.orderNo} · ${entry.sku} was closed while its cutting was being saved. Enter it once more if it is still needed.`;
+    if (typeof toast === 'function') toast(say);   // its own window, which would have said it, is gone
+    return say;
+  }
+  const full = cutGuard(entry.orderNo, entry.sku, entry.pieces);
+  return full ? 'Not saved — ' + full : '';
 }
 
 /** Waste is part of the cloth used (28 Nov: 5,00,000 m of waste was taken), so waste needs the cloth used and cannot be more. */

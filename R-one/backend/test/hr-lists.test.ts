@@ -87,6 +87,40 @@ test('advance: one row per person per month — the old goes, zero removes, the 
   assert.equal('pt_advances' in db.store, false);
 });
 
+/* 24 Dec, found by laying the page's saves beside the server's: the page is right in each of these */
+test('a list that went sparse (keyed rows) is read as the page reads it: an add keeps every row, none is wiped', async () => {
+  const db = fakeTxDb({ pt_empList: { 0: EMP[0], 2: EMP[1], 3: { value: EMP[2] } }, pt_rateList: { 1: RATES[0], 4: RATES[1] } });
+  const out = await saveEmployee('h@x.com', { requestId: rid, op: 'add', name: 'Meera', type: 'T', dept: 'D' }, deps(db));
+  assert.equal(out.count, 4);
+  assert.deepEqual(db.store.pt_empList, [...EMP, ['T', 'Meera', 'D', '']]);
+  await savePayRate('a@x.com', { requestId: rid, op: 'delete', was: { at: 'Bedsheet', sub: 'Fitted', size: 'K', for: 'Company Contractor' } }, deps(db, { admin: true }));
+  assert.deepEqual(db.store.pt_rateList, [RATES[1]]);
+  await assert.rejects(saveEmployee('h@x.com', { requestId: rid, op: 'add', name: 'B', type: 'T', dept: 'D' }, deps(fakeTxDb({ pt_empList: 'broken' }))), /cannot be read/);
+});
+
+test('employee delete counts the completed Job Work too (pt_baseDone), once per entry', async () => {
+  const db = fakeTxDb({ pt_empList: EMP, 'pt_baseData/b1': { empName: 'Ravi' }, 'pt_baseDone/2026-11-05/b2': { empName: 'Ravi' }, 'pt_baseDone/2026-11-05/b1': { empName: 'Ravi' } });
+  await assert.rejects(saveEmployee('a@x.com', { requestId: rid, op: 'delete', was: { name: 'Ravi', dept: 'Cutting' } }, deps(db, { admin: true })), /named in 2 Job Work Register row\(s\)/);
+  assert.equal(db.writes(), 0);
+});
+
+test('old rows with a gap can still be put right: an employee with no department, a rate with no article or size', async () => {
+  const db = fakeTxDb({ pt_empList: [['Company Contractor', 'Asha', '', '']], pt_rateList: [['', 'Flat', '', 'Company Contractor', 5, 'NA']] });
+  await saveEmployee('h@x.com', { requestId: rid, op: 'edit', was: { name: 'Asha', dept: '' }, name: 'Asha', type: 'Company Contractor', dept: '', phone: '7' }, deps(db));
+  assert.deepEqual(db.store.pt_empList, [['Company Contractor', 'Asha', '', '7']]);
+  await saveEmployee('h@x.com', { requestId: rid, op: 'edit', was: { name: 'Asha', dept: '' }, name: 'Asha', type: 'Company Contractor', dept: 'Press' }, deps(db));
+  assert.deepEqual(db.store.pt_empList, [['Company Contractor', 'Asha', 'Press', '']]);
+  await savePayRate('a@x.com', { requestId: rid, op: 'edit', was: { at: '', sub: 'Flat', size: '', for: 'Company Contractor' }, at: 'Bedsheet', sub: 'Flat', size: 'K', for: 'Company Contractor', rate: 5 }, deps(db, { admin: true }));
+  assert.deepEqual(db.store.pt_rateList, [['Bedsheet', 'Flat', 'K', 'Company Contractor', 5, 'NA']]);
+  await assert.rejects(saveEmployee('h@x.com', { requestId: rid, op: 'add', name: 'N', type: 'T', dept: '' }, deps(db)), /Select the department/);
+});
+
+test('advance: the name is kept as the entries write it, spaces and all (the payout groups by the exact name)', async () => {
+  const db = fakeTxDb({});
+  await setAdvance('a@x.com', { requestId: rid, name: 'Asha ', ym: '2026-12', amount: 5 }, deps(db, { admin: true }));
+  assert.equal(db.store.pt_advances[0].empName, 'Asha ');
+});
+
 test('advance: admin only; refusals in the page\'s words', async () => {
   const db = fakeTxDb({});
   await assert.rejects(setAdvance('h@x.com', { requestId: rid, name: 'A', ym: '2026-12', amount: 5 }, deps(db)), new RegExp(NO_PAY));

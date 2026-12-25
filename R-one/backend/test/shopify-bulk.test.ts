@@ -195,3 +195,16 @@ test('open (sync): a row production has worked on is kept, the idle one is remov
   assert.deepEqual(r.report[0].kept, ['P-1']); assert.equal(r.report[0].removed, 1);
   assert.equal(db.store['pt_orderBook/ob_shp_SHP-1003_Z-1'], undefined); assert.ok(db.store['pt_orderBook/ob_shp_SHP-1003_P-1']);
 });
+
+test('open (sync): completed Job Work, kept by day in pt_baseDone, counts as work', async () => {
+  const row = (sku: string) => ({ id: 'ob_shp_SHP-1003_' + sku, orderNo: 'SHP-1003', sku, qty: 1, src: 'SHP', shopOrderId: '900', shopOrderNo: '#1003' });
+  const db = fakeTxDb(START({
+    'pt_orderBook/ob_shp_SHP-1003_Q-1': row('Q-1'), 'pt_orderBook/ob_shp_SHP-1003_P-1': row('P-1'), 'pt_orderBook/ob_shp_SHP-1003_Z-1': row('Z-1'),
+    'pt_baseDone/2026-12-01/bd1': { id: 'bd1', orderNo: 'SHP-1003', sku: 'P-1', issuePieces: 1, receivedPieces: 1 },
+    'pt_baseDone/2026-12-01/bd2': { id: 'bd2', orderNo: 'SHP-7777', sku: 'Z-1', issuePieces: 5, receivedPieces: 5 },
+    'pt_baseDone/_ver/2026-12-01': 1,
+  }));
+  const r = await shopifyBulk('u@x.com', { requestId: 'req-sync-0002', op: 'open', mode: 'sync', orders: [ORDER({ full: true, lines: [{ sku: 'Q-1', qty: 1 }] })] }, deps(db));
+  assert.deepEqual(r.report[0].kept, ['P-1']);
+  assert.ok(db.store['pt_orderBook/ob_shp_SHP-1003_P-1']); assert.equal(db.store['pt_orderBook/ob_shp_SHP-1003_Z-1'], undefined);
+});

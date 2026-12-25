@@ -27,6 +27,8 @@ const row = (db: any, id: string) => {
   for (const [k, v] of Object.entries<any>(db.store)) if (k.startsWith('pt_fgiLedger/' + id + '/')) o[k.slice(('pt_fgiLedger/' + id + '/').length)] = v;
   return o;
 };
+/** the history lines of a row, each a child of its own */
+const history = (db: any, id: string) => Object.entries<any>(db.store).filter(([k]) => k.startsWith('pt_fgiLedger/' + id + '/edits/')).map(([, v]) => v);
 const ledger = (db: any) => Object.entries(db.store).filter(([k]) => /^pt_fgiLedger\/[^/]+$/.test(k)).map(([, v]) => v as any);
 
 test('the page rules: stock, effect, locks, dates', () => {
@@ -53,7 +55,9 @@ test('edit: only the changed fields, what it was is kept, the balance follows', 
   assert.deepEqual(r.changed.sort(), ['date', 'qty', 'remarks']);
   const rw = row(db, 'r1');
   assert.equal(rw.qty, 60); assert.equal(rw.date, '04/12/2026'); assert.equal(rw.remarks, 'recount');
-  assert.deepEqual(rw.edits[0].was, { qty: 50, date: '05/12/2026', remarks: '' }); assert.equal(rw.edits[0].by, 'e@x.com');
+  const h = history(db, 'r1');
+  assert.equal(h.length, 1); assert.deepEqual(h[0].was, { qty: 50, date: '05/12/2026', remarks: '' }); assert.equal(h[0].by, 'e@x.com');
+  assert.equal(db.store['pt_fgiLedger/r1/edits'], undefined);   // never the whole list: somebody else's line would be dropped
   assert.match(r.text, /AA-1 now reads 40/);
   await assert.rejects(fgChange('e@x.com', { op: 'edit', id: 'r1', qty: 60 }, deps(db)), /Nothing was changed/);
 });
@@ -63,7 +67,11 @@ test('edit: refusals — below zero, unknown SKU, the kind, markers, locked rows
   const e = (o: any) => fgChange('e@x.com', { op: 'edit', ...o }, deps(db));
   await assert.rejects(e({ id: 'r1', qty: 10 }), /take AA-1 to -10, below zero.*has 30/);   // AA-1 holds 100+50-120 = 30
   await assert.rejects(e({ id: 'r1', sku: 'ZZ-0' }), /ZZ-0 is not in the master database/);
-  await assert.rejects(e({ id: 'r1', txnType: 'ISSUE', qty: 5 }), /delete the movement and enter it again/);
+  await assert.rejects(e({ id: 'r1', txnType: 'ISSUE', qty: 5 }), /making a movement an issue needs the store-share check/);
+  await assert.rejects(e({ id: 'i1', txnType: 'RECEIVE', orderNo: 'ORD-1' }), /order check for a receipt is not on this server/);
+  await assert.rejects(e({ id: 'i1', txnType: 'FBA' }), /only by an FBA list/);
+  await assert.rejects(e({ id: 'i1', txnType: 'toString' }), /Pick what kind of movement/);
+  await assert.rejects(e({ id: 't1', txnType: 'ISSUE' }), /only the date, reason and note/);
   await assert.rejects(e({ id: 'c1', remarks: 'x' }), /marker/);
   await assert.rejects(e({ id: 't1', qty: 20 }), /only the date, reason and note/);
   await assert.rejects(e({ id: 'f1', qty: 9 }), /FBA team has already acted/);
@@ -96,13 +104,71 @@ test('edit: moving pieces of an issue or an order change needs checks this serve
   assert.equal(row(db, 'r1').orderNo, 'ORD-2');
 });
 
+/** the page's receipt-order check over made-up orders: { 'ORD|SKU': pieces ordered }, the rest external */
+const recvCheck = (orders: Record<string, number>, seen: any[] = []) => async (rows: any[], v: any) => {
+  seen.push({ rows: rows.map(r => r._id), v });
+  const qty = orders[v.orderNo + '|' + v.sku] || 0, known = Object.keys(orders).some(k => k.startsWith(v.orderNo + '|'));
+  if (known && !qty) return { err: `${v.orderNo} is in the Order Console but has no line for ${v.sku}. Pick one of this SKU's orders.` };
+  const got = rows.filter(r => r.txnType === 'RECEIVE' && r.orderNo === v.orderNo).reduce((n, r) => n + r.qty, 0), over = qty ? Math.max(0, Math.min(v.qty, got + v.qty - qty)) : 0;
+  if (over && !v.over) return { needOver: true, err: 'say why' };
+  return { orderNo: v.orderNo, orderSource: known ? 'console' : 'external', overQty: over, overReason: over ? v.over : '', overOrdered: over ? qty : 0 };
+};
+
+test('edit: the kind changes as on the page — the name moves, an order belongs to a receive, the shares judge the whole issue without the row', async () => {
+  const db = fakeTxDb(START()), wants: any[] = [];
+  const more = { recvOrderCheck: recvCheck({ 'ORD-1|AA-1': 50 }), shareRefusal: async (_s: any, rows: any[], w: any) => { wants.push({ ids: rows.map(r => r._id), w }); return ''; } };
+  db.store['pt_fgiLedger/i1'] = { ...db.store['pt_fgiLedger/i1'], qty: 20 };   // AA-1 = 130
+  const r = await fgChange('e@x.com', { op: 'edit', id: 'r1', txnType: 'ISSUE', qty: 5, who: 'Shop' }, deps(db, undefined, more));
+  assert.deepEqual(r.changed.sort(), ['issuedFor', 'orderNo', 'qty', 'receivedFrom', 'txnType']);
+  const rw = row(db, 'r1');
+  assert.equal(rw.txnType, 'ISSUE'); assert.equal(rw.issuedFor, 'Shop'); assert.equal(db.store['pt_fgiLedger/r1/receivedFrom'], undefined);
+  assert.deepEqual(history(db, 'r1')[0].was, { txnType: 'RECEIVE', qty: 50, issuedFor: '', receivedFrom: 'Press A', orderNo: 'ORD-1' });
+  assert.deepEqual(wants, [{ ids: ['o1', 'i1'], w: [{ sku: 'AA-1', qty: 5, orders: [{ orderNo: 'ORD-1', qty: 5 }] }] }]);   // the order it still names, as the page asks
+  // and an issue that should have been a receive: it has to name its order
+  await assert.rejects(fgChange('e@x.com', { op: 'edit', id: 'i1', txnType: 'RECEIVE', orderNo: '', who: 'Press B' }, deps(db, undefined, more)), /needs the order it belongs to/);
+  await fgChange('e@x.com', { op: 'edit', id: 'i1', txnType: 'RECEIVE', orderNo: 'ord-1', who: 'Press B' }, deps(db, undefined, more));
+  const i = row(db, 'i1');
+  assert.equal(i.txnType, 'RECEIVE'); assert.equal(i.receivedFrom, 'Press B'); assert.equal(i.orderNo, 'ORD-1'); assert.equal(i.orderSource, 'console');
+});
+
+test('edit: an issue raised for a named order says which order the extra pieces are for', async () => {
+  const db = fakeTxDb({ ...START(), 'pt_fgiLedger/i1': { _id: 'i1', txnType: 'ISSUE', sku: 'AA-1', qty: 20, issuedFor: 'Order SO-1', stockForOrder: 'SO-1' } }), wants: any[] = [];
+  await fgChange('e@x.com', { op: 'edit', id: 'i1', qty: 26 }, deps(db, undefined, { shareRefusal: async (_s: any, _r: any, w: any) => { wants.push(w[0]); return ''; } }));
+  assert.deepEqual(wants, [{ sku: 'AA-1', qty: 6, orders: [{ orderNo: 'SO-1', qty: 6 }] }]);
+});
+
+test('edit: a send to FBA may shrink or become an issue; nothing here sends more', async () => {
+  const start = { ...START(), 'pt_fgiLedger/f2': { _id: 'f2', txnType: 'FBA', sku: 'CC-3', qty: 6, issuedFor: 'FBA US' } };
+  const db = fakeTxDb(start), more = { shareRefusal: async () => '' };
+  await assert.rejects(fgChange('e@x.com', { op: 'edit', id: 'f2', qty: 7 }, deps(db, undefined, more)), /only by an FBA list/);
+  await fgChange('e@x.com', { op: 'edit', id: 'f2', qty: 4 }, deps(db, undefined, more));
+  assert.equal(row(db, 'f2').qty, 4);
+  await fgChange('e@x.com', { op: 'edit', id: 'f2', txnType: 'ISSUE', who: 'Shop' }, deps(db, undefined, more));
+  assert.equal(row(db, 'f2').txnType, 'ISSUE');
+});
+
+test('edit: "more than ordered" is judged afresh when the pieces, SKU or order change, and only then', async () => {
+  const over = { overQty: 20, overReason: 'extra cut', overOrdered: 100, overStatus: 'reviewed' };
+  const start = { ...START(), 'pt_fgiLedger/r1': { ...START()['pt_fgiLedger/r1'], qty: 120, ...over } };
+  const ask = async (o: any, from: any = start) => { const db = fakeTxDb(from), seen: any[] = []; const r = await fgChange('e@x.com', { op: 'edit', id: 'r1', ...o }, deps(db, undefined, { recvOrderCheck: recvCheck({ 'ORD-1|AA-1': 100 }, seen) })); return { r, rw: row(db, 'r1'), seen }; };
+  const fixed = await ask({ qty: 100 });
+  assert.deepEqual(fixed.r.changed.sort(), ['overQty', 'qty']); assert.equal(fixed.rw.overQty, 0); assert.equal(fixed.rw.overStatus, 'reviewed');
+  assert.deepEqual(fixed.seen[0].rows, ['o1', 'i1']);   // judged without this receipt's old pieces
+  const grown = await ask({ qty: 125 });
+  assert.equal(grown.rw.overQty, 25); assert.equal(grown.rw.overStatus, 'open');
+  assert.deepEqual((await ask({ remarks: 'x' })).r.changed, ['remarks']);
+  const plain = { ...START() };   // 50 received, no reason on the row
+  await assert.rejects(ask({ qty: 130 }, plain), /receipt above its order needs a reason/);
+  await assert.rejects(ask({ sku: 'AA-9' }, plain), /has no line for AA-9/);
+});
+
 test('bulk edit: only filled boxes, markers skipped, the name only where it fits, no balance moves', async () => {
   const db = fakeTxDb(START());
   const r = await fgChange('e@x.com', { op: 'bulk-edit', ids: ['r1', 'i1', 'o1', 'c1'], who: 'Godown', reason: 'audit' }, deps(db));
   assert.equal(r.changed, 3); assert.equal(r.noWho, 1);
   assert.equal(row(db, 'r1').receivedFrom, 'Godown'); assert.equal(row(db, 'i1').issuedFor, 'Godown');
   assert.equal(row(db, 'o1').reason, 'audit'); assert.equal(row(db, 'c1').reason, undefined);
-  assert.equal(row(db, 'r1').edits[0].was.receivedFrom, 'Press A');
+  assert.equal(history(db, 'r1')[0].was.receivedFrom, 'Press A');
   await assert.rejects(fgChange('e@x.com', { op: 'bulk-edit', ids: ['r1'], reason: 'audit' }, deps(db)), /already says that/);
   assert.equal(fgStock(ledger(db), 'AA-1').current, 30);
 });

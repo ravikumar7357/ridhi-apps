@@ -42,10 +42,13 @@ const shpCanReceive = () => !spIsVendor() && !!(ME.admin || ptCanEdit() || ME.sh
  *  as 8 without a word). */
 async function shpReceive(items) {
   if (!shpCanReceive()) return 'Taking goods from production needs the Shopify tab.';
-  return shpReceiveWrite(items);
+  if (typeof srvOn === 'function' && (items || []).some(it => SP_ASKING.has(spKey(it.orderNo, it.sku)))) return SP_WAIT;
+  return shpReceiveWrite(items, true);
 }
-/** The hand-over itself, for a screen that has already checked who may make it (Finished Goods issuing a Custom order, 2 Dec). */
-async function shpReceiveWrite(items) {
+/** The hand-over itself, for a screen that has already checked who may make it (Finished Goods issuing a Custom order, 2 Dec).
+ *  ask: may wait for the server check. Only shpReceive says so: Finished Goods has already written its issue row when it comes here, so
+ *  nothing may hold this save up or refuse it because of a comparison. */
+async function shpReceiveWrite(items, ask) {
   const now = new Date().toISOString(), upd = {};
   let n = 0, over = '';
   (items || []).forEach(it => {
@@ -63,6 +66,11 @@ async function shpReceiveWrite(items) {
   });
   if (over) return wpRefuse(over);
   if (!n) return 'Put in how many arrived.';
+  if (ask && typeof srvOn === 'function' && srvOn('shopify-production')) {
+    const keys = Object.keys(upd).map(p => p.slice('pt_shopProd/'.length));
+    const no = await spAsk(keys, { op: 'accept', items: keys.map(k => { const i = k.indexOf('__'); return { orderNo: k.slice(0, i), sku: k.slice(i + 2), qty: upd['pt_shopProd/' + k].handLog.slice(-1)[0].qty }; }) }, () => upd);
+    if (no) return no;
+  }
   try { await ptPatch(upd); } catch (e) { return 'Not saved: ' + (e.message || e); }
   PTG.shopProd = Object.assign({}, PTG.shopProd || {});
   Object.keys(upd).forEach(k => { PTG.shopProd[k.slice('pt_shopProd/'.length)] = upd[k]; });
@@ -160,6 +168,7 @@ async function spHandover(orderNo, sku, on) {
   if (!ptCanEdit()) return PT_NO_EDIT;
   let short = null;
   const key = spKey(orderNo, sku);
+  if (typeof srvOn === 'function' && SP_ASKING.has(key)) return SP_WAIT;
   const was = spOf(orderNo, sku);
   if (on) {
     const line = (ordLines() || []).find(l => obUC(l.orderNo) === obUC(orderNo) && obUC(l.sku) === obUC(sku));
@@ -183,6 +192,10 @@ async function spHandover(orderNo, sku, on) {
   const rec = Object.assign({}, was || { orderNo: obUC(orderNo), sku: obUC(sku) }, on
     ? { handedAt: new Date().toISOString(), handedBy: ME.email }
     : { handedAt: '', handedBy: '' }, short || (was && was.shortClose) ? { shortClose: short } : {});   // an undo or a full hand-over clears an old note
+  if (typeof srvOn === 'function' && srvOn('shopify-production')) {
+    const no = await spAsk([key], { op: 'handover', orderNo: obUC(orderNo), sku: obUC(sku), on: !!on, shortWhy: short ? short.why : '' }, () => ({ ['pt_shopProd/' + key]: rec }));
+    if (no) return no;
+  }
   try { await ptPut('pt_shopProd/' + key, rec); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   PTG.shopProd = PTG.shopProd || {};

@@ -10,7 +10,9 @@ export const s = (v: unknown) => String(v == null ? '' : v).trim();
 export const num = (v: unknown) => { const n = parseFloat(String(v)); return isFinite(n) ? n : 0; };
 export const r1 = (n: number) => Math.round((n || 0) * 10) / 10;
 export const nf = (n: number) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 });
-const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** Metres as the page writes them into what is KEPT (a PO's history, a cut's request): whole, Indian commas (page: nf). `nf` above is for messages. */
+export const nfPage = (n: number) => Math.round(n || 0).toLocaleString('en-IN');
+const MON3 =['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** 2026-12-09 → 09-Dec-26 (page: fmtD) */
 export function fmtD(d: unknown): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s(d));
@@ -105,10 +107,10 @@ export function gpoClose(po: Row, fab: Row[], who: string, how: string, day: str
   if (po.closeAsk) gpoClearAsk(po, who, 'the PO was closed', nowIso);
   po.closed = { at: day, short, by: who || '', how };
   delete po.closeDown;
-  gpoLog(po, 'closed', who, how + ' · ' + nf(short) + ' m not supplied', nowIso);
+  gpoLog(po, 'closed', who, how + ' · ' + nfPage(short) + ' m not supplied', nowIso);
   return short;
 }
-export function gpoReopen(po: Row, fab: Row[], who: string, nowIso: string) { delete po.closed; gpoLog(po, 'reopened', who, nf(gpoProgress(po, fab).pending) + ' m due again', nowIso); }
+export function gpoReopen(po: Row, fab: Row[], who: string, nowIso: string) { delete po.closed; gpoLog(po, 'reopened', who, nfPage(gpoProgress(po, fab).pending) + ' m due again', nowIso); }
 /** Cancel: only a PO nothing has come on. Returns why not, or ''. */
 export function gpoCancel(po: Row, fab: Row[], who: string, day: string, nowIso: string): string {
   if (gpoProgress(po, fab).received > 0.05) return po.poNo + ' has greige in already, so it cannot be cancelled. Close it instead.';
@@ -121,7 +123,7 @@ export function gpoUncancel(po: Row, who: string, nowIso: string) { delete po.st
 export function gpoAskClose(po: Row, fab: Row[], who: string, challan: string, nowIso: string) {
   po.closeAsk = { at: nowIso, by: who || '', challan: challan || '' };
   delete po.closeDown;
-  gpoLog(po, 'close asked', who, 'on challan ' + (challan || '—') + ' · ' + nf(gpoProgress(po, fab).pending) + ' m not come', nowIso);
+  gpoLog(po, 'close asked', who, 'on challan ' + (challan || '—') + ' · ' + nfPage(gpoProgress(po, fab).pending) + ' m not come', nowIso);
 }
 /** The accounts head's answer to a request. Returns why it could not be done, or ''. */
 export function gpoDecideAsk(po: Row, fab: Row[], who: string, approve: boolean, reason: string, day: string, nowIso: string): string {
@@ -161,18 +163,24 @@ export const fabRfdOfGreige = (mst: Row[], greige: unknown) => {
   return m ? s(m.rfd) : '';
 };
 export interface Lot { lot: string; fabricType: string; rfdFabric: string; mill: string; processor?: string; bill: string; date: string; poNo: string;
-  greigeIn: number; toRfd: number; rfdIn: number; rfdOpen: number; rfdBuy: number; rfdOut: number; dmgGreige: number; dmgRfd: number; closed: boolean;
+  greigeIn: number; toRfd: number; openOut: number; rfdIn: number; rfdOpen: number; rfdBuy: number; rfdOut: number; dmgGreige: number; dmgRfd: number; closed: boolean;
   greigeLeft: number; rfdLeft: number; withProcessor: number }
-/** Every lot with what it holds, from the ledger (page: fabLots). Rows waiting for approval do not count. */
+/** Every lot with what it holds, from the ledger (page: fabLots). Rows waiting for approval do not count. OPENING CLOTH (openOut) was already at the
+ *  processor when counting began: it never came through the greige store, so it takes nothing out of it, and its lot is named by that row alone.
+ *  (The page can leave opening cloth out on one PC, localStorage rfdToReceive = '0'; the server always counts it, as every other PC does.) */
 export function fabLots(rows: Row[]): Lot[] {
   const by: Record<string, any> = {}, order: string[] = [];
   for (const r of rows) {
     if (!fabCounts(r)) continue;
+    if (r.txnType === 'OPENING_CUT' || r.txnType === 'CUT_TO_PRINTER') continue;   // cut pieces are not cloth of a lot
     const lot = s(r.lot); if (!lot) continue;
-    if (!by[lot]) { by[lot] = { lot, fabricType: '', rfdFabric: '', mill: '', processor: '', bill: '', date: '', poNo: '', greigeIn: 0, toRfd: 0, rfdIn: 0, rfdOpen: 0, rfdBuy: 0, rfdOut: 0, dmgGreige: 0, dmgRfd: 0, closed: false }; order.push(lot); }
+    if (!by[lot]) { by[lot] = { lot, fabricType: '', rfdFabric: '', mill: '', processor: '', bill: '', date: '', poNo: '', greigeIn: 0, toRfd: 0, openOut: 0, rfdIn: 0, rfdOpen: 0, rfdBuy: 0, rfdOut: 0, dmgGreige: 0, dmgRfd: 0, closed: false }; order.push(lot); }
     const g = by[lot], q = fabQty(r);
     if (r.txnType === 'RECEIVE_GREIGE') { g.greigeIn += q; g.fabricType = g.fabricType || r.fabricType; g.mill = g.mill || r.party; g.bill = g.bill || r.bill; g.date = g.date || r.date; g.poNo = g.poNo || r.orderNo; }
-    else if (r.txnType === 'ISSUE_TO_RFD') { g.toRfd += q; g.processor = r.party || g.processor; }
+    else if (r.txnType === 'ISSUE_TO_RFD') {
+      g.toRfd += q; g.processor = r.party || g.processor;
+      if (r.openingOut === true) { g.openOut += q; g.fabricType = g.fabricType || r.fabricType; g.date = g.date || r.date; }
+    }
     else if (r.txnType === 'RECEIVE_RFD') { g.rfdIn += q; g.rfdFabric = r.fabricType || g.rfdFabric; if (r.final !== false) g.closed = true; }
     else if (r.txnType === 'OPENING_RFD' || r.txnType === 'PURCHASE_RFD') {
       if (r.txnType === 'OPENING_RFD') g.rfdOpen += q; else g.rfdBuy += q;
@@ -182,7 +190,7 @@ export function fabLots(rows: Row[]): Lot[] {
   }
   return order.map(k => {
     const g = by[k];
-    g.greigeLeft = g.greigeIn - g.toRfd - g.dmgGreige;
+    g.greigeLeft = g.greigeIn - (g.toRfd - g.openOut) - g.dmgGreige;
     g.rfdLeft = g.rfdOpen + g.rfdBuy + g.rfdIn - g.rfdOut - g.dmgRfd;
     const gap = Math.max(0, g.toRfd - g.rfdIn);
     g.withProcessor = g.closed ? 0 : gap;

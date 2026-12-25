@@ -52,7 +52,7 @@ const has = (o, waiting) => /data-shpb-act="bypass"/.test(load(o).shpbBypassBtn(
   { const A = load({}), er = await A.shpbBypassSave(LINE, V()), rc = receiptOf(A.writes) || {};
     ok('the bypass takes the same goods in, on the challan', er === '' && rc.items && rc.items[KEY] === 10, er);
     ok('the receipt says who and why, and it is in the note', !!rc.noPrinterEntry && rc.noPrinterEntry.by === 'store@x' && /has not entered/.test(rc.noPrinterEntry.why) && /without the printer's entry/.test(rc.note), JSON.stringify(rc));
-    ok('the R-one server check is not asked about it (it does not know the mark)', !A.ctx.asked, String(A.ctx.asked)); }
+    ok('the R-one server check is asked about it as about any receipt (its action knows the mark, 25 Dec)', A.ctx.asked === 1, String(A.ctx.asked)); }
   { const A = load({ said: 10 }), er = await A.flowDueRecvSave('P1', { [KEY]: 10 }, {});
     ok('an ordinary receipt is as before: no mark, and the server check is asked', er === '' && !('noPrinterEntry' in receiptOf(A.writes)) && A.ctx.asked === 1, er); }
   { const A = load({ noChallan: true, row: { notSent: 10 } }), er = await A.shpbBypassSave(LINE, V({ deduct: false })), rec = (A.writes[0] || {})['pt_flowChallans/RFD-NEW'] || {};

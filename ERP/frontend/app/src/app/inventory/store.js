@@ -346,6 +346,13 @@ function stIssuedForLine(orderNo, sku) {
 }
 /** The cutting of an issue is entered: kept on the issue row - the pieces, the cloth used, the waste, and whether the waste goes back to Printed Fabric. '' when saved. */
 async function stIssueDone(id, info) {
+  /* The R-one server's own version, for comparing only (Test page). Asked first, so the row below is looked up after the wait. The cutting itself is
+   * saved already, so this never stops the issue from being closed: while another store save waits, it is simply not asked. */
+  if (typeof srvOn === 'function' && srvOn('store-book') && !ST_ASKING) {
+    const r = (STORE.rows || []).find(x => x && (x.id || x._key) === id), put = Object.assign({}, r, info); delete put._key;
+    if (r) await stTry(() => ({ op: 'cut-done', id, info: { cutPcs: info.cutPcs, cutUsed: info.cutUsed, wasteM: info.wasteM, wasteSend: info.wasteSend } }),
+      () => ({ ['pt_storeLedger/' + (r.id || r._key)]: put }), { ignore: ['cutAt', 'cutBy'] });
+  }
   const i = (STORE.rows || []).findIndex(r => r && (r.id || r._key) === id);
   if (i < 0) return 'That issue is not in the store book any more - press Refresh.';
   const old = STORE.rows[i], next = Object.assign({}, old, info), put = Object.assign({}, next); delete put._key;
@@ -524,7 +531,31 @@ async function stCheckSet(key, on) {
 const ST_KINDS = [['OPENING', 'Opening stock — what is on the shelf today'], ['IN', 'Taken in by hand'],
   ['OUT', 'Taken out by hand'], ['ADJUST', 'Correction (+ or −)']];
 
-async function stSave(rec) {
+/* ---- THE R-ONE SERVER'S CHECK OF THE STORE BOOK (25 Dec), Test page only (core/erp-server.js) ----
+ * The server is asked what it would write (actions/store-book.ts), up to 5 seconds, and the page then saves its own save. Meanwhile no other store
+ * entry is started from this page, and what the save was worked out on must still hold afterwards. Used only behind srvOn('store-book'): on the live
+ * ERP none of this runs. The server does not check a Fabric issue against the shelf or the order's need; the page does (soIssueWhy). */
+let ST_ASKING = false;
+const ST_WAIT = 'The last store entry is still being saved. Try again in a few seconds.';
+const ST_MOVED = 'Nothing was saved: this store entry changed while the server was asked. Look at it again, then save.';
+const ST_NEW_ID = /^pt_storeLedger\/st_[^/]+$/;          // the id of a new entry is made on each side
+/** '' = go on and save; else the sentence to show, and nothing may be saved. o = srvTry's { ids, ignore } and { id: the entry changed or deleted,
+ *  still: () => '' or why the save may no longer be made }. */
+async function stTry(body, updates, o) {
+  if (ST_ASKING) return ST_WAIT;
+  ST_ASKING = true;
+  const held = () => (o.id ? JSON.stringify(srvPlain((STORE.rows || []).find(x => x && (x.id === o.id || x._key === o.id)), new Set(['_key']))) : '');
+  try {
+    const was = held();
+    await srvTry('store-book', body, updates, { ids: o.ids, ignore: ['id'].concat(o.ignore || []) });
+    return held() !== was ? ST_MOVED : o.still ? o.still() || '' : '';
+  } finally { ST_ASKING = false; }
+}
+/** Does the changed entry still say what it said? Then the server writes nothing, and it is not asked. */
+const stSameEntry = (a, b) => ['kind', 'unit', 'qty', 'sku', 'fabric', 'colour', 'date', 'remark'].every(k => String(a[k] == null ? '' : a[k]).trim() === String(b[k] == null ? '' : b[k]).trim());
+
+/** `still` (a Fabric issue): asked once more after the server was waited for — '' or why it may no longer go. Not used while the check is off. */
+async function stSave(rec, still) {
   if (!ptCanEdit()) return PT_NO_EDIT;
   const kind = String(rec.kind || '').trim();
   if (!ST_KINDS.some(k => k[0] === kind)) return 'Pick what this entry is.';
@@ -552,6 +583,13 @@ async function stSave(rec) {
     row.fabric = String(rec.fabric || '').trim();
     if (!row.fabric) return 'Which fabric?';
   }
+  if (typeof srvOn === 'function' && srvOn('store-book') && !(old && stSameEntry(old, row))) {
+    const entry = { kind, unit, qty, sku: row.sku, fabric: row.fabric, colour: String(rec.colour || '').trim(), date: row.date, remark: row.remark };
+    if (row.orderNo) Object.assign(entry, { orderNo: row.orderNo, forSku: row.forSku, article: row.article, issuedTo: row.issuedTo });
+    const why = await stTry(() => (old ? { op: 'edit', id: row.id, entry } : { op: 'add', entry }), () => ({ ['pt_storeLedger/' + row.id]: row }),
+      old ? { id: row.id, ignore: ['editedBy', 'editedAt'], still } : { ids: ST_NEW_ID, still });
+    if (why) return why;
+  } else if (typeof srvOn === 'function' && srvOn('store-book') && ST_ASKING) return ST_WAIT;
   try { await ptPut('pt_storeLedger/' + row.id, row); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   STORE.rows = (STORE.rows || []).concat([Object.assign({ _key: row.id }, row)]);
@@ -650,6 +688,14 @@ async function stSheetRun(list) {
     added.push(Object.assign({ _key: id }, row));
   });
   if (!added.length) return 'Nothing to write.';
+  if (typeof srvOn === 'function' && srvOn('store-book')) {
+    if (ST_ASKING) return ST_WAIT;
+    /* a very long sheet is not compared: the server's trial has 4 seconds */
+    if (added.length <= 1000) {
+      const why = await stTry(() => ({ op: 'sheet', date: added[0].date, rows: list.map(e => ({ line: e.line, unit: e.unit, sku: e.sku, fabric: e.fabric, colour: e.colour, qty: e.qty, remark: e.remark })) }), () => patch, { ids: ST_NEW_ID });
+      if (why) return why;
+    }
+  }
   try { await ptPatch(patch); } catch (e) { return 'Not saved: ' + (e.message || e); }
   STORE.rows = (STORE.rows || []).concat(added);
   return '';
@@ -744,6 +790,27 @@ function renderStoreHand() {
   ptImgFill(drawn.filter(b => b.unit === 'pcs').map(b => b.sku).filter(Boolean), false, ptIfTab('fab', ptImgPatch));
 }
 
+/** THE R-ONE SERVER'S SHELF BESIDE THIS ONE (25 Dec), for comparing only, on the Test page only (core/erp-server.js); the screen is already drawn.
+ *  ONLY THE TYPED PART: the server has the store book, so what was typed and the waste a cutting sent back. What the production flow moves by itself
+ *  (printers' receipts, pieces to karigars, PPC plans, cutting) it cannot work out yet, so those are left out on both sides; the figures compared
+ *  are therefore not the ones on the screen where the flow moved something. "No open order" needs the order book and is compared as "All". */
+function stShelfCheck() {
+  if (STORE.err || !STORE.rows || typeof FLOW_ON === 'undefined' || !FLOW_ON || typeof FLOW === 'undefined' || !FLOW) return;   // without the flow the page leaves the waste out
+  const f = fabFilters(), pick = STORE.pick && STORE.pick !== 'noord' && ST_PICKS.some(p => p[0] === STORE.pick) ? STORE.pick : 'all';
+  const body = { typedOnly: true, pick, q: f.q, d1: f.d1, d2: f.d2 }, tiles = {}, picks = {}, sum = (l, k) => Math.round(l.reduce((a, b) => a + b[k], 0) * 10) / 10;
+  srvRead('store-shelf', { key: [body, srvGen('store-shelf', [STORE.rows])], body, keyOf: b => b.key, serverKeyOf: r => r.key,
+    rows: () => {
+      const moves = stMoves().filter(mv => (mv.src === 'typed' || mv.src === 'waste') && (!f.q || [stName(mv), mv.what, mv.remark, mv.who].join(' ').toLowerCase().includes(f.q))
+        && (!f.d1 || String(mv.date || '') >= f.d1) && (!f.d2 || String(mv.date || '') <= f.d2));
+      const all = stBalances(moves), met = all.filter(b => b.unit === 'm'), pcs = all.filter(b => b.unit === 'pcs');
+      Object.assign(tiles, { clothInStockM: sum(met, 'qty'), clothItems: met.length, piecesInStock: sum(pcs, 'qty'), pieceSkus: pcs.length, returnedM: sum(met, 'returned'), returnedPcs: sum(pcs, 'returned'), entries: moves.length });
+      ST_PICKS.forEach(p => { if (p[0] !== 'noord') picks[p[0]] = all.filter(b => stPickHas(b, p[0])).length; });
+      return all.filter(b => stPickHas(b, pick)).map(b => Object.assign(stAllRow(b), { entries: b.n }));
+    },
+    fields: ['unit', 'sku', 'item', 'last', 'inStock', 'received', 'issued', 'returned', 'entries'],
+    extra: out => srvFigures('tile', tiles, out.kpis).concat(srvFigures('filter', picks, out.picks), out.flowIncluded ? ['the server\'s answer holds the flow\'s moves too'] : []) });
+}
+
 /* DELETE A STORE ENTRY (Ravi, 15 Nov: "store entry fabric entry ko delete kar saku"). The Entries figure opens every entry of the item;
  * one typed by hand (opening, in, out, correction — pt_storeLedger) has a Delete button, which removes it through ptDelete, so a copy
  * goes to the recycle bin first. What the production flow moved (challans, PPC plans, cutting) is shown but is not deleted here —
@@ -810,6 +877,11 @@ async function stReturnSave(mv, rec, id) {
   const row = { id: id || 'st_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), kind: 'RETURN', unit: mv.unit, qty,
     sku: mv.sku || '', fabric: mv.fabric || '', colour: mv.colour || '', printer: mv.printer || '', printerCode: mv.printerCode || '', challan: mv.challan || '',
     orderNo: mv.orderNo || '', ref: mv.id, reason, date: String(rec.date || '').trim() || attToday(), remark: '', by: ME.email, at: new Date().toISOString() };
+  if (typeof srvOn === 'function' && srvOn('store-book')) {
+    const why = await stTry(() => ({ op: 'return', ref: row.ref, qty, reason, date: row.date, sku: row.sku, fabric: row.fabric, colour: row.colour, printerCode: row.printerCode }),
+      () => ({ ['pt_storeLedger/' + row.id]: row }), { ids: ST_NEW_ID, still: () => (qty > stReturnLeft(mv) + 1e-9 ? ST_MOVED : '') });
+    if (why) return why;
+  }
   try { await ptPut('pt_storeLedger/' + row.id, row); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   STORE.rows = (STORE.rows || []).concat([Object.assign({ _key: row.id }, row)]);
@@ -839,6 +911,11 @@ function stReturnOpen(id) {
 }
 async function stDelete(id) {
   if (!ptCanEdit()) return PT_NO_EDIT;
+  if (typeof srvOn === 'function' && srvOn('store-book')) {   // asked first, so the entry below is looked up after the wait
+    const e = (STORE.rows || []).find(x => x && (x.id === id || x._key === id)), key = e && (e._key || e.id);
+    const why = e ? await stTry(() => ({ op: 'delete', id: key }), () => ({ ['pt_storeLedger/' + key]: null }), { id }) : '';
+    if (why) return why;
+  }
   const r = (STORE.rows || []).find(x => x && (x.id === id || x._key === id));
   if (!r) return 'That entry is gone already — press Refresh.';
   try { await ptDelete('pt_storeLedger/' + (r._key || r.id)); } catch (e) { return 'Not deleted: ' + (e.message || e); }
@@ -878,6 +955,7 @@ function renderStore(view) {
   if (STORE.rows === null && !STORE.busy) { ensureStore(); }
   if (STORE.busy) { $('fbMsg').className = 'muted'; $('fbMsg').textContent = 'Reading the store…'; ptEmpty('fbTable', 'Loading…'); $('fbKpis').innerHTML = ''; return; }
   if (view === 'storeord') return renderStoreOrd();
+  if (ST_MANUAL_ONLY && typeof srvOn === 'function' && srvOn('store-shelf')) { renderStoreHand(); return stShelfCheck(); }
   if (ST_MANUAL_ONLY) return renderStoreHand();
   const moves = stMoves();
   const start = stStart();

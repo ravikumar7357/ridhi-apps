@@ -446,6 +446,25 @@ $('rHorizon').addEventListener('change', () => {
   try { localStorage.setItem('repl_horizon', $('rHorizon').value); } catch (e) {}
   renderRepl();
 });
+/* THE SERVER CHECK OF THESE SAVES (core/erp-server.js: on the Test page only, compare only). The typed maps are Firestore documents, which ERP
+ * data keeps under fs/<collection>/<document>/<field>/<key>: the same places the server's action writes. The server is asked for up to 5 s, and
+ * another value may be picked meanwhile, so a save waits for the ones pressed before it, their own writes too: an older value is never written
+ * after a newer one. The caller gets `written` back and calls it when its write has ended; the next save waits at most 10 s for that. */
+let REPL_SRV_LINE = Promise.resolve();
+const replSrvTry = async (name, body, docId, field, map) => {
+  const before = REPL_SRV_LINE; let written; REPL_SRV_LINE = new Promise(r => { written = r; });
+  await Promise.all([before, srvTry(name, () => body, () => Object.fromEntries(Object.keys(map).map(k => [`fs/repl/${docId}/${field}/${k}`, map[k]])))]);
+  setTimeout(written, 10000);
+  return written;
+};
+/** While the server is asked, the window a save was pressed in stays as it is: nothing in it can be changed, pressed or closed (what was changed
+ *  now would be lost). Returns what lets go of it. */
+const replHold = (modal, btn) => {
+  const m = $(modal), b = $(btn), was = b.textContent;
+  m.held = m.firstElementChild.inert = true; b.textContent = 'Checking…';
+  return () => { m.held = m.firstElementChild.inert = false; b.textContent = was; };
+};
+let PJ_WAIT = false;  // an uploaded month waits for the server's answer (never true while the check is off)
 // Manual Status override (delegated — the table body is rebuilt each render). The cell shows a pill;
 // clicking its ▾ swaps that one cell to a dropdown, and a pick saves the override + re-renders.
 let STSEL_SAVING = false;
@@ -467,8 +486,10 @@ $('rTable').addEventListener('change', async e => {
   PROJ_VER++;                                            // stopped feeds the forecast too → drop its cache
   renderRepl();                                          // status change flips stopped → Req columns + subtotals
   if (typeof fgaNeedNote === 'function') fgaNeedNote();
+  const written = typeof srvOn === 'function' && srvOn('replen-notes') ? await replSrvTry('replen-notes', { op: 'status', sku: skuU, value: val }, 'prodstatus', 'statusOverride', { [skuU]: val || null }) : null;
   try { await fsSetDoc(doc(db, 'repl', 'prodstatus'), { statusOverride: { [skuU]: val || null } }, { merge: true }); }
   catch (err) { rMsg('Could not save status: ' + (err.message || err), true); }
+  finally { if (written) written(); }
 });
 $('rTable').addEventListener('focusout', e => {                 // opened but clicked away with no change → back to the pill
   if (!e.target.closest('.stsel')) return;
@@ -490,8 +511,10 @@ async function saveProjOvr(inp) {
   if (val == null) delete PROJ_OVR[key]; else PROJ_OVR[key] = val;
   PROJ_VER++;                                            // a manual Proj changes the forecast → drop its cache
   renderRepl();                                          // Excess + every later month carry from this
+  const written = typeof srvOn === 'function' && srvOn('replen-projection') ? await replSrvTry('replen-projection', { op: 'cells', map: { [key]: val } }, 'projoverride', 'map', { [key]: val }) : null;
   try { await fsSetDoc(doc(db, 'repl', 'projoverride'), { map: { [key]: val }, by: ME.email, at: serverTimestamp() }, { merge: true }); }
   catch (err) { rMsg('Could not save the projection: ' + (err.message || err), true); }
+  finally { if (written) written(); }
 }
 $('rTable').addEventListener('click', e => {
   const cell = e.target.closest('.projcell'); if (!cell) return;
@@ -536,12 +559,13 @@ function pjHave() {
 }
 $('rProj').onclick = () => { pjErr(''); pjFillMonths(); $('projModal').classList.remove('hide'); };
 $('pjCancel').onclick = () => $('projModal').classList.add('hide');
-$('projModal').onclick = e => { if (e.target === $('projModal')) $('projModal').classList.add('hide'); };
+$('projModal').onclick = e => { if (e.target === $('projModal') && !$('projModal').held) $('projModal').classList.add('hide'); };
 $('pjMonth').addEventListener('change', pjHave);
 $('pjTemplate').onclick = () => csvDownload('projection-template', ['SKU', 'QTY'], [['ABC-123', '120'], ['XYZ-456', '80']]);
 $('pjImport').onclick = () => $('pjFile').click();
 $('pjFile').onchange = async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  if (typeof srvOn === 'function' && PJ_WAIT) { pjErr('The file before this one is still being saved. Choose this one again in a few seconds.'); return; }
   const mk = $('pjMonth').value, mLabel = (FC_PLAN.find(x => x.key === mk) || {}).label || mk;
   try {
     pjErr('');
@@ -569,7 +593,13 @@ $('pjFile').onchange = async e => {
     if (!confirm(`Set the ${mLabel} projection for ${n} SKU(s)?${bad ? `\n(${bad} row(s) had no usable QTY and will be skipped.)` : ''}\n\nSKUs not in this file keep whatever they already have.`)) return;
     Object.assign(PROJ_OVR, patch); PROJ_VER++;
     renderRepl();
-    await fsSetDoc(doc(db, 'repl', 'projoverride'), { map: patch, by: ME.email, at: serverTimestamp() }, { merge: true });
+    let written = null;
+    if (typeof srvOn === 'function' && srvOn('replen-projection')) {
+      PJ_WAIT = true; const letGo = replHold('projModal', 'pjImport');
+      try { written = await replSrvTry('replen-projection', { op: 'cells', map: patch }, 'projoverride', 'map', patch); } finally { PJ_WAIT = false; letGo(); }
+    }
+    try { await fsSetDoc(doc(db, 'repl', 'projoverride'), { map: patch, by: ME.email, at: serverTimestamp() }, { merge: true }); }
+    finally { if (written) written(); }
     pjHave();
     rMsg(`${mLabel} projection set for ${nf(n)} SKU(s).`);
     $('projModal').classList.add('hide');
@@ -583,11 +613,14 @@ $('pjClear').onclick = async () => {
   const patch = {};
   keys.forEach(k => { patch[k] = null; delete PROJ_OVR[k]; }); PROJ_VER++;
   renderRepl();
+  /* the server is given the very numbers the person agreed to remove, never "the month": somebody may have typed more since this list was read */
+  const written = typeof srvOn === 'function' && srvOn('replen-projection') ? await replSrvTry('replen-projection', { op: 'cells', map: patch }, 'projoverride', 'map', patch) : null;
   try {
     await fsSetDoc(doc(db, 'repl', 'projoverride'), { map: patch, by: ME.email, at: serverTimestamp() }, { merge: true });
     pjHave(); pjErr('');
     rMsg(`Cleared ${keys.length} manual projection(s) for ${mLabel}.`);
   } catch (err) { pjErr('Could not clear: ' + (err.message || err)); }
+  finally { if (written) written(); }
 };
 
 $('rClear').addEventListener('click', () => {

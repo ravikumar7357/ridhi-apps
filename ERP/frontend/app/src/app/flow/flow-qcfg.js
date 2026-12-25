@@ -98,14 +98,34 @@ function flowFgAcceptOpen(key) {
     },
   });
 }
+const flowFgLedger = async () => { if (typeof FGI !== 'undefined' && FGI.rows == null && typeof fgiLoad === 'function') { try { await fgiLoad(); } catch (e) { /* refused below */ } } };
+/** THE R-ONE SERVER'S OWN SAVE BESIDE ACCEPT, REJECT AND CLEAR ALL (core/erp-server.js), before the first write. While it is asked another of the
+ *  team may have accepted the same pieces: the figures are looked at once more, then the page's save goes on as always. Nothing of the
+ *  server's answer is used. `updates` = the rows this save would write; ids and the minute differ by nature and are not judged. */
+function flowFgAsk(op, xs, pcs, more, updates, save) {
+  return flowSrvOnce('flow-fg', async () => {
+    if (op === 'accept') await flowFgLedger();   // the save reads it too when it has not been read yet
+    const figs = () => JSON.stringify(xs.map(x => { const y = flowFgFind(x.s.key); return y ? [flowFgToAccept(y.r, y.s), y.s.made, y.s.india] : null; }));
+    const was = figs(), shut = typeof PTD !== 'undefined' && PTD ? flowSrvWindow() : () => '';   // Scan to pack accepts with no window open
+    if (xs.some(x => x.r.__t)) srvNote('flow-fg', 'none', 'a test order: its line is not on the order book, so the server was not asked');
+    else if (xs.length > 25) srvNote('flow-fg', 'none', xs.length + ' lines at once: too many to try, the server was not asked');
+    else await srvTry('flow-fg', () => Object.assign({ op, lines: xs.map((x, i) => ({ key: x.s.key, orderNo: x.r.orderNo, sku: obUC(x.r.sku), pcs: pcs[i] })) }, more), updates,
+      { ids: /(RCP-[A-Z0-9-]+|(fgs|qc)_[a-z0-9]+)$/i, ignore: ['_id', 'id', 'fgId', 'addedAt', 'addedBy'].concat(op === 'reject' ? ['/date'] : []) });
+    const gone = shut(); if (gone) return gone;
+    return figs() === was ? save() : 'These lines changed while this was being saved, so nothing was saved. Look at the list and do it once more if it is still needed.';
+  });
+}
 async function flowFgAccept(x, n, note) {
-  const g = await flowGuard('fg_' + x.s.key); if (g) { flowFgAfter(); return g; }   // two of the team accepting one line at once
+  if (typeof srvOn === 'function' && srvOn('flow-fg')) return flowFgAsk('accept', [x], [n], { note: note || '' }, () => { const w = flowFgAcceptRows(x, n, note); if (w.err) throw new Error(w.err); return w.patch; }, () => flowFgAcceptSave(x, n, note));
+  return flowFgAcceptSave(x, n, note);
+}
+/** What an accept writes, or why it is refused: { patch, fgRow, id, log } | { err }. */
+function flowFgAcceptRows(x, n, note) {
   const now = new Date().toISOString(), patch = {}, d = new Date(), p2 = v => String(v).padStart(2, '0'), sku = obUC(x.r.sku);
   let over = {};
-  if (typeof FGI !== 'undefined' && FGI.rows == null && typeof fgiLoad === 'function') { try { await fgiLoad(); } catch (e) { /* refused below */ } }
   if (!x.r.__t) {   // a test order is on no order book: the order check has nothing to check it against
     let chk = {}; try { chk = fgiRecvOrderCheck({ sku, qty: n, orderNo: x.r.orderNo, pick: 'console', flow: true }) || {}; } catch (e) { chk = {}; }
-    if (chk.err && !chk.needOver) return 'Not accepted: ' + chk.err;
+    if (chk.err && !chk.needOver) return { err: 'Not accepted: ' + chk.err };
     if (chk.needOver) over = { overQty: chk.overQty, overReason: 'passed QC (Production flow)', overOrdered: chk.overOrdered, overStatus: 'open' };
   }
   const fgRow = { _id: fgiNewId('RCP'), txnType: 'RECEIVE', sku, qty: n, date: `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()}`, reason: '',
@@ -115,6 +135,13 @@ async function flowFgAccept(x, n, note) {
   if (x.r.__t) patch[`pt_flowTest/${x.r.orderNo}/lines/${sku}/fgIn`] = (+x.r.__t.fgIn || 0) + n;
   const [id, log] = flowFgLog(x, { pcs: n, status: 'accepted', note: note || '', fgId: fgRow._id });
   patch['pt_flowFgSend/' + id] = log;
+  return { patch, fgRow, id, log };
+}
+async function flowFgAcceptSave(x, n, note) {
+  const g = await flowGuard('fg_' + x.s.key); if (g) { flowFgAfter(); return g; }   // two of the team accepting one line at once
+  await flowFgLedger();
+  const w = flowFgAcceptRows(x, n, note); if (w.err) return w.err;
+  const { patch, fgRow, id, log } = w, sku = obUC(x.r.sku);
   try { await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
   if (typeof FGI !== 'undefined') FGI.rows = (FGI.rows || []).concat([fgRow]);
   if (x.r.__t) { const o = FLOW.test[x.r.orderNo]; const t = Object.assign({}, o.lines[sku], { fgIn: patch[`pt_flowTest/${x.r.orderNo}/lines/${sku}/fgIn`] });
@@ -144,7 +171,11 @@ function flowFgRejectOpen(key) {
   });
 }
 async function flowFgReject(x, n, why) {
-  const g = await flowGuard('fg_' + x.s.key); if (g) { flowFgAfter(); return g; }
+  if (typeof srvOn === 'function' && srvOn('flow-fg')) return flowFgAsk('reject', [x], [n], { why }, () => flowFgRejectRows(x, n, why).patch, () => flowFgRejectSave(x, n, why));
+  return flowFgRejectSave(x, n, why);
+}
+/** What a reject writes: { patch, rows, lid, log }. */
+function flowFgRejectRows(x, n, why) {
   const q = flowQcLine(x.r), net = new Map(), last = new Map();
   q.rows.forEach(c => { const b = c.baseId || ''; net.set(b, (net.get(b) || 0) + (+c.ok || 0)); const at = String(c.addedAt || c.date || ''); if (at > (last.get(b) || '')) last.set(b, at); });
   const order = [...net.keys()].filter(b => b && net.get(b) > 0).sort((a, b) => String(last.get(b)).localeCompare(String(last.get(a))));
@@ -162,6 +193,11 @@ async function flowFgReject(x, n, why) {
   });
   const [lid, log] = flowFgLog(x, { pcs: n, status: 'rejected', why });
   patch['pt_flowFgSend/' + lid] = log;
+  return { patch, rows, lid, log };
+}
+async function flowFgRejectSave(x, n, why) {
+  const g = await flowGuard('fg_' + x.s.key); if (g) { flowFgAfter(); return g; }
+  const { patch, rows, lid, log } = flowFgRejectRows(x, n, why);
   try { await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
   if (typeof QC !== 'undefined') QC.checks = (QC.checks || []).concat(rows.map(r => Object.assign({ _key: r.id }, r)));
   FLOW.fg = Object.assign({}, FLOW.fg, { [lid]: log });
@@ -187,10 +223,13 @@ async function flowFgClearAll(lines, why) {
   if (!why) return 'Say why the list is cleared.';
   const patch = {}, logs = [];
   lines.forEach(x => { const [id, log] = flowFgLog(x, { pcs: flowFgToAccept(x.r, x.s), status: 'cleared', why }); patch['pt_flowFgSend/' + id] = log; logs.push([id, log]); });
-  try { await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
-  FLOW.fg = Object.assign({}, FLOW.fg, Object.fromEntries(logs));
-  flowFgAfter(); flowFgSay(`${nf(lines.length)} line(s) cleared off the list (${why}) — nothing was counted into India stock.`);
-  return '';
+  const save = async () => {
+    try { await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
+    FLOW.fg = Object.assign({}, FLOW.fg, Object.fromEntries(logs));
+    flowFgAfter(); flowFgSay(`${nf(lines.length)} line(s) cleared off the list (${why}) — nothing was counted into India stock.`);
+    return '';
+  };
+  return typeof srvOn === 'function' && srvOn('flow-fg') ? flowFgAsk('clear', lines, logs.map(l => l[1].pcs), { why }, () => patch, save) : save();
 }
 
 /* ---- on the Finished Goods screen ---- */

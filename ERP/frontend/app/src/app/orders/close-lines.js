@@ -34,12 +34,28 @@ const ordCloseRows = (orderNo, sku) => (PTG.ob || []).filter(r => r && obUC(r.or
 const ordCloseLineIx = () => { const m = new Map(); ordLines().forEach(l => m.set(l.orderNo + '|' + l.sku, l)); return m; };
 const ordHandedOf = l => l.handedAt ? l.qty : Math.min(l.qty, Number(((typeof spOf === 'function' ? spOf(l.orderNo, l.sku) : null) || {}).handedQty) || 0);
 
+/* What would the server write? Compared and logged only (core/erp-server.js), the page's save goes on as before. It can take 5 s, so while
+ * it is asked a second press waits, and if one of these lines changed meanwhile nothing is saved: the log would be written over. With the
+ * check off (the live ERP) ORD_CLOSE_ASKING is never set. */
+let ORD_CLOSE_ASKING = false;
+const ORD_CLOSE_WAIT = 'Closing lines is still being saved. Try again in a few seconds.';
+async function ordCloseTry(body, patch, lines) {
+  const held = () => JSON.stringify(lines.map(l => [l, ordCloseRows(l.orderNo, l.sku).map(r => [r.id || r._key, r.shopDoneAt || '', r.shopSays || '', r.shopDoneLog || null]),
+    (x => [x.handedAt || '', x.handedQty || 0])((typeof spOf === 'function' ? spOf(l.orderNo, l.sku) : null) || {})]));
+  const was = held();
+  ORD_CLOSE_ASKING = true;
+  try { await srvTry('close-lines', body, () => patch, { ignore: ['shopDoneAt'] }); } finally { ORD_CLOSE_ASKING = false; }
+  return held() === was ? '' : 'Nothing was saved: one of these lines changed in the meantime. Look at them again and save once more.';
+}
+
 /**
  * Close lines. items: [{orderNo, sku}] (or "ORDER|SKU" strings); why: a key of ORD_CLOSE_WHY. One reason for all, or a
  * Map key → {why, note} (the Excel). Returns { err } or { closed, skipped: [text] }.
  */
 async function ordCloseRun(items, why, note) {
   if (!ordCanClose()) return { err: ORD_CLOSE_NO };
+  if (ORD_CLOSE_ASKING) return { err: ORD_CLOSE_WAIT };
+  const sent = [];
   const per = why instanceof Map ? why : null;
   const ix = ordCloseLineIx(), now = new Date().toISOString(), patch = {}, skipped = [], touched = [];
   let closed = 0;
@@ -66,9 +82,10 @@ async function ordCloseRun(items, why, note) {
         ['pt_orderBook/' + key + '/shopDoneHanded']: handed, ['pt_orderBook/' + key + '/shopDoneLog']: log });
       touched.push([key, { shopDoneAt: now, shopDoneWhy: stored, shopDoneBy: ME.email, shopDoneNote: n || '', shopDoneHanded: handed, shopDoneLog: log }]);
     });
-    closed++;
+    closed++; sent.push({ orderNo: no, sku, why: w, note: n });
   });
   if (!closed) return { closed: 0, skipped };
+  if (typeof srvOn === 'function' && srvOn('close-lines')) { const err = await ordCloseTry(() => ({ op: 'close', items: sent }), patch, sent); if (err) return { err }; }
   const keys = Object.keys(patch);
   for (let i = 0; i < keys.length; i += 300) {
     const part = {}; keys.slice(i, i + 300).forEach(k => { part[k] = patch[k]; });
@@ -80,7 +97,8 @@ async function ordCloseRun(items, why, note) {
 /** Reopen lines closed by hand or by Shopify — never one production handed over. A note is required. */
 async function ordReopenRun(items, note) {
   if (!ordCanClose()) return { err: ORD_CLOSE_NO };
-  const n = String(note || '').trim();
+  if (ORD_CLOSE_ASKING) return { err: ORD_CLOSE_WAIT };
+  const n = String(note || '').trim(), sent = [];
   if (!n) return { err: 'Say why it is reopened.' };
   const ix = ordCloseLineIx(), now = new Date().toISOString(), patch = {}, skipped = [], touched = [];
   let opened = 0;
@@ -95,9 +113,10 @@ async function ordReopenRun(items, note) {
         ['pt_orderBook/' + key + '/shopDoneNote']: null, ['pt_orderBook/' + key + '/shopDoneHanded']: null, ['pt_orderBook/' + key + '/shopDoneLog']: log });
       touched.push([key, { shopDoneAt: '', shopDoneWhy: '', shopDoneBy: '', shopDoneNote: '', shopDoneHanded: null, shopDoneLog: log }]);
     });
-    opened++;
+    opened++; sent.push({ orderNo: no, sku });
   });
   if (!opened) return { opened: 0, skipped };
+  if (typeof srvOn === 'function' && srvOn('close-lines')) { const err = await ordCloseTry(() => ({ op: 'reopen', items: sent, note: n }), patch, sent); if (err) return { err }; }
   await ptPatch(patch);
   ordCloseApply(touched);
   return { opened, skipped };

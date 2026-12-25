@@ -113,7 +113,7 @@ ok(/if \(err\) ptDlgMsg\(err, true\);\s*else \{ if \(PTD\.memory\) frmRemember\(
   'a dialog remembers only after a save that worked');
 /* the dialogs that make a NEW entry, by file and name; an edit of an existing row takes no part */
 [['inventory/finished-goods.js', "'fgReceive'"], ['inventory/finished-goods.js', "'fgOpening'"], ['inventory/finished-goods.js', "'fgTransfer'"],
-  ['inventory/fg-other-movements.js', "'fgMovement:' + type"], ['inventory/store.js', "'storeEntry'"], ['shopify/returns.js', "id ? '' : 'shopifyReturn'"],
+  ['inventory/fg-other-movements.js', "'fgMovement:' + type"], ['inventory/store.js', "editId ? '' : 'storeEntry'"], ['shopify/returns.js', "id ? '' : 'shopifyReturn'"],
   ['orders/raise-sales-order.js', "editing ? '' : 'salesOrder'"], ['flow/flow-challan.js', "'karigarChallan'"], ['flow/flow-receive.js', "'flowReceive'"],
   ['vendors/orders/place-vendor-order.js', "'vendorOrder'"], ['flow/flow-qcfg.js', "'fgAccept'"], ['flow/flow-qcfg.js', "'fgReject'"],
   ['production/whatsapp.js', "'jobWorkReceive'"]]

@@ -252,7 +252,14 @@ function flowCpCardQuestion(parts) {
 async function flowCpCutDone(key) {
   const r = flowCpActive(key);
   if (!r || !flowCpUncut(r)) return 'This piece has moved on — press Refresh.';
-  return flowCpPut(key, Object.assign({}, r, { status: 'cut', cutAt: { at: new Date().toISOString(), by: ME.email || '' } }));
+  const next = Object.assign({}, r, { status: 'cut', cutAt: { at: new Date().toISOString(), by: ME.email || '' } });
+  if (!(typeof srvOn === 'function' && srvOn('flow-cut-done'))) return flowCpPut(key, next);
+  /* the R-one server's own save tried beside this one (core/erp-server.js); a piece that moved while it was asked is left alone */
+  return flowSrvOnce('flow-cut-done', async () => {
+    const was = JSON.stringify(r);
+    await srvTry('flow-cut-done', () => ({ key, no: String(r.no || '') }), () => ({ [`pt_flowDemand/${key}/cutPc`]: next }));
+    return JSON.stringify(flowCpActive(key)) === was ? flowCpPut(key, next) : 'This piece has moved on — press Refresh.';
+  });
 }
 /** Allotted by mistake: allowed until the piece is cut. The cloth goes back on the shelf, and a no-printing line goes back
  *  to what it was before. */

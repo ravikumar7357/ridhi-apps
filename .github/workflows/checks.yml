@@ -65,3 +65,9 @@ jobs:
           node tests/erp-server-reads-test.js
           node tests/erp-server-orders-test.js
           node tests/erp-server-people-test.js
+          node tests/erp-server-people-lists-test.js
+          node tests/erp-server-floor-test.js
+          node tests/erp-server-masters-test.js
+          node tests/erp-server-vendors-test.js
+          node tests/erp-server-cloth-test.js
+          node tests/erp-server-challan-test.js

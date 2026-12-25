@@ -106,8 +106,13 @@ async function attSaveNow(day, person, patch, punch) {
   if (next.inAt && next.outAt && String(next.outAt) <= String(next.inAt))
     return 'The out time has to be after the in time.';
 
-  if (typeof srvOn === 'function' && srvOn('mark-attendance')) await srvTry('mark-attendance', () => Object.assign({ day: d, name: person.name }, punch ? { punch } : {}, patch),
-    () => ({ ['pt_attend/' + id]: next }), { ignore: was && was.markedAt ? [] : ['markedAt'] });
+  if (typeof srvOn === 'function' && srvOn('mark-attendance')) {
+    await srvTry('mark-attendance', () => Object.assign({ day: d, name: person.name }, punch ? { punch } : {}, patch),
+      () => ({ ['pt_attend/' + id]: next }), { ignore: was && was.markedAt ? [] : ['markedAt'] });
+    /* A Refresh during the wait: the row can now hold another marker's punch, and `next` was built without it. */
+    const is = (ATT.rows || []).find(r => r && String(r.id) === id) || null;
+    if (ATT.rows === null || hrCanon(is) !== hrCanon(was)) return 'The register was reloaded, nothing was saved. Try again.';
+  }
   try { await ptPut('pt_attend/' + id, next); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   ATT.rows = (ATT.rows || []).filter(r => !(r && String(r.id) === id)).concat([Object.assign({ _key: id }, next)]);
@@ -215,6 +220,16 @@ function renderAtt() {
 
   attMsg(`${nf(rows.length)} of ${nf(people.length)} on the register`
     + (noneN ? ` · ${nf(noneN)} not marked yet` : ' · everybody marked'));
+
+  /* The same day asked of the server (core/erp-server.js, compare only; never on the live ERP). */
+  if (typeof srvOn === 'function' && srvOn('attendance') && PTE.emp) {
+    const body = { view: 'day', day, dept, type, q, state: st };
+    srvRead('attendance', { key: [body, srvGen('attendance', [ATT.rows, PTE.emp])], body, rows: () => rows,
+      keyOf: x => [x.p.name, x.p.dept, x.p.type].join('|'), serverKeyOf: s => [s.name, s.dept, s.type].join('|'),
+      fields: [['in', x => (x.r && x.r.inAt) || '', s => s.inAt], ['out', x => (x.r && x.r.outAt) || '', s => s.outAt], ['hours', x => attHours(x.r), s => s.hours],
+        ['state', x => attState(x.r), s => s.state], ['remarks', x => (x.r && x.r.remarks) || '', s => s.remarks]],
+      extra: out => srvFigures('tile', { listed: rows.length, present: inN + outN, stillIn: inN, absent: absN, notMarked: noneN, hours: Math.round(hours * 10) / 10 }, out.summary) });
+  }
 }
 
 /**
@@ -263,6 +278,17 @@ function renderAttMonth(people) {
       + `<td class="num"${g.noOut ? ' style="color:#7f6000"' : ''}>${g.noOut ? nf(g.noOut) : '<span class="muted">—</span>'}</td>`
       + '</tr>').join('') + '</tbody>';
   attMsg(`${nf(out.length)} person(s) marked in ${esc(mon)}`);
+
+  /* The same month asked of the server, with the filters renderAtt has already put on `people`. */
+  if (typeof srvOn === 'function' && srvOn('attendance') && PTE.emp) {
+    const body = { view: 'month', month: mon, dept: $('attDept').value, type: $('attType').value, q: String($('attQ').value || '').trim().toLowerCase() };
+    const r1 = v => Math.round(v * 10) / 10, sum = k => out.reduce((a, g) => a + g[k], 0);
+    srvRead('attendance', { key: [body, srvGen('attendance', [ATT.rows, PTE.emp])], body, rows: () => out,
+      keyOf: g => [g.p.name, g.p.dept, g.p.type].join('|'), serverKeyOf: s => [s.name, s.dept, s.type].join('|'),
+      fields: [['days present', g => g.days, s => s.daysPresent], ['days absent', g => g.absent, s => s.daysAbsent], ['hours', g => r1(g.hours), s => s.hours],
+        ['no punch out', g => g.noOut, s => s.noPunchOut]],
+      extra: a => srvFigures('tile', { peopleMarked: out.length, daysPresent: sum('days'), daysAbsent: sum('absent'), hours: r1(sum('hours')) }, a.summary) });
+  }
 }
 
 /* ---- the buttons ---- */

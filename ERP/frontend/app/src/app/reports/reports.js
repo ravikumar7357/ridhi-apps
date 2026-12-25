@@ -50,6 +50,20 @@ const REP_CONTRACTOR_RE = /pradeep/i;
 let REP_HEADS = null;
 const REP_DAYS = 6;
 const repHeadKey = n => String(n || '').trim().toLowerCase().replace(/[.#$\[\]\/]/g, '').replace(/\s+/g, '_');
+/* THE R-ONE SERVER'S CHECK OF THE REPORT SAVES (24 Dec), Test page only (core/erp-server.js): the server is asked what it would write, up
+ * to 5 seconds, then the page saves its own save. Used only behind srvOn(name): on the live ERP none of this runs. */
+let REP_TURN = Promise.resolve();
+/** One box after another: a second change waits for the first one's question, so the last thing typed is also the last thing saved. */
+const repTurn = f => { const p = REP_TURN.then(f, f); REP_TURN = p.catch(() => {}); return p; };
+let REP_ASKING = false;
+const REP_WAIT = 'The last change is still being saved. Try again in a few seconds.';
+/** For a save made with a button: '' = go on and save, else the sentence to show (another save is still waiting for its answer). */
+async function repTry(name, body, updates) {
+  if (REP_ASKING) return REP_WAIT;
+  REP_ASKING = true;
+  try { await srvTry(name, body, updates, {}); } finally { REP_ASKING = false; }
+  return '';
+}
 /** One week of work, pillow insert apart: in-house karigars and what each brought back, and each contractor. */
 function repManpower(week, brand, src) {
   /* The week read in local time: "2026-09-20" on its own parses as UTC midnight, five and a half hours off. */

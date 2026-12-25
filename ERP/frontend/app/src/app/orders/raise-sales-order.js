@@ -913,7 +913,24 @@ function soBigAsk(lines) {
   if (!big.length) return '';
   return ptNumBig(Math.abs(big[0].qty), big[0].sku, 'pcs') + (big.length > 1 ? ` (${big.length - 1} more line(s) are as big.)` : '');
 }
+/* THE SERVER TRIES THE NEW ITEMS OF AN ORDER, SAVING NOTHING (core/erp-server.js): called only while its check is on, after the order itself is
+ * saved and right before its new codes go on the Custom SKUs list. The answer can take 5 seconds: no order form saves again meanwhile, and an
+ * entry somebody made or completed in that time is taken out of `patch`, so it is not written over. Returns how many could not be read again. */
+let SOF_ASKING = false;
+async function soItemsAsk(channel, orderId, lines, patch) {
+  let unread = 0;
+  SOF_ASKING = true;
+  try {
+    await srvTry('custom-skus', () => ({ op: 'newItems', channel, orderId, lines }), () => patch, { ignore: ['addedAt'] });
+    for (const p of Object.keys(patch)) {
+      try { const was = await ptGet(p); if (was && typeof was === 'object' && Object.keys(was).length) delete patch[p]; }
+      catch (e) { unread++; delete patch[p]; }
+    }
+  } finally { SOF_ASKING = false; }
+  return unread;
+}
 async function soFormSave(place) {
+  if (SOF_ASKING) return 'An order is still being saved. Try again in a few seconds.';   // only while the server check is on
   const orderDate = $('sof_date').value || '';
   if (!orderDate) return 'Pick the order date.';
   const channel = String($('sof_channel').value || '').trim().toUpperCase();
@@ -1023,15 +1040,17 @@ async function soFormSave(place) {
   /* customUnread (2026-10-01): a SKU whose Custom SKUs entry could not be READ is not written — writing blind put
    * blank fields over an entry somebody else had just completed. The order still saves; the message says to retry. */
   let customAdded = 0, customUnread = 0;
+  /* the server check waits below: this form and its window are remembered, another order may be opened meanwhile */
+  const asks = typeof srvOn === 'function' && srvOn('custom-skus'), form = SOF, dlg = asks && typeof PTD !== 'undefined' ? PTD : null;
   if (b2b) {
     const fresh = new Map();
     lines.forEach(l => { if (!known.has(l.sku) && !fresh.has(l.sku)) fresh.set(l.sku, l); });
     if (fresh.size) {
-      const patch = {};
+      const patch = {}, unread = new Set();
       const nowIso = new Date().toISOString();
       for (const [sku, l] of fresh) {
         let was = null;
-        try { was = await ptGet('pt_customSkus/' + sku); } catch (e) { customUnread++; continue; }
+        try { was = await ptGet('pt_customSkus/' + sku); } catch (e) { customUnread++; unread.add(sku); continue; }
         if (was && typeof was === 'object' && Object.keys(was).length) continue;
         /* THE MATCH IS ONLY A GUESS. A buyer's Article text that matches nothing yet in the master (a product
          * line this app has never carried before, e.g. "Tote Bag") used to leave articleType blank — worse than
@@ -1053,6 +1072,8 @@ async function soFormSave(place) {
           addedBy: ME.email, addedAt: nowIso,
         };
       }
+      if (asks && Object.keys(patch).length) customUnread += await soItemsAsk('B2B', rec._id, [...fresh.values()].filter(l => !unread.has(l.sku))
+        .map(l => ['sku', 'qty', ...SO_B2B_KEYS].reduce((a, k) => { if (k !== 'extra' && l[k] != null) a[k] = l[k]; return a; }, {})), patch);
       if (Object.keys(patch).length) {
         try { await ptPatch(patch); customAdded = Object.keys(patch).length; }
         catch (e) { /* the order is saved; say so below rather than lose it */ customAdded = -1; }
@@ -1063,7 +1084,7 @@ async function soFormSave(place) {
   let picSaved = 0, picFail = 0;
   if (b2b) {
     const inOrder = new Set(lines.map(l => l.sku));
-    const todo = SOF.lines.filter(l => l.imgData && !l.imgSaved && inOrder.has(obUC(l.sku)) && !String(l.img || '').trim());
+    const todo = (asks ? form : SOF).lines.filter(l => l.imgData && !l.imgSaved && inOrder.has(obUC(l.sku)) && !String(l.img || '').trim());
     if (todo.length) {
       const r = await b2bImgSave(todo.map(l => ({ sku: obUC(l.sku), d: l.imgData })), rec._id);
       picSaved = r.saved; picFail = r.failed;
@@ -1073,10 +1094,10 @@ async function soFormSave(place) {
   /* NEW ONLINE ITEMS go on the Custom SKUs list the same way, described by their look-alikes. */
   if (onl) {
     const fresh = [...new Set(lines.filter(l => !known.has(l.sku)).map(l => l.sku))];
-    const patch = {}, nowIso = new Date().toISOString();
+    const patch = {}, unread = new Set(), nowIso = new Date().toISOString();
     for (const sku of fresh) {
       let was = null;
-      try { was = await ptGet('pt_customSkus/' + sku); } catch (e) { customUnread++; continue; }
+      try { was = await ptGet('pt_customSkus/' + sku); } catch (e) { customUnread++; unread.add(sku); continue; }
       if (was && typeof was === 'object' && Object.keys(was).length) continue;
       const g = soGuessOf(sku);
       patch['pt_customSkus/' + sku] = {
@@ -1087,6 +1108,7 @@ async function soFormSave(place) {
         fromOnline: true, onlineOrder: rec._id, addedBy: ME.email, addedAt: nowIso,
       };
     }
+    if (asks && Object.keys(patch).length) customUnread += await soItemsAsk('ONL', rec._id, fresh.filter(sku => !unread.has(sku)).map(sku => ({ sku, qty: 1 })), patch);
     if (Object.keys(patch).length) {
       try { await ptPatch(patch); customAdded = Object.keys(patch).length; }
       catch (e) { customAdded = -1; }
@@ -1102,6 +1124,8 @@ async function soFormSave(place) {
   if (customAdded < 0 || customUnread) { $('sxMsg').className = 'err'; $('sxMsg').textContent += ' The new items could NOT be put on the Custom SKUs list — save again to retry.'; }
   if (picSaved) $('sxMsg').textContent += ` ${nf(picSaved)} picture(s) from the sheet kept.`;
   if (picFail) { $('sxMsg').className = 'err'; $('sxMsg').textContent += ` ${nf(picFail)} picture(s) could NOT be kept — save again to retry.`; }
+  /* another window was opened while the server was asked: a "done" from here would close that one, with what was typed in it */
+  if (asks && typeof PTD !== 'undefined' && PTD && PTD !== dlg) return `The order before this one is saved: ${rec._id}. This window is not saved yet.`;
   return '';
 }
 

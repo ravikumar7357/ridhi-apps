@@ -74,7 +74,18 @@ function flowChangePrinterPlan(key, code) {
   if (back.length) return { err: `Printed cloth for ${obUC(x.r.sku)} has come back on ${back.map(c => c.no).join(', ')} — close that challan short instead of changing the printer.` };
   return { x, v, old, chs };
 }
-async function flowChangePrinterSave(key, code, why) {
+/** A challan as the screen holds it, without what the page itself takes off in this save: for the server check (srvTry's `before`), where the
+ *  server writes the challan whole and the page only what changes on it. all = FLOW.ch, or FLOW.emb for an embroidery challan. */
+const flowChBefore = (patch, all) => p => {
+  const [node, no, ...k] = p.split('/'); if (node !== 'pt_flowChallans') return undefined;
+  if (!(all || {})[no]) return null;
+  const c = JSON.parse(JSON.stringify(all[no])), pre = `pt_flowChallans/${no}/`;
+  Object.keys(patch).filter(q => patch[q] === null && q.startsWith(pre)).forEach(q => { const f = q.slice(pre.length).split('/'), last = f.pop(), o = f.reduce((v, x) => (v == null ? null : v[x]), c); if (o) delete o[last]; });
+  return k.reduce((v, f) => (v == null || v[f] == null ? null : v[f]), c);
+};
+/** inWindow: the save of its own window, which must still be open after the server check. */
+function flowChangePrinterSave(key, code, why, inWindow) { return flowSrvSave('plan-change-printer', asking => flowChangePrinterDo(key, code, why, inWindow, asking)); }
+async function flowChangePrinterDo(key, code, why, inWindow, asking) {   // asking: the server check is on
   const pl = flowChangePrinterPlan(key, code); if (pl.err) return pl.err;
   const { x, v, old, chs } = pl, now = new Date().toISOString(), vname = v.desc || v.name || v.code, to = { code: String(v.code), name: vname };
   const patch = {}, said = [];
@@ -94,6 +105,14 @@ async function flowChangePrinterSave(key, code, why) {
   Object.assign(patch, pos.patch);
   const vop = await flowVoPrepare(pos.local, patch, k => (k === key ? nu : (FLOW.ppc || {})[k]));
   if (vop.ask && !confirm(vop.ask)) { vop.undo(); return 'Not changed — the Vendor Order was left as it is.'; }
+  if (asking) {   // before the first print order is claimed
+    const papers = flowPapersBeside(patch), chOf = flowChBefore(patch, FLOW.ch);
+    const held = () => [(FLOW.ppc || {})[key] || null, ((FLOW.dem || {})[key] || {}).fabricReady || null, Object.values(FLOW.ch || {}).filter(c => c && (c.lines || []).some(l => l.key === key)), flowPapersHeld(patch)];
+    const stop = await flowSrvBeside('plan-change-printer', held,
+      () => Object.assign({ key, orderNo: x.r.orderNo, sku: obUC(x.r.sku), expectAt: x.s.plan.at || null, from: String(old.code || ''), to, why: why || '', test: !!x.r.__t }, flowPapersAsk(patch, vop.placed, pos.local)),
+      () => patch, Object.assign(papers, { window: !!inWindow, before: (b => p => (p.startsWith('pt_flowChallans/') ? chOf(p) : b(p)))(papers.before) }));
+    if (stop) { vop.undo(); return stop; }
+  }
   for (const k of Object.keys(patch).filter(k => /^pt_flowPrintOrders\/[^/]+$/.test(k) && !(FLOW.po || {})[k.split('/')[1]])) {
     let er = ''; try { er = await flowClaim(k, patch[k]); } catch (e) { er = e.message || String(e); }
     if (er) { vop.undo(); return `Print order ${k.split('/')[1]} was raised by somebody else at the same moment — try again.`; }
@@ -119,12 +138,13 @@ function flowChangePrinterOpen(key) {
     html: `<div class="ptgrid" style="grid-template-columns:1fr 1fr"><label>New printer<select id="flcpVen"><option value="">— pick —</option>${vens.filter(v => String(v.code) !== String(cur)).map(v => `<option value="${esc(v.code)}">${esc((v.desc || v.name || v.code) + (v.category ? ' · ' + v.category : ''))}</option>`).join('')}</select></label>
       <label>Why<input id="flcpWhy" placeholder="e.g. RBP-Bagru has no capacity"></label></div>`,
     saveLabel: 'Change printer',
-    onSave: async () => { const er = await flowChangePrinterSave(key, $('flcpVen').value, ($('flcpWhy').value || '').trim()); if (er) return er;
+    onSave: async () => { const er = await flowChangePrinterSave(key, $('flcpVen').value, ($('flcpWhy').value || '').trim(), true); if (er) return er;
       renderFlow(); $('flMsg').className = 'muted'; $('flMsg').textContent = flowChangePrinterSave.said; return ''; },
   });
 }
 /** Undo a plan: the line goes back to PPC. Not while its fabric is on a challan. */
-async function flowUnplan(s) {
+function flowUnplan(s) { return flowSrvSave('plan-undo', asking => flowUnplanDo(s, asking)); }
+async function flowUnplanDo(s, asking) {   // asking: the server check is on
   const inCut = typeof flowCpActive === 'function' ? flowCpActive(s.key) : null;
   if (inCut) return 'This line is in Cut to size — finish it there or take it back first.';
   if (flowFabLocked(s)) return `Its fabric is on challan ${s.challan.no} — cancel that challan first (Demand history).`;
@@ -133,6 +153,12 @@ async function flowUnplan(s) {
   Object.assign(patch, pos.patch);
   const vop = await flowVoPrepare(pos.local, patch, () => null);
   if (vop.ask && !confirm(vop.ask)) { vop.undo(); return 'Not undone — the Vendor Order was left as it is.'; }
+  if (asking) {
+    const held = () => [['ppc', 'dem', 'res'].map(k => (FLOW[k] || {})[s.key] || null), flowChIndex()[s.key] || null, flowPapersHeld(patch)];
+    const stop = await flowSrvBeside('plan-undo', held, () => Object.assign({ key: s.key, expectAt: (s.plan && s.plan.at) || null, test: !!(row && row.r.__t) }, flowPapersAsk(patch, vop.placed, pos.local)),
+      () => patch, Object.assign(flowPapersBeside(patch), { window: true }));
+    if (stop) { vop.undo(); return stop; }
+  }
   try { await ptPatch(patch); } catch (e) { vop.undo(); return 'Could not save: ' + (e.message || e); }
   FLOW.po = pos.local; flowVoAfter(vop.placed);
   const drop = (o) => { const n = Object.assign({}, o); delete n[s.key]; return n; };
@@ -173,14 +199,15 @@ function flowChallanEditOpen(no) {
         <td class="num"><input data-cem="${i}" type="number" step="0.01" value="${esc(l.metres)}" style="width:90px;padding:3px 6px;font-size:12px"></td></tr>`).join('')}
       </tbody></table><label style="display:block;margin-top:8px">Note<input id="flceNote" value="${esc(c.note || '')}"></label>`,
     saveLabel: 'Save the challan',
-    onSave: async () => {
+    onSave: () => flowSrvSave('plan-challan-correct', async asking => {   // asking: the server check is on
       const v = vens.find(x => String(x.code) === String($('flceVen').value)); if (!v) return 'Pick the vendor.';
-      const keep = [], drop = [];
+      const keep = [], drop = [], typed = [];   // typed: the lines kept, by their place, for the server check
       const badP = [];
       (c.lines || []).forEach((l, i) => { const on = (document.querySelector(`[data-cek="${i}"]`) || {}).checked;
         const m = flowR2(+((document.querySelector(`[data-cem="${i}"]`) || {}).value || 0));
         const pe = document.querySelector(`[data-cep="${i}"]`), pc = pe ? +pe.value : null;
         if (on && pc != null && !(pc >= 1 && pc === Math.round(pc) && pc <= flowChEditMaxPcs(l))) badP.push(`${l.sku}: pieces are whole, 1 to ${nf(flowChEditMaxPcs(l))}`);
+        if (on) typed.push(Object.assign({ i, key: l.key, metres: m }, pc != null ? { pcs: pc } : {}));
         (on ? keep : drop).push(Object.assign({}, l, { metres: on ? m : l.metres }, on && pc != null ? { pcs: pc } : {})); });
       if (badP.length) return badP.join(' · ');
       if (!keep.length) return 'Every line is unticked — use Cancel to cancel the whole challan.';
@@ -191,12 +218,18 @@ function flowChallanEditOpen(no) {
       const noM = keep.filter(l => !(l.metres > 0)).map(l => l.sku); if (noM.length) return `How many metres for ${noM.join(', ')}?`;
       const vname = v.desc || v.name || v.code, now = new Date().toISOString();
       const nc = Object.assign({}, c, { vendor: { code: v.code, name: vname }, date: $('flceDate').value || c.date, note: $('flceNote').value.trim(), lines: keep, editedAt: now, editedBy: ME.email || '' });
-      const g = await flowGuard('ch_' + no); if (g) return g;
       /* field by field — never the whole challan, so nothing saved on it meanwhile is written over */
       const patch = { [`pt_flowChallans/${no}/vendor`]: nc.vendor, [`pt_flowChallans/${no}/date`]: nc.date, [`pt_flowChallans/${no}/note`]: nc.note,
         [`pt_flowChallans/${no}/lines`]: nc.lines, [`pt_flowChallans/${no}/editedAt`]: now, [`pt_flowChallans/${no}/editedBy`]: ME.email || '' };
       keep.filter(l => !l.ruffleOnly).forEach(l => { patch[`pt_flowDemand/${l.key}/fabricReady`] = { at: now, by: ME.email || '', what: l.fabric, metres: l.metres, note: `Challan ${no} to ${vname}`, challan: no, vendor: vname }; });
       drop.filter(l => !l.ruffleOnly).forEach(l => { patch[`pt_flowDemand/${l.key}/fabricReady`] = null; });
+      if (asking) {   // before flowGuard, whose new revision tells everybody else "saved"
+        const stop = await flowSrvBeside('plan-challan-correct', () => [(FLOW.ch || {})[no] || null, (c.lines || []).map(l => [(FLOW.ppc || {})[l.key] || null, ((FLOW.dem || {})[l.key] || {}).fabricReady || null])],
+          () => ({ op: 'edit', no, seen: String(c.editedAt || c.at || ''), vendor: nc.vendor, date: nc.date, note: nc.note, lines: typed }), () => patch,
+          { window: true, ignore: ['/editKey', '/editedAt', '/editedBy'], before: flowChBefore(patch, FLOW.ch) });
+        if (stop) return stop;
+      }
+      const g = await flowGuard('ch_' + no); if (g) return g;
       try { await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
       FLOW.ch = Object.assign({}, FLOW.ch, { [no]: nc });
       const dem = Object.assign({}, FLOW.dem);
@@ -204,7 +237,7 @@ function flowChallanEditOpen(no) {
       FLOW.dem = dem;
       renderFlow();
       return '';
-    },
+    }),
   });
   /* Fewer pieces → the cloth for those pieces, in the same proportion (the metres box can still be typed over). */
   (c.lines || []).forEach((l, i) => {
@@ -223,19 +256,27 @@ function flowChallanCancelOpen(no) {
     subtitle: `The challan keeps its number and shows as cancelled. Its ${nf((c.lines || []).length)} line(s) go back to Demand · RFD fabric.`,
     html: '<label>Why (wrong vendor, wrong order, made twice…)<input id="flccWhy"></label>',
     saveLabel: 'Cancel the challan',
-    onSave: async () => {
+    onSave: () => flowSrvSave('plan-challan-correct', async asking => {   // asking: the server check is on
       const why = $('flccWhy').value.trim(); if (!why) return 'Say why it is cancelled.';
-      const g = await flowGuard('ch_' + no); if (g) return g;
       const val = { at: new Date().toISOString(), by: ME.email || '', why };
-      const patch = { [`pt_flowChallans/${no}/cancelled`]: val };
+      /* the challan and the marks that name it, as the lists stand when it is asked for */
+      const patchNow = () => {
+        const p = { [`pt_flowChallans/${no}/cancelled`]: val };
+        (c.lines || []).filter(l => !l.ruffleOnly).forEach(l => { const fr = FLOW.dem && FLOW.dem[l.key] && FLOW.dem[l.key].fabricReady;
+          if (fr && fr.challan === no) p[`pt_flowDemand/${l.key}/fabricReady`] = null; });
+        return p;
+      };
+      if (asking) {   // before flowGuard and before the printer's copy, the page's first writes
+        const stop = await flowChCancelTry(c, patchNow(), val); if (stop) return stop;
+      }
+      const g = await flowGuard('ch_' + no); if (g) return g;
       /* a held challan's copy at the printer is cancelled FIRST, on a fresh read in one check-and-write (plCopyMark): if the printer pressed
        * Received meanwhile it refuses, and the challan stays. That cancelled copy is what sets the fabric free again in the Printer ledger (plReleased) */
       if (!flowChFromShelf(c) && c.vendor && c.vendor.code) {
         try { const refused = await plCopyMark(c.vendor.code, no, 'cancelled', val); if (refused) return refused; }
         catch (e) { return `Could not check the printer's copy of ${no}, so nothing was cancelled: ${e.message || e}`; }
       }
-      (c.lines || []).filter(l => !l.ruffleOnly).forEach(l => { const fr = FLOW.dem && FLOW.dem[l.key] && FLOW.dem[l.key].fabricReady;
-        if (fr && fr.challan === no) patch[`pt_flowDemand/${l.key}/fabricReady`] = null; });
+      const patch = patchNow();   // after those waits, so a mark that moved meanwhile is left alone
       try { await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
       FLOW.ch = Object.assign({}, FLOW.ch, { [no]: Object.assign({}, c, { cancelled: val }) });
       const dem = Object.assign({}, FLOW.dem);
@@ -243,20 +284,34 @@ function flowChallanCancelOpen(no) {
       FLOW.dem = dem;
       renderFlow();
       return '';
-    },
+    }),
   });
+}
+/** The server's answer beside a cancelling. The copy of a held challan at the printer is cancelled with it; it is compared as the screen read it,
+ *  so where the screen has not read it the server is not asked. '' = go on, else why nothing is saved. */
+async function flowChCancelTry(c, patch, val) {
+  const held = !flowChFromShelf(c) && c.vendor && c.vendor.code, copyOf = () => (held ? ((FLOW.cloth || {})[c.vendor.code] || {})[c.no] || null : null), copy = copyOf();
+  if (held && !copy) { srvNote('plan-challan-correct', 'none', 'the printer\'s own copy of this challan is not read on this screen'); return ''; }
+  const up = Object.assign({}, patch, copy && !copy.cancelled && !copy.received ? { [`pt_vendorChallans/${plKey(c.vendor.code)}/${plKey(c.no)}`]: Object.assign({}, copy, { cancelled: val }) } : {});
+  return flowSrvBeside('plan-challan-correct', () => [(FLOW.ch || {})[c.no] || null, (c.lines || []).map(l => ((FLOW.dem || {})[l.key] || {}).fabricReady || null), copyOf()],
+    () => ({ op: 'cancel', no: c.no, why: val.why }), () => up, { window: true, before: flowChBefore(patch, FLOW.ch) });
 }
 
 /** Take back the newest receipt — typed wrong. A challan it closed opens again. */
-async function flowUndoReceipt(no) {
+function flowUndoReceipt(no) { return flowSrvSave('plan-challan-correct', asking => flowUndoReceiptDo(no, asking)); }
+async function flowUndoReceiptDo(no, asking) {   // asking: the server check is on
   const c = (FLOW.ch || {})[no]; if (!c || !flowChHasRecv(c)) return 'Nothing received on it to undo.';
   const [id, rc] = Object.entries(c.receipts).sort((a, b) => String(b[1].at).localeCompare(String(a[1].at)))[0];
   const g0 = (FLOW.rev || {})['ch_' + no];
   if (!confirm(`Undo the receipt of ${flowMixTxt(Object.entries(rc.items || {}).map(([k, q]) => [q, flowChUnit((c.lines || []).find(l => l.key === k))]))} on ${rc.date} against ${no}?`)) return '';
   if ((FLOW.rev || {})['ch_' + no] !== g0) return 'Somebody else saved on this challan just now — look again.';
-  const g = await flowGuard('ch_' + no); if (g) return g;
   const patch = { [`pt_flowChallans/${no}/receipts/${id}`]: null };
   if (c.closed && !c.closed.short) patch[`pt_flowChallans/${no}/closed`] = null;
+  if (asking) {
+    const stop = await flowSrvBeside('plan-challan-correct', () => (FLOW.ch || {})[no] || null, () => ({ op: 'undo', no, receipt: id }), () => patch, { before: flowChBefore(patch, FLOW.ch) });
+    if (stop) return stop;
+  }
+  const g = await flowGuard('ch_' + no); if (g) return g;
   try { await ptPatch(patch); } catch (e) { return 'Could not save: ' + (e.message || e); }
   const receipts = Object.assign({}, c.receipts); delete receipts[id];
   const nc = Object.assign({}, c, { receipts }); if (patch[`pt_flowChallans/${no}/closed`] === null) delete nc.closed;
@@ -264,8 +319,14 @@ async function flowUndoReceipt(no) {
   return '';
 }
 /** Open a challan closed by hand (closed short) again. */
-async function flowReopen(no) {
+function flowReopen(no) { return flowSrvSave('plan-challan-correct', asking => flowReopenDo(no, asking)); }
+async function flowReopenDo(no, asking) {   // asking: the server check is on
   const c = (FLOW.ch || {})[no]; if (!c || !c.closed) return '';
+  if (asking) {
+    const up = { [`pt_flowChallans/${no}/closed`]: null };
+    const stop = await flowSrvBeside('plan-challan-correct', () => (FLOW.ch || {})[no] || null, () => ({ op: 'reopen', no }), () => up, { before: flowChBefore(up, FLOW.ch) });
+    if (stop) return stop;
+  }
   const g = await flowGuard('ch_' + no); if (g) return g;
   try { await ptPatch({ [`pt_flowChallans/${no}/closed`]: null }); } catch (e) { return 'Could not save: ' + (e.message || e); }
   const nc = Object.assign({}, c); delete nc.closed;

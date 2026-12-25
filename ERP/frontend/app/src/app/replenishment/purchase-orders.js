@@ -174,7 +174,7 @@ function poSkuWanted(sku) {
   return confirm(`${sku} is not a SKU this app knows. Add it to the order anyway?`);
 }
 $('pmCancel').onclick = () => $('poModal').classList.add('hide');
-$('poModal').onclick = e => { if (e.target === $('poModal')) $('poModal').classList.add('hide'); };
+$('poModal').onclick = e => { if (e.target === $('poModal') && !$('poModal').held) $('poModal').classList.add('hide'); };
 
 $('pmSave').onclick = async () => {
   const supplier = $('pmSupplier').value.trim();
@@ -192,13 +192,29 @@ $('pmSave').onclick = async () => {
     by: ME.email, at: serverTimestamp(),
   };
   $('pmSave').disabled = true;   // a second click made a second order (28 Nov)
+  /* The server check (Test page only, compare only), for a new order: the server's own cuts and sums on the lines as typed. Its new record has
+   * an id of its own, so it is compared by content. During the wait the window is held still: a line added now would not be in the order that is
+   * saved. Should it be opened for another order all the same, that one is left alone. */
+  const sheet = PM_LINES;
+  let checked = false, left = false;   // left: the window holds another order by now
+  if (!PO_EDIT && typeof srvOn === 'function' && srvOn('replen-po')) {
+    checked = true; const letGo = replHold('poModal', 'pmSave');
+    try {
+      await srvTry('replen-po', () => ({ op: 'add', po: Object.assign({}, rec, { lines: sheet, note: $('pmNote').value, by: undefined, at: undefined, followups: undefined }) }),
+        () => ({ 'fs/po/new': Object.assign({}, rec, { at: undefined }) }), { ids: /^fs\/po\/[^/]+$/ });
+    } finally { letGo(); }
+    left = PM_LINES !== sheet;
+  }
   try {
-    if (PO_EDIT) { await setDoc(doc(db, 'po', PO_EDIT.id), rec); if (typeof fsMirror === 'function') fsMirror('put', 'po/' + PO_EDIT.id, rec); }
+    if (PO_EDIT && !checked) { await setDoc(doc(db, 'po', PO_EDIT.id), rec); if (typeof fsMirror === 'function') fsMirror('put', 'po/' + PO_EDIT.id, rec); }
     else { const ref = await addDoc(collection(db, 'po'), rec); if (ref && ref.path) if (typeof fsMirror === 'function') fsMirror('put', ref.path, rec); }
-    $('poModal').classList.add('hide');
+    if (!left) $('poModal').classList.add('hide');
     PO_LOADED = false; await ensurePo();
     poMsg('Saved.'); setTimeout(() => poMsg(''), 1500);
-  } catch (e) { $('pmErr').textContent = 'Could not save: ' + (e.message || e); $('pmErr').classList.remove('hide'); }
+  } catch (e) {
+    if (left) rMsg('The purchase order for ' + supplier + ' could not be saved: ' + (e.message || e), true);
+    else { $('pmErr').textContent = 'Could not save: ' + (e.message || e); $('pmErr').classList.remove('hide'); }
+  }
   finally { $('pmSave').disabled = false; }
 };
 $('pmDelete').onclick = async () => {

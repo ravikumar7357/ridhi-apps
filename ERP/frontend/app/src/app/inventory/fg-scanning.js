@@ -86,6 +86,8 @@ async function fnRefresh(say) {
     });
   }
   if (!sawColumn) return 'The backend answered without an FNSKU column — it has not been updated yet. Upload the report instead, or ask for the backend to be pushed.';
+  while (FN_ASKING) await new Promise(r => setTimeout(r, 200));   // a pasted list waits for the server check: this newer one must go after it
+  if (typeof srvOn === 'function' && srvOn('fg-scan')) await fnAsk(lines, 'Amazon FBA inventory report');
   const at = new Date().toISOString();
   await ptPut('pt_fnskuMap', { at, by: ME.email, n: lines.length, src: 'Amazon FBA inventory report', list: lines.join('\n') });
   FN = { map: fnParse({ list: lines.join('\n') }), at, n: lines.length, src: 'Amazon FBA inventory report' };
@@ -106,7 +108,33 @@ function fnFromRows(rows) {
   });
   return { lines, why: lines.length ? '' : 'No rows carried both an FNSKU and a SKU.' };
 }
+/* THE SERVER CHECK (core/erp-server.js; Test page only): what would the R-one server write? FN_ASKING and FGS.asking are set only while
+ * that question waits (5 s at most), so a second press meanwhile saves nothing. The auto mode, where each scan is saved as it is made, is
+ * not asked about: the server would add later scans to a row under its own id, which can never be this batch's row. */
+const FGS_WAIT = 'Your last press is still being saved. Try again in a few seconds.';
+const FN_ASK_BYTES = 1800000;   // the server takes 2 MB in one question
+let FN_ASKING = false;
+async function fnAsk(lines, src) {
+  if (lines.reduce((n, l) => n + l.length + 24, 0) > FN_ASK_BYTES) { srvNote('fg-scan', 'none', 'the FNSKU list is too long for one question'); return; }
+  FN_ASKING = true;
+  try {
+    await srvTry('fg-scan', () => ({ op: 'fnsku', src, shrinkOk: true, lines: lines.map(l => { const [fnsku, sku] = l.split('\t'); return { fnsku, sku }; }) }),
+      () => ({ pt_fnskuMap: { by: ME.email, n: lines.length, src, list: lines.join('\n') } }));
+  } finally { FN_ASKING = false; }
+}
+/** The question for a list saved with "Save all". h: what the dialog said (fgiScanHead); rows: the scanned lines. */
+async function fgiScanAsk(h, rows, recs, updates) {
+  const batch = FGS;
+  batch.asking = true;
+  try {
+    await srvTry('fg-scan', () => Object.assign({ op: 'scan', batchId: recs[0]._id, type: h.t, date: String(h.date).split('/').reverse().join('-'), who: h.who,
+      lines: rows.map(r => Object.assign({ code: r.sku, qty: r.qty }, String(r.over || '').trim() ? { over: String(r.over).trim() } : {})) },
+      h.orderNo ? { orderNo: h.orderNo, orderPick: h.orderSource, extFrom: h.extFrom } : {}),
+    () => updates, { ids: /pt_fgiLedger\/(RCP|ISS)-[^/]+/, ignore: ['_id'] });
+  } finally { batch.asking = false; }
+}
 async function fnSave(lines, src) {
+  if (typeof srvOn === 'function' && srvOn('fg-scan')) await fnAsk(lines, src);
   const at = new Date().toISOString();
   await ptPut('pt_fnskuMap', { at, by: ME.email, n: lines.length, src, list: lines.join('\n') });
   FN = { map: fnParse({ list: lines.join('\n') }), at, n: lines.length, src };
@@ -115,6 +143,7 @@ async function fnSave(lines, src) {
 /* ---- the scanning screen ---- */
 function fgiScanOpen() {
   if (!fgiCanEntry()) { $('fgMsg').className = 'err'; $('fgMsg').textContent = FGI_NO_ENTRY; return; }
+  if (typeof srvOn === 'function' && FGS.asking) { $('fgMsg').className = 'err'; $('fgMsg').textContent = FGS_WAIT; return; }   // the list being saved is not replaced
   FGS = { type: 'RECEIVE', rows: new Map(), unknown: new Map(), last: '', q: null };
   ptOpenDialog({
     title: 'Scan stock in or out',
@@ -444,12 +473,16 @@ function fgiScanRender() {
   if ($('fgsFnFix')) $('fgsFnFix').onclick = () => fnOpen();
 }
 
-async function fgiScanSave() {
+/** asked: what the dialog said at the press, once the server check (Test page only) has been asked. Everything is then worked out again from
+ *  the list as it is, so a changed or closed dialog cannot change what is saved. */
+async function fgiScanSave(asked) {
   if (!fgiCanEntry()) return FGI_NO_ENTRY;
+  if (FGS.asking) return FGS_WAIT;
+  if (asked && ($('fgsAuto') || {}).checked) return 'Each scan is now entered straight away — look at the list and press Save all again.';
   if (FGS.unknown.size) return `${nf(FGS.unknown.size)} scanned code(s) are not known — remove them (×) or add them to the FNSKU list first.`;
-  const auto = fgiScanAuto();
+  const auto = asked ? false : fgiScanAuto();
   /* SKUs sent to FBA in the past 7 days are answered first, together (fg-fba-repeat.js). */
-  const repeat = typeof fapScanSave === 'function' ? await fapScanSave() : { handled: 0, note: '' };
+  const repeat = !asked && typeof fapScanSave === 'function' ? await fapScanSave() : { handled: 0, note: '' };
   if (repeat.err) return repeat.err;
   if (repeat.handled && !FGS.rows.size) {
     fbaBadge(); fgiOverBadge();
@@ -485,7 +518,7 @@ async function fgiScanSave() {
   }
 
   if (!rows.length) return 'Nothing is scanned yet.';
-  const h = fgiScanHead();
+  const h = asked || fgiScanHead();
   if (h.err) return h.err;
   if (h.k.dir < 0) {
     const unread = await fgiStockReread();
@@ -525,6 +558,11 @@ async function fgiScanSave() {
   }
   const kept = h.t === 'ISSUE' && typeof fgaIssueRefusal === 'function' ? fgaIssueRefusal(recs) : '';
   if (kept) return kept;
+  if (!asked && h.t !== 'FBA' && typeof srvOn === 'function' && srvOn('fg-scan')) {
+    if (FGS.asking) return FGS_WAIT;   // a second press that was reading the stock while the first one began to ask
+    await fgiScanAsk(h, rows, recs, updates);
+    return fgiScanSave(h);
+  }
   const write = () => ptPatch(updates);
   if (h.t === 'FBA' && typeof shpHoldOn === 'function' && shpHoldOn()) {
     const refused = await fgiFbaWrite(recs.map(x => ({ sku: x.sku, qty: x.qty, current: fgiOf(x.sku).current })), write);
@@ -574,6 +612,7 @@ function fnOpen() {
   if ($('fnUp')) $('fnUp').onclick = () => $('fnFile') && $('fnFile').click && $('fnFile').click();
   if ($('fnFile')) $('fnFile').onchange = async e => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
+    if (FN_ASKING) return say(FGS_WAIT, true);
     say('Reading ' + f.name + '…');
     try {
       const rows = await pkReadFile(f);
@@ -598,6 +637,7 @@ function fnOpen() {
 async function fnSaveFromPaste() {
   const text = String((($('fnPaste') || {}).value) || '').trim();
   if (!text) return 'Paste the report first, or use Upload / Refresh.';
+  if (FN_ASKING) return FGS_WAIT;
   const rows = text.split(/\r?\n/).map(l => l.split(/\t|,/));
   const got = fnFromRows(rows);
   if (!got.lines.length) return got.why;

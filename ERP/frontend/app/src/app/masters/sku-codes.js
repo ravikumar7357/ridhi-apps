@@ -235,6 +235,12 @@ async function skcCreate(colour, code, brand) {
     patch['pt_masterDB/' + key] = x.rec;
     added.push(Object.assign({ _key: key }, x.rec));
   });
+  if (typeof srvOn === 'function' && srvOn('sku-codes')) {
+    /* the new rows' keys are made up on each side. A new colour shows as "differs" on "active" alone: the row above is written without it. */
+    const stop = await mstAsk('sku-codes', () => ({ op: 'create', colour: String(colour || ''), code: String(code || ''), brand: String(brand || '') }), () => patch,
+      { ids: /^pt_(?:masterDB|masters\/colour)\/[^/]+$/, ignore: ['modifiedAt', 'modifiedBy'] });
+    if (stop) return stop;
+  }
   try { await ptPatch(patch); } catch (e) { return 'Not saved: ' + (e.message || e); }
   if (colRow) { PTG.masters = Object.assign({}, PTG.masters || {}); PTG.masters.colour = Object.assign({}, PTG.masters.colour || {}, { [colKey]: colRow }); }
   PTG.mdb = (PTG.mdb || []).concat(added);
@@ -256,11 +262,19 @@ async function skcSaveRow(id, v) {
   const brd = String((SKC && SKC.brand) || '').trim();
   if (!skcIsRidhi(brd)) rec.brand = brd;          // a brand's own base code (17 Nov); Ridhi's rows stay without one
   rec.by = ME.email; rec.at = new Date().toISOString();
+  if (typeof srvOn === 'function' && srvOn('sku-codes')) {
+    const stop = await mstAsk('sku-codes', () => Object.assign({ op: 'save', values: { article: rec.article, subtype: rec.subtype, size: rec.size, base: rec.base }, brand: brd }, id ? { key: id } : {}),
+      () => ({ ['pt_masters/skuCode/' + key]: rec }), id ? {} : { ids: mstNewIds('pt_masters/skuCode') });
+    if (stop) return stop;
+  }
   try { await ptPut('pt_masters/skuCode/' + key, rec); } catch (e) { return 'Not saved: ' + (e.message || e); }
   PTG.masters = Object.assign({}, PTG.masters || {});
   PTG.masters.skuCode = Object.assign({}, PTG.masters.skuCode || {}, { [key]: rec });
   return '';
 }
+
+/** The server's try of removing one base code, for both Delete buttons. */
+const skcDelAsk = id => mstAsk('sku-codes', () => ({ op: 'delete', key: id }), () => ({ ['pt_masters/skuCode/' + id]: null }));
 
 function skcEditOpen(id) {
   if (!mdbCanEdit()) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = MDB_NO_EDIT; return; }
@@ -278,6 +292,8 @@ function skcEditOpen(id) {
     deleteWhat: cur ? `the base code ${cur.base}` : '',
     onSave: async v => { const err = await skcSaveRow(id, v); if (!err) renderPmdb(); return err; },
     onDelete: cur ? async () => {
+      const stop = typeof srvOn === 'function' && srvOn('sku-codes') ? await skcDelAsk(id) : '';
+      if (stop) return stop;
       try { await ptDelete('pt_masters/skuCode/' + id); } catch (e) { return 'Not deleted: ' + (e.message || e); }
       const m = Object.assign({}, (PTG.masters || {}).skuCode || {}); delete m[id];
       PTG.masters = Object.assign({}, PTG.masters || {}, { skuCode: m });
@@ -329,6 +345,11 @@ async function skcUploadRun(plan) {
   plan.add.forEach((r, i) => { patch['pt_masters/skuCode/skc_' + t + '_' + i] = Object.assign({}, r, { by: ME.email, at: now }); });
   plan.change.forEach(r => { const x = Object.assign({}, r, { by: ME.email, at: now }); delete x._key; patch['pt_masters/skuCode/' + r._key] = x; });
   if (!Object.keys(patch).length) return '';
+  if (typeof srvOn === 'function' && srvOn('sku-codes')) {
+    const stop = await mstAsk('sku-codes', () => ({ op: 'upload', entries: plan.add.concat(plan.change).map(r => ({ article: r.article, subtype: r.subtype, size: r.size, base: r.base })) }), () => patch,
+      { ids: mstNewIds('pt_masters/skuCode', plan.change.map(r => r._key)) });
+    if (stop) return stop;
+  }
   try { await ptPatch(patch); } catch (e) { return 'Not saved: ' + (e.message || e); }
   const m = Object.assign({}, (PTG.masters || {}).skuCode || {});
   Object.keys(patch).forEach(p => { m[p.split('/').pop()] = patch[p]; });
@@ -464,6 +485,8 @@ $('ptmTable').addEventListener('click', async e => {
     if (!r || !confirm(`Remove the base code ${r.base} (${[r.article, r.subtype, r.size].filter(Boolean).join(' · ')})?
 
 SKUs already made with it are not touched.`)) return;
+    const stop = typeof srvOn === 'function' && srvOn('sku-codes') ? await skcDelAsk(id) : '';
+    if (stop) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = stop; return; }
     try { await ptDelete('pt_masters/skuCode/' + id); } catch (er) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = 'Not deleted: ' + (er.message || er); return; }
     const m = Object.assign({}, (PTG.masters || {}).skuCode || {}); delete m[id];
     PTG.masters = Object.assign({}, PTG.masters || {}, { skuCode: m });

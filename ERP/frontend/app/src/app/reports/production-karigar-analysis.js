@@ -42,7 +42,7 @@ async function ensurePa() {
         PA.team === null && ptGet('pt_teamSize').then(v => { PA.team = v || {}; }),
         !KA.levels && ptGet('pt_articleLevel').then(v => { KA.levels = v || {}; }),
         /* Its own catch: a refused read means no targets, never a Karigar screen that will not open. */
-        !KA.targets && ptGet('pt_kaTargets').then(v => { KA.targets = v || {}; }, () => { KA.targets = {}; }),
+        !KA.targets && ptGet('pt_kaTargets').then(v => { KA.targets = v || {}; }, () => { KA.targets = {}; KA.targetsCut = KA.targets; }),
         /* The delivery log is where printer capacity actually lives. Read the one way every screen reads it, so the
          * vendor map comes with it — filled here by hand, the orders were in and the map never was. */
         VO.rows === null && ensureVo(),
@@ -52,6 +52,7 @@ async function ensurePa() {
     PA.busy = false; PA.at = ptStamp();
   }
   renderPa(); renderKa();
+  paSrvCheck(); kaSrvCheck();
 }
 async function paRefresh() {
   PA.busy = true; renderPa(); renderKa();
@@ -62,11 +63,57 @@ async function paRefresh() {
     ATT.rows = ptList(await ptGet('pt_attend')); ATT.at = ptStamp();
     PA.team = (await ptGet('pt_teamSize')) || {};
     KA.levels = (await ptGet('pt_articleLevel')) || {};
-    try { KA.targets = (await ptGet('pt_kaTargets')) || {}; } catch (e) { KA.targets = {}; }
+    try { KA.targets = (await ptGet('pt_kaTargets')) || {}; } catch (e) { KA.targets = {}; KA.targetsCut = KA.targets; }
     PA.err = PTG.err || '';
   } catch (e) { PA.err = e.message || String(e); }
   PA.busy = false; PA.at = ptStamp();
   renderPa(); renderKa();
+  paSrvCheck(); kaSrvCheck();
+}
+
+/* ---------- THE SAME TWO SCREENS ASKED OF THE SERVER (core/erp-server.js, compare only; never on the live ERP) ----------
+ * Called after renderPa and renderKa have drawn. Nothing is worked out unless the check is on and this question was not asked before. */
+/** Was every register behind these screens really read? A list that failed is left empty by its own screen, and that is not an answer. */
+const paSrvReady = () => !PA.busy && !PA.err && !!PT.base && HR.baseCut !== PT.base && !!PT.cut && !!PTG.press && !!PTE.emp && !!HR.rate && !HR.err && !!ATT.rows && !ATT.err && !!PA.team;
+const paSrvGen = name => srvGen(name, [PT.base, PT.cut, PTG.press, PTE.emp, HR.rate, HR_SEEN.pt_rateList, ATT.rows, PA.team, KA.levels, KA.targets]);
+
+function paSrvCheck() {
+  if (typeof srvOn !== 'function' || !srvOn('production-analysis') || !paSrvReady()) return;
+  const week = $('paWk').value, basis = $('paBasis').value, target = paTarget();
+  if (!week) return;                       // not drawn yet
+  const body = { week, basis, target };
+  let f, base, need;
+  srvRead('production-analysis', { key: [body, paSrvGen('production-analysis')], body,
+    rows: () => { f = paWeekFacts(week); base = paAvgBase(f, basis); need = paNeed(f, target, base); return f.people; },
+    keyOf: w => w.key, serverKeyOf: s => s.key, fields: ['received', 'issued', 'rejected', 'value', 'days', 'people', 'personDays'],
+    extra: out => { const s = out.facts || {}, pick = (o, names) => Object.fromEntries(names.map(k => [k, o[k]])), n = a => (a || []).length;
+      return srvFigures('week', Object.assign(pick(f, ['cut', 'issued', 'received', 'pressed', 'rejected', 'value', 'noRate', 'undated', 'workDays', 'karigars', 'active',
+          'emptyDays', 'presentEmpty', 'attDays', 'wip', 'wipOld', 'ccPcs', 'ccPersonDays', 'ccPeople', 'p75', 'turnMedian']), { median: f.med }), s)
+        .concat(srvFigures('people', { idle: n(f.idle), stuck: n(f.stuck), dormant: n(f.dormant), salaried: n(f.salaried) },
+            { idle: n(s.idle), stuck: n(s.stuck), dormant: n(s.dormant), salaried: n(s.salaried) }),
+          srvFigures('average', pick(base, ['avg', 'pcs', 'personDays']), out.base), srvFigures('needed', pick(need, ['perWeek', 'extOut', 'fromCC', 'need', 'have', 'perDayToHit']), out.need),
+          ...f.days.map((d, i) => srvFigures(d.iso, pick(d, ['cut', 'issued', 'received', 'pressed', 'present']), (s.days || [])[i]))); } });
+}
+
+function kaSrvCheck() {
+  if (typeof srvOn !== 'function' || !srvOn('karigar-analysis') || !paSrvReady()) return;
+  const group = $('kaGroup').value, metric = $('kaMetric').value, custom = kaCustom();
+  const daily = group === 'daily' || (group === 'karigar' && custom);
+  if (daily && custom) { const r = kaRange($('kaD1').value, $('kaD2').value); if (!r || r.days.length > KA_MAX_DAYS) return; }   // the screen says so and shows nothing
+  /* What the screen has just drawn, kept by each of its views. */
+  const t = daily ? KA.daily : group === 'target' ? KA.target : group === 'mix' ? KA.mix : KA.last;
+  if (!t || (group === 'target' && (!KA.targets || KA.targetsCut === KA.targets)) || (group === 'mix' && !KA.levels)) return;
+  const body = Object.assign({ group, dept: $('kaDept').value, q: $('kaQ').value.trim() }, group === 'target' || group === 'mix' ? {} : { metric },
+    daily && custom ? { weeks: 'custom', d1: $('kaD1').value, d2: $('kaD2').value } : daily || group === 'target' ? { month: $('kaMonth').value }
+      : { weeks: parseInt($('kaWeeks').value, 10) || 8 });
+  const mixed = ['pcs', 'value', 'avgRate', 'perDay', 'easyPct', 'midPct', 'hardPct', 'nonePct'], all = a => Object.assign({}, a);
+  const fields = daily ? ['vals', 'total', 'worked'] : group === 'mix' ? mixed.concat('byType')
+    : group === 'target' ? ['target', 'done', 'made', 'expected', 'pace', 'status', 'short', 'needPerDay', 'projected', 'daysWorked'] : ['values', 'total', 'worked'];
+  srvRead('karigar-analysis', { key: [body, paSrvGen('karigar-analysis')], body, rows: () => t.rows, keyOf: r => r.key, serverKeyOf: s => s.key, fields,
+    extra: out => (daily ? srvFigures('all', { days: t.d.days.length, total: t.rows.reduce((a, r) => a + r.total, 0) }, { days: (out.days || []).length, total: out.grandTotal })
+      : group === 'target' ? srvFigures('month', { gone: t.gone, total: t.total, left: t.left }, { gone: out.daysGone, total: out.workingDays, left: out.daysLeft })
+      : group === 'mix' ? srvFigures('all karigars', Object.fromEntries(mixed.map(k => [k, t.all[k]])), out.all)
+      : srvFigures('median of week', all(t.colMed), out.colMedian).concat(srvFigures('top quarter of week', all(t.colP75), out.colP75))) });
 }
 
 /**
@@ -309,6 +356,7 @@ async function paTeamSave(name, n, from) {
   catch (e) { return 'Not saved: ' + (e.message || e); }
   PA.team = Object.assign({}, PA.team || {}, { [key]: rec });
   renderPa(); renderKa();
+  paSrvCheck(); kaSrvCheck();
   return '';
 }
 function paTeamOpen(key) {

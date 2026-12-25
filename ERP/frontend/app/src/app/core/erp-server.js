@@ -22,6 +22,10 @@ const SRV_ADDRESS = Object.freeze({
 const SRV_READS = Object.freeze({
   'order-lines': 'Order Console', flow: 'Production flow', ppc: 'PPC board', 'quality-control': 'Quality control',
   'sales-orders': 'Sales orders', reserve: 'Reserved stock',
+  payouts: 'Payouts', 'payout-lists': 'Payout lists', attendance: 'Attendance', 'production-analysis': 'Production analysis', 'karigar-analysis': 'Karigar analysis',
+  'vendor-orders': 'Vendor orders', 'vendor-order-requests': 'Vendor order requests', 'vendor-deliveries': 'Vendor deliveries',
+  'printer-allocation': 'Printer allocation', 'rfd-cover': 'RFD fabric cover', 'masters-usage': 'Masters: where used', 'cloth-per-piece': 'Cloth per piece',
+  'acc-desk': 'Accessories', 'cutting-issue': 'Cutting', 'fba-dispatch': 'FBA dispatch', 'reports-weekly': 'Weekly reports',
 });
 const SRV_SAVES = Object.freeze({
   'accept-printer-delivery': 'Accept a printer delivery', 'due-receive': 'Receive what is due', 'approve-sales-order': 'Approve a sales order',
@@ -30,12 +34,25 @@ const SRV_SAVES = Object.freeze({
   'authorise-extra-hours': 'Authorise extra hours', 'decide-printer-rate': 'Decide a printer rate',
   'approve-all-printer-rates': 'Approve all printer rates', 'delete-printer-rate': 'Delete a printer rate',
   'fg-over-review': 'More than ordered: seen', 'fg-release': 'Release held shop stock', 'press-edit': 'Edit a press entry',
+  'save-employee': 'Save an employee', 'save-pay-rate': 'Save a pay rate', 'set-advance': 'Set an advance', 'printer-rate-edit': 'Edit printer rates',
+  'vendor-master': 'Vendor master', 'sku-codes': 'SKU codes', 'sku-rename': 'Rename a SKU', 'custom-skus': 'Custom SKUs', 'fabric-master': 'Fabric master',
+  'master-lists': 'Master lists', recipes: 'Recipes', 'master-database': 'Master Database', 'master-import': 'Import masters', 'asin-consumption': 'Cloth per ASIN',
+  'accessory-movement': 'Accessory in or out', 'save-accessory-item': 'Save an accessory', 'import-accessories': 'Import accessories',
+  'greige-po': 'Greige order', 'greige-store': 'Greige store', 'greige-cut': 'Greige cutting', 'greige-ledger': 'Greige ledger',
+  'fg-transfer-to-store': 'Transfer to store', 'fg-count-transfer': 'Count a transfer', 'fg-opening-stock': 'Opening stock', 'fg-stock-entry': 'Finished goods entry',
+  'fg-change': 'Change a stock entry', 'fg-correction': 'Stock correction', 'fg-fba-repeat': 'FBA repeat', 'fg-scan': 'Scan finished goods', 'fg-excel': 'Finished goods from Excel',
+  'fg-custom-issue': 'Issue for a website order', 'complete-from-stock': 'Complete from stock', 'report-saves-a': 'Report entries', 'report-saves-b': 'Report entries (2)',
+  'fba-list': 'FBA list', 'fba-dispatch': 'FBA dispatch', 'shopify-production': 'Shopify production', 'packing-lists': 'Packing lists',
+  'qc-pass': 'QC pass', 'qc-alteration': 'QC alteration', cutting: 'Cutting entry', 'job-work-correction': 'Job work correction', 'issue-job-work': 'Issue job work',
+  'issue-custom-job-work': 'Issue custom job work', 'receive-job-work': 'Receive job work', 'edit-job-work': 'Edit job work', 'delete-job-work': 'Delete job work',
+  'rfd-challan': 'RFD challan', 'receive-challan': 'Receive a challan', 'ppc-plan': 'PPC plan',
 });
 const SRV_READ_MS = 30000, SRV_TRY_MS = 5000, SRV_LOOK_MS = 31000, SRV_PAGE_ROWS = 600, SRV_MAX_PAGES = 10, SRV_KEEP = 200, SRV_REST_MS = 5 * 60 * 1000;
 /** Written by whichever side saves, so never the same: not compared. */
 const SRV_IGNORE = ['at', 'by', 'ts', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'requestKey', 'requestId', '_key'];
-/** Pay and printer rates: the log keeps which field differs, never the figure (it stays in this browser after a sign-out). */
-const SRV_QUIET = new Set(['freeze-payout', 'decide-printer-rate', 'approve-all-printer-rates', 'delete-printer-rate']);
+/** Pay, printer rates and vendors' phone and email: the log keeps which field differs, never the figure (it stays in this browser after a sign-out). */
+const SRV_QUIET = new Set(['freeze-payout', 'decide-printer-rate', 'approve-all-printer-rates', 'delete-printer-rate',
+  'save-employee', 'save-pay-rate', 'set-advance', 'printer-rate-edit', 'payouts', 'payout-lists', 'production-analysis', 'karigar-analysis', 'vendor-master']);
 const SRV = { asked: {}, busy: {}, down: 0, downTill: 0 };
 
 /* the live site carries window.__TEST_ERP too, with mode 'live' (shared/erp-data/layer.js): the bare flag says nothing */

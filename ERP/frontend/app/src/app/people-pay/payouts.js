@@ -196,5 +196,15 @@ function renderPayout(kind) {
     + (frozen ? ' · FROZEN — these are the settled figures and rate changes cannot move them'
               : ' · not frozen, so this total is still live and can change')
     + (noRate ? ` · ${nf(noRate)} line(s) have no rate in the rate list and are paying nothing` : '');
+
+  /* The same payout asked of the server (core/erp-server.js, compare only; never on the live ERP). */
+  if (typeof srvOn === 'function' && srvOn('payouts') && hrPayWhole()) {
+    const month = payYM(), body = Object.assign({ month, kind, period: per, q }, who ? { employee: who } : {});
+    const lineKey = r => (r.adj ? 'adj|' + r.adj : [kind === 'cc' ? r.empName : '', r.articleType, r.subtype, r.size].map(hrTxt).join('|'));
+    const adv = kind === 'cc' && per === 3 ? payAdvanceTotal(month) : 0;
+    srvRead('payouts', { key: [body, hrGen('payouts')], body, rows: () => rows, keyOf: lineKey, serverKeyOf: lineKey, fields: ['recvPcs', 'rate', 'amount'],
+      extra: out => srvFigures('tile', { lines: rows.length, pieces: pcs, payout: amt }, out.summary)
+        .concat(srvFigures('payout', { noRate, frozen, advance: adv > 0 ? adv : 0, net: adv > 0 ? amt - adv : 0 }, out)) });   // no advance: the server says nothing
+  }
 }
 
