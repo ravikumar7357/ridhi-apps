@@ -14,7 +14,8 @@ The first time, check **screens only**, as below. Do it at a quiet hour: it read
 
 1. Open the folder `R-one\backend` of the newest copy of the project in File Explorer. On Umesh's PC today that is `C:\Users\User\Downloads\erp-merge-wt\R-one\backend`. Click the address bar, type `powershell`, press Enter.
 2. Type this and press Enter:
-   `node tools/pc-check.mjs`
+   `node tools/pc-check.mjs --first`
+   This checks the six screens the published Test page can compare today: Order Console, Production flow, PPC, Quality control, Sales orders, Reserved stock. Later, without `--first`, it takes every screen and the live server's small memory; it will most likely run out of memory until that limit is raised.
 3. Wait for **READY**. If it says **NOT STARTED**, it says what to correct. It never shows a value. Correct it and do step 2 again.
 4. **Close every tab of the live ERP.** Then in Chrome open `https://ravikumar7357.github.io/ridhi-apps/replenish/` and sign in as admin. Look at the bar at the bottom:
    - It says **Test · live data · saving off**: right. The button beside it says "UAT mode on". Do **not** press it: it would turn UAT mode on.

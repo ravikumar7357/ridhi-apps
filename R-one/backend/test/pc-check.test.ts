@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BACKEND, FORCED, HEAP_MB, LIVE_MB, PEAK, childEnv, count, hide, leftOut, missingPackages, newFigures, pageCounts, pageFromClipboard, powerText, refusals, report, run, settingsOf, unsafe } from '../tools/pc-check.mjs';
+import { BACKEND, FIRST, FIRST_HEAP_MB, FORCED, HEAP_MB, LIVE_MB, PEAK, READ_SWITCHES,childEnv, count, hide, leftOut, missingPackages, newFigures, pageCounts, pageFromClipboard, powerText, refusals, report, run, settingsOf, unsafe } from '../tools/pc-check.mjs';
 import { withErpDefaults } from '../src/lib/erp-defaults.ts';
 import { withJobDefaults, DRY_BY_DEFAULT, WRITE_BY_DEFAULT } from '../src/lib/job-defaults.ts';
 import { alertsOn } from '../src/lib/alerts.ts';
@@ -218,6 +218,21 @@ test('a normal run: forced settings, the live memory limit, a clean stop, a repo
   assert.ok(!t.started().args.some((a: string) => a.includes('env-file')), 'the .env must not be handed over whole');
   assert.equal(t.started().opts.env.HOST, '127.0.0.1');
   assert.ok(!t.said.join('\n').includes('made-up'));
+});
+
+test('the first check: six screens only, room enough, still nothing that saves, and memory is not judged', async () => {
+  const t = stand({ first: true });
+  const going = run(t.o);
+  setTimeout(() => t.child.stdout.write(JSON.stringify({ read: 'flow', ok: true, ms: 50, memMb: LIVE_MB + 200 }) + '\n'), 15);
+  setTimeout(() => t.signals.emit('SIGINT'), 60);
+  const res = await going, env = t.started().opts.env;
+  assert.deepEqual(READ_SWITCHES.filter((n: string) => env[n] === 'on'), [...FIRST]);
+  assert.ok(READ_SWITCHES.every((n: string) => env[n] === 'on' || env[n] === 'off'));
+  assert.deepEqual([env.ERP_SAVES, env.ERP_DRY, env.TIMERS, env.QUEUE], ['off', 'off', 'off', 'none']);
+  assert.ok(t.started().args.includes(`--max-heap-size=${FIRST_HEAP_MB}`));
+  const text = report(res.figures);
+  assert.match(text, /says nothing about memory/);
+  assert.doesNotMatch(text, /OVER THE LIMIT|firm limit/);
 });
 
 test('the go-back switch or a dead database is said once, not at every look', async () => {

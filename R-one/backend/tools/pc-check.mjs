@@ -1,7 +1,8 @@
 /* THE FREE CHECK ON THE OWNER'S PC (25 Dec). Steps for him: PC-CHECK.md.
  *
  *   node tools/pc-check.mjs                        start the server on this PC, for the Test page only. Ctrl+C stops it and prints the report.
- *   node tools/pc-check.mjs --saves                the same, and saves can be tried too (never kept). Not for the first run: see below
+ *   node tools/pc-check.mjs --first                THE FIRST RUN: only the six screens the published Test page compares, with room enough (memory not judged)
+ *   node tools/pc-check.mjs --saves              the same, and saves can be tried too (never kept). Not for the first run: see below
  *   node tools/pc-check.mjs --page-log             add the Test page's own comparison log (same / different) to the last report. It is read from
  *                                                  the clipboard after Enter is pressed, and is not kept (--page-log=<file> reads a file instead)
  *
@@ -46,6 +47,10 @@ export const FORCED = Object.freeze({
   ERP_ACTION_PAGES: 'off',
   ...Object.fromEntries(READ_SWITCHES.map(n => [n, 'on'])),
 });
+/** --first: only the screens the published Test page can compare today (its own SRV_READS), so far fewer lists are read from the live database.
+ *  And room enough: this run asks "do the page and the server agree?", not "does it fit in the live server?". */
+export const FIRST = Object.freeze(['ORDER_LINES', 'READ_FLOW', 'READ_PPC', 'READ_QUALITY_CONTROL', 'READ_SALES_ORDERS', 'READ_RESERVE']);
+export const FIRST_HEAP_MB = 1500;
 /** On top of them with --saves: trying a save, and the page's own checks, so job work, finished goods and FBA saves can be tried too. */
 export const WITH_SAVES = Object.freeze({ ERP_DRY: 'on', ERP_ACTION_PAGES: 'on' });
 /** Run inside the server before its own code: every 2 s it says the most memory it ever had, so a short peak in the middle of a read is seen. */
@@ -88,11 +93,11 @@ export function refusals(s, nodeVersion = process.versions.node) {
 }
 
 /** The whole environment of the server: the system's own, the few settings taken, and the forced ones on top. */
-export function childEnv(s, shell = process.env, saves = false) {
+export function childEnv(s, shell = process.env, saves = false, first = false) {
   const env = {};
   for (const [k, v] of Object.entries(shell)) if (SYSTEM.includes(k.toUpperCase())) env[k] = v;
   for (const n of TAKEN) if (val(s[n])) env[n] = val(s[n]);
-  return Object.assign(env, FORCED, saves ? WITH_SAVES : {});
+  return Object.assign(env, FORCED, saves ? WITH_SAVES : {}, first ? Object.fromEntries(READ_SWITCHES.filter(n => !FIRST.includes(n)).map(n => [n, 'off'])) : {});
 }
 
 /** How many settings are not handed to the server. Only the number: on a line that is no setting (a pasted address) the "name" can hold a password. */
@@ -170,9 +175,10 @@ export function report(f, page) {
   }
   if (!names.length) out.push('Nothing was asked. The Test page did not reach this server: see PC-CHECK.md, steps 4 and 5.');
   if (!f.saves) out.push('', 'Screens only: no save was tried.');
-  out.push('', `Largest memory seen: ${f.maxMb || '-'} MB of ${LIVE_MB} MB (the live server's limit). `
+  if (f.first) out.push('', `Largest memory seen: ${f.maxMb || '-'} MB. This was the first check, with more room than the live server has (${LIVE_MB} MB): it says nothing about memory.`);
+  else out.push('', `Largest memory seen: ${f.maxMb || '-'} MB of ${LIVE_MB} MB (the live server's limit). `
     + (f.maxMb > LIVE_MB ? 'OVER THE LIMIT: the live server could have been stopped.' : f.maxMb > LIVE_MB * 0.85 ? 'TOO CLOSE TO THE LIMIT.' : f.maxMb ? 'Inside the limit on this PC.' : ''));
-  out.push('Windows counts memory differently from the live server, so this figure is a guide. The firm limit in this check is the one for the '
+  if (!f.first) out.push('Windows counts memory differently from the live server, so this figure is a guide. The firm limit in this check is the one for the '
     + `program's own data (${HEAP_MB} MB): going over it stops the server.`);
   if (f.noRoom) out.push(`Reads not started because memory was nearly full: ${f.noRoom}.`);
   if (page) {
@@ -218,9 +224,10 @@ export async function run(o) {
   if (ignored) say(`${ignored} other setting(s) in .env are not passed on to this check. That is right.`);
   say('Starting. Saves off, timers off, only this PC can reach it. ' + (o.saves ? 'Saves can be tried; they are always undone.' : 'Screens only.'));
 
-  const f = newFigures(!!o.saves), errors = [];
-  const child = (o.spawn || spawn)(process.execPath, [`--max-heap-size=${HEAP_MB}`, '--import', PEAK, join(BACKEND, 'src', 'standalone.ts')],
-    { cwd: BACKEND, env: childEnv(s, o.shell, !!o.saves), stdio: ['ignore', 'pipe', 'pipe'] });
+  const f = newFigures(!!o.saves), errors = [], heap = o.first ? FIRST_HEAP_MB : HEAP_MB;
+  if (o.first) { f.first = true; say('First check: Order Console, Production flow, PPC, Quality control, Sales orders, Reserved stock.'); }
+  const child = (o.spawn || spawn)(process.execPath, [`--max-heap-size=${heap}`, '--import', PEAK, join(BACKEND, 'src', 'standalone.ts')],
+    { cwd: BACKEND, env: childEnv(s, o.shell, !!o.saves, !!o.first), stdio: ['ignore', 'pipe', 'pipe'] });
   let exited = null, stopping = false, refused = '';
   const gone = new Promise(done => {
     child.once('exit', code => { exited = code ?? -1; done(); });
@@ -275,7 +282,7 @@ export async function run(o) {
   f.endedAt = new Date().toISOString();
   f.ended = refused ? 'The check did not run: ' + refused + '.'
     : !died ? 'Stopped by you.'
-    : errors.some(l => /heap out of memory|Reached heap limit/i.test(l)) ? 'THE SERVER RAN OUT OF MEMORY at the live limit. This is a failed check.'
+    : errors.some(l => /heap out of memory|Reached heap limit/i.test(l)) ? `THE SERVER RAN OUT OF MEMORY${o.first ? '' : ' at the live limit'}. This is a failed check.`
     : 'THE SERVER STOPPED BY ITSELF.';
   if (died) for (const l of errors.slice(-12)) say(hide(l, s));
   return { code: refused || died ? 1 : 0, figures: f };
@@ -285,8 +292,8 @@ async function main() {
   const keep = join(BACKEND, '.erp-pages'), last = join(keep, 'pc-check-last.json'), out = join(keep, 'pc-check-report.txt');
   const show = text => { console.log(text); writeFileSync(out, text + '\n'); console.log('\nThis report is also in: ' + out); };
   const args = process.argv.slice(2), arg = args.find(a => /^--page-log(=.+)?$/.test(a));
-  if (args.length > 1 || (args.length && !arg && args[0] !== '--saves')) {   // a mistyped word must not start something else than he meant
-    console.log('NOT STARTED. Type one of these:\n  node tools/pc-check.mjs\n  node tools/pc-check.mjs --saves\n  node tools/pc-check.mjs --page-log');
+  if (args.length > 1 || (args.length && !arg && args[0] !== '--saves' && args[0] !== '--first')) {   // a mistyped word must not start something else than he meant
+    console.log('NOT STARTED. Type one of these:\n  node tools/pc-check.mjs --first\n node tools/pc-check.mjs\n  node tools/pc-check.mjs --saves\n  node tools/pc-check.mjs --page-log');
     process.exit(1);
   }
   if (arg) {
@@ -310,7 +317,7 @@ async function main() {
   }
   const envFile = join(BACKEND, '.env');
   if (!existsSync(envFile)) { console.log('NOT STARTED: there is no .env file in ' + BACKEND + '\nCopy .env.example to .env and fill in SUPABASE_SERVICE_KEY and DATABASE_URL.'); process.exit(1); }
-  const res = await run({ settings: settingsOf(readFileSync(envFile, 'utf8'), process.env), saves: args[0] === '--saves' });
+  const res = await run({ settings: settingsOf(readFileSync(envFile, 'utf8'), process.env), saves: args[0] === '--saves', first: args[0] === '--first' });
   if (res.figures) {
     mkdirSync(keep, { recursive: true });
     writeFileSync(last, JSON.stringify(res.figures));
