@@ -1,0 +1,324 @@
+/* REORDER PLAN (live page, framed by the ERP: src/app/replenishment/reorder-plan.js). Made from the preview page by
+ * mk-live.js on 26 Dec 2026; from here on THIS folder is the source. The ERP page hands the rows over (boot.js). */
+const LS = window.RLS;
+const $ = id => document.getElementById(id);
+const D = k => RD[k].split('|');
+const colors = D('colors'), subs = D('subs'), parents = D('parents'), sizes = D('sizes');
+const ST = {L:'Listed', N:'Need Listing', M:'Use In Mix', E:'Etsy', P:'Need Picture'};
+const ALL = [];
+for (const b of ['SP','CPC']) for (const s of RD[b].split(';')) {
+  const p = s.split('^'), n = i => +p[i] || 0;
+  ALL.push({brand:b === 'SP' ? 'Ridhi' : 'CPC', sku:p[0], asin:p[1], parent:parents[+p[2]] || '', color:colors[+p[3]] || '', size:sizes[+p[4]] || '',
+    sub:subs[+p[5]] || '', status:ST[p[6]] || '', cls:p[7] || 'C', erp:n(8), hist:p[9] === '1', l14:n(10), l30:n(11), l90:n(12),
+    stock:n(13), wh:n(14), ful:n(15), msl:p[16] === '' ? null : n(16), aug:n(17), oct:n(18), nov:n(19), dec:n(20), jan:n(21), mar:n(22),
+    inb:n(23), awdA:n(24), awdT:n(25), price:n(12) ? n(26) / n(12) : 0, ly:Array.from({length:12}, (_, i) => +((p[27] || '').split(',')[i]) || 0)});
+}
+const pic = sku => { const u = RD.IMGU && RD.IMGU[sku]; return u ? '<img class="th" loading="lazy" decoding="async" alt="" src="' + esc(u) + '">' : '<span class="th no"></span>'; };
+/* The brand totals the target is shared by: worked out from the rows in hand (the preview carried them as fixed numbers). */
+{ const T = RD.T, bk = {CPC:'CPC', Ridhi:'SP'}; T.l90 = {CPC:0, SP:0}; T.lyTot = {CPC:Array(12).fill(0), SP:Array(12).fill(0)}; T.noLy = {CPC:Array(12).fill(0), SP:Array(12).fill(0)};
+  for (const r of ALL) { const b = bk[r.brand]; T.l90[b] += r.l90; for (let i = 0; i < 12; i++) { T.lyTot[b][i] += r.ly[i]; if (!r.ly[i]) T.noLy[b][i] += r.l90; } } }
+const V17 = {};
+for (const s of RD.V.split(';')) { const p = s.split('^'); V17[p[0]] = {d:[1,2,3,4,5].map(i => +p[i] || 0), india:+p[6] || 0, inprod:+p[7] || 0, pack:+p[8] || 1}; }
+for (const r of ALL) { const v = V17[r.sku]; r.v17 = v ? v.d : null; r.india = v ? v.india : 0; r.inprod = v ? v.inprod : 0; r.pack = v ? v.pack : 1; }
+const V_FIRST = 2026 * 12 + 11, V_LAST = 2027 * 12 + 3;      // v17 projection is used for Dec '26 .. Apr '27
+$('asof').textContent = RD.asOf;
+for (const t of [...new Set(ALL.map(r => r.sub))].filter(Boolean).sort()) $('type').add(new Option(t, t));
+
+const START = RD.today ? new Date(RD.today[0], RD.today[1], RD.today[2]) : new Date(2026, 11, 26), MN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+let MONTHS = [], sortK = 'req', sortDir = -1, shown = 100, PAR = false; const OPENP = new Set();
+const num = id => Math.max(0, +$(id).value || 0);
+const fmt = n => Math.round(n).toLocaleString('en-IN');
+const z = n => n ? fmt(n) : '';
+
+/* Month target qty of a brand. CPC = the file's figure. Ridhi = its own last-year sale of that month x the same growth the file gives CPC. */
+function tgt(bk, m) { const T = RD.T, t = T.tg[m.key]; return !t ? 0 : bk === 'CPC' ? t[0] : T.lyTot.SP[m.ci] * t[0] / T.lyTot.CPC[m.ci]; }
+const XD = {}; for (const s of (RD.X || '').split(';')) { const p = s.split('^'); XD[p[0]] = p; }
+for (const r of ALL) { const x = XD[r.sku] || []; r.td = +x[1] || 0; r.yd = +x[2] || 0; r.w90 = +x[3] || 0; }
+/* Trend multipliers: how a group's last 90 days compare with the same 90 days last year, against its brand's own growth.
+   Worked out one after another (article, then colour on what article left, then size) so one SKU's growth is not counted three times. */
+let NORM = {};
+let MULT = {a:{}, c:{}, s:{}};
+try { const m = JSON.parse(LS.getItem('reorder.mult')); if (m && m.a && m.c && m.s) MULT = m; } catch (e) {}
+MULT.m = MULT.m || {a:{}, c:{}, s:{}};
+const MS = {a:{}, c:{}, s:{}}, MN12 = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MG = {a:{}, c:{}, s:{}}, MK = {a:r => r.sub, c:r => r.color, s:r => r.size};
+function trend() {
+  const R = {}; for (const r of ALL) if (r.w90 > 0) { const b = R[r.brand] = R[r.brand] || {o:0, w:0}; b.o += r.l90; b.w += r.w90; }
+  for (const r of ALL) r.e = r.w90 > 0 ? r.w90 * R[r.brand].o / R[r.brand].w : 0;
+  for (const d of ['a', 'c', 's']) { const g = MG[d] = {};
+    for (const r of ALL) { const k = MK[d](r); if (!k) continue; const G = g[k] = g[k] || {n:0, l:0, o:0, e:0, w:0}; G.n++; G.l += r.l90; if (r.w90 > 0) { G.o += r.l90; G.e += r.e; G.w += r.w90; } }
+    for (const k in g) { const G = g[k], raw = G.e > 0 ? G.o / G.e : 1; G.auto = Math.min(2, Math.max(.5, 1 + G.w / (G.w + 300) * (raw - 1))); }
+    for (const r of ALL) if (r.e) r.e *= (g[MK[d](r)] || {auto:1}).auto; }
+  const useA = !$('useM') || $('useM').checked;
+  const NS = {}; NORM = {};
+  for (const r of ALL) { let all = 1, man = 1, au = 1;
+    for (const d of ['a', 'c', 's']) { const k = MK[d](r), mv = MULT[d][k]; if (mv != null) { all *= mv; man *= mv; } else if (useA && MG[d][k]) all *= MG[d][k].auto; if (useA && MG[d][k]) au *= MG[d][k].auto; }
+    au = Math.min(2.5, Math.max(.4, au)); const s = NS[r.brand] = NS[r.brand] || {a:Array(12).fill(0), b:Array(12).fill(0)}; for (let i = 0; i < 12; i++) { s.a[i] += r.ly[i]; s.b[i] += r.ly[i] * au; }
+    r.mult = Math.min(2.5, Math.max(.4, all)); r.multM = man; }
+  /* Month-wise (season) index of a group: its share of last year's sale in each calendar month against the whole catalogue's share. 1.00 = like everything else, 1.30 = this group sells 30% better than usual in that month. */
+  const all = Array(12).fill(0); for (const r of ALL) for (let i = 0; i < 12; i++) all[i] += r.ly[i];
+  const allYr = all.reduce((x, y) => x + y, 0) || 1;
+  for (const d of ['a', 'c', 's']) { const g = MS[d] = {};
+    for (const r of ALL) { const k = MK[d](r); if (!k) continue; const G = g[k] = g[k] || {n:0, yr:0, m:Array(12).fill(0)}; G.n++; for (let i = 0; i < 12; i++) { G.m[i] += r.ly[i]; G.yr += r.ly[i]; } }
+    for (const k in g) { const G = g[k], w = G.yr / (G.yr + 600); G.idx = G.m.map((x, i) => G.yr > 0 && all[i] > 0 ? Math.min(2, Math.max(.5, 1 + w * ((x / G.yr) / (all[i] / allYr) - 1))) : 1); } }
+  for (const r of ALL) { r.mmM = Array(12).fill(1); r.mmA = Array(12).fill(1);
+    for (const d of ['a', 'c', 's']) { const k = MK[d](r), mv = MULT.m[d][k], G = MS[d][k];
+      for (let i = 0; i < 12; i++) { if (mv && mv[i] != null) r.mmM[i] *= mv[i]; else if (useA && G) r.mmA[i] *= G.idx[i]; } }
+    for (let i = 0; i < 12; i++) r.mmA[i] = Math.min(2, Math.max(.5, r.mmA[i])); }
+  { const s = {};      // keep the brand's month total: auto month index only moves sale between the new SKUs
+    for (const r of ALL) { const b = s[r.brand] = s[r.brand] || {a:Array(12).fill(0), b:Array(12).fill(0)}; for (let i = 0; i < 12; i++) if (!r.ly[i]) { b.a[i] += r.l90; b.b[i] += r.l90 * r.mmA[i]; } }
+    for (const r of ALL) { const b = s[r.brand]; for (let i = 0; i < 12; i++) if (b.b[i] > 0) r.mmA[i] *= b.a[i] / b.b[i]; } }
+  for (const b in NS) NORM[b] = NS[b].a.map((x, i) => NS[b].b[i] > 0 ? x / NS[b].b[i] : 1);     // auto trend moves share between SKUs; the brand's month total stays the same
+}
+let HAND = {};
+try { HAND = JSON.parse(LS.getItem('reorder.hand')) || {}; } catch (e) {}
+const CAN = () => $('acc').value === 'edit';
+/* Hidden SKUs, same as the ERP's Replenishment: the ERP's own hidden list (RD.H) + what is hidden / unhidden here (kept in this browser). */
+const HS_BASE = new Set((RD.H || '').split('|').filter(Boolean)); let HS_LOC = {}, SHOWH = false;
+try { HS_LOC = JSON.parse(LS.getItem('reorder.hide')) || {}; } catch (e) {}
+const skuKey = v => String(v == null ? '' : v).trim().toUpperCase();
+const isHid = s => { const k = skuKey(s); return HS_LOC[k] != null ? !!HS_LOC[k] : HS_BASE.has(k); };
+function calc() {
+  trend();
+  const lt = num('prod') + num('sea'), plan = Math.min(24, Math.max(1, Math.round(num('plan')) || 10)), basis = $('basis').value, useT = $('proj').value !== 'flat', useV = $('proj').value === 'v17';
+  const safe = {A:num('sa'), B:num('sb'), C:num('sc')}, T = RD.T;
+  $('lt').textContent = lt;
+  MONTHS = [];                                   // the rest of this month, then `plan` full months
+  for (let d = 1; d <= 900; d++) {
+    const dt = new Date(START.getFullYear(), START.getMonth(), START.getDate() + d), key = dt.getFullYear() * 12 + dt.getMonth();
+    let m = MONTHS[MONTHS.length - 1];
+    if (!m || m.key !== key) {
+      if (MONTHS.length === plan + 1) break;
+      MONTHS.push(m = {key, ci:dt.getMonth(), label:MN[dt.getMonth()] + " '" + String(dt.getFullYear()).slice(2), end:0, days:0, full:new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate(), late:false});
+    }
+    m.end = d; m.days++; m.late = d <= lt;
+  }
+  const H = MONTHS[MONTHS.length - 1].end;
+  $('till').textContent = MONTHS[MONTHS.length - 1].label + ' · ' + H + ' days';
+  for (const r of ALL) {
+    const a = r.l30 / 30, b = r.l90 / 90;
+    r.day = basis === 'erp' || (basis === 'max' && r.hist) ? r.erp : basis === 'l30' ? a : basis === 'l90' ? b : Math.max(a, b);
+    const hv = HAND[r.sku]; r.hand = !!hv;
+    r.auto = MONTHS.map(m => {
+      if (useV && r.v17 && m.key >= V_FIRST && m.key <= V_LAST) { const q = r.v17[m.key - V_FIRST]; return m.key === V_FIRST ? q * m.days / 16 : q * m.days / m.full; }   // v17 Dec = 16 days (16-31 Dec)
+      const bk = r.brand === 'CPC' ? 'CPC' : 'SP', tq = useT ? tgt(bk, m) : 0;
+      if (!tq) return r.day * m.days * r.multM * r.mmM[m.ci];
+      const ly = r.ly[m.ci], w = ly > 0 ? ly / T.lyTot[bk][m.ci] : r.l90 / T.l90[bk];
+      return tq * w / (1 + T.noLy[bk][m.ci] / T.l90[bk]) * m.days / m.full * (ly > 0 ? r.mult * NORM[r.brand][m.ci] : r.multM * r.mmA[m.ci]) * r.mmM[m.ci];
+    });
+    r.p = hv ? r.auto.map((q, i) => hv[MONTHS[i].key] != null ? hv[MONTHS[i].key] : q) : r.auto;
+    const safety = r.p.reduce((x, y) => x + y, 0) / H * (safe[r.cls] || 0); r.safety = Math.round(safety);
+    r.cover = r.stock <= 0 ? 0 : r.day > 0 ? r.stock / r.day : 9999;
+    r.isNew = [11,0,1,2,3,4].every(i => !r.ly[i]);            // no sale Dec '25 .. May '26 = launched in the last 6 months
+    r.fNoq = r.p.reduce((x, y) => x + y, 0) < 1; if (!r.price) r.price = r.brand === 'CPC' ? 42.9 : 36.05; r.fSlow = r.isNew && r.stock >= 50 && r.cover > 180; r.fUp = r.l90 > 0 && r.l30 / 30 >= 1.3 * r.l90 / 90; r.fOos = r.ful <= 0 && (r.l90 > 0 || r.ly.some(Boolean));
+    let cum = 0, prev = 0, c = 0; r.m = []; r.av = [];
+    MONTHS.forEach((m, i) => { r.av.push(Math.max(0, Math.round(r.stock - cum))); cum += r.p[i]; const need = Math.max(0, Math.ceil(cum + safety - r.stock)); r.m.push(need - prev); prev = need; });
+    r.req = prev;
+    r.short = Math.max(0, r.req - r.india - r.inprod); { let pool = r.india + r.inprod; r.sm = r.m.map(q => { const u = Math.min(pool, q); pool -= u; return q - u; }); } r.pcs = Math.round(r.short * r.pack);
+    for (let i = 0; i < MONTHS.length; i++) { const m = MONTHS[i]; if (lt >= m.end) c += r.p[i]; else { c += r.p[i] * Math.max(0, lt - (m.end - m.days)) / m.days; break; } }
+    r.risk = c > r.stock;
+    r.gap = r.msl === null ? null : r.ful - r.msl;
+  }
+}
+function cols() {
+  const c = [
+    {k:'sku', l:'SKU', t:1, g:'Product', x:r => r.sku, f:r => (HID.has('pic') ? '' : pic(r.sku)) + esc(r.sku) + (r.hand ? ' <span class="hd" title="Projection typed by hand">✎ hand</span>' : '') + (CAN() ? ' <button class="pen" data-sku="' + esc(r.sku) + '" title="Type projection">✎</button>' : '')}, {k:'brand', l:'Brand', t:1, f:r => '<span class="dot ' + r.brand + '"></span>' + r.brand}, {k:'asin', l:'ASIN', t:1}, {k:'parent', l:'Parent ASIN', t:1},
+    {k:'color', l:'Color', t:1}, {k:'size', l:'Size', t:1}, {k:'sub', l:'Sub-Category', t:1}, {k:'status', l:'Status', t:1, f:r => r.status ? '<span class="chip s' + r.status[0] + '">' + r.status + '</span>' : ''},
+    {k:'day', g:'Sales', l:'Sale Ave.', n:'higher of L30, L90 per day', f:r => r.day.toFixed(2) + (r.hist && $('basis').value !== 'l30' && $('basis').value !== 'l90' ? ' H' : ''), x:r => r.day.toFixed(2)},
+    ...(RD.daily ? [{k:'td', l:'Today', n:'so far'}, {k:'yd', l:'Yesterday'}] : []), {k:'l14', l:'L14'}, {k:'l30', l:'L30'}, {k:'l90', l:'L90'}, {k:'mult', l:'Trend ×', n:'article × colour × size', f:r => r.mult === 1 ? '' : r.mult.toFixed(2), x:r => Math.round(r.mult * 100) / 100, cc:r => r.mult > 1.005 ? 'up' : r.mult < .995 ? 'neg' : ''},
+    {k:'req', g:'Required', l:'Total Required Qty', n:'month wise →', c:'grp qty'},
+  ];
+  MONTHS.forEach((m, i) => c.push({k:'m' + i, mon:1, l:m.label, n:[m.days < m.full ? m.days + ' days only' : '', m.late ? 'before sea arrival' : ''].filter(Boolean).join(' · '), c:'mon' + (i % 2 ? ' alt' : '') + (m.late ? ' late' : ''), v:r => r.m[i], x:r => r.m[i],
+    f:r => '<b>' + (r.m[i] ? fmt(r.m[i]) : '&nbsp;') + '</b><span class="ly">LY ' + (r.ly[m.ci] ? fmt(r.ly[m.ci]) : '–') + '</span><span class="ly st ' + (r.av[i] <= 0 ? 'out' : r.av[i] < r.p[i] ? 'part' : 'ok') + '">Stk ' + fmt(r.av[i]) + '</span>'}));
+  c.push({k:'india', l:'India Stock', n:'units · v17, 16 Dec'}, {k:'inprod', l:'In Production', n:'units · v17, 16 Dec'}, {k:'short', l:'Shortage Qty', n:'to produce · units', c:'shortc'}, {k:'pcs', l:'Produce pcs', n:'shortage × pack', c:'shortc'});
+  MONTHS.forEach((m, i) => c.push({k:'x' + i, smon:1, l:m.label, n:i ? '' : 'shortage · month wise', c:'smon' + (i % 2 ? ' alt' : ''), v:r => r.sm[i], x:r => r.sm[i], f:r => r.sm[i] ? '<b>' + fmt(r.sm[i]) + '</b>' : ''}));
+  c.push({k:'stock', g:'Stock', l:'Total Stock'}, {k:'wh', l:'Warehouse'}, {k:'ful', l:'Fulfillable'},
+    {k:'msl', l:'MSL', v:r => r.msl === null ? -1 : r.msl, f:r => r.msl === null ? '' : fmt(r.msl), x:r => r.msl === null ? '' : r.msl},
+    {k:'gap', l:'Fulfillable vs MSL', v:r => r.gap === null ? 1e9 : r.gap, f:r => r.gap === null ? '' : (r.gap > 0 ? '+' : '') + fmt(r.gap), x:r => r.gap === null ? '' : r.gap, cc:r => r.gap !== null && r.gap < 0 ? 'neg' : ''},
+    ...(RD.recL || []).slice(0, 6).map((l, i) => ({k:['aug','oct','nov','dec','jan','mar'][i], l:l, g:i ? undefined : 'Receipts'})),
+    {k:'inb', l:'Inb-Recv', g:(RD.recL || []).length ? undefined : 'Receipts'}, {k:'awdA', l:'AWD Available'}, {k:'awdT', l:'AWD Transit'});
+  for (const x of c) { x.v = x.v || (r => r[x.k]); x.f = x.f || (x.t ? r => esc(r[x.k]) : r => z(x.v(r))); x.x = x.x || x.v; }
+  let g = ''; for (const x of c) { g = x.g || g; x.g = g; }
+  return c;
+}
+const HID = new Set();
+try { (JSON.parse(LS.getItem('reorder.hid')) || []).forEach(k => HID.add(k)); } catch (e) {}
+const HIDR = new Set();
+try { (JSON.parse(LS.getItem('reorder.hidr')) || []).forEach(k => HIDR.add(k)); } catch (e) {}
+const vis = () => cols().filter(c => !HID.has(c.mon ? 'months' : c.smon ? 'smonths' : c.k));
+const GC = {Product:'#3f6fb5', Sales:'#b5602f', Required:'#b08a1e', Stock:'#2f8a5b', Receipts:'#7a5cc0'};
+function markTop() { for (const b of ['Ridhi', 'CPC']) { const rs = ALL.filter(r => r.brand === b && !isHid(r.sku)).sort((x, y) => y.price * y.l90 - x.price * x.l90); const tot = rs.reduce((s, r) => s + r.price * r.l90, 0); let c = 0; for (const r of rs) { r.top = tot > 0 && c < tot * .6 && r.price * r.l90 > 0; c += r.price * r.l90; } } for (const r of ALL) if (isHid(r.sku)) r.top = false; }
+function view() {
+  markTop();
+  const b = $('brand').value, s = $('show').value, t = $('type').value, q = $('q').value.trim().toUpperCase();
+  let rows = ALL.filter(r => isHid(r.sku) === SHOWH && (b === 'all' || r.brand === (b === 'SP' ? 'Ridhi' : 'CPC')) && (!t || r.sub === t) && (!q || r.sku.toUpperCase().includes(q) || r.asin.includes(q)));
+  { const mk = n => n >= 10000 ? '$' + fmt(Math.round(n / 1000)) + 'k' : n >= 1000 ? '$' + (n / 1000).toFixed(1) + 'k' : '$' + fmt(Math.round(n));
+    const line = (name, rs, cl) => { let air = 0, sea = 0, req = 0, ord = 0, risk = 0, msl = 0, tr = 0, tn = 0, to = 0, rev = 0; const cat = {A:[0,0], B:[0,0], C:[0,0], D:[0,0]};
+      for (const r of rs) { req += r.req; ord += r.short; if (r.risk) risk++; if (r.gap !== null && r.gap < 0) msl++; MONTHS.forEach((m, i) => { if (m.late) air += r.m[i]; else sea += r.m[i]; });
+        const c = cat[r.cls]; if (c) { c[1]++; if (!(r.ful > 0)) c[0]++; } const a = r.price * r.l90 / 3; rev += a; if (r.top) { tn++; tr += a; if (!(r.ful > 0)) to++; } }
+      return '<tr class="' + (cl || '') + '"><td class="bn">' + name + '</td><td class="md">' + fmt(air) + '</td><td class="md">' + fmt(sea) + '</td><td class="md">' + fmt(req) + '</td><td class="md">' + fmt(ord) + '</td>' +
+        ['A','B','C','D'].map(k => '<td class="ct">' + (cat[k][1] ? fmt(cat[k][0]) + '/' + fmt(cat[k][1]) : '–') + '</td>').join('') + '<td class="tp">' + (tn ? fmt(to) + '/' + fmt(tn) + '<small>' + mk(tr) + ' of ' + mk(rev) + '</small>' : '–') + '</td><td class="al">' + fmt(risk) + '</td><td class="al">' + fmt(msl) + '</td></tr>'; };
+    const bs = ['Ridhi', 'CPC'].filter(x => rows.some(r => r.brand === x));
+    $('kpiB').innerHTML = bs.map(x => line(x, rows.filter(r => r.brand === x))).join('') + line(bs.length > 1 ? 'Both' : 'Total', rows, 'all');
+    $('kpiW').textContent = 'ERP data of ' + RD.asOf + ' · ' + fmt(rows.length) + ' SKUs' + (SHOWH ? ' (hidden list)' : '') + ' · lead time ' + $('lt').textContent + ' days'; }
+  rows = rows.filter(r => s === 'all' || (s === 'order' ? r.req > 0 : s === 'short' ? r.short > 0 : s === 'noreq' ? r.req === 0 : s === 'noq' ? r.fNoq : s === 'hand' ? r.hand : s === 'slow' ? r.fSlow : s === 'up' ? r.fUp : s === 'oos' ? r.fOos : r.gap !== null && r.gap < 0));
+  const c = cols().find(x => x.k === sortK) || cols()[12];
+  rows.sort((x, y) => { const a = c.v(x), d = c.v(y); return (typeof a === 'string' ? a.localeCompare(d) : a - d) * sortDir || y.req - x.req; });
+  return rows;
+}
+function sums(rows) {
+  const S = {req:0, m:MONTHS.map(() => 0), pq:MONTHS.map(() => 0), pa:MONTHS.map(() => 0), ly:MONTHS.map(() => 0), tg:MONTHS.map(m => ($('brand').value !== 'SP' ? tgt('CPC', m) : 0) + ($('brand').value !== 'CPC' ? tgt('SP', m) : 0))};
+  for (const r of rows) { S.req += r.req; MONTHS.forEach((m, i) => { const q = r.p[i]; S.ly[i] += r.ly[m.ci]; S.m[i] += r.m[i]; S.pq[i] += q; S.pa[i] += q * r.price; }); }
+  return S;
+}
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function draw() {
+  calc();
+  const C = vis(), rows = view();
+  const G = []; for (const c of C) { const l = G[G.length - 1]; if (l && l.g === c.g) l.n++; else G.push({g:c.g, n:1}); }
+  $('grp').innerHTML = G.map(x => '<th colspan="' + x.n + '"><i style="background:' + GC[x.g] + '"></i>' + x.g + '</th>').join('');
+  $('head').innerHTML = C.map(c => '<th data-k="' + c.k + '" class="' + (c.t ? 't ' : '') + (c.c || '') + (c.k === sortK ? ' on' : '') + '">' + esc(c.l) +
+    '<span class="ar">' + (c.k === sortK ? (sortDir < 0 ? '↓' : '↑') : '⇅') + '</span>' + (c.n ? '<small>' + c.n + '</small>' : '') + '</th>').join('');
+  const S = sums(rows), usd = n => '$' + Math.round(n).toLocaleString('en-US'), tot = a => a.reduce((x, y) => x + y, 0);
+  const line = (id, label, total, arr, f) => { $(id).innerHTML = C.map(c => c.k === 'sku' ? '<th class="t">' + label + '</th>' :
+    '<th class="' + (c.c || '') + '">' + (c.k === 'req' ? f(total) : c.mon ? (arr[+c.k.slice(1)] ? f(arr[+c.k.slice(1)]) : '') : '') + '</th>').join(''); };
+  $('s1').innerHTML = C.map(c => { if (c.k === 'sku') return '<th class="t" title="Sum of every SKU that passes the filters above, for each number column">Total of ' + fmt(rows.length) + ' SKUs shown</th>'; if (c.t || c.k === 'mult') return '<th></th>';
+    let t = 0; for (const r of rows) t += +c.x(r) || 0;
+    return '<th class="' + (c.c || '') + '">' + (t ? (c.k === 'day' ? t.toFixed(1) : (t > 0 && c.k === 'gap' ? '+' : '') + fmt(t)) : '') + '</th>'; }).join('');
+  line('s2', 'Projected sale · qty', tot(S.pq), S.pq, fmt);
+  line('s3', 'Projected sale · $', tot(S.pa), S.pa, usd);
+  line('s4', 'Last year sold · qty', tot(S.ly), S.ly, fmt);
+  line('s5', 'Target · qty (all SKUs)', tot(S.tg), S.tg, fmt);
+  for (const id of ['s1','s2','s3','s4','s5']) $(id).style.display = HIDR.has(id) ? 'none' : '';
+  const tr = (r, cl) => '<tr' + (cl ? ' class="' + cl + '"' : '') + '>' + C.map(c => '<td class="' + (c.t ? 't ' : 'num ') + (c.c || '') + ' ' + (c.cc ? c.cc(r) : '') + '">' + c.f(r) + '</td>').join('') + '</tr>';
+  const none = '<tr><td colspan="' + C.length + '" class="t dim">No SKU matches these filters.</td></tr>';
+  let nShow = rows.length, what = ' SKUs';
+  if (!PAR) $('rows').innerHTML = rows.slice(0, shown).map(r => tr(r)).join('') || none;
+  else {    // parent wise: one row per Amazon parent ASIN = total of its child SKUs; click opens the children
+    const G = new Map(); for (const r of rows) { const k = r.parent || ''; let g = G.get(k); if (!g) G.set(k, g = {k, rows:[]}); g.rows.push(r); }
+    const sc = C.find(c => c.k === sortK) || cols().find(c => c.k === sortK), num = sc && !sc.t;
+    const gs = [...G.values()]; for (const g of gs) { g.s = num ? g.rows.reduce((t, r) => t + (+sc.x(r) || 0), 0) : 0; const n = {}; let top = g.rows[0]; for (const r of g.rows) { n[r.sub] = (n[r.sub] || 0) + 1; if (r.l90 > top.l90) top = r; } g.sub = Object.keys(n).sort((x, y) => n[y] - n[x])[0] || ''; g.top = top; g.br = new Set(g.rows.map(r => r.brand)).size > 1 ? 'Both' : g.rows[0].brand; }
+    gs.sort((x, y) => (!x.k) - (!y.k) || (num ? (x.s - y.s) * sortDir : x.k.localeCompare(y.k) * sortDir) || y.rows.length - x.rows.length);
+    nShow = gs.length; what = ' parents (' + fmt(rows.length) + ' SKUs)';
+    $('rows').innerHTML = gs.slice(0, shown).map(g => { const op = OPENP.has(g.k);
+      return '<tr class="par" data-par="' + esc(g.k) + '">' + C.map(c => { if (c.k === 'sku') return '<td class="t"><span class="tw">' + (op ? '▾' : '▸') + '</span>' + (HID.has('pic') ? '' : pic(g.top.sku)) + (g.k ? esc(g.k) : 'No parent') + ' <small>· ' + fmt(g.rows.length) + ' SKU' + (g.rows.length > 1 ? 's' : '') + '</small></td>';
+        if (c.k === 'brand') return '<td class="t">' + (g.br === 'Both' ? 'Both' : '<span class="dot ' + g.br + '"></span>' + g.br) + '</td>'; if (c.k === 'sub') return '<td class="t">' + esc(g.sub) + '</td>'; if (c.k === 'parent') return '<td class="t">' + esc(g.k) + '</td>';
+        if (c.t || c.k === 'mult') return '<td class="t"></td>';
+        let t = 0; for (const r of g.rows) t += +c.x(r) || 0;
+        return '<td class="num ' + (c.c || '') + (c.k === 'gap' && t < 0 ? ' neg' : '') + '">' + (t ? (c.k === 'day' ? t.toFixed(2) : (t > 0 && c.k === 'gap' ? '+' : '') + fmt(t)) : '') + '</td>'; }).join('') + '</tr>' + (op ? g.rows.map(r => tr(r, 'kid')).join('') : ''); }).join('') || none; }
+  $('count').textContent = 'Showing ' + Math.min(shown, nShow) + ' of ' + fmt(nShow) + (SHOWH ? ' hidden' : '') + what + (PAR ? ' · click a parent to see its child SKUs' : '') + (SHOWH ? ' · they stay out of the plan, the tiles and the totals. Press "← All SKUs" to go back' : '');
+  $('more').style.display = nShow > shown ? '' : 'none';
+}
+$('head').addEventListener('click', e => {
+  const th = e.target.closest('th'); if (!th) return;
+  const k = th.dataset.k, c = cols().find(x => x.k === k);
+  if (k === sortK) sortDir = -sortDir; else { sortK = k; sortDir = c && c.t ? 1 : -1; }
+  draw();
+});
+for (const id of ['prod','sea','sa','sb','sc','plan','proj','basis','brand','show','type','q'])
+  for (const ev of ['input','change']) $(id).addEventListener(ev, () => { shown = 100; draw(); });
+$('more').addEventListener('click', () => { shown += 100; draw(); });
+$('copy').addEventListener('click', async () => {
+  const C = vis(), rows = view();
+  const S = sums(rows), tot = a => Math.round(a.reduce((x, y) => x + y, 0));
+  const sl = (label, total, arr) => C.map(c => c.k === 'sku' ? label : c.k === 'req' ? total : c.mon ? Math.round(arr[+c.k.slice(1)]) : '').join('\t') + '\n';
+  const text = C.map(c => c.l).join('\t') + '\n' + (HIDR.has('s1') ? '' : C.map(c => c.k === 'sku' ? 'Subtotal' : c.t ? '' : Math.round(rows.reduce((t, r) => t + (+c.x(r) || 0), 0) * 10) / 10).join('\t') + '\n') + (HIDR.has('s2') ? '' : sl('Projected sale qty', tot(S.pq), S.pq)) + (HIDR.has('s3') ? '' : sl('Projected sale $', tot(S.pa), S.pa)) + (HIDR.has('s4') ? '' : sl('Last year sold qty', tot(S.ly), S.ly)) + (HIDR.has('s5') ? '' : sl('Target qty (all SKUs)', tot(S.tg), S.tg)) + rows.map(r => C.map(c => c.t ? r[c.k] : c.x(r)).join('\t')).join('\n');
+  const btn = $('copy');
+  try { await navigator.clipboard.writeText(text); btn.lastChild.textContent = 'Copied ' + rows.length + ' SKUs. Paste in Excel'; }
+  catch (e) { btn.lastChild.textContent = 'Copy was blocked by the browser'; }
+  setTimeout(() => btn.lastChild.textContent = 'Copy for Excel', 2500);
+});
+draw();
+(function menu() {
+  const items = [['pic', 'Picture']], seen = new Set();
+  for (const c of cols()) { const k = c.mon ? 'months' : c.smon ? 'smonths' : c.k; if (seen.has(k)) continue; seen.add(k); items.push([k, c.mon ? 'Required · month-wise columns' : c.smon ? 'Shortage · month-wise columns' : c.l]); }
+  $('colList').innerHTML = items.map(([k, l]) => '<label><input type="checkbox" id="c_' + k + '" data-k="' + k + '"' + (HID.has(k) ? '' : ' checked') + (k === 'sku' ? ' disabled' : '') + '>' + esc(l) + '</label>').join('');
+  $('colList').addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? HID.delete(k) : HID.add(k); try { LS.setItem('reorder.hid', JSON.stringify([...HID])); } catch (x) {} draw(); });
+  const RL = [['s1','Subtotal (all columns)'],['s2','Projected sale · qty'],['s3','Projected sale · $'],['s4','Last year sold · qty'],['s5','Target · qty']];
+  $('rowList').innerHTML = RL.map(([k, l]) => '<label><input type="checkbox" id="r_' + k + '" data-k="' + k + '"' + (HIDR.has(k) ? '' : ' checked') + '>' + l + '</label>').join('');
+  $('rowList').addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? HIDR.delete(k) : HIDR.add(k); try { LS.setItem('reorder.hidr', JSON.stringify([...HIDR])); } catch (x) {} draw(); });
+  const pairs = [['colBtn','colMenu'],['rowBtn','rowMenu']];
+  const shut = except => pairs.forEach(([b, m]) => { if (m !== except) { $(m).hidden = true; $(b).setAttribute('aria-expanded', 'false'); } });
+  pairs.forEach(([b, m]) => $(b).addEventListener('click', () => { shut(m); $(m).hidden = !$(m).hidden; $(b).setAttribute('aria-expanded', !$(m).hidden); }));
+  document.addEventListener('click', e => { if (!e.target.closest('.colwrap')) shut(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') shut(); });
+})();
+
+(function () {
+  let cur = null;
+  const saveH = () => { try { LS.setItem('reorder.hand', JSON.stringify(HAND)); } catch (e) {} };
+  try { const a = LS.getItem('reorder.acc'); if (a) $('acc').value = a; } catch (e) {}
+  $('acc').addEventListener('change', () => { try { LS.setItem('reorder.acc', $('acc').value); } catch (e) {} draw(); });
+  $('setBtn').addEventListener('click', () => { const o = $('setBox').hidden; $('setBox').hidden = !o; $('setBtn').setAttribute('aria-expanded', o); });
+  $('rows').addEventListener('click', e => { if (e.target.closest('.pen')) return; const p = e.target.closest('tr.par'); if (!p) return; const k = p.dataset.par; if (OPENP.has(k)) OPENP.delete(k); else OPENP.add(k); draw(); });
+  $('parBtn').addEventListener('click', () => { PAR = !PAR; $('parBtn').textContent = PAR ? '← SKU wise' : 'Parent wise'; $('parBtn').classList.toggle('on', PAR); shown = 100; draw(); });
+  $('rows').addEventListener('click', e => { const b = e.target.closest('.pen'); if (!b || !CAN()) return;
+    cur = ALL.find(r => r.sku === b.dataset.sku); if (!cur) return; const hv = HAND[cur.sku] || {};
+    $('edT').textContent = cur.sku + ' · projected sale';
+    $('edB').innerHTML = MONTHS.map((m, i) => '<tr><td>' + m.label + (m.days < m.full ? ' (' + m.days + ' days)' : '') + '</td><td>' + (cur.ly[m.ci] || '–') + '</td><td>' + Math.round(cur.auto[i]) + '</td><td><input type="number" min="0" data-k="' + m.key + '" value="' + (hv[m.key] != null ? hv[m.key] : '') + '"></td></tr>').join('');
+    $('ed').hidden = false; });
+  const close = () => { $('ed').hidden = true; cur = null; };
+  $('edX').addEventListener('click', close);
+  $('edC').addEventListener('click', () => { if (cur) { delete HAND[cur.sku]; saveH(); } close(); calc(); draw(); });
+  $('edS').addEventListener('click', () => { if (!cur) return; const o = {}; let n = 0;
+    $('edB').querySelectorAll('input').forEach(x => { if (x.value !== '' && +x.value >= 0) { o[x.dataset.k] = +x.value; n++; } });
+    if (n) HAND[cur.sku] = o; else delete HAND[cur.sku]; saveH(); close(); calc(); draw(); });
+  let td = 'a';
+  const saveM = () => { try { LS.setItem('reorder.mult', JSON.stringify(MULT)); } catch (e) {} };
+  try { if (LS.getItem('reorder.useM') === '0') $('useM').checked = false; } catch (e) {}
+  let tv = 'o';
+  const tmDraw = () => { const q = $('tmQ').value.trim().toLowerCase(), nm = {a:'Article', c:'Colour', s:'Size'}[td], dis = CAN() ? '' : ' disabled';
+    if (tv === 'o') { const g = MG[td]; $('tmM').hidden = true;
+      $('tmP').textContent = "Auto × = how the group's last 90 days compare with the same 90 days last year, against its brand's own growth (1.00 = same as the brand). Type a Manual × to replace it; blank = auto. A SKU's Trend × = article × colour × size.";
+      $('tmHd').innerHTML = '<tr><th>' + nm + '</th><th>SKUs</th><th>Last 90 days</th><th>Same 90 days LY</th><th>Auto ×</th><th>Manual ×</th></tr>';
+      $('tmB').innerHTML = Object.keys(g).filter(k => (g[k].l > 0 || g[k].w > 0 || MULT[td][k] != null) && (!q || k.toLowerCase().includes(q))).sort((x, y) => g[y].l - g[x].l).map(k => { const G = g[k];
+        return '<tr><td>' + esc(k) + '</td><td>' + G.n + '</td><td>' + fmt(G.l) + '</td><td>' + (G.w ? fmt(G.w) : '–') + '</td><td class="' + (G.auto > 1.005 ? 'up' : G.auto < .995 ? 'neg' : '') + '">' + G.auto.toFixed(2) + '</td><td><input type="number" step="0.05" min="0" data-k="' + esc(k) + '" value="' + (MULT[td][k] != null ? MULT[td][k] : '') + '"' + dis + '></td></tr>'; }).join('');
+      return; }
+    const g = MS[td], mm = MULT.m[td];
+    $('tmM').hidden = tv !== 'p';
+    if (tv === 'p') { const ci = +$('tmM').value, mn = MN12[ci];
+      $('tmP').textContent = 'Pick the month first, then set the multiplier for that month. Auto × is the recommendation from last year (1.00 = sells like everything else in ' + mn + '; above 1 = a good month for this group). Good months come first (biggest sellers on top), weak months last. Type a Manual × to use your own number for ' + mn + '; empty = auto. The same numbers show in "All months".';
+      $('tmHd').innerHTML = '<tr><th>' + nm + '</th><th>Sold in ' + mn + ' last year</th><th>Sold last 12 months</th><th>Auto × for ' + mn + '</th><th>Manual × for ' + mn + '</th></tr>';
+      $('tmB').innerHTML = Object.keys(g).filter(k => (g[k].yr >= 100 || mm[k]) && (!q || k.toLowerCase().includes(q))).sort((x, y) => { const c = v => v >= 1.12 ? 0 : v <= .88 ? 2 : 1; return c(g[x].idx[ci]) - c(g[y].idx[ci]) || g[y].m[ci] - g[x].m[ci]; }).map(k => { const G = g[k], v = G.idx[ci], mv = (mm[k] || {})[ci];
+        return '<tr><td>' + esc(k) + ' <small>· ' + G.n + ' SKUs</small></td><td>' + fmt(G.m[ci]) + '</td><td>' + fmt(G.yr) + '</td><td class="' + (v >= 1.12 ? 'up' : v <= .88 ? 'neg' : '') + '">' + v.toFixed(2) + (v >= 1.12 ? ' · good month' : v <= .88 ? ' · weak month' : '') + '</td><td class="' + (mv != null ? 'mi set' : '') + '"><input type="number" step="0.05" min="0" data-k="' + esc(k) + '" data-i="' + ci + '" value="' + (mv != null ? mv : '') + '"' + dis + '></td></tr>'; }).join('');
+      return; }
+    $('tmP').textContent = "Month wise: the grey number in each box is the auto recommendation (1.00 = sells like everything else that month; green = a good month for this group, red = a weak month), taken from last year's month-wise sale. Type your own number in a box to set that month; empty = auto. Auto is used for new SKUs that have no sale of their own in that month last year (older SKUs already carry their own season); a typed number applies to every SKU of the group. Dec to Apr of SKUs in the v17 plan are not changed.";
+    $('tmHd').innerHTML = '<tr><th>' + nm + '</th><th>Sold last 12 months</th><th>Best months (auto)</th>' + MN12.map(x => '<th>' + x + '</th>').join('') + '</tr>';
+    $('tmB').innerHTML = Object.keys(g).filter(k => (g[k].yr >= 100 || mm[k]) && (!q || k.toLowerCase().includes(q))).sort((x, y) => g[y].yr - g[x].yr).map(k => { const G = g[k], mv = mm[k] || {};
+      const best = G.idx.map((v, i) => [v, i]).filter(x => x[0] >= 1.12).sort((x, y) => y[0] - x[0]).slice(0, 3).sort((x, y) => x[1] - y[1]).map(x => MN12[x[1]]).join(', ');
+      return '<tr><td>' + esc(k) + ' <small>· ' + G.n + ' SKUs</small></td><td>' + fmt(G.yr) + '</td><td style="text-align:left">' + (best || '–') + '</td>' + G.idx.map((v, i) => '<td class="mi ' + (mv[i] != null ? 'set' : v >= 1.12 ? 'gd' : v <= .88 ? 'bd' : '') + '"><input type="number" step="0.05" min="0" data-k="' + esc(k) + '" data-i="' + i + '" placeholder="' + v.toFixed(2) + '" value="' + (mv[i] != null ? mv[i] : '') + '"' + dis + '></td>').join('') + '</tr>'; }).join(''); };
+  /* ---- hidden SKUs ---- */
+  const hsKeys = () => { const s = new Set(HS_BASE); for (const k in HS_LOC) { if (HS_LOC[k]) s.add(k); else s.delete(k); } return [...s].sort(); };
+  const hsSave = () => { try { LS.setItem('reorder.hide', JSON.stringify(HS_LOC)); } catch (e) {} };
+  const hsSet = (k, on) => { if (on) HS_BASE.add(k); else HS_BASE.delete(k); LS.hide(k, on); };
+  $('hmR').style.display = 'none';
+  const hsList = () => { const keys = hsKeys(), q = skuKey($('hmQ').value), can = CAN(), f = keys.filter(k => !q || k.includes(q));
+    $('hmN').textContent = '· ' + fmt(keys.length); $('hmA').disabled = $('hmR').disabled = $('hmP').disabled = !can;
+    $('hmL').innerHTML = f.slice(0, 400).map(k => '<div class="hr"><span>' + esc(k) + (HS_LOC[k] ? ' <small>· added here</small>' : '') + '</span><button type="button" data-u="' + esc(k) + '"' + (can ? '' : ' disabled') + '>Unhide</button></div>').join('') + (f.length > 400 ? '<div class="hr"><small>' + fmt(f.length - 400) + ' more · search to find one</small></div>' : '') || '<div class="hr"><small>Nothing hidden.</small></div>'; };
+  $('hsBtn').addEventListener('click', () => { SHOWH = !SHOWH; $('hsBtn').textContent = SHOWH ? '← All SKUs' : 'Hidden SKUs'; $('hsBtn').classList.toggle('on', SHOWH); shown = 100; draw(); });
+  $('hsEdit').addEventListener('click', () => { $('hmP').value = ''; $('hmQ').value = ''; $('hmMsg').textContent = CAN() ? '' : 'View only: you can see the list but not change it.'; hsList(); $('hm').hidden = false; });
+  $('hmQ').addEventListener('input', hsList);
+  $('hmL').addEventListener('click', e => { const k = e.target.dataset.u; if (k == null || !CAN()) return; hsSet(k, false); hsSave(); $('hmMsg').textContent = 'Unhid ' + k; hsList(); });
+  $('hmA').addEventListener('click', () => { if (!CAN()) return; const raw = $('hmP').value.split(/[\n,;\t]+/).map(skuKey).filter(Boolean);
+    if (!raw.length) { $('hmMsg').textContent = 'Nothing pasted.'; return; }
+    const uniq = [...new Set(raw)], fresh = uniq.filter(k => !isHid(k)), dupes = raw.length - uniq.length;
+    if (!fresh.length) { $('hmMsg').textContent = 'All of those are already hidden.'; return; }
+    fresh.forEach(k => hsSet(k, true)); hsSave(); $('hmP').value = '';
+    const known = new Set(ALL.map(r => skuKey(r.sku))), unk = fresh.filter(k => !known.has(k)).length;
+    $('hmMsg').textContent = 'Hid ' + fresh.length + (dupes ? ' · ' + dupes + ' repeated in the paste' : '') + (uniq.length - fresh.length ? ' · ' + (uniq.length - fresh.length) + ' already hidden' : '') + (unk ? ' · ' + unk + ' not a SKU of this plan' : ''); hsList(); });
+  $('hmR').addEventListener('click', () => { if (!CAN()) return; HS_LOC = {}; hsSave(); $('hmMsg').textContent = 'Back to the ERP list.'; hsList(); });
+  $('hmX').addEventListener('click', () => { $('hm').hidden = true; draw(); });
+  $('tmBtn').addEventListener('click', () => { $('tm').hidden = false; tmDraw(); });
+  document.querySelectorAll('#tm .tab').forEach(b => b.addEventListener('click', () => { const v = b.dataset.v; if (v) tv = v; else td = b.dataset.d; document.querySelectorAll('#tm .tab').forEach(x => { if (!!x.dataset.v === !!v) x.classList.toggle('on', x === b); }); tmDraw(); }));
+  $('tmQ').addEventListener('input', tmDraw);
+  { const now = START.getMonth(), yr = START.getFullYear(); $('tmM').innerHTML = MN12.map((x, i) => { const k = (i + now + 1) % 12; return '<option value="' + k + '">' + MN12[k] + " '" + String(yr + (now + 1 + i > 11 ? 1 : 0)).slice(2) + '</option>'; }).join(''); }
+  $('tmM').addEventListener('change', tmDraw);
+  $('tmB').addEventListener('change', e => { const k = e.target.dataset.k, i = e.target.dataset.i, ok = e.target.value !== '' && +e.target.value > 0; if (k == null || !CAN()) return;
+    if (i == null) { if (ok) MULT[td][k] = +e.target.value; else delete MULT[td][k]; }
+    else { const o = MULT.m[td][k] = MULT.m[td][k] || {}; if (ok) o[i] = +e.target.value; else delete o[i]; if (!Object.keys(o).length) delete MULT.m[td][k]; e.target.parentNode.classList.toggle('set', ok); }
+    saveM(); });
+  $('useM').addEventListener('change', () => { try { LS.setItem('reorder.useM', $('useM').checked ? '1' : '0'); } catch (e) {} });
+  $('tmC').addEventListener('click', () => { if (!CAN()) return; MULT = {a:{}, c:{}, s:{}, m:{a:{}, c:{}, s:{}}}; saveM(); tmDraw(); });
+  $('tmX').addEventListener('click', () => { $('tm').hidden = true; calc(); draw(); });
+  calc(); draw();
+})();
