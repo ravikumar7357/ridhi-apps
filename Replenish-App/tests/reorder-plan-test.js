@@ -1,0 +1,68 @@
+/* Reorder plan (src/app/replenishment/reorder-plan.js + public/reorder-plan/): the rows handed to the page, what a save
+ * sends, and that the new screen is an addition only.   node tests/reorder-plan-test.js */
+const fs = require('fs'), path = require('path');
+const APP = path.join(__dirname, '..');
+let fails = 0, n = 0;
+const ok = (c, m) => { n++; if (!c) { fails++; console.log('FAIL', m); } };
+const read = f => fs.readFileSync(path.join(APP, f), 'utf8');
+
+/* ---- the ERP side: rplBuild is pure ---- */
+const rplBuild = new Function(read('src/app/replenishment/reorder-plan.js') + '\nreturn rplBuild;')();
+const rows = { SP: [
+  { sku: 'A-1', asin: 'B0A', parent: 'B0P', color: 'Red', size: '60x90', subcat: 'Tablecloth', status: 'Listed', category: 'A', avgSale: 2.5, avgHist: true,
+    last14: 30, last30: 70, last90: 200, totalStock: 400, warehouse: 300, fulfillable: 250, rec: { "Jan '27 Rec.": 50, "Mar '27 Rec.": 20 }, inbReceiving: 5, awdAvail: 6, awdTransit: 7,
+    l90amt: 4000.4, lym: [1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 12], lyw90: 80, lyw30: 20, image: 'https://m.media-amazon.com/images/I/abc.jpg' },
+  { sku: 'A-2', color: 'Blue', size: '4.5x4.5x5', subcat: 'Napkin', status: 'Need Listing', category: 'D', last90: 0 },
+  { sku: 'GONE', last90: 9 },
+], CPC: [{ sku: 'C^1;x', color: 'Red', subcat: 'Tablecloth', last90: 300, avgSale: null }] };
+const rd = rplBuild(rows, { msl: { 'A-1': 120 }, hidden: { 'A-2': 1, 'OLD': null }, nonUs: r => r.sku === 'GONE', thumb: u => u + '#t',
+  recCols: { SP: ["Mar '27 Rec.", "Jan '27 Rec."], CPC: ["Jan '27 Rec."] }, today: new Date(2027, 0, 5), asOf: '5 Jan 2027', canEdit: false, saved: { hand: { 'A-1': { 24329: 9 } } } });
+const sp = rd.SP.split(';').map(s => s.split('^'));
+ok(sp.length === 2 && sp[0][0] === 'A-1' && sp[1][0] === 'A-2', 'non-US row left out, best seller first');
+ok(sp[0].length === 28, 'a row has 28 fields, has ' + sp[0].length);
+ok(sp[0][6] === 'L' && sp[1][6] === 'N' && sp[0][7] === 'A', 'status code and class');
+ok(sp[0][8] === '2.5' && sp[0][9] === '1' && sp[0][12] === '200' && sp[0][16] === '120', 'sale average, history flag, L90, MSL');
+ok(rd.recL.join('|') === "Jan '27 Rec|Mar '27 Rec" && sp[0][17] === '50' && sp[0][18] === '20' && sp[0][19] === '', 'receipt columns in month order');
+ok(sp[0][23] === '5' && sp[0][24] === '6' && sp[0][25] === '7' && sp[0][26] === '4000', 'inbound, AWD, L90 amount');
+ok(sp[0][27] === '1,,3,,,,,,,,,12', 'last-year months');
+ok(rd.colors.split('|')[+sp[0][3]] === 'Red' && rd.sizes.split('|')[+sp[1][4]] === '4.5x4.5x5' && rd.subs.split('|')[+sp[1][5]] === 'Napkin', 'colour, size, sub-category come back from the lists');
+ok(rd.CPC.split('^')[0] === 'C 1 x' && rd.CPC.split('^')[8] === '', 'a SKU cannot break the packing; no average = blank');
+ok(rd.H === 'A-2' && rd.IMGU['A-1'].endsWith('#t') && rd.X === 'A-1^^^80^20', 'hidden list, picture, last-year window');
+ok(rd.today.join('-') === '2027-0-5' && rd.canEdit === false && rd.saved.hand['A-1'][24329] === 9 && rd.live === 1, 'today, right, saved');
+
+/* ---- the page side: what a change sends ---- */
+const sent = []; let onMsg = null; const parent = { postMessage: m => sent.push(m) };
+const el = {}, mk = id => el[id] || (el[id] = { style: {}, remove() {}, textContent: '', value: '' });
+const win = { parent, addEventListener: (t, f) => { if (t === 'message') onMsg = f; }, dispatchEvent() {}, localStorage: { getItem: () => null, setItem() {} } };
+const doc = { getElementById: mk, createElement: () => ({}), body: { appendChild() {} } };
+new Function('window', 'document', 'location', 'Event', read('public/reorder-plan/boot.js'))(win, doc, { origin: 'https://erp' }, function () {});
+ok(sent[0] && sent[0].type === 'rplan-ready', 'the page asks for its data');
+onMsg({ origin: 'https://evil', source: parent, data: { type: 'rplan-data', rd } }); ok(!win.RD, 'data from another site is ignored');
+onMsg({ origin: 'https://erp', source: parent, data: { type: 'rplan-data', rd: Object.assign({}, rd, { saved: { mult: { s: { '4%2E5x4%2E5x5': 1.2 } } } }) } });
+ok(win.RD && JSON.parse(win.RLS.getItem('reorder.mult')).s['4.5x4.5x5'] === 1.2, 'a saved name with a dot comes back as typed');
+win.RLS.setItem('reorder.mult', JSON.stringify({ a: {}, c: { Red: 1.1 }, s: {}, m: { a: {}, c: {}, s: {} } }));
+ok(sent.length === 1, 'view only: nothing is sent');
+onMsg({ origin: 'https://erp', source: parent, data: { type: 'rplan-data', rd } });        // a second answer is ignored
+const win2 = { parent, addEventListener: (t, f) => { if (t === 'message') onMsg = f; }, dispatchEvent() {}, localStorage: null };
+sent.length = 0;
+new Function('window', 'document', 'location', 'Event', read('public/reorder-plan/boot.js'))(win2, doc, { origin: 'https://erp' }, function () {});
+onMsg({ origin: 'https://erp', source: parent, data: { type: 'rplan-data', rd: Object.assign({}, rd, { canEdit: true, saved: { mult: { c: { Red: 1.1 }, s: { '2%2F3 pcs': 1.4 } } } }) } });
+win2.RLS.setItem('reorder.mult', JSON.stringify({ a: {}, c: { Red: 1.1, 'Oak Brown': 0.9 }, s: {}, m: { a: {}, c: { Red: { 9: 1.5 } }, s: {} } }));
+const p = sent[1] && sent[1].patch;
+ok(sent[1] && sent[1].type === 'rplan-save' && sent[1].key === 'mult', 'a multiplier change is sent');
+ok(p && p.c && p.c['Oak Brown'] === 0.9 && !('Red' in p.c) && p.s && p.s['2%2F3 pcs'] === null && p.m.c.Red['9'] === 1.5, 'only what changed is sent; a cleared one is null: ' + JSON.stringify(p));
+win2.RLS.setItem('reorder.hand', JSON.stringify({ 'A-1': { 24329: 12 } }));
+ok(JSON.stringify(sent[2].patch) === '{"A-1":{"24329":12}}', 'a typed projection is sent');
+
+/* ---- an addition only ---- */
+const order = read('src/app/ORDER').split(/\r?\n/);
+ok(order.includes('replenishment/reorder-plan.js') && order.indexOf('replenishment/reorder-plan.js') > order.indexOf('shopify/creator-orders.js'), 'in ORDER, after the screens it copies');
+const src = read('src/app/replenishment/reorder-plan.js');
+ok(!/renderRepl\s*\(|saveHidden\s*\(|REPL\.(SP|CPC)\s*=|\.rows\s*=|deleteDoc|updateDoc/.test(src), 'it changes nothing of the Replenishment tab');
+ok(/doc\(db, 'repl', 'reorderplan'\)/.test(src) && /\{ merge: true \}/.test(src), 'saves are merges into repl/reorderplan');
+for (const f of ['index.html', 'app.js', 'boot.js', 'static.js']) ok(fs.existsSync(path.join(APP, 'public/reorder-plan', f)), 'public/reorder-plan/' + f);
+ok(!/localStorage\./.test(read('public/reorder-plan/app.js')), 'the page keeps nothing shared in the browser');
+ok(read('public/index.html').includes('tabRplan'), 'the assembled page has the new tab');
+
+console.log(fails ? `${fails} of ${n} FAILED` : `reorder-plan: all ${n} checks passed`);
+process.exit(fails ? 1 : 0);

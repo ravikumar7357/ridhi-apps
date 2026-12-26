@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reorder plan</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+/* Look follows the Ridhi ERP 2.0 page: white, Figtree, soft tinted pills, grouped table header, Columns picker. */
+:root{ --bg:#ffffff; --panel:#ffffff; --soft:#f6f7f9; --ink:#1c2230; --muted:#6b7280; --line:#e6e8ee;
+  --accent:#3f5fb0; --accent-soft:#e7edfa; --peach:#fbe8dc; --lav:#ece8f8; --pink:#fbe6ee; --mint:#e3f3ea; --sky:#e3effb; --cream:#f8f0d8;
+  --bad:#b3261e; --bad-soft:#fbe6e3; --warn:#8a5a00; --warn-soft:#fbf3dc; --ok:#1f6b3a; --ok-soft:#e2f2e6;
+  --sans:"Figtree",system-ui,"Segoe UI",sans-serif; }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --bg:#15171c; --panel:#1c1f26; --soft:#22262e; --ink:#e9ebf0; --muted:#9aa1ad; --line:#30353f;
+  --accent:#8fa8ea; --accent-soft:#25304d; --peach:#44302a; --lav:#322d4a; --pink:#452a36; --mint:#1f3a2c; --sky:#203548; --cream:#3d361f;
+  --bad:#ff9c92; --bad-soft:#47201c; --warn:#f0c463; --warn-soft:#3a3015; --ok:#8ed6a2; --ok-soft:#1b3a25; color-scheme:dark; } }
+:root[data-theme="dark"]{ --bg:#15171c; --panel:#1c1f26; --soft:#22262e; --ink:#e9ebf0; --muted:#9aa1ad; --line:#30353f;
+  --accent:#8fa8ea; --accent-soft:#25304d; --peach:#44302a; --lav:#322d4a; --pink:#452a36; --mint:#1f3a2c; --sky:#203548; --cream:#3d361f;
+  --bad:#ff9c92; --bad-soft:#47201c; --warn:#f0c463; --warn-soft:#3a3015; --ok:#8ed6a2; --ok-soft:#1b3a25; color-scheme:dark; }
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--sans)}
+.top{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line)}
+.logo{width:40px;height:40px;border-radius:10px;background:var(--accent);color:#fff;font-weight:700;font-size:18px;display:grid;place-items:center}
+.top b{display:block;font-size:17px;font-weight:600;line-height:1.2}
+.top small{color:var(--muted);font-size:12px}
+.tag{margin-left:auto;font-size:12.5px;color:var(--warn);background:var(--warn-soft);border-radius:999px;padding:4px 12px;font-weight:500}
+.wrap{max-width:1760px;margin:0 auto;padding:18px 20px 48px;display:flex;flex-direction:column;gap:14px}
+.titlerow{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+h1{font-size:28px;font-weight:600;margin:0}
+.sub{color:var(--muted);margin:0;font-size:14px;max-width:80ch}
+.sp{margin-left:auto}
+.btn{font:600 14.5px var(--sans);border:0;border-radius:10px;padding:9px 14px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;color:var(--ink)}
+.btn.mint{background:var(--mint);color:var(--ok)} .btn.pri{background:var(--accent);color:#fff} .btn.ghost{background:var(--soft)}
+:root[data-theme="dark"] .btn.pri{color:#111}
+.card{border:1px solid var(--line);border-radius:14px;padding:12px 16px;background:var(--panel)}
+.formula{font-size:14px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
+.formula b{color:var(--ink);font-weight:600}
+.inputs{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end}
+.f{display:flex;flex-direction:column;gap:3px}
+.f label{font-size:12px;color:var(--muted);font-weight:500}
+.f input,.f select{font:500 15px var(--sans);color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-variant-numeric:tabular-nums}
+.f input{width:78px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.eq{color:var(--muted);padding-bottom:8px;font-weight:600}
+.tot{font:700 20px var(--sans);color:var(--accent);padding:4px 2px}
+.sep{width:1px;align-self:stretch;background:var(--line)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.tile{border-radius:14px;padding:12px 16px}
+.tile .n{font:700 26px var(--sans);font-variant-numeric:tabular-nums}
+.tile .l{font-size:13px;color:var(--muted)}
+.tile.acc{background:var(--sky)} .tile.warn{background:var(--cream)} .tile.bad{background:var(--pink)} .tile.lav{background:var(--lav)}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid var(--line);padding-top:14px}
+.filters input[type=search]{font:15px var(--sans);color:var(--ink);background:var(--panel);border:1px solid var(--muted);border-radius:8px;padding:8px 12px;min-width:240px;flex:0 1 340px}
+.pill{font:600 14.5px var(--sans);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer}
+select.pill{appearance:auto}
+.pill.peach{background:var(--peach)} .pill.lav{background:var(--lav)} .pill.pink{background:var(--pink)} .pill.cream{background:var(--cream)} .pill.mintp{background:var(--mint)}
+.colwrap{position:relative}
+.menu{position:absolute;z-index:10;top:calc(100% + 6px);left:0;width:270px;max-height:440px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(20,30,60,.16);padding:12px 14px}
+.menu p{margin:0 0 8px;color:var(--muted);font-size:13.5px}
+.menu label{display:flex;align-items:center;gap:10px;padding:5px 0;font-weight:500;color:var(--muted);cursor:pointer}
+.menu input{width:20px;height:20px;accent-color:var(--accent)}
+.tablebox{border:1px solid var(--line);border-radius:14px;overflow:auto;max-height:76vh;background:var(--panel)}
+table{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:11px 12px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th.t,td.t{text-align:left}
+thead{position:sticky;top:0;z-index:4}
+thead th{background:var(--panel)}
+.sum th{font-size:14px;font-weight:600;padding:7px 12px;background:var(--soft);color:var(--ink)}
+#s1 th{background:var(--sky);font-weight:700;color:var(--accent)}
+#s2 th,#s3 th{background:var(--mint)}
+#s4 th{background:var(--lav)}
+#s5 th{background:var(--cream);border-bottom:2px solid var(--line)}
+#head th.late{background:var(--pink)}
+#grp th{height:30px;padding:6px 12px 0;text-align:left;font-size:12.5px;font-weight:700;color:var(--accent);border-bottom:0;border-top:2px solid var(--accent)}
+#grp i{display:inline-block;width:9px;height:9px;margin-right:7px}
+#head th{font-size:15px;font-weight:600;color:var(--muted);cursor:pointer;user-select:none;vertical-align:bottom}
+#head th.on{color:var(--ink)}
+.ar{margin-left:6px;opacity:.55;font-weight:400}
+th small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+th:first-child,td:first-child{position:sticky;left:0;background:var(--panel);box-shadow:1px 0 0 var(--line)}
+#head th:first-child,.sum th:first-child{z-index:3}
+#grp th:first-child{left:auto;box-shadow:none}
+td:first-child{font-weight:600}
+tbody tr:hover td{background:var(--soft)}
+td.grp{background:var(--sky);font-weight:700} tbody tr:hover td.grp{background:var(--sky)}
+td.mon{padding:6px 12px} td.mon.alt{background:var(--soft)}
+td.mon b{display:block;font-weight:600} td.mon.late b{color:var(--bad)}
+img.th{object-fit:cover;background:#f3f5f9}
+.th{display:inline-block;width:44px;height:44px;border-radius:8px;background-size:880px 880px;background-repeat:no-repeat;vertical-align:middle;margin-right:10px;border:1px solid #e3e7ef;background-color:#f3f5f9;transition:transform .12s;transform-origin:left center;position:relative}
+.th:not(.no):hover{transform:scale(2.6);z-index:5;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.hd{font-size:11px;font-weight:600;color:#8a5a00;background:var(--cream);border-radius:8px;padding:1px 6px;margin-left:4px}
+.pen{border:1px solid var(--line,#d9dee8);background:#fff;border-radius:7px;cursor:pointer;font-size:12px;padding:1px 6px;margin-left:4px;color:var(--accent)}
+.acc{margin-left:auto;font-size:12.5px;color:var(--muted);display:flex;gap:6px;align-items:center} .acc select{font:inherit;padding:4px 8px;border-radius:8px;border:1px solid #d9dee8;background:#fff;color:inherit}
+#ed{position:fixed;inset:0;background:rgba(20,25,40,.35);display:flex;align-items:center;justify-content:center;z-index:50} #ed[hidden]{display:none}
+#ed .box{background:var(--card,#fff);color:var(--ink);border-radius:14px;padding:18px 20px;width:min(560px,94vw);max-height:90vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+#ed h3{margin:0 0 2px;font-size:16px} #ed p{margin:0 0 10px;font-size:12.5px;color:var(--muted)}
+#ed table{width:100%;border-collapse:collapse;font-size:13px} #ed td,#ed th{padding:5px 6px;text-align:right;border-bottom:1px solid #e6e9f0} #ed td:first-child,#ed th:first-child{text-align:left}
+#ed input{width:90px;font:inherit;padding:4px 6px;border:1px solid #c9d0de;border-radius:7px;text-align:right;background:#fff;color:#111}
+#ed .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px} #ed .btns button{font:inherit;padding:7px 14px;border-radius:9px;border:1px solid #c9d0de;background:#fff;cursor:pointer;color:#111} #ed .btns .ok{background:var(--accent);color:#fff;border-color:var(--accent)}
+.ly{display:block;font-size:11.5px;color:var(--muted)}
+.ly.st.ok{color:#1c7c4a} .ly.st.part{color:#b26a00} .ly.st.out{color:#c62828;font-weight:700}
+td.smon{background:#fdf3ec} td.smon.alt{background:var(--peach)} #head th.smon{background:var(--peach);color:var(--ink)}
+td.shortc{background:var(--peach);font-weight:700} tbody tr:hover td.shortc{background:var(--peach)}
+#head th.shortc{background:var(--peach);color:var(--ink)}
+td.up{color:#1c7c4a;font-weight:600}
+#setBox{display:flex;flex-direction:column;gap:12px} #setBox[hidden]{display:none}
+.kpi{padding:10px 14px 12px} .kpih{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px} .kpih b{font-size:14px} .kpih span{font-size:12px;color:var(--muted)}
+.sumt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums} .sumt th,.sumt td{border:1px solid var(--line);padding:7px 10px;text-align:center} .sumt th{font:600 13.5px var(--sans);color:var(--ink);background:#fff} .sumt th.sub{font-weight:600}
+.sumt td.bn{font-weight:700} .sumt td.md{font-weight:700;font-size:15px} .sumt td.ct{color:#444} .sumt td.tp{font-weight:700} .sumt td small{display:block;font-weight:400;font-size:11.5px;color:var(--muted)} .sumt td.al{font-weight:700;color:var(--bad,#b3261e)} .sumt tr.all td{background:#f3f6fb}
+@media (max-width:900px){.kpi{overflow-x:auto}}
+#hm{position:fixed;inset:0;background:rgba(20,25,40,.35);display:flex;align-items:center;justify-content:center;z-index:50} #hm[hidden]{display:none}
+#hm .box{background:var(--card,#fff);color:var(--ink);border-radius:14px;padding:18px 20px;width:min(560px,96vw);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.25)} #hm h3{margin:0 0 4px} #hm p{margin:0 0 10px;font-size:12.5px;color:var(--muted)}
+#hm .hr{display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px solid var(--line);font:13px ui-monospace,Consolas,monospace} #hm .hr button{font:11px var(--sans);padding:1px 9px;border:1px solid var(--line);border-radius:999px;background:#fff;cursor:pointer} #hm .hr small{font-family:var(--sans);color:var(--muted)}
+#hm .btns{display:flex;justify-content:flex-end;gap:8px;margin-top:10px} #hm .btns button,#hmA{font:600 13px var(--sans);padding:7px 14px;border-radius:9px;border:1px solid var(--line);background:#fff;cursor:pointer} #hm button.ok{background:var(--accent);color:#fff;border-color:var(--accent)} #hm button:disabled{opacity:.45;cursor:not-allowed}
+#parBtn.on{background:var(--accent);color:#fff}
+tr.par{cursor:pointer;background:#f3f6fb} tr.par td{font-weight:700;border-top:2px solid #cfd8ea} tr.par td.t small{font-weight:400;color:var(--muted)} tr.par .tw{display:inline-block;width:14px;color:var(--accent)} tr.kid td.t:first-child{padding-left:26px}
+#hsBtn.on{background:var(--accent);color:#fff}
+#tm{position:fixed;inset:0;background:rgba(20,25,40,.35);display:flex;align-items:center;justify-content:center;z-index:50} #tm[hidden]{display:none}
+#tm .box{background:var(--card,#fff);color:var(--ink);border-radius:14px;padding:18px 20px;width:min(1180px,98vw);max-height:90vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+#tm h3{margin:0 0 2px;font-size:16px} #tm p{margin:0 0 10px;font-size:12.5px;color:var(--muted)}
+#tm .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px} #tm .tab{font:600 13.5px var(--sans);padding:6px 14px;border-radius:999px;border:1px solid #c9d0de;background:#fff;color:#111;cursor:pointer} #tm .tab.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+#tm .bar input[type=search]{font:inherit;padding:6px 10px;border:1px solid #c9d0de;border-radius:8px;flex:1;min-width:140px;background:#fff;color:#111} #tm .bar label{font-size:13px;display:flex;gap:6px;align-items:center}
+#tm .scr{overflow:auto;flex:1;border:1px solid #e6e9f0;border-radius:10px}
+#tm table{width:100%;border-collapse:collapse;font-size:13px} #tm td,#tm th{padding:5px 8px;text-align:right;border-bottom:1px solid #e6e9f0;white-space:nowrap} #tm th{position:sticky;top:0;background:var(--soft);color:var(--ink);font-weight:600} #tm td:first-child,#tm th:first-child{text-align:left;white-space:normal}
+#tm td.mi{padding:3px 2px} #tm td.mi input{width:52px;padding:3px 4px} #tm td.mi.gd input{background:#e3f4ea} #tm td.mi.bd input{background:#fde8e8} #tm td.mi.set input{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);font-weight:700}
+#tm .tab.v{border-style:dashed} #tmM{font:600 13.5px var(--sans);padding:6px 10px;border-radius:999px;border:2px solid var(--accent);background:#fff;color:#111} #tm td small{color:var(--muted)}
+#tm td input{width:70px;font:inherit;padding:3px 6px;border:1px solid #c9d0de;border-radius:7px;text-align:right;background:#fff;color:#111} #tm td input:disabled{background:#eef0f4}
+#tm .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px} #tm .btns button{font:inherit;padding:7px 14px;border-radius:9px;border:1px solid #c9d0de;background:#fff;cursor:pointer;color:#111} #tm .btns .ok{background:var(--accent);color:#fff;border-color:var(--accent)}
+td.neg{color:var(--bad);font-weight:600} td.dim{color:var(--muted)}
+.dot{display:inline-block;width:9px;height:9px;transform:rotate(45deg);margin-right:9px;border-radius:2px}
+.dot.CPC{background:#b5532f} .dot.Ridhi{background:#3f6fb5}
+.chip{font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 10px}
+.chip.sL{background:var(--mint);color:var(--ok)} .chip.sN,.chip.sP{background:var(--cream);color:var(--warn)} .chip.sU,.chip.sE{background:var(--lav);color:var(--ink)}
+.foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;color:var(--muted);font-size:13.5px}
+.note{color:var(--muted);font-size:13px;max-width:100ch;margin:0;padding-left:18px}
+.note li{margin:2px 0}
+</style>
+</head>
+<body>
+<div hidden><select id="acc"><option value="edit">edit</option><option value="view">view</option></select></div>
+<div id="bootMsg" style="padding:40px 24px;font:15px Figtree,system-ui,sans-serif;color:#6b7280">Reading the Replenishment data…</div>
+<div class="wrap" id="wrapAll" style="display:none">
+  <div class="titlerow">
+    <h1>Reorder plan</h1>
+    <p class="sub">Total Required Qty per SKU with its month-wise split. Change a number and the table recalculates.</p>
+    <span id="svS" style="font-size:12.5px;color:var(--muted);margin-left:auto"></span>
+    <button id="setBtn" type="button" class="btn" aria-expanded="false" aria-controls="setBox" style="background:var(--lav)"><span aria-hidden="true">⚙</span><span>Settings</span></button>
+    <button id="copy" type="button" class="btn mint"><span aria-hidden="true">⤓</span><span>Copy for Excel</span></button>
+  </div>
+
+  <div id="setBox" hidden>
+  <section class="card inputs" aria-label="Settings">
+    <div class="f"><label for="prod">Production days</label><input id="prod" type="number" min="0" value="45"></div>
+    <div class="eq">+</div>
+    <div class="f"><label for="sea">Sea transit days</label><input id="sea" type="number" min="0" value="65"></div>
+    <div class="eq">=</div>
+    <div class="f"><label>Lead time</label><div class="tot" id="lt">110</div></div>
+    <div class="sep"></div>
+    <div class="f"><label for="sa">Safety days · A</label><input id="sa" type="number" min="0" value="30"></div>
+    <div class="f"><label for="sb">Safety days · B</label><input id="sb" type="number" min="0" value="20"></div>
+    <div class="f"><label for="sc">Safety days · C</label><input id="sc" type="number" min="0" value="10"></div>
+    <div class="sep"></div>
+    <div class="f"><label for="plan">Plan months</label><input id="plan" type="number" min="1" max="24" value="10"></div>
+    <div class="f"><label>Plan till</label><div class="tot" id="till"></div></div>
+    <div class="f"><label for="proj">Projection from</label>
+      <select id="proj">
+        <option value="v17">v17 till Apr '27, then your target</option>
+        <option value="target">Your target file for all months</option>
+        <option value="flat">Sale Ave. for both brands</option>
+      </select>
+    </div>
+    <div class="f"><label for="basis">Sale Ave. from</label>
+      <select id="basis">
+        <option value="max">Higher of L30 and L90 (your sheet)</option>
+        <option value="erp">Replenish app Avg/day</option>
+        <option value="l30">Last 30 days</option>
+        <option value="l90">Last 90 days</option>
+      </select>
+    </div>
+  </section>
+  <section class="card formula" aria-label="Formula">
+    <div><b>Sale Ave.</b> = higher of L30 ÷ 30 and L90 ÷ 90 (long out-of-stock SKUs: sale from when it was in stock)</div>
+    <div><b>Total Required Qty</b> = Projected sale till the plan month + Safety stock (safety days of sale) − Total Stock</div>
+    <div><b>Trend ×</b> (May '27 onward) = article × colour × size multiplier, kept between 0.4 and 2.5. Auto values only move sale between SKUs (the brand's month total does not change) and apply where the month is built from last year's sale; a manual value raises or lowers that group itself, in every calculated month. Open "Trend ×" to see and change them · Month wise there sets a group's good and weak months (auto recommendation from last year, or your own number)</div>
+    <div><b>Filters</b> · New launch, slow = no sale before Jun '26 and stock is 50+ units and covers more than 180 days of today's sale · Recent pick up = last 30 days per day is 30%+ above last 90 days per day · Out of stock = Fulfillable 0</div>
+    <div><b>Stk</b> in a month cell = Amazon Total Stock left at the start of that month, after the projected sale of the earlier months · green = covers the month, orange = part of it, red = no stock</div>
+    <div><b>Shortage Qty</b> (to produce) = Total Required Qty − India Stock − In Production · Produce pcs = Shortage × pack · month wise: India Stock and In Production are used up against the earliest months first</div>
+    <div><b>Projected sale</b> · Dec '26 to Apr '27 = the v17 plan's own SKU numbers · May '27 onward = last year same month × target growth of that month. CPC target = your TARGET FOR 2026-27 file · Ridhi target = Ridhi last year × the same growth % as CPC</div>
+  </section>
+
+  </div>
+
+
+  <section class="card kpi" aria-label="Summary"><div class="kpih"><b>Reorder summary</b><span id="kpiW"></span></div><table class="sumt"><thead>
+    <tr><th></th><th colspan="4">Units required</th><th colspan="4" title="Per class: SKUs out of stock (Fulfillable 0) out of the SKUs in that class">Category — out of stock / total</th><th rowspan="2" title="The best-selling SKUs that together make 60% of the brand's last 90 days sale $. Top = how many of them are out of stock / how many there are. Below = their monthly sale $ out of the brand's">Top sellers (60% sales) · OOS</th><th colspan="2">Alerts — SKUs</th></tr>
+    <tr><th class="sub">Brand</th><th class="sub" title="Required in the months before a sea shipment can arrive (lead time). Only air can cover these">Air Qty Req</th><th class="sub" title="Required in the months sea can still reach">Sea Qty Req</th><th class="sub">Total Required</th><th class="sub" title="Total Required − India Stock − In Production">Shortage to produce</th><th class="sub">A</th><th class="sub">B</th><th class="sub">C</th><th class="sub">D</th><th class="sub" title="Stock finishes before new stock can arrive by sea">Will run out</th><th class="sub">Below MSL</th></tr></thead><tbody id="kpiB"></tbody></table></section>
+
+
+  <section class="filters" aria-label="Filters">
+    <input id="q" type="search" placeholder="Search SKU or ASIN" aria-label="Search SKU or ASIN">
+    <select id="brand" class="pill peach" aria-label="Brand">
+      <option value="all">Brand: both</option><option value="SP">Ridhi</option><option value="CPC">CPC</option>
+    </select>
+    <select id="show" class="pill lav" aria-label="Show">
+      <option value="order">Only SKUs to order</option><option value="short">Shortage to produce</option><option value="all">All SKUs</option><option value="msl">Below MSL</option><option value="noq">No projection for future months</option><option value="hand">Projection typed by hand</option><option value="noreq">No required qty (stock is enough)</option><option value="slow">New launch · high stock, slow sale</option><option value="up">Recent pick up</option><option value="oos">Out of stock</option>
+    </select>
+    <select id="type" class="pill pink" aria-label="Sub-Category"><option value="">All sub-categories</option></select>
+    <div class="colwrap">
+      <button id="colBtn" type="button" class="pill cream" aria-expanded="false" aria-controls="colMenu">▥ Columns</button>
+      <div id="colMenu" class="menu" hidden><p>Show these columns</p><div id="colList"></div></div>
+    </div>
+    <div class="colwrap">
+      <button id="tmBtn" type="button" class="pill" style="background:var(--lav)">📈 Trend ×</button>
+      <button id="parBtn" type="button" class="pill" title="One row per Amazon parent with the total of its child SKUs. Click a parent to open its children">Parent wise</button>
+      <button id="hsBtn" type="button" class="pill" title="Show the hidden SKUs in this table, with their real stock and sales. Press again for all SKUs">Hidden SKUs</button>
+      <button id="hsEdit" type="button" class="pill" style="font-size:12px;padding:5px 10px" title="SKUs kept out of this plan: parents, placeholders, dead codes. Add or unhide them here">Edit hidden list</button>
+      <button id="rowBtn" type="button" class="pill mintp" aria-expanded="false" aria-controls="rowMenu">☰ Rows</button>
+      <div id="rowMenu" class="menu" hidden><p>Show these rows on top</p><div id="rowList"></div></div>
+    </div>
+  </section>
+
+  <div class="tablebox">
+    <table><thead><tr id="grp"></tr><tr id="head"></tr><tr id="s1" class="sum"></tr><tr id="s2" class="sum"></tr><tr id="s3" class="sum"></tr><tr id="s4" class="sum"></tr><tr id="s5" class="sum"></tr></thead><tbody id="rows"></tbody></table>
+  </div>
+  <div class="foot"><span id="count"></span><button id="more" type="button" class="btn ghost">Show 100 more</button></div>
+
+  <ul class="note">
+    <li>Data: ERP (Replenish) stock and Amazon sales as of <span id="asof"></span>. The same snapshot the Replenishment tab reads; SKUs that are not on the US marketplace are left out, as there.</li>
+    <li>Parent wise: one row per Amazon parent ASIN with the total of its child SKUs for every number column (sale, required, shortage, stock). Click a parent row to open or close its children. Filters, search and sorting work the same; SKUs with no parent on Amazon come last under “No parent”.</li>
+    <li>Hidden SKUs: the ERP’s own hidden list (parents, placeholders, dead codes) is kept out of the table, the tiles and the totals, as in Replenishment. “Hidden SKUs” shows only them; “Edit hidden list” hides more or unhides (needs “Edit projections”). It is the SAME list as the Replenishment tab’s: a SKU hidden or unhidden here changes there too.</li>
+    <li>Hand projection: with “Edit projections”, the ✎ beside a SKU opens its months; a typed month replaces the calculated one, blank keeps the calculated one. Typed projections and the Trend × multipliers are saved in the ERP and are the same for everybody.</li>
+    <li>Each month cell: the big number is the required qty for that month, "LY" below it is what that SKU sold in the same month last year (Dec = Dec 2025, Jan to Oct = 2026). Red = the month ends before an order placed today can reach by sea.</li>
+    <li>Dec '26 to Apr '27 use the v17 workbook's "Net demand" per SKU as it is (returns already taken out there; Dec scaled from its 16 days to the days left). SKUs that are not in the v17 SKU plan use the target method for every month, with India stock and In production taken as 0.</li>
+    <li>India Stock, In Production and pack are the v17 figures of 16 Dec (Amazon units), not today's.</li>
+    <li>Target (May '27 onward): the file's monthly qty is CPC's. Ridhi's monthly target = Ridhi's sale of that month last year × the growth the file gives CPC for that month (file target ÷ CPC last year). Each brand's target is shared between its SKUs by their last-year sale of that month; a SKU with no sale in that month last year gets a share by its last 90 days.</li>
+    <li>The rows on top add up the SKUs in the list below (after the filters), except "Target", which is for all SKUs of the brand(s) picked in the Brand filter. Use the Rows button to hide any of these rows. $ uses each SKU's own average price of the last 90 days.</li>
+    <li>Total Stock is the ERP figure (FBA + inbound + AWD). India stock and pieces in production are not subtracted. Sale Ave. marked H uses in-stock history.</li>
+  </ul>
+</div>
+
+<script src="static.js"></script>
+<script src="boot.js"></script>
+<div id="tm" hidden><div class="box"><h3>Trend multipliers (backend data)</h3>
+<p id="tmP"></p>
+<div class="bar"><button type="button" class="tab on" data-d="a">Article</button><button type="button" class="tab" data-d="c">Colour</button><button type="button" class="tab" data-d="s">Size</button>
+<span style="color:var(--muted)">|</span><button type="button" class="tab v on" data-v="o">Overall trend</button><button type="button" class="tab v" data-v="p">Pick a month</button><button type="button" class="tab v" data-v="m">All months</button><select id="tmM" hidden></select><input type="search" id="tmQ" placeholder="Search"><label><input type="checkbox" id="useM" checked> Use auto trend</label></div>
+<div class="scr"><table><thead id="tmHd"></thead><tbody id="tmB"></tbody></table></div>
+<div class="btns"><button type="button" id="tmC">Clear all manual</button><button type="button" class="ok" id="tmX">Done</button></div></div></div>
+<div id="hm" hidden><div class="box"><h3>Hidden SKUs <span id="hmN" style="font-weight:400;color:var(--muted)"></span></h3><p>SKUs kept out of this plan (parents, placeholders, dead codes). The list starts from the ERP's own hidden list. Paste SKUs below to hide more (one per line, or separated by comma), or press Unhide.</p>
+<div style="display:flex;gap:8px;align-items:flex-start"><textarea id="hmP" rows="3" placeholder="Paste SKUs to hide" style="flex:1;font:13px ui-monospace,Consolas,monospace;padding:6px 8px;border:1px solid var(--line);border-radius:8px"></textarea><button type="button" class="ok" id="hmA">Hide</button></div>
+<div id="hmMsg" style="font-size:12.5px;color:var(--muted);min-height:18px;margin:4px 0"></div>
+<input type="search" id="hmQ" placeholder="Search the hidden list" style="padding:6px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">
+<div id="hmL" style="overflow:auto;flex:1;min-height:120px;border:1px solid var(--line);border-radius:8px;padding:2px 10px"></div>
+<div class="btns"><button type="button" id="hmR" title="Forget what was hidden or unhidden in this preview and go back to the ERP's list">Back to ERP list</button><button type="button" class="ok" id="hmX">Done</button></div></div></div>
+<div id="ed" hidden><div class="box"><h3 id="edT"></h3><p>Type the units you expect to sell in a month. Blank = keep the calculated number.</p>
+<table><thead><tr><th>Month</th><th>Last year</th><th>Calculated</th><th>Your projection</th></tr></thead><tbody id="edB"></tbody></table>
+<div class="btns"><button type="button" id="edC">Clear typed</button><button type="button" id="edX">Cancel</button><button type="button" class="ok" id="edS">Save</button></div></div></div>
+
+</body>
+</html>
