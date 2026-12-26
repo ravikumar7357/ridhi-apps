@@ -1,0 +1,184 @@
+/* ================= REORDER PLAN — a NEW planning screen beside Replenishment (26 Dec 2026) =================
+ *
+ * Ravi, 26 Dec: "ab is link ko live krdo but replace mat krna, isko naya tab live krna h; jab ye perfect ho jayega hum
+ * purane replenish tab ko band kar denge". The plan he approved as a preview page — Total Required Qty per SKU with a
+ * month-wise split (v17 projection till Apr '27, then the 2026-27 target), shortage to produce, parent / child view,
+ * Trend multipliers, hand-typed projections, the hidden list — is shown here in a frame: public/reorder-plan/.
+ *
+ * THE REPLENISHMENT TAB IS NOT TOUCHED. This file adds one menu item under "Replenishment & planning" and one page, and
+ * only READS what Replenishment already has in hand: the full snapshot (REPL), the MSLs, the hidden list, the US-listing
+ * set. Nothing here changes a row, a requirement or a lane of the old tab.
+ *
+ * WHO SEES IT: whoever may see the full Replenishment snapshot (replFull()). WHO MAY CHANGE: "Edit projections"
+ * (ME.projEdit; admins have it) — typed projections, Trend multipliers, hide / unhide.
+ *
+ * WHAT IT SAVES:
+ *   repl/reorderplan  { hand: { SKU: { "year*12+month": units } }, mult: { a|c|s: { name: × }, m: { a|c|s: { name: { 0..11: × } } } }, at, by }
+ *                     merged leaf by leaf (fsSetDoc … { merge: true }); a cleared entry is null, as in the hidden list.
+ *   repl/prodstatus.hidden   the SAME hidden list the Replenishment tab uses (priority.js) — one list, two screens.
+ * Names in a saved key have their dots and slashes written as %2E, %2F (public/reorder-plan/boot.js).
+ *
+ * SELF-CONTAINED, like creator-orders.js: the menu item and the page are made here and showTab is wrapped for this page
+ * only. Remove this file, its line in ORDER and public/reorder-plan/ and nothing of it is left.
+ */
+const RPL_URL = (() => { try { return new URL('reorder-plan/index.html', location.href).href; } catch (e) { return ''; } })();
+const RPL_START = (() => { try { return String(location.hash || ''); } catch (e) { return ''; } })();
+const RPL_STATUS = { 'Listed': 'L', 'Need Listing': 'N', 'Use In Mix': 'M', 'Etsy': 'E', 'Need Picture': 'P' };
+
+/** The signed-in person may open the page: the same people who may read the full Replenishment snapshot. */
+function rplMay() {
+  if (typeof ME === 'undefined' || !ME || !ME.email) return false;
+  return typeof replFull === 'function' ? replFull() : !!ME.admin;
+}
+const rplCanEdit = () => !!(typeof ME !== 'undefined' && ME && (ME.admin || ME.projEdit));
+
+/**
+ * The rows as the page reads them — the same packed form the approved preview was built on (one string per brand,
+ * fields joined by ^, rows by ;), so the page's own arithmetic is byte for byte what Ravi checked.
+ *
+ * `rowsBy` = { SP: [...], CPC: [...] } of Replenishment rows; `x` = { msl, hidden, nonUs(row), thumb(url), today, canEdit, saved }.
+ * Pure: no page, no database (tests/reorder-plan-test.js calls it with made-up rows).
+ */
+function rplBuild(rowsBy, x) {
+  x = x || {};
+  const txt = v => String(v == null ? '' : v).replace(/[\^;|]/g, ' ').trim();
+  const nz = v => { const n = Number(v) || 0; return n ? String(Math.round(n * 100) / 100) : ''; };
+  const kept = {};
+  ['SP', 'CPC'].forEach(b => { kept[b] = (rowsBy[b] || []).filter(r => r && txt(r.sku) && !(x.nonUs && x.nonUs(r))); });
+  /* the small dictionaries: each text is written once and a row carries its number */
+  const dict = f => { const n = new Map(); ['SP', 'CPC'].forEach(b => kept[b].forEach(r => { const k = txt(r[f]); n.set(k, (n.get(k) || 0) + 1); }));
+    const list = [...n.keys()].sort((p, q) => n.get(q) - n.get(p) || (p < q ? -1 : 1)); const ix = new Map(list.map((k, i) => [k, i])); return { list, of: r => ix.get(txt(r[f])) }; };
+  const colors = dict('color'), subs = dict('subcat'), parents = dict('parent'), sizes = dict('size');
+  /* the receipt columns: each brand's snapshot names its own months; the page shows up to six, the newest ones */
+  const recAll = []; ['SP', 'CPC'].forEach(b => ((x.recCols || {})[b] || []).forEach(c => { if (c && !recAll.includes(c)) recAll.push(c); }));
+  const recT = c => { const m = /^([A-Za-z]{3})[a-z]*\s*'?(\d{2})/.exec(String(c)); const i = m ? ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[1].toLowerCase()) : -1; return m && i >= 0 ? (+m[2]) * 12 + i : 1e9; };
+  const recL = recAll.slice().sort((p, q) => recT(p) - recT(q)).slice(-6);
+  const imgu = {}, lyx = [];
+  const pack = b => kept[b].slice().sort((p, q) => (Number(q.last90) || 0) - (Number(p.last90) || 0) || (txt(p.sku) < txt(q.sku) ? -1 : 1)).map(r => {
+    const sku = txt(r.sku), msl = x.msl ? x.msl[sku.toUpperCase()] : null, rec = r.rec || {};
+    const img = x.thumb && r.image ? x.thumb(r.image) : (r.image || ''); if (img) imgu[sku] = String(img);
+    if (Number(r.lyw90) || Number(r.lyw30)) lyx.push([sku, '', '', nz(r.lyw90), nz(r.lyw30)].join('^'));
+    const lym = Array.isArray(r.lym) ? r.lym.slice(0, 12).map(v => (Number(v) || 0) ? String(Number(v)) : '').join(',') : '';
+    const recV = Array.from({ length: 6 }, (_, i) => (recL[i] ? nz(rec[recL[i]]) : ''));
+    return [sku, txt(r.asin), parents.of(r), colors.of(r), sizes.of(r), subs.of(r), RPL_STATUS[txt(r.status)] || '', txt(r.category),
+      r.avgSale == null ? '' : String(Math.round((Number(r.avgSale) || 0) * 100) / 100), r.avgHist ? '1' : '',
+      nz(r.last14), nz(r.last30), nz(r.last90), nz(r.totalStock), nz(r.warehouse), nz(r.fulfillable), msl > 0 ? String(msl) : '',
+      ...recV, nz(r.inbReceiving), nz(r.awdAvail), nz(r.awdTransit), (Number(r.l90amt) || 0) ? String(Math.round(Number(r.l90amt))) : '', lym].join('^');
+  }).join(';');
+  const now = x.today || new Date();
+  return { live: 1, asOf: x.asOf || '', today: [now.getFullYear(), now.getMonth(), now.getDate()],
+    colors: colors.list.join('|'), subs: subs.list.join('|'), parents: parents.list.join('|'), sizes: sizes.list.join('|'),
+    SP: pack('SP'), CPC: pack('CPC'), X: lyx.join(';'), IMGU: imgu, recL: recL.map(c => String(c).replace(/\.$/, '')),
+    H: Object.keys(x.hidden || {}).filter(k => x.hidden[k]).map(k => txt(k).toUpperCase()).join('|'),
+    canEdit: !!x.canEdit, saved: x.saved || {} };
+}
+
+if (typeof document !== 'undefined' && typeof document.createElement === 'function' && $('secPlan') && $('paneRepl') && $('tabRepl') && typeof $('paneRepl').after === 'function') {
+  const link = document.createElement('a');
+  link.id = 'tabRplan'; link.className = 'nav'; link.href = '#rplan'; link.style.display = 'none';
+  link.innerHTML = 'Reorder plan <span class="navbadge" style="background:#7c3aed">NEW</span>';
+  if ($('tabRepl').nextSibling) $('secPlan').insertBefore(link, $('tabRepl').nextSibling); else $('secPlan').appendChild(link);
+
+  const pane = document.createElement('div');
+  pane.id = 'paneRplan'; pane.className = 'hide';
+  pane.innerHTML = `<div class="card" style="padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+      <span style="font-weight:700">Reorder plan</span>
+      <span class="muted" style="font-size:12.5px">New · beside Replenishment, which is unchanged · the same snapshot, hidden list and MSLs</span>
+      <span id="rplState" class="muted" style="font-size:12.5px;margin-left:auto"></span>
+      <button type="button" class="ghost" id="rplReload" style="padding:7px 13px;font-size:12.5px" title="Read the snapshot and what was saved again, and draw the plan again">Reload</button>
+    </div>
+    <iframe id="rplFrame" title="Reorder plan" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:18px;background:#fff"></iframe>`;
+  $('paneRepl').after(pane);
+
+  const rplOrigin = () => { try { return new URL(RPL_URL).origin; } catch (e) { return location.origin; } };
+  const rplSend = m => { const fr = $('rplFrame'); try { if (fr && fr.contentWindow) fr.contentWindow.postMessage(m, rplOrigin()); } catch (e) { /* frame gone */ } };
+  const rplSay = t => { if ($('rplState')) $('rplState').textContent = t || ''; };
+  let rplData = null, rplBusy = null, rplShown = false;
+
+  /** What the page needs, read once per open / Reload: the snapshot, the notes (hidden, MSL), the US set, what was saved. */
+  async function rplRead() {
+    rplSay('Reading the Replenishment snapshot…');
+    await ensureReplData();
+    if (typeof ACCESS_ERR !== 'undefined' && ACCESS_ERR) throw new Error(ACCESS_ERR);
+    if (!(REPL.SP && REPL.SP.rows && REPL.SP.rows.length) && !(REPL.CPC && REPL.CPC.rows && REPL.CPC.rows.length)) throw new Error('There is no Replenishment snapshot to read yet.');
+    /* SKUs that are not on the US marketplace are left out as in Replenishment; that set is 2.6 MB, so 25 s at most. */
+    if (typeof loadUsSkus === 'function') { try { await Promise.race([loadUsSkus(), new Promise(r => setTimeout(r, 25000))]); } catch (e) { /* nothing left out then */ } }
+    let saved = {};
+    try { const s = await getDoc(doc(db, 'repl', 'reorderplan')); if (s.exists()) { const d = s.data() || {}; saved = { hand: d.hand || {}, mult: d.mult || {} }; } }
+    catch (e) { throw new Error('What was saved for this plan could not be read (' + (e.message || e) + ').'); }
+    const at = ['SP', 'CPC'].map(b => REPL[b] && REPL[b].at).filter(Boolean).sort((p, q) => q - p)[0];
+    return rplBuild({ SP: (REPL.SP && REPL.SP.rows) || [], CPC: (REPL.CPC && REPL.CPC.rows) || [] }, {
+      msl: typeof MSL !== 'undefined' ? MSL : {}, hidden: typeof HIDDEN !== 'undefined' ? HIDDEN : {},
+      nonUs: typeof isNonUsSku === 'function' ? isNonUsSku : null, thumb: typeof thumbUrl === 'function' ? thumbUrl : null,
+      recCols: { SP: (REPL.SP && REPL.SP.recCols) || [], CPC: (REPL.CPC && REPL.CPC.recCols) || [] },
+      asOf: at && at.toLocaleDateString ? at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '', canEdit: rplCanEdit(), saved });
+  }
+  /** Open (or Reload): read, then show the frame; the page asks for the data when it has loaded. */
+  function rplLoad(force) {
+    if (rplBusy) return rplBusy;
+    if (rplShown && !force) return Promise.resolve();
+    rplBusy = rplRead().then(d => {
+      rplData = d; rplShown = true;
+      const n = (d.SP ? d.SP.split(';').length : 0) + (d.CPC ? d.CPC.split(';').length : 0);
+      rplSay(`Snapshot of ${d.asOf || '—'} · ${n.toLocaleString('en-IN')} SKUs · ${d.canEdit ? 'you can edit' : 'view only'}`);
+      $('rplFrame').src = RPL_URL + '?t=' + Date.now();
+    }).catch(e => { rplData = null; rplSay('Could not open: ' + (e.message || e)); rplSend({ type: 'rplan-error', error: e.message || String(e) }); })
+      .finally(() => { rplBusy = null; });
+    return rplBusy;
+  }
+  /* Reload reads what was saved again and draws again. The snapshot in hand is kept: Replenishment's own Refresh is what reads Amazon. */
+  $('rplReload').onclick = () => rplLoad(true);
+
+  /* Saves, one after another, so two quick changes cannot overtake each other. */
+  let rplChain = Promise.resolve();
+  const rplQueue = work => { rplChain = rplChain.then(work).then(() => rplSend({ type: 'rplan-saved', ok: true }), e => rplSend({ type: 'rplan-saved', ok: false, error: e.message || String(e) })); };
+  const rplPlain = (o, depth) => !!o && typeof o === 'object' && !Array.isArray(o) && (depth || 0) < 6 && Object.keys(o).every(k => { const v = o[k];
+    return typeof k === 'string' && k.length <= 200 && !/[\/.]/.test(k) && (v === null || typeof v === 'number' || (typeof v === 'object' && rplPlain(v, (depth || 0) + 1))); });
+  window.addEventListener('message', e => {
+    if (e.origin !== rplOrigin() || e.source !== $('rplFrame').contentWindow || !e.data) return;
+    const d = e.data;
+    if (d.type === 'rplan-ready') { if (rplData) rplSend({ type: 'rplan-data', rd: rplData }); else rplSend({ type: 'rplan-wait', text: 'Reading the Replenishment data…' }); return; }
+    if (d.type !== 'rplan-save' && d.type !== 'rplan-hide') return;
+    if (!rplCanEdit()) { rplSend({ type: 'rplan-saved', ok: false, error: 'you do not have “Edit projections”' }); return; }
+    if (!rplPlain(d.patch)) { rplSend({ type: 'rplan-saved', ok: false, error: 'the change was not in a form the ERP takes' }); return; }
+    if (d.type === 'rplan-save' && (d.key === 'hand' || d.key === 'mult')) {
+      rplQueue(() => fsSetDoc(doc(db, 'repl', 'reorderplan'), { [d.key]: d.patch, at: new Date().toISOString(), by: ME.email || '' }, { merge: true }));
+    } else if (d.type === 'rplan-hide') {
+      /* the Replenishment tab's own list: the same write as its "Edit hidden list" (priority.js saveHidden) */
+      const patch = {}; Object.keys(d.patch).forEach(k => { let sku = k; try { sku = decodeURIComponent(k); } catch (x) { /* as sent */ } sku = String(sku).trim().toUpperCase(); if (sku && !/[\/.]/.test(sku)) patch[sku] = d.patch[k] ? 1 : null; });
+      if (!Object.keys(patch).length) { rplSend({ type: 'rplan-saved', ok: false, error: 'a SKU with a dot or a slash cannot be hidden from here — use Replenishment → Edit hidden list' }); return; }
+      rplQueue(async () => {
+        await fsSetDoc(doc(db, 'repl', 'prodstatus'), { hidden: patch }, { merge: true });
+        if (typeof HIDDEN !== 'undefined') Object.keys(patch).forEach(k => { if (patch[k]) HIDDEN[k] = 1; else delete HIDDEN[k]; });
+        if (typeof R_VER !== 'undefined') R_VER++;      // Replenishment draws its rows again the next time it is opened
+      });
+    }
+  });
+
+  const rplIsMine = h => /^#rplan(\?|$)/.test(String(h || ''));
+  const rplShowTabReal = showTab;
+  let rplBooted = false;
+  showTab = function (which) {
+    link.style.display = rplMay() ? '' : 'none';
+    /* the first screen after sign-in: a link to #rplan lands here, not on the default */
+    if (!rplBooted && typeof ME !== 'undefined' && ME && ME.email) { rplBooted = true; if (rplIsMine(RPL_START) && rplMay() && which !== 'rplan') which = 'rplan'; }
+    if (which !== 'rplan' || !rplMay()) {
+      pane.classList.add('hide'); link.classList.remove('on');
+      return rplShowTabReal(which === 'rplan' ? 'repl' : which);
+    }
+    document.querySelectorAll('[id^="pane"]').forEach(el => el.classList.toggle('hide', el !== pane));
+    document.querySelectorAll('.side a.nav.on, #secPlan a.nav.on').forEach(el => el.classList.remove('on'));
+    link.classList.add('on');
+    if (TAB_NOW && TAB_NOW !== 'rplan' && typeof tabShed === 'function') tabShed(TAB_NOW);
+    TAB_NOW = 'rplan';
+    $('pageTitle').textContent = 'Reorder plan';
+    try { document.title = 'Reorder plan · Ridhi Operations'; if (!rplIsMine(location.hash)) history.pushState(null, '', '#rplan'); } catch (e) { /* only the address */ }
+    if (typeof navOpenFor === 'function') navOpenFor('repl');
+    if (typeof topbarSync === 'function') topbarSync();
+    if (typeof mobSync === 'function') { try { mobSync('repl'); } catch (e) { /* the phone bar only */ } }
+    rplLoad(false);
+  };
+  link.onclick = e => { e.preventDefault(); showTab('rplan'); };
+  /* Back / Forward, or a link pasted into this tab: nav.js does not know #rplan. */
+  window.addEventListener('hashchange', () => { if (rplIsMine(location.hash) && typeof ME !== 'undefined' && ME && ME.email && TAB_NOW !== 'rplan') showTab('rplan'); });
+}
