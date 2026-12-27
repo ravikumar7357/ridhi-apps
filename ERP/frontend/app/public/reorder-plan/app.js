@@ -11,7 +11,7 @@ for (const b of ['SP','CPC']) for (const s of RD[b].split(';')) {
   ALL.push({brand:b === 'SP' ? 'Ridhi' : 'CPC', sku:p[0], asin:p[1], parent:parents[+p[2]] || '', color:colors[+p[3]] || '', size:sizes[+p[4]] || '',
     sub:subs[+p[5]] || '', status:ST[p[6]] || '', cls:p[7] || 'C', erp:n(8), hist:p[9] === '1', l14:n(10), l30:n(11), l90:n(12),
     stock:n(13), wh:n(14), ful:n(15), msl:p[16] === '' ? null : n(16), aug:n(17), oct:n(18), nov:n(19), dec:n(20), jan:n(21), mar:n(22),
-    inb:n(23), awdA:n(24), awdT:n(25), price:n(12) ? n(26) / n(12) : 0, ly:Array.from({length:12}, (_, i) => +((p[27] || '').split(',')[i]) || 0)});
+    inb:n(23), awdA:n(24), awdT:n(25), price:n(12) ? n(26) / n(12) : 0, ly:Array.from({length:12}, (_, i) => +((p[27] || '').split(',')[i]) || 0), awdDay:p[28] ? +p[28] : null});
 }
 const pic = sku => { const u = RD.IMGU && RD.IMGU[sku]; return u ? '<img class="th" loading="lazy" decoding="async" alt="" src="' + esc(u) + '">' : '<span class="th no"></span>'; };
 /* The brand totals the target is shared by: worked out from the rows in hand (the preview carried them as fixed numbers). */
@@ -98,6 +98,25 @@ const HS_BASE = new Set((RD.H || '').split('|').filter(Boolean)); let HS_LOC = {
 try { HS_LOC = JSON.parse(LS.getItem('reorder.hide')) || {}; } catch (e) {}
 const skuKey = v => String(v == null ? '' : v).trim().toUpperCase();
 const isHid = s => { const k = skuKey(s); return HS_LOC[k] != null ? !!HS_LOC[k] : HS_BASE.has(k); };
+/** AWD as in the Replenishment tab: AWD Available counts from now (it is in the US already), AWD Transit from the month it lands
+ *  (awdDay = days until then; not known = next month). -1 = lands after the plan, not counted. */
+function awdIdx(r) {
+  if (!(r.awdT > 0)) return -1;
+  if (r.awdDay == null) return Math.min(1, MONTHS.length - 1);
+  const a = new Date(START.getFullYear(), START.getMonth(), START.getDate() + r.awdDay), k = a.getFullYear() * 12 + a.getMonth();
+  return k <= MONTHS[0].key ? 0 : MONTHS.findIndex(m => m.key === k);
+}
+/** Month by month: what is there at the start and what has to be ordered. A shortage before the AWD transit lands stays a need of that month
+ *  (the later stock cannot serve it), as in the Replenishment tab; safety is asked for once everything on the way is in. */
+function flow(p, stock, awdT, at, safety) {
+  const m = [], av = []; let cum = 0, prev = 0, have = stock, left = stock;
+  p.forEach((q, i) => {
+    if (i === at) { have += awdT; left += awdT; }
+    av.push(Math.max(0, Math.round(left))); left = Math.max(0, left - q); cum += q;
+    const need = Math.max(prev, Math.ceil(cum + (i < at ? 0 : safety) - have)); m.push(need - prev); prev = need;
+  });
+  return {m, av, req:prev};
+}
 function calc() {
   trend();
   const lt = num('prod') + num('sea'), plan = Math.min(24, Math.max(1, Math.round(num('plan')) || 10)), basis = $('basis').value, useT = $('proj').value !== 'flat';
@@ -132,12 +151,10 @@ function calc() {
     r.cover = r.stock <= 0 ? 0 : r.day > 0 ? r.stock / r.day : 9999;
     r.isNew = [11,0,1,2,3,4].every(i => !r.ly[i]);            // no sale Dec '25 .. May '26 = launched in the last 6 months
     r.fNoq = r.p.reduce((x, y) => x + y, 0) < 1; if (!r.price) r.price = r.brand === 'CPC' ? 42.9 : 36.05; r.fSlow = r.isNew && r.stock >= 50 && r.cover > 180; r.fUp = r.l90 > 0 && r.l30 / 30 >= 1.3 * r.l90 / 90; r.fOos = r.ful <= 0 && (r.l90 > 0 || r.ly.some(Boolean));
-    let cum = 0, prev = 0, c = 0; r.m = []; r.av = [];
-    MONTHS.forEach((m, i) => { r.av.push(Math.max(0, Math.round(r.stock - cum))); cum += r.p[i]; const need = Math.max(0, Math.ceil(cum + safety - r.stock)); r.m.push(need - prev); prev = need; });
-    r.req = prev;
+    let c = 0; r.at = awdIdx(r); { const f = flow(r.p, r.stock + r.awdA, r.awdT, r.at, safety); r.m = f.m; r.av = f.av; r.req = f.req; }
     r.short = Math.max(0, r.req - r.india - r.inprod); { let pool = r.india + r.inprod; r.sm = r.m.map(q => { const u = Math.min(pool, q); pool -= u; return q - u; }); } r.pcs = Math.round(r.short * r.pack);
     for (let i = 0; i < MONTHS.length; i++) { const m = MONTHS[i]; if (lt >= m.end) c += r.p[i]; else { c += r.p[i] * Math.max(0, lt - (m.end - m.days)) / m.days; break; } }
-    r.risk = c > r.stock;
+    r.risk = c > r.stock + r.awdA + (r.at >= 0 && (r.awdDay == null || r.awdDay <= lt) ? r.awdT : 0);
     r.gap = r.msl === null ? null : r.ful - r.msl;
   }
 }
@@ -157,13 +174,17 @@ function why(r, i) {
 }
 function whyCard(r) {
   const tot = r.p.reduce((a, b) => a + b, 0), days = MONTHS[MONTHS.length - 1].end, sd = {A:num('sa'), B:num('sb'), C:num('sc')}[r.cls] || 0, hv = HAND[r.sku] || {};
+  const inT = r.at >= 0 ? r.awdT : 0, gap = Math.max(0, r.req - Math.max(0, Math.ceil(tot + tot / days * sd - r.stock - r.awdA - inT)));
   return '<h4>' + esc(r.sku) + ' · how ' + fmt(r.req) + ' was worked out</h4>' +
-    '<p class="fx">' + fmt(tot) + ' <small>projected sale</small> + ' + fmt(r.safety) + ' <small>safety</small> − ' + fmt(r.stock) + ' <small>stock</small> = <b>' + fmt(r.req) + '</b>' + (r.req ? '' : ' <small>(stock covers it all)</small>') + '</p>' +
+    '<p class="fx">' + fmt(tot) + ' <small>projected sale</small> + ' + fmt(r.safety) + ' <small>safety</small> − ' + fmt(r.stock + r.awdA + inT) + ' <small>stock' + (r.awdA + inT ? ' with AWD' : '') + '</small>' + (gap ? ' + ' + fmt(gap) + ' <small>short before AWD lands</small>' : '') + ' = <b>' + fmt(r.req) + '</b>' + (r.req ? '' : ' <small>(stock covers it all)</small>') + '</p>' +
     '<table><thead><tr><th>Month</th><th>Projected sale</th><th class="h">How it was projected</th><th>Stock at start</th><th>To order</th></tr></thead><tbody>' +
     MONTHS.map((m, i) => '<tr><td>' + m.label + '</td><td><b>' + fmt(r.p[i]) + '</b></td><td class="h">' + (lockQ(r, m) != null ? '🔒 locked on ' + esc(LOCK[m.key].at || '') + ' (would be ' + fmt(hv[m.key] != null ? hv[m.key] : r.auto[i]) + ' now)' : hv[m.key] != null ? 'typed by hand (calculated ' + fmt(r.auto[i]) + ')' : why(r, i).t) + '</td><td>' + fmt(r.av[i]) + '</td><td>' + (r.m[i] ? fmt(r.m[i]) : '–') + '</td></tr>').join('') + '</tbody></table>' +
     '<dl><dt>Projected sale till ' + MONTHS[MONTHS.length - 1].label + '</dt><dd>' + fmt(tot) + '</dd>' +
     '<dt>+ Safety stock <small>' + (tot / days).toFixed(2) + ' a day × ' + sd + ' days (class ' + esc(r.cls) + ')</small></dt><dd>' + fmt(r.safety) + '</dd>' +
-    '<dt>− Total Stock <small>FBA + inbound + AWD</small></dt><dd>' + fmt(r.stock) + '</dd>' +
+    '<dt>− Total Stock <small>FBA + inbound</small></dt><dd>' + fmt(r.stock) + '</dd>' +
+    (r.awdA ? '<dt>− AWD Available <small>in the US now</small></dt><dd>' + fmt(r.awdA) + '</dd>' : '') +
+    (r.awdT ? '<dt>− AWD Transit <small>' + (inT ? 'counts from ' + MONTHS[r.at].label + (r.awdDay == null ? ' (no arrival date)' : '') : 'lands after the plan, not counted') + '</small></dt><dd>' + fmt(inT) + '</dd>' : '') +
+    (gap ? '<dt>+ Short before the AWD Transit lands</dt><dd>' + fmt(gap) + '</dd>' : '') +
     '<dt class="r">= Total Required Qty' + (r.req ? '' : ' <small>stock covers it all</small>') + '</dt><dd class="r">' + fmt(r.req) + '</dd></dl><small>' + ($('proj').value === 'v17' ? 'v17 plan = the SKU’s own monthly level × its season × growth, less returns (worked out on 16 Dec)' : 'LY = sold in the same month last year · growth = the month target against last year · trend = article × colour × size') + ' · the last figure is rounded up</small>';
 }
 /* What the calculation really uses: v17 takes no auto trend, only one typed by hand */
@@ -178,7 +199,7 @@ function cols() {
     {k:'msl', l:'MSL', v:r => r.msl === null ? -1 : r.msl, f:r => r.msl === null ? '' : fmt(r.msl), x:r => r.msl === null ? '' : r.msl},
     {k:'gap', l:'Fulfillable vs MSL', v:r => r.gap === null ? 1e9 : r.gap, f:r => r.gap === null ? '' : (r.gap > 0 ? '+' : '') + fmt(r.gap), x:r => r.gap === null ? '' : r.gap, cc:r => r.gap !== null && r.gap < 0 ? 'neg' : ''},
     ...(RD.recL || []).slice(0, 6).map((l, i) => ({k:['aug','oct','nov','dec','jan','mar'][i], l:l, g:i ? undefined : 'Receipts'})),
-    {k:'inb', l:'Inb-Recv', g:(RD.recL || []).length ? undefined : 'Receipts'}, {k:'awdA', l:'AWD Available'}, {k:'awdT', l:'AWD Transit'});
+    {k:'inb', l:'Inb-Recv', g:(RD.recL || []).length ? undefined : 'Receipts'}, {k:'awdA', l:'AWD Available'}, {k:'awdT', l:'AWD Transit', f:r => r.awdT ? fmt(r.awdT) + (r.at >= 0 ? '<span class="ly">' + MONTHS[r.at].label + '</span>' : '') : '', x:r => r.awdT || ''});
   c.push(
     {k:'day', g:'Sales', l:'Sale Ave.', n:'higher of L30, L90 per day', f:r => r.day.toFixed(2) + (r.hist && $('basis').value !== 'l30' && $('basis').value !== 'l90' ? ' H' : ''), x:r => r.day.toFixed(2)},
     ...(RD.daily ? [{k:'td', l:'Today', n:RD.daily.t}, {k:'yd', l:'Yesterday', n:RD.daily.y}] : []), {k:'l14', l:'L14'}, {k:'l30', l:'L30'}, {k:'l90', l:'L90'}, {k:'mult', l:'Trend ×', n:$('proj').value === 'v17' ? 'typed only' : 'article × colour × size', v:trd, f:r => trd(r) === 1 ? '' : trd(r).toFixed(2), x:r => Math.round(trd(r) * 100) / 100, cc:r => trd(r) > 1.005 ? 'up' : trd(r) < .995 ? 'neg' : ''},

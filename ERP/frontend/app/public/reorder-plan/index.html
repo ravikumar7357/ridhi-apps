@@ -182,10 +182,10 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
   </section>
   <section class="card formula" aria-label="Formula">
     <div><b>Sale Ave.</b> = higher of L30 ÷ 30 and L90 ÷ 90 (long out-of-stock SKUs: sale from when it was in stock)</div>
-    <div><b>Total Required Qty</b> = Projected sale till the plan month + Safety stock (safety days of sale) − Total Stock</div>
+    <div><b>Total Required Qty</b> = Projected sale till the plan month + Safety stock (safety days of sale) − Total Stock − AWD Available − AWD Transit. As in the Replenishment tab: AWD Available counts from now, AWD Transit from the month it lands (no date = next month). If the stock runs out before the AWD Transit lands, that shortage stays in its own month</div>
     <div><b>Trend ×</b> (May '27 onward) = article × colour × size multiplier. With “v17, all months” only a number typed by hand counts. In the other methods the auto values count too, kept between 0.4 and 2.5: they only move sale between SKUs (the brand's month total does not change) and apply where the month is built from last year's sale; a manual value raises or lowers that group itself, in every calculated month. Open "Trend ×" to see and change them · Month wise there sets a group's good and weak months (auto recommendation from last year, or your own number)</div>
     <div><b>Filters</b> · New launch, slow = no sale before Jun '26 and stock is 50+ units and covers more than 180 days of today's sale · Recent pick up = last 30 days per day is 30%+ above last 90 days per day · Out of stock = Fulfillable 0</div>
-    <div><b>Stk</b> in a month cell = Amazon Total Stock left at the start of that month, after the projected sale of the earlier months · green = covers the month, orange = part of it, red = no stock</div>
+    <div><b>Stk</b> in a month cell = Total Stock + AWD left at the start of that month, after the projected sale of the earlier months · green = covers the month, orange = part of it, red = no stock</div>
     <div><b>Shortage Qty</b> (to produce) = Total Required Qty − India Stock − In Production (in units) · Produce pcs = Shortage × pack · month wise: India Stock and In Production are used up against the earliest months first</div>
     <div><b>Projected sale</b> · pick the method in the “Projection” list above the table. <b>Current</b>: Dec '26 to Apr '27 = the v17 plan's own SKU numbers; May '27 onward = last year same month × target growth of that month × trend. <b>v17, all months</b>: every month = the v17 plan's own SKU number: the SKU's monthly level (out-of-season effect removed) × its season × growth (mature Ridhi +12%, CPC +25% on last year; growing SKUs by their own growth; new launches move to similar SKUs), less returns. CPC target = your TARGET FOR 2026-27 file · Ridhi target = Ridhi last year × the same growth % as CPC</div>
   </section>
@@ -202,7 +202,7 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
     <li id="supNote">India Stock and In Production are the ERP's own figures of now, the same as in the Replenishment tab. In Production is counted in pieces (ordered less finished, every open order, Shopify orders too). A pack counts as one Amazon unit, so pieces ÷ pack = units, and those units are taken off the Shortage Qty.</li>
     <li>Target (May '27 onward in “current”; not used in “v17, all months”): the file's monthly qty is CPC's. Ridhi's monthly target = Ridhi's sale of that month last year × the growth the file gives CPC for that month (file target ÷ CPC last year). Each brand's target is shared between its SKUs by their last-year sale of that month; a SKU with no sale in that month last year gets a share by its last 90 days.</li>
     <li>The rows on top add up the SKUs in the list below (after the filters), except "Target", which is for all SKUs of the brand(s) picked in the Brand filter. Use the Rows button to hide any of these rows. $ uses each SKU's own average price of the last 90 days.</li>
-    <li>Total Stock is the ERP figure (FBA + inbound + AWD). India stock and pieces in production are not subtracted. Sale Ave. marked H uses in-stock history.</li>
+    <li>Total Stock is the ERP figure (FBA + inbound, no AWD); AWD Available and AWD Transit are added to it as described above. India stock and pieces in production are not subtracted. Sale Ave. marked H uses in-stock history.</li>
   </ul>
   </section>
 
@@ -255,8 +255,8 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
 </div>
 
 <div id="whyBox" role="tooltip" hidden></div>
-<script src="static.js?v=7"></script>
-<script src="boot.js?v=7"></script>
+<script src="static.js?v=8"></script>
+<script src="boot.js?v=8"></script>
 <div id="tm" hidden><div class="box"><h3>Trend multipliers (backend data)</h3>
 <p id="tmP"></p>
 <div class="bar"><button type="button" class="tab on" data-d="a">Article</button><button type="button" class="tab" data-d="c">Colour</button><button type="button" class="tab" data-d="s">Size</button>
