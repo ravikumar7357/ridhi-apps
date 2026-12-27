@@ -30,6 +30,12 @@ ok(rd.CPC.split('^')[0] === 'C 1 x' && rd.CPC.split('^')[8] === '', 'a SKU canno
 ok(rd.H === 'A-2' && rd.IMGU['A-1'].endsWith('#t') && rd.X === 'A-1^^^80^20', 'hidden list, picture, last-year window');
 ok(rd.today.join('-') === '2027-0-5' && rd.canEdit === false && rd.saved.hand['A-1'][24329] === 9 && rd.live === 1, 'today, right, saved');
 
+/* ---- today / yesterday ---- */
+ok(rd.daily === null, 'no daily sale read: no such columns');
+const rd2 = rplBuild(rows, { day: { SP: { day: '2027-01-01', at: '2027-01-01T22:33:00Z', s: { 'a-1': [3, 7], 'A-2': [0, 2] } } }, today: new Date(2027, 0, 2) });
+ok(rd2.X.split(';').includes('A-1^3^7^80^20') && rd2.X.split(';').includes('A-2^^2^^'), 'today and yesterday per SKU: ' + rd2.X);
+ok(rd2.daily.t === '1 Jan · so far' && rd2.daily.y === '31 Dec', 'the two days are named: ' + JSON.stringify(rd2.daily));
+
 /* ---- the page side: what a change sends ---- */
 const sent = []; let onMsg = null; const parent = { postMessage: m => sent.push(m) };
 const el = {}, mk = id => el[id] || (el[id] = { style: {}, remove() {}, textContent: '', value: '' });
