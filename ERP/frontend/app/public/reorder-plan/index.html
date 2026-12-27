@@ -226,7 +226,10 @@ td[data-why]{cursor:help}
     <select id="show" class="pill lav" aria-label="Show">
       <option value="order">Only SKUs to order</option><option value="short">Shortage to produce</option><option value="all">All SKUs</option><option value="msl">Below MSL</option><option value="noq">No projection for future months</option><option value="hand">Projection typed by hand</option><option value="noreq">No required qty (stock is enough)</option><option value="slow">New launch · high stock, slow sale</option><option value="up">Recent pick up</option><option value="oos">Out of stock</option>
     </select>
-    <select id="type" class="pill pink" aria-label="Sub-Category"><option value="">All sub-categories</option></select>
+    <div class="colwrap">
+      <button id="subBtn" type="button" class="pill pink" aria-expanded="false" aria-controls="subMenu" style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">All sub-categories ▾</button>
+      <div id="subMenu" class="menu" hidden style="width:330px"><p>Tick one or more. Only those in the list now, with their SKUs</p><div style="display:flex;gap:8px;margin-bottom:6px"><input id="subQ" type="search" placeholder="Find" aria-label="Find a sub-category" style="flex:1;min-width:0;width:auto;height:auto;padding:5px 10px;font-size:13px"><button id="subClr" type="button" class="btn ghost" style="padding:5px 10px;font-size:13px">Clear</button></div><div id="subList"></div></div>
+    </div>
     <div class="colwrap">
       <button id="colBtn" type="button" class="pill cream" aria-expanded="false" aria-controls="colMenu">▥ Columns</button>
       <div id="colMenu" class="menu" hidden><p>Show these columns</p><div style="display:flex;gap:8px;margin-bottom:6px"><button id="colAll" type="button" class="btn ghost" style="padding:5px 10px;font-size:13px">Show all</button><button id="colNone" type="button" class="btn ghost" style="padding:5px 10px;font-size:13px">Hide all</button></div><div id="colList"></div></div>

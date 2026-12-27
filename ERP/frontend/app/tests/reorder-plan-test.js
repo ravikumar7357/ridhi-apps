@@ -71,6 +71,7 @@ for (const f of ['index.html', 'app.js', 'boot.js', 'static.js']) ok(fs.existsSy
   ok(s > 0 && u > s && u < k && pg.split('class="note"').length === 2, 'the notes are inside Settings, not under the table'); }
 ok(/data-why/.test(read('public/reorder-plan/app.js')) && /id="whyBox"/.test(read('public/reorder-plan/index.html')), 'Total Required Qty shows how it was worked out');
 ok(!/localStorage\./.test(read('public/reorder-plan/app.js')), 'the page keeps nothing shared in the browser');
+{ const js = read('public/reorder-plan/app.js'); ok(js.indexOf("addEventListener('input', subPrune)") > 0 && js.indexOf("addEventListener('input', subPrune)") < js.indexOf("for (const ev of ['input','change'])"), 'ticked sub-categories are cleaned before the redraw'); }
 ok(read('public/index.html').includes('tabRplan'), 'the assembled page has the new tab');
 
 console.log(fails ? `${fails} of ${n} FAILED` : `reorder-plan: all ${n} checks passed`);
