@@ -63,6 +63,7 @@ ok(/doc\(db, 'repl', 'reorderplan'\)/.test(src) && /\{ merge: true \}/.test(src)
 for (const f of ['index.html', 'app.js', 'boot.js', 'static.js']) ok(fs.existsSync(path.join(APP, 'public/reorder-plan', f)), 'public/reorder-plan/' + f);
 { const pg = read('public/reorder-plan/index.html'), s = pg.indexOf('id="setBox"'), k = pg.indexOf('class="card kpi"'), u = pg.indexOf('class="note"');
   ok(s > 0 && u > s && u < k && pg.split('class="note"').length === 2, 'the notes are inside Settings, not under the table'); }
+ok(/data-why/.test(read('public/reorder-plan/app.js')) && /id="whyBox"/.test(read('public/reorder-plan/index.html')), 'Total Required Qty shows how it was worked out');
 ok(!/localStorage\./.test(read('public/reorder-plan/app.js')), 'the page keeps nothing shared in the browser');
 ok(read('public/index.html').includes('tabRplan'), 'the assembled page has the new tab');
 
