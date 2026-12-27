@@ -120,6 +120,31 @@ function calc() {
     r.gap = r.msl === null ? null : r.ful - r.msl;
   }
 }
+/* How one month's projected sale was made, in words, for the card shown over Total Required Qty. The same branches as calc();
+   q = the result of the numbers named in the text (tests compare it with calc()'s own r.auto). */
+function why(r, i) {
+  const m = MONTHS[i], T = RD.T, useT = $('proj').value !== 'flat', part = m.days < m.full ? ' × ' + m.days + '/' + m.full + ' days' : '', x = n => n.toFixed(2);
+  const mm = r.mmM[m.ci], own = mm !== 1 ? ' × your ' + MN[m.ci] + ' trend ' + x(mm) : '';
+  if ($('proj').value === 'v17' && r.v17 && m.key >= V_FIRST && m.key <= V_LAST) { const q = r.v17[m.key - V_FIRST], dec = m.key === V_FIRST;
+    return {q:dec ? q * m.days / 16 : q * m.days / m.full, t:'v17 plan ' + fmt(q) + (dec ? ' × ' + m.days + '/16 days' : part)}; }
+  const bk = r.brand === 'CPC' ? 'CPC' : 'SP', tq = useT ? tgt(bk, m) : 0;
+  if (!tq) return {q:r.day * m.days * r.multM * mm, t:'Sale Ave. ' + x(r.day) + ' × ' + m.days + ' days' + (r.multM !== 1 ? ' × your trend ' + x(r.multM) : '') + own};
+  const left = 1 / (1 + T.noLy[bk][m.ci] / T.l90[bk]), ly = r.ly[m.ci];
+  if (ly > 0) { const g = tq / T.lyTot[bk][m.ci] * left * NORM[r.brand][m.ci];
+    return {q:ly * g * r.mult * mm * m.days / m.full, t:'LY ' + fmt(ly) + ' × growth ' + x(g) + ' × trend ' + x(r.mult) + own + part}; }
+  const s = r.l90 / T.l90[bk] * left, tr = r.multM * r.mmA[m.ci];
+  return {q:tq * s * tr * mm * m.days / m.full, t:'no LY sale: target ' + fmt(tq) + ' × L90 share ' + (s * 100).toFixed(2) + '%' + (Math.abs(tr - 1) > .005 ? ' × trend ' + x(tr) : '') + own + part};
+}
+function whyCard(r) {
+  const tot = r.p.reduce((a, b) => a + b, 0), days = MONTHS[MONTHS.length - 1].end, sd = {A:num('sa'), B:num('sb'), C:num('sc')}[r.cls] || 0, hv = HAND[r.sku] || {};
+  return '<h4>' + esc(r.sku) + ' · how ' + fmt(r.req) + ' was worked out</h4>' +
+    '<table><thead><tr><th>Month</th><th>Projected sale</th><th class="h">How it was projected</th><th>Stock at start</th><th>To order</th></tr></thead><tbody>' +
+    MONTHS.map((m, i) => '<tr><td>' + m.label + '</td><td><b>' + fmt(r.p[i]) + '</b></td><td class="h">' + (hv[m.key] != null ? 'typed by hand (calculated ' + fmt(r.auto[i]) + ')' : why(r, i).t) + '</td><td>' + fmt(r.av[i]) + '</td><td>' + (r.m[i] ? fmt(r.m[i]) : '–') + '</td></tr>').join('') + '</tbody></table>' +
+    '<dl><dt>Projected sale till ' + MONTHS[MONTHS.length - 1].label + '</dt><dd>' + fmt(tot) + '</dd>' +
+    '<dt>+ Safety stock <small>' + (tot / days).toFixed(2) + ' a day × ' + sd + ' days (class ' + esc(r.cls) + ')</small></dt><dd>' + fmt(r.safety) + '</dd>' +
+    '<dt>− Total Stock <small>FBA + inbound + AWD</small></dt><dd>' + fmt(r.stock) + '</dd>' +
+    '<dt class="r">= Total Required Qty' + (r.req ? '' : ' <small>stock covers it all</small>') + '</dt><dd class="r">' + fmt(r.req) + '</dd></dl><small>LY = sold in the same month last year · growth = the month target against last year · trend = article × colour × size · the last figure is rounded up</small>';
+}
 function cols() {
   const c = [
     {k:'sku', l:'SKU', t:1, g:'Product', x:r => r.sku, f:r => (HID.has('pic') ? '' : pic(r.sku)) + esc(r.sku) + (r.hand ? ' <span class="hd" title="Projection typed by hand">✎ hand</span>' : '') + (CAN() ? ' <button class="pen" data-sku="' + esc(r.sku) + '" title="Type projection">✎</button>' : '')}, {k:'brand', l:'Brand', t:1, f:r => '<span class="dot ' + r.brand + '"></span>' + r.brand}, {k:'asin', l:'ASIN', t:1}, {k:'parent', l:'Parent ASIN', t:1},
@@ -190,7 +215,7 @@ function draw() {
   line('s4', 'Last year sold · qty', tot(S.ly), S.ly, fmt);
   line('s5', 'Target · qty (all SKUs)', tot(S.tg), S.tg, fmt);
   for (const id of ['s1','s2','s3','s4','s5']) $(id).style.display = HIDR.has(id) ? 'none' : '';
-  const tr = (r, cl) => '<tr' + (cl ? ' class="' + cl + '"' : '') + '>' + C.map(c => '<td class="' + (c.t ? 't ' : 'num ') + (c.c || '') + ' ' + (c.cc ? c.cc(r) : '') + '">' + c.f(r) + '</td>').join('') + '</tr>';
+  const tr = (r, cl) => '<tr' + (cl ? ' class="' + cl + '"' : '') + '>' + C.map(c => '<td' + (c.k === 'req' ? ' data-why="' + esc(r.sku) + '"' : '') + ' class="' + (c.t ? 't ' : 'num ') + (c.c || '') + ' ' + (c.cc ? c.cc(r) : '') + '">' + c.f(r) + '</td>').join('') + '</tr>';
   const none = '<tr><td colspan="' + C.length + '" class="t dim">No SKU matches these filters.</td></tr>';
   let nShow = rows.length, what = ' SKUs';
   if (!PAR) $('rows').innerHTML = rows.slice(0, shown).map(r => tr(r)).join('') || none;
@@ -205,10 +230,23 @@ function draw() {
         if (c.k === 'brand') return '<td class="t">' + (g.br === 'Both' ? 'Both' : '<span class="dot ' + g.br + '"></span>' + g.br) + '</td>'; if (c.k === 'sub') return '<td class="t">' + esc(g.sub) + '</td>'; if (c.k === 'parent') return '<td class="t">' + esc(g.k) + '</td>';
         if (c.t || c.k === 'mult') return '<td class="t"></td>';
         let t = 0; for (const r of g.rows) t += +c.x(r) || 0;
-        return '<td class="num ' + (c.c || '') + (c.k === 'gap' && t < 0 ? ' neg' : '') + '">' + (t ? (c.k === 'day' ? t.toFixed(2) : (t > 0 && c.k === 'gap' ? '+' : '') + fmt(t)) : '') + '</td>'; }).join('') + '</tr>' + (op ? g.rows.map(r => tr(r, 'kid')).join('') : ''); }).join('') || none; }
+        return '<td' + (c.k === 'req' ? ' title="Total of its child SKUs. Click the row to open them, then hover a SKU to see how its qty was worked out"' : '') + ' class="num ' + (c.c || '') + (c.k === 'gap' && t < 0 ? ' neg' : '') + '">' + (t ? (c.k === 'day' ? t.toFixed(2) : (t > 0 && c.k === 'gap' ? '+' : '') + fmt(t)) : '') + '</td>'; }).join('') + '</tr>' + (op ? g.rows.map(r => tr(r, 'kid')).join('') : ''); }).join('') || none; }
   $('count').textContent = 'Showing ' + Math.min(shown, nShow) + ' of ' + fmt(nShow) + (SHOWH ? ' hidden' : '') + what + (PAR ? ' · click a parent to see its child SKUs' : '') + (SHOWH ? ' · they stay out of the plan, the tiles and the totals. Press "← All SKUs" to go back' : '');
   $('more').style.display = nShow > shown ? '' : 'none';
 }
+/* Hover (or tap) a Total Required Qty cell: how that number was worked out. */
+{ let wT = 0, wC = null; const box = $('whyBox');
+  const off = () => { clearTimeout(wT); wC = null; box.hidden = true; };
+  const show = td => { const r = ALL.find(q => q.sku === td.dataset.why); if (!r || !td.isConnected) return;
+    box.innerHTML = whyCard(r); box.hidden = false;
+    const a = td.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, W = document.documentElement.clientWidth, V = window.innerHeight;
+    box.style.left = Math.max(8, a.right + 8 + w <= W ? a.right + 8 : a.left - 8 - w >= 0 ? a.left - 8 - w : W - w - 8) + 'px';
+    box.style.top = Math.max(8, Math.min(a.top - 20, V - h - 8)) + 'px'; };
+  $('rows').addEventListener('mouseover', e => { const td = e.target.closest('td[data-why]'); if (td === wC) return; off(); if (td) { wC = td; wT = setTimeout(() => show(td), 150); } });
+  $('rows').addEventListener('mouseleave', off);
+  $('rows').addEventListener('click', e => { const td = e.target.closest('td[data-why]'); if (td) { clearTimeout(wT); wC = td; show(td); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') off(); });
+  window.addEventListener('scroll', off, true); }
 $('head').addEventListener('click', e => {
   const th = e.target.closest('th'); if (!th) return;
   const k = th.dataset.k, c = cols().find(x => x.k === k);
