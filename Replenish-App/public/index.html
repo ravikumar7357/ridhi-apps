@@ -104169,11 +104169,17 @@ function rplBuild(rowsBy, x) {
   const recAll = []; ['SP', 'CPC'].forEach(b => ((x.recCols || {})[b] || []).forEach(c => { if (c && !recAll.includes(c)) recAll.push(c); }));
   const recT = c => { const m = /^([A-Za-z]{3})[a-z]*\s*'?(\d{2})/.exec(String(c)); const i = m ? ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[1].toLowerCase()) : -1; return m && i >= 0 ? (+m[2]) * 12 + i : 1e9; };
   const recL = recAll.slice().sort((p, q) => recT(p) - recT(q)).slice(-6);
+  /* today / yesterday sale: { SP|CPC: { day, at, s: { SKU: [units on day, units the day before] } } } or nothing → no such columns */
+  const day = {}, MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], dl = t => t.getUTCDate() + ' ' + MO[t.getUTCMonth()];
+  const dset = ['SP', 'CPC'].filter(b => x.day && x.day[b] && x.day[b].day && x.day[b].s);
+  dset.forEach(b => { day[b] = {}; Object.keys(x.day[b].s).forEach(k => { day[b][k.trim().toUpperCase()] = x.day[b].s[k]; }); });
+  const dn = back => [...new Set(dset.map(b => dl(new Date(Date.parse(x.day[b].day) - back * 864e5))))].join(' / ');
   const imgu = {}, lyx = [];
   const pack = b => kept[b].slice().sort((p, q) => (Number(q.last90) || 0) - (Number(p.last90) || 0) || (txt(p.sku) < txt(q.sku) ? -1 : 1)).map(r => {
     const sku = txt(r.sku), msl = x.msl ? x.msl[sku.toUpperCase()] : null, rec = r.rec || {};
     const img = x.thumb && r.image ? x.thumb(r.image) : (r.image || ''); if (img) imgu[sku] = String(img);
-    if (Number(r.lyw90) || Number(r.lyw30)) lyx.push([sku, '', '', nz(r.lyw90), nz(r.lyw30)].join('^'));
+    const dv = (day[b] || {})[sku.toUpperCase()] || [];
+    if (Number(r.lyw90) || Number(r.lyw30) || dv[0] || dv[1]) lyx.push([sku, nz(dv[0]), nz(dv[1]), nz(r.lyw90), nz(r.lyw30)].join('^'));
     const lym = Array.isArray(r.lym) ? r.lym.slice(0, 12).map(v => (Number(v) || 0) ? String(Number(v)) : '').join(',') : '';
     const recV = Array.from({ length: 6 }, (_, i) => (recL[i] ? nz(rec[recL[i]]) : ''));
     return [sku, txt(r.asin), parents.of(r), colors.of(r), sizes.of(r), subs.of(r), RPL_STATUS[txt(r.status)] || '', txt(r.category),
@@ -104186,6 +104192,8 @@ function rplBuild(rowsBy, x) {
     colors: colors.list.join('|'), subs: subs.list.join('|'), parents: parents.list.join('|'), sizes: sizes.list.join('|'),
     SP: pack('SP'), CPC: pack('CPC'), X: lyx.join(';'), IMGU: imgu, recL: recL.map(c => String(c).replace(/\.$/, '')),
     H: Object.keys(x.hidden || {}).filter(k => x.hidden[k]).map(k => txt(k).toUpperCase()).join('|'),
+    daily: dset.length ? { t: dn(0) + ' · so far', y: dn(1), note: 'Today = Amazon.com units ordered on ' + dn(0) + ' (US Pacific day) up to when the orders were last read'
+      + ' (' + [...new Set(dset.map(b => x.day[b].at).filter(Boolean).map(a => new Date(a).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' IST'))].slice(0, 1).join('') + '), so it is not a full day. Yesterday = ' + dn(1) + '. Cancelled orders left out.' } : null,
     canEdit: !!x.canEdit, saved: x.saved || {} };
 }
 
@@ -104211,6 +104219,14 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
   const rplSay = t => { if ($('rplState')) $('rplState').textContent = t || ''; };
   let rplData = null, rplBusy = null, rplShown = false;
 
+  /** Today / yesterday sale per SKU from ERP data (core.repl_day_sales, ERP/database/changes/015). Not there, refused or slow: the plan opens without the two columns. */
+  async function rplDay() {
+    try {
+      const R = window.__R1; if (!R || !R.rpc || typeof auth === 'undefined' || !auth || !auth.currentUser) return null;
+      const tok = await auth.currentUser.getIdToken();
+      return await Promise.race([R.rpc('repl_day_sales', {}, tok, R.origFetch), new Promise(r => setTimeout(() => r(null), 8000))]);
+    } catch (e) { console.warn('[reorder plan] today / yesterday sale not read:', e.message || e); return null; }
+  }
   /** What the page needs, read once per open / Reload: the snapshot, the notes (hidden, MSL), the US set, what was saved. */
   async function rplRead() {
     rplSay('Reading the Replenishment snapshot…');
@@ -104222,12 +104238,13 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
     let saved = {};
     try { const s = await getDoc(doc(db, 'repl', 'reorderplan')); if (s.exists()) { const d = s.data() || {}; saved = { hand: d.hand || {}, mult: d.mult || {} }; } }
     catch (e) { throw new Error('What was saved for this plan could not be read (' + (e.message || e) + ').'); }
+    const day = await rplDay();
     const at = ['SP', 'CPC'].map(b => REPL[b] && REPL[b].at).filter(Boolean).sort((p, q) => q - p)[0];
     return rplBuild({ SP: (REPL.SP && REPL.SP.rows) || [], CPC: (REPL.CPC && REPL.CPC.rows) || [] }, {
       msl: typeof MSL !== 'undefined' ? MSL : {}, hidden: typeof HIDDEN !== 'undefined' ? HIDDEN : {},
       nonUs: typeof isNonUsSku === 'function' ? isNonUsSku : null, thumb: typeof thumbUrl === 'function' ? thumbUrl : null,
       recCols: { SP: (REPL.SP && REPL.SP.recCols) || [], CPC: (REPL.CPC && REPL.CPC.recCols) || [] },
-      asOf: at && at.toLocaleDateString ? at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '', canEdit: rplCanEdit(), saved });
+      asOf: at && at.toLocaleDateString ? at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '', canEdit: rplCanEdit(), saved, day });
   }
   /** Open (or Reload): read, then show the frame; the page asks for the data when it has loaded. */
   function rplLoad(force) {
@@ -104254,6 +104271,19 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
     if (e.origin !== rplOrigin() || e.source !== $('rplFrame').contentWindow || !e.data) return;
     const d = e.data;
     if (d.type === 'rplan-ready') { if (rplData) rplSend({ type: 'rplan-data', rd: rplData }); else rplSend({ type: 'rplan-wait', text: 'Reading the Replenishment data…' }); return; }
+    if (d.type === 'rplan-xlsx') {
+      try {
+        const s = d.sheet || {}, head = (s.head || []).map(String), rows = (s.rows || []).map(r => r.map(v => (typeof v === 'number' ? v : String(v == null ? '' : v))));
+        if (!head.length || !rows.length) throw new Error('there is nothing to export');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([p1Xlsx([{ name: 'Reorder plan', head, rows }])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        const now = new Date();
+        a.download = String(s.name || 'reorder-plan').replace(/[^a-z0-9-]+/gi, '-') + '-' + [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-') + '.xlsx';
+        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        rplSend({ type: 'rplan-xlsx-done', ok: true, n: rows.length });
+      } catch (x) { rplSend({ type: 'rplan-xlsx-done', ok: false, error: x.message || String(x) }); }
+      return;
+    }
     if (d.type !== 'rplan-save' && d.type !== 'rplan-hide') return;
     if (!rplCanEdit()) { rplSend({ type: 'rplan-saved', ok: false, error: 'you do not have “Edit projections”' }); return; }
     if (!rplPlain(d.patch)) { rplSend({ type: 'rplan-saved', ok: false, error: 'the change was not in a form the ERP takes' }); return; }
