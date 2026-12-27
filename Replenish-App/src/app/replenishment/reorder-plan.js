@@ -2,7 +2,7 @@
  *
  * Ravi, 26 Dec: "ab is link ko live krdo but replace mat krna, isko naya tab live krna h; jab ye perfect ho jayega hum
  * purane replenish tab ko band kar denge". The plan he approved as a preview page — Total Required Qty per SKU with a
- * month-wise split (v17 projection till Apr '27, then the 2026-27 target), shortage to produce, parent / child view,
+ * month-wise split (v17 projection for every month), shortage to produce, parent / child view,
  * Trend multipliers, hand-typed projections, the hidden list — is shown here in a frame: public/reorder-plan/.
  *
  * THE REPLENISHMENT TAB IS NOT TOUCHED. This file adds one menu item under "Replenishment & planning" and one page, and
