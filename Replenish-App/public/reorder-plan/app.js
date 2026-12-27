@@ -17,9 +17,9 @@ const pic = sku => { const u = RD.IMGU && RD.IMGU[sku]; return u ? '<img class="
 /* The brand totals the target is shared by: worked out from the rows in hand (the preview carried them as fixed numbers). */
 { const T = RD.T, bk = {CPC:'CPC', Ridhi:'SP'}; T.l90 = {CPC:0, SP:0}; T.lyTot = {CPC:Array(12).fill(0), SP:Array(12).fill(0)}; T.noLy = {CPC:Array(12).fill(0), SP:Array(12).fill(0)};
   for (const r of ALL) { const b = bk[r.brand]; T.l90[b] += r.l90; for (let i = 0; i < 12; i++) { T.lyTot[b][i] += r.ly[i]; if (!r.ly[i]) T.noLy[b][i] += r.l90; } } }
-const V17 = {};
-for (const s of RD.V.split(';')) { const p = s.split('^'); V17[p[0]] = Array.from({length:12}, (_, i) => +p[i + 1] || 0); }
-for (const r of ALL) { r.v17 = V17[r.sku] || null; r.india = r.prodPcs = r.inprod = 0; r.pack = 1; }
+const V17 = {}; Object.defineProperty(V17, 'late', {value:{}});
+for (const s of RD.V.split(';')) { const p = s.split('^'); if (p[13]) V17.late[p[0]] = 1; V17[p[0]] = Array.from({length:12}, (_, i) => +p[i + 1] || 0); }
+for (const r of ALL) { r.v17 = V17[r.sku] || null; r.vApr = !!r.v17 && !V17.late[r.sku]; r.india = r.prodPcs = r.inprod = 0; r.pack = 1; }
 /* The v17 file gives the projected qty and nothing else (Ravi, 27 Dec). India stock and what is being made are the ERP's of
    now: SKU^India units^pieces in production^pieces per unit. The order book counts pieces and Amazon sells packs, so pieces are turned into
    units before they are taken off the requirement. Not read = no shortage is shown at all: with zeros it would ask for goods already there. */
@@ -27,7 +27,9 @@ const SUP = RD.sup != null;
 if (SUP) { const L = {}; for (const s of RD.sup.split(';')) { const p = s.split('^'); L[p[0]] = p; }
   for (const r of ALL) { const p = L[r.sku] || []; r.india = +p[1] || 0; r.prodPcs = +p[2] || 0; r.pack = +p[3] || 1; r.inprod = Math.floor(r.prodPcs / r.pack); } }
 const V_FIRST = 2026 * 12 + 11;                              // Dec '26, the first month of the v17 plan
-/** v17's projection for every month (Ravi, 27 Dec: LY x target x trend looked unnatural). Its own SKU number; a month past Nov '27 = the same
+/* "Projection from": mix = v17 till Apr '27, then LY x target x trend (the method of now) · v17 = v17 for every month · target · flat */
+const isV = (r, m) => { const v = $('proj').value; return v === 'v17' || (v === 'mix' && r.vApr && m.key >= V_FIRST && m.key < V_FIRST + 5); };
+/** v17's projection of one month. Its own SKU number; a month past Nov '27 = the same
  *  calendar month again. A SKU that is not in v17 gets v17's own rule for those: the last-90-day rate, less returns. Typed trends count from May. */
 function v17of(r, m) {
   const k = m.key - V_FIRST, i = (k % 12 + 12) % 12, ty = k > 4 ? r.multM * r.mmM[m.ci] : 1, x = n => n.toFixed(2), own = ty !== 1 ? ' × your trend ' + x(ty) : '';
@@ -98,7 +100,7 @@ const skuKey = v => String(v == null ? '' : v).trim().toUpperCase();
 const isHid = s => { const k = skuKey(s); return HS_LOC[k] != null ? !!HS_LOC[k] : HS_BASE.has(k); };
 function calc() {
   trend();
-  const lt = num('prod') + num('sea'), plan = Math.min(24, Math.max(1, Math.round(num('plan')) || 10)), basis = $('basis').value, useT = $('proj').value !== 'flat', useV = $('proj').value === 'v17';
+  const lt = num('prod') + num('sea'), plan = Math.min(24, Math.max(1, Math.round(num('plan')) || 10)), basis = $('basis').value, useT = $('proj').value !== 'flat';
   const safe = {A:num('sa'), B:num('sb'), C:num('sc')}, T = RD.T;
   $('lt').textContent = lt;
   MONTHS = [];                                   // the rest of this month, then `plan` full months
@@ -118,7 +120,7 @@ function calc() {
     r.day = basis === 'erp' || (basis === 'max' && r.hist) ? r.erp : basis === 'l30' ? a : basis === 'l90' ? b : Math.max(a, b);
     const hv = HAND[r.sku]; r.hand = !!hv;
     r.auto = MONTHS.map(m => {
-      if (useV) return v17of(r, m).q;
+      if (isV(r, m)) return v17of(r, m).q;
       const bk = r.brand === 'CPC' ? 'CPC' : 'SP', tq = useT ? tgt(bk, m) : 0;
       if (!tq) return r.day * m.days * r.multM * r.mmM[m.ci];
       const ly = r.ly[m.ci], w = ly > 0 ? ly / T.lyTot[bk][m.ci] : r.l90 / T.l90[bk];
@@ -144,7 +146,7 @@ function calc() {
 function why(r, i) {
   const m = MONTHS[i], T = RD.T, useT = $('proj').value !== 'flat', part = m.days < m.full ? ' × ' + m.days + '/' + m.full + ' days' : '', x = n => n.toFixed(2);
   const mm = r.mmM[m.ci], own = mm !== 1 ? ' × your ' + MN[m.ci] + ' trend ' + x(mm) : '';
-  if ($('proj').value === 'v17') return v17of(r, m);
+  if (isV(r, m)) return v17of(r, m);
   const bk = r.brand === 'CPC' ? 'CPC' : 'SP', tq = useT ? tgt(bk, m) : 0;
   if (!tq) return {q:r.day * m.days * r.multM * mm, t:'Sale Ave. ' + x(r.day) + ' × ' + m.days + ' days' + (r.multM !== 1 ? ' × your trend ' + x(r.multM) : '') + own};
   const left = 1 / (1 + T.noLy[bk][m.ci] / T.l90[bk]), ly = r.ly[m.ci];
@@ -228,7 +230,7 @@ function view() {
         ['A','B','C','D'].map(k => '<td class="ct">' + (cat[k][1] ? fmt(cat[k][0]) + '/' + fmt(cat[k][1]) : '–') + '</td>').join('') + '<td class="tp">' + (tn ? fmt(to) + '/' + fmt(tn) + '<small>' + mk(tr) + ' of ' + mk(rev) + '</small>' : '–') + '</td><td class="al">' + fmt(risk) + '</td><td class="al">' + fmt(msl) + '</td></tr>'; };
     const bs = ['Ridhi', 'CPC'].filter(x => rows.some(r => r.brand === x));
     $('kpiB').innerHTML = bs.map(x => line(x, rows.filter(r => r.brand === x))).join('') + line(bs.length > 1 ? 'Both' : 'Total', rows, 'all');
-    $('kpiW').textContent = 'ERP data of ' + RD.asOf + ' · ' + fmt(rows.length) + ' SKUs' + (SHOWH ? ' (hidden list)' : '') + ' · lead time ' + $('lt').textContent + ' days'; }
+    $('kpiW').textContent = 'ERP data of ' + RD.asOf + ' · ' + fmt(rows.length) + ' SKUs' + (SHOWH ? ' (hidden list)' : '') + ' · lead time ' + $('lt').textContent + ' days · ' + $('proj').selectedOptions[0].text; }
   rows = rows.filter(showOk);
   const c = cols().find(x => x.k === sortK) || cols().find(x => x.k === 'req');
   rows.sort((x, y) => { const a = c.v(x), d = c.v(y); return (typeof a === 'string' ? a.localeCompare(d) : a - d) * sortDir || y.req - x.req; });
@@ -249,7 +251,7 @@ function lockBtn(m) {
 function lockMonth(key) {
   const i = MONTHS.findIndex(m => m.key === key), m = MONTHS[i]; if (!m || !CAN()) return;
   const on = !LOCK[key];
-  if (!confirm(on ? 'Lock the projection of ' + m.label + ' for all SKUs?\n\nThe numbers of now stay fixed for everyone, also when sales, trend, target or settings change. You can unlock it later.'
+  if (!confirm(on ? 'Lock the projection of ' + m.label + ' for all SKUs?\n\n' + $('proj').selectedOptions[0].text + '\n\nThe numbers of now stay fixed for everyone, also when sales, trend, target or settings change. You can unlock it later.'
     : 'Unlock ' + m.label + '?\n\nIts projection will be calculated again from the sales, trend and target of today, so the numbers can change.')) return;
   let q = null;
   if (on) { q = {}; for (const r of ALL) q[r.sku] = Math.round(r.p[i] / m.days * m.full * 1000) / 1000; }
@@ -413,7 +415,7 @@ $('dayNote').hidden = !RD.daily; if (RD.daily) $('dayNote').textContent = RD.dai
       $('tmB').innerHTML = Object.keys(g).filter(k => (g[k].yr >= 100 || mm[k]) && (!q || k.toLowerCase().includes(q))).sort((x, y) => { const c = v => v >= 1.12 ? 0 : v <= .88 ? 2 : 1; return c(g[x].idx[ci]) - c(g[y].idx[ci]) || g[y].m[ci] - g[x].m[ci]; }).map(k => { const G = g[k], v = G.idx[ci], mv = (mm[k] || {})[ci];
         return '<tr><td>' + esc(k) + ' <small>· ' + G.n + ' SKUs</small></td><td>' + fmt(G.m[ci]) + '</td><td>' + fmt(G.yr) + '</td><td class="' + (v >= 1.12 ? 'up' : v <= .88 ? 'neg' : '') + '">' + v.toFixed(2) + (v >= 1.12 ? ' · good month' : v <= .88 ? ' · weak month' : '') + '</td><td class="' + (mv != null ? 'mi set' : '') + '"><input type="number" step="0.05" min="0" data-k="' + esc(k) + '" data-i="' + ci + '" value="' + (mv != null ? mv : '') + '"' + dis + '></td></tr>'; }).join('');
       return; }
-    $('tmP').textContent = "Month wise: the grey number in each box is the auto recommendation (1.00 = sells like everything else that month; green = a good month for this group, red = a weak month), taken from last year's month-wise sale. Type your own number in a box to set that month; empty = auto. Auto is used for new SKUs that have no sale of their own in that month last year (older SKUs already carry their own season); a typed number applies to every SKU of the group. With “v17 plan for all months” no auto value is used: only typed numbers count, from May '27.";
+    $('tmP').textContent = "Month wise: the grey number in each box is the auto recommendation (1.00 = sells like everything else that month; green = a good month for this group, red = a weak month), taken from last year's month-wise sale. Type your own number in a box to set that month; empty = auto. Auto is used for new SKUs that have no sale of their own in that month last year (older SKUs already carry their own season); a typed number applies to every SKU of the group. Dec to Apr of SKUs in the v17 plan are not changed. With “v17, all months” no auto value is used: only typed numbers count, from May '27.";
     $('tmHd').innerHTML = '<tr><th>' + nm + '</th><th>Sold last 12 months</th><th>Best months (auto)</th>' + MN12.map(x => '<th>' + x + '</th>').join('') + '</tr>';
     $('tmB').innerHTML = Object.keys(g).filter(k => (g[k].yr >= 100 || mm[k]) && (!q || k.toLowerCase().includes(q))).sort((x, y) => g[y].yr - g[x].yr).map(k => { const G = g[k], mv = mm[k] || {};
       const best = G.idx.map((v, i) => [v, i]).filter(x => x[0] >= 1.12).sort((x, y) => y[0] - x[0]).slice(0, 3).sort((x, y) => x[1] - y[1]).map(x => MN12[x[1]]).join(', ');

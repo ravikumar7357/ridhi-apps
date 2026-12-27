@@ -171,13 +171,6 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
     <div class="sep"></div>
     <div class="f"><label for="plan">Plan months</label><input id="plan" type="number" min="1" max="24" value="10"></div>
     <div class="f"><label>Plan till</label><div class="tot" id="till"></div></div>
-    <div class="f"><label for="proj">Projection from</label>
-      <select id="proj">
-        <option value="v17">v17 plan for all months</option>
-        <option value="target">Your target file for all months</option>
-        <option value="flat">Sale Ave. for both brands</option>
-      </select>
-    </div>
     <div class="f"><label for="basis">Sale Ave. from</label>
       <select id="basis">
         <option value="max">Higher of L30 and L90 (your sheet)</option>
@@ -190,11 +183,11 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
   <section class="card formula" aria-label="Formula">
     <div><b>Sale Ave.</b> = higher of L30 ÷ 30 and L90 ÷ 90 (long out-of-stock SKUs: sale from when it was in stock)</div>
     <div><b>Total Required Qty</b> = Projected sale till the plan month + Safety stock (safety days of sale) − Total Stock</div>
-    <div><b>Trend ×</b> (May '27 onward) = article × colour × size multiplier. With the v17 projection only a number typed by hand counts. With “Your target file” the auto values count too, kept between 0.4 and 2.5: they only move sale between SKUs (the brand's month total does not change) and apply where the month is built from last year's sale; a manual value raises or lowers that group itself, in every calculated month. Open "Trend ×" to see and change them · Month wise there sets a group's good and weak months (auto recommendation from last year, or your own number)</div>
+    <div><b>Trend ×</b> (May '27 onward) = article × colour × size multiplier. With “v17, all months” only a number typed by hand counts. In the other methods the auto values count too, kept between 0.4 and 2.5: they only move sale between SKUs (the brand's month total does not change) and apply where the month is built from last year's sale; a manual value raises or lowers that group itself, in every calculated month. Open "Trend ×" to see and change them · Month wise there sets a group's good and weak months (auto recommendation from last year, or your own number)</div>
     <div><b>Filters</b> · New launch, slow = no sale before Jun '26 and stock is 50+ units and covers more than 180 days of today's sale · Recent pick up = last 30 days per day is 30%+ above last 90 days per day · Out of stock = Fulfillable 0</div>
     <div><b>Stk</b> in a month cell = Amazon Total Stock left at the start of that month, after the projected sale of the earlier months · green = covers the month, orange = part of it, red = no stock</div>
     <div><b>Shortage Qty</b> (to produce) = Total Required Qty − India Stock − In Production (in units) · Produce pcs = Shortage × pack · month wise: India Stock and In Production are used up against the earliest months first</div>
-    <div><b>Projected sale</b> · every month = the v17 plan's own SKU number: the SKU's monthly level (out-of-season effect removed) × its season × growth (mature Ridhi +12%, CPC +25% on last year; growing SKUs by their own growth; new launches move to similar SKUs), less returns. The target file is only shown for comparison, unless you pick “Your target file” in Projection from</div>
+    <div><b>Projected sale</b> · pick the method in the “Projection” list above the table. <b>Current</b>: Dec '26 to Apr '27 = the v17 plan's own SKU numbers; May '27 onward = last year same month × target growth of that month × trend. <b>v17, all months</b>: every month = the v17 plan's own SKU number: the SKU's monthly level (out-of-season effect removed) × its season × growth (mature Ridhi +12%, CPC +25% on last year; growing SKUs by their own growth; new launches move to similar SKUs), less returns. CPC target = your TARGET FOR 2026-27 file · Ridhi target = Ridhi last year × the same growth % as CPC</div>
   </section>
   <section class="card" aria-label="Notes"><b style="font-size:14px">Notes</b>
   <ul class="note" style="margin-top:6px">
@@ -205,9 +198,9 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
     <li>Hidden SKUs: the ERP’s own hidden list (parents, placeholders, dead codes) is kept out of the table, the tiles and the totals, as in Replenishment. “Hidden SKUs” shows only them; “Edit hidden list” hides more or unhides (needs “Edit projections”). It is the SAME list as the Replenishment tab’s: a SKU hidden or unhidden here changes there too.</li>
     <li>Hand projection: with “Edit projections”, the ✎ beside a SKU opens its months; a typed month replaces the calculated one, blank keeps the calculated one. Typed projections and the Trend × multipliers are saved in the ERP and are the same for everybody.</li>
     <li>Each month cell: the big number is the required qty for that month (blank = the stock covers it), "Proj" is the projected sale, "Stk" the stock left at the start of the month, and "LY" is what that SKU sold in the same month last year (Dec = Dec 2025, Jan to Oct = 2026). Red = the month ends before an order placed today can reach by sea.</li>
-    <li>The v17 workbook gives only the projected qty; stock, sale, last year, price, India Stock, In Production and pack are all read from the ERP. Dec '26 to Aug '27 = the workbook's "Net demand" per SKU as it is (returns already taken out there; Dec scaled from its 16 days to the days left). The workbook stops at August: Sep to Nov '27 = the same level × season carried on (autumn designs: what they sold last autumn). SKUs that are not in the v17 SKU plan use v17's own rule for those: last 90 days per day, less returns. The plan was worked out on 16 Dec 2026, so new sales do not move it.</li>
+    <li>The v17 workbook gives only the projected qty; stock, sale, last year, price, India Stock, In Production and pack are all read from the ERP. Dec '26 to Aug '27 = the workbook's "Net demand" per SKU as it is (returns already taken out there; Dec scaled from its 16 days to the days left). The workbook stops at August: Sep to Nov '27 = the same level × season carried on (autumn designs: what they sold last autumn). SKUs that are not in the v17 SKU plan: with “current” the target method for every month; with “v17, all months” v17's own rule for those, last 90 days per day less returns. The plan was worked out on 16 Dec 2026, so new sales do not move it.</li>
     <li id="supNote">India Stock and In Production are the ERP's own figures of now, the same as in the Replenishment tab. In Production is counted in pieces (ordered less finished, every open order, Shopify orders too). A pack counts as one Amazon unit, so pieces ÷ pack = units, and those units are taken off the Shortage Qty.</li>
-    <li>Target (the Target row, and the projection only when “Your target file” is picked): the file's monthly qty is CPC's. Ridhi's monthly target = Ridhi's sale of that month last year × the growth the file gives CPC for that month (file target ÷ CPC last year). Each brand's target is shared between its SKUs by their last-year sale of that month; a SKU with no sale in that month last year gets a share by its last 90 days.</li>
+    <li>Target (May '27 onward in “current”; not used in “v17, all months”): the file's monthly qty is CPC's. Ridhi's monthly target = Ridhi's sale of that month last year × the growth the file gives CPC for that month (file target ÷ CPC last year). Each brand's target is shared between its SKUs by their last-year sale of that month; a SKU with no sale in that month last year gets a share by its last 90 days.</li>
     <li>The rows on top add up the SKUs in the list below (after the filters), except "Target", which is for all SKUs of the brand(s) picked in the Brand filter. Use the Rows button to hide any of these rows. $ uses each SKU's own average price of the last 90 days.</li>
     <li>Total Stock is the ERP figure (FBA + inbound + AWD). India stock and pieces in production are not subtracted. Sale Ave. marked H uses in-stock history.</li>
   </ul>
@@ -224,6 +217,12 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
 
   <section class="filters" aria-label="Filters">
     <input id="q" type="search" placeholder="Search SKU or ASIN" aria-label="Search SKU or ASIN">
+    <select id="proj" class="pill lav" aria-label="Projection from" title="How the projected sale is worked out. Only your own screen changes">
+      <option value="mix">Projection: current (v17 till Apr, then target)</option>
+      <option value="v17">Projection: v17, all months</option>
+      <option value="target">Projection: target file, all months</option>
+      <option value="flat">Projection: Sale Ave.</option>
+    </select>
     <select id="brand" class="pill peach" aria-label="Brand">
       <option value="all">Brand: both</option><option value="SP">Ridhi</option><option value="CPC">CPC</option>
     </select>
@@ -256,8 +255,8 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
 </div>
 
 <div id="whyBox" role="tooltip" hidden></div>
-<script src="static.js?v=6"></script>
-<script src="boot.js?v=6"></script>
+<script src="static.js?v=7"></script>
+<script src="boot.js?v=7"></script>
 <div id="tm" hidden><div class="box"><h3>Trend multipliers (backend data)</h3>
 <p id="tmP"></p>
 <div class="bar"><button type="button" class="tab on" data-d="a">Article</button><button type="button" class="tab" data-d="c">Colour</button><button type="button" class="tab" data-d="s">Size</button>
