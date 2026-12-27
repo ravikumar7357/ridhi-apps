@@ -72,6 +72,11 @@ function trend() {
 let HAND = {};
 try { HAND = JSON.parse(LS.getItem('reorder.hand')) || {}; } catch (e) {}
 const CAN = () => $('acc').value === 'edit';
+/* LOCKED MONTHS (Ravi, 27 Dec): { month key: { q: { SKU: units for the full month }, at } }. A locked month keeps the projection each SKU had when
+   it was locked: a new sale, trend, target, setting or typed number does not move it until it is unlocked. Same for everyone (saved in the ERP).
+   A SKU that came later has no locked number, so it is calculated. */
+const LOCK = RD.locks || {};
+const lockQ = (r, m) => { const L = LOCK[m.key]; return L && L.q[r.sku] != null ? L.q[r.sku] * m.days / m.full : null; };
 /* Hidden SKUs, same as the ERP's Replenishment: the ERP's own hidden list (RD.H) + what is hidden / unhidden here (kept in this browser). */
 const HS_BASE = new Set((RD.H || '').split('|').filter(Boolean)); let HS_LOC = {}, SHOWH = false;
 try { HS_LOC = JSON.parse(LS.getItem('reorder.hide')) || {}; } catch (e) {}
@@ -106,6 +111,7 @@ function calc() {
       return tq * w / (1 + T.noLy[bk][m.ci] / T.l90[bk]) * m.days / m.full * (ly > 0 ? r.mult * NORM[r.brand][m.ci] : r.multM * r.mmA[m.ci]) * r.mmM[m.ci];
     });
     r.p = hv ? r.auto.map((q, i) => hv[MONTHS[i].key] != null ? hv[MONTHS[i].key] : q) : r.auto;
+    if (MONTHS.some(m => LOCK[m.key])) r.p = r.p.map((q, i) => { const l = lockQ(r, MONTHS[i]); return l == null ? q : l; });
     const safety = r.p.reduce((x, y) => x + y, 0) / H * (safe[r.cls] || 0); r.safety = Math.round(safety);
     r.cover = r.stock <= 0 ? 0 : r.day > 0 ? r.stock / r.day : 9999;
     r.isNew = [11,0,1,2,3,4].every(i => !r.ly[i]);            // no sale Dec '25 .. May '26 = launched in the last 6 months
@@ -139,7 +145,7 @@ function whyCard(r) {
   return '<h4>' + esc(r.sku) + ' · how ' + fmt(r.req) + ' was worked out</h4>' +
     '<p class="fx">' + fmt(tot) + ' <small>projected sale</small> + ' + fmt(r.safety) + ' <small>safety</small> − ' + fmt(r.stock) + ' <small>stock</small> = <b>' + fmt(r.req) + '</b>' + (r.req ? '' : ' <small>(stock covers it all)</small>') + '</p>' +
     '<table><thead><tr><th>Month</th><th>Projected sale</th><th class="h">How it was projected</th><th>Stock at start</th><th>To order</th></tr></thead><tbody>' +
-    MONTHS.map((m, i) => '<tr><td>' + m.label + '</td><td><b>' + fmt(r.p[i]) + '</b></td><td class="h">' + (hv[m.key] != null ? 'typed by hand (calculated ' + fmt(r.auto[i]) + ')' : why(r, i).t) + '</td><td>' + fmt(r.av[i]) + '</td><td>' + (r.m[i] ? fmt(r.m[i]) : '–') + '</td></tr>').join('') + '</tbody></table>' +
+    MONTHS.map((m, i) => '<tr><td>' + m.label + '</td><td><b>' + fmt(r.p[i]) + '</b></td><td class="h">' + (lockQ(r, m) != null ? '🔒 locked on ' + esc(LOCK[m.key].at || '') + ' (would be ' + fmt(hv[m.key] != null ? hv[m.key] : r.auto[i]) + ' now)' : hv[m.key] != null ? 'typed by hand (calculated ' + fmt(r.auto[i]) + ')' : why(r, i).t) + '</td><td>' + fmt(r.av[i]) + '</td><td>' + (r.m[i] ? fmt(r.m[i]) : '–') + '</td></tr>').join('') + '</tbody></table>' +
     '<dl><dt>Projected sale till ' + MONTHS[MONTHS.length - 1].label + '</dt><dd>' + fmt(tot) + '</dd>' +
     '<dt>+ Safety stock <small>' + (tot / days).toFixed(2) + ' a day × ' + sd + ' days (class ' + esc(r.cls) + ')</small></dt><dd>' + fmt(r.safety) + '</dd>' +
     '<dt>− Total Stock <small>FBA + inbound + AWD</small></dt><dd>' + fmt(r.stock) + '</dd>' +
@@ -149,19 +155,22 @@ function cols() {
   const c = [
     {k:'sku', l:'SKU', t:1, g:'Product', x:r => r.sku, f:r => (HID.has('pic') ? '' : pic(r.sku)) + esc(r.sku) + (r.hand ? ' <span class="hd" title="Projection typed by hand">✎ hand</span>' : '') + (CAN() ? ' <button class="pen" data-sku="' + esc(r.sku) + '" title="Type projection">✎</button>' : '')}, {k:'brand', l:'Brand', t:1, f:r => '<span class="dot ' + r.brand + '"></span>' + r.brand}, {k:'asin', l:'ASIN', t:1}, {k:'parent', l:'Parent ASIN', t:1},
     {k:'color', l:'Color', t:1}, {k:'size', l:'Size', t:1}, {k:'sub', l:'Sub-Category', t:1}, {k:'status', l:'Status', t:1, f:r => r.status ? '<span class="chip s' + r.status[0] + '">' + r.status + '</span>' : ''},
-    {k:'day', g:'Sales', l:'Sale Ave.', n:'higher of L30, L90 per day', f:r => r.day.toFixed(2) + (r.hist && $('basis').value !== 'l30' && $('basis').value !== 'l90' ? ' H' : ''), x:r => r.day.toFixed(2)},
-    ...(RD.daily ? [{k:'td', l:'Today', n:RD.daily.t}, {k:'yd', l:'Yesterday', n:RD.daily.y}] : []), {k:'l14', l:'L14'}, {k:'l30', l:'L30'}, {k:'l90', l:'L90'}, {k:'mult', l:'Trend ×', n:'article × colour × size', f:r => r.mult === 1 ? '' : r.mult.toFixed(2), x:r => Math.round(r.mult * 100) / 100, cc:r => r.mult > 1.005 ? 'up' : r.mult < .995 ? 'neg' : ''},
-    {k:'req', g:'Required', l:'Total Required Qty', n:'month wise →', c:'grp qty', f:r => { const p = r.p.reduce((a, q) => a + q, 0); return fmt(r.req) + (p > 0 ? '<span class="ly pj">Proj ' + fmt(p) + '</span>' : '') + (r.req ? '' : '<span class="ly">' + (p > 0 ? 'stock is enough' : 'no projection') + '</span>'); }},
   ];
-  MONTHS.forEach((m, i) => c.push({k:'m' + i, mon:1, l:m.label, n:[m.days < m.full ? m.days + ' days only' : '', m.late ? 'before sea arrival' : ''].filter(Boolean).join(' · '), c:'mon' + (i % 2 ? ' alt' : '') + (m.late ? ' late' : ''), v:r => r.m[i], x:r => r.m[i],
-    f:r => '<b>' + (r.m[i] ? fmt(r.m[i]) : '&nbsp;') + '</b><span class="ly pj">Proj ' + fmt(r.p[i]) + '</span><span class="ly">LY ' + (r.ly[m.ci] ? fmt(r.ly[m.ci]) : '–') + '</span><span class="ly st ' + (r.av[i] <= 0 ? 'out' : r.av[i] < r.p[i] ? 'part' : 'ok') + '">Stk ' + fmt(r.av[i]) + '</span>'}));
-  c.push({k:'india', l:'India Stock', n:'units · v17, 16 Dec'}, {k:'inprod', l:'In Production', n:'units · v17, 16 Dec'}, {k:'short', l:'Shortage Qty', n:'to produce · units', c:'shortc'}, {k:'pcs', l:'Produce pcs', n:'shortage × pack', c:'shortc'});
-  MONTHS.forEach((m, i) => c.push({k:'x' + i, smon:1, l:m.label, n:i ? '' : 'shortage · month wise', c:'smon' + (i % 2 ? ' alt' : ''), v:r => r.sm[i], x:r => r.sm[i], f:r => r.sm[i] ? '<b>' + fmt(r.sm[i]) + '</b>' : ''}));
+  /* Stock first, in the Replenishment tab's own order */
   c.push({k:'stock', g:'Stock', l:'Total Stock'}, {k:'wh', l:'Warehouse'}, {k:'ful', l:'Fulfillable'},
     {k:'msl', l:'MSL', v:r => r.msl === null ? -1 : r.msl, f:r => r.msl === null ? '' : fmt(r.msl), x:r => r.msl === null ? '' : r.msl},
     {k:'gap', l:'Fulfillable vs MSL', v:r => r.gap === null ? 1e9 : r.gap, f:r => r.gap === null ? '' : (r.gap > 0 ? '+' : '') + fmt(r.gap), x:r => r.gap === null ? '' : r.gap, cc:r => r.gap !== null && r.gap < 0 ? 'neg' : ''},
     ...(RD.recL || []).slice(0, 6).map((l, i) => ({k:['aug','oct','nov','dec','jan','mar'][i], l:l, g:i ? undefined : 'Receipts'})),
     {k:'inb', l:'Inb-Recv', g:(RD.recL || []).length ? undefined : 'Receipts'}, {k:'awdA', l:'AWD Available'}, {k:'awdT', l:'AWD Transit'});
+  c.push(
+    {k:'day', g:'Sales', l:'Sale Ave.', n:'higher of L30, L90 per day', f:r => r.day.toFixed(2) + (r.hist && $('basis').value !== 'l30' && $('basis').value !== 'l90' ? ' H' : ''), x:r => r.day.toFixed(2)},
+    ...(RD.daily ? [{k:'td', l:'Today', n:RD.daily.t}, {k:'yd', l:'Yesterday', n:RD.daily.y}] : []), {k:'l14', l:'L14'}, {k:'l30', l:'L30'}, {k:'l90', l:'L90'}, {k:'mult', l:'Trend ×', n:'article × colour × size', f:r => r.mult === 1 ? '' : r.mult.toFixed(2), x:r => Math.round(r.mult * 100) / 100, cc:r => r.mult > 1.005 ? 'up' : r.mult < .995 ? 'neg' : ''},
+    {k:'req', g:'Required', l:'Total Required Qty', n:'month wise →', c:'grp qty', f:r => { const p = r.p.reduce((a, q) => a + q, 0); return fmt(r.req) + (p > 0 ? '<span class="ly pj">Proj ' + fmt(p) + '</span>' : '') + (r.req ? '' : '<span class="ly">' + (p > 0 ? 'stock is enough' : 'no projection') + '</span>'); }},
+  );
+  MONTHS.forEach((m, i) => c.push({k:'m' + i, mon:1, l:m.label, n:[m.days < m.full ? m.days + ' days only' : '', m.late ? 'before sea arrival' : ''].filter(Boolean).join(' · '), c:'mon' + (i % 2 ? ' alt' : '') + (m.late ? ' late' : ''), v:r => r.m[i], x:r => r.m[i],
+    f:r => '<b>' + (r.m[i] ? fmt(r.m[i]) : '&nbsp;') + '</b><span class="ly pj">Proj ' + fmt(r.p[i]) + '</span><span class="ly">LY ' + (r.ly[m.ci] ? fmt(r.ly[m.ci]) : '–') + '</span><span class="ly st ' + (r.av[i] <= 0 ? 'out' : r.av[i] < r.p[i] ? 'part' : 'ok') + '">Stk ' + fmt(r.av[i]) + '</span>'}));
+  c.push({k:'india', l:'India Stock', n:'units · v17, 16 Dec'}, {k:'inprod', l:'In Production', n:'units · v17, 16 Dec'}, {k:'short', l:'Shortage Qty', n:'to produce · units', c:'shortc'}, {k:'pcs', l:'Produce pcs', n:'shortage × pack', c:'shortc'});
+  MONTHS.forEach((m, i) => c.push({k:'x' + i, smon:1, l:m.label, n:i ? '' : 'shortage · month wise', c:'smon' + (i % 2 ? ' alt' : ''), v:r => r.sm[i], x:r => r.sm[i], f:r => r.sm[i] ? '<b>' + fmt(r.sm[i]) + '</b>' : ''}));
   for (const x of c) { x.v = x.v || (r => r[x.k]); x.f = x.f || (x.t ? r => esc(r[x.k]) : r => z(x.v(r))); x.x = x.x || x.v; }
   let g = ''; for (const x of c) { g = x.g || g; x.g = g; }
   return c;
@@ -204,7 +213,7 @@ function view() {
     $('kpiB').innerHTML = bs.map(x => line(x, rows.filter(r => r.brand === x))).join('') + line(bs.length > 1 ? 'Both' : 'Total', rows, 'all');
     $('kpiW').textContent = 'ERP data of ' + RD.asOf + ' · ' + fmt(rows.length) + ' SKUs' + (SHOWH ? ' (hidden list)' : '') + ' · lead time ' + $('lt').textContent + ' days'; }
   rows = rows.filter(showOk);
-  const c = cols().find(x => x.k === sortK) || cols()[12];
+  const c = cols().find(x => x.k === sortK) || cols().find(x => x.k === 'req');
   rows.sort((x, y) => { const a = c.v(x), d = c.v(y); return (typeof a === 'string' ? a.localeCompare(d) : a - d) * sortDir || y.req - x.req; });
   return rows;
 }
@@ -214,13 +223,28 @@ function sums(rows) {
   return S;
 }
 function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function lockBtn(m) {
+  const L = LOCK[m.key]; if (!L && !CAN()) return '';
+  const t = L ? 'Projection of ' + m.label + ' is locked' + (L.at ? ' since ' + L.at : '') + (CAN() ? '. Click to unlock' : '') : 'Lock the projection of ' + m.label + ' so that it does not change';
+  return ' <button type="button" class="lk' + (L ? ' on' : '') + '" data-lock="' + m.key + '" title="' + esc(t) + '" aria-label="' + esc(t) + '"' + (CAN() ? '' : ' disabled') + '>' + (L ? '🔒' : '🔓') + '</button>';
+}
+/** Lock or unlock one month for every SKU of both brands, whatever the filters show. Drawn only after the ERP says it is saved. */
+function lockMonth(key) {
+  const i = MONTHS.findIndex(m => m.key === key), m = MONTHS[i]; if (!m || !CAN()) return;
+  const on = !LOCK[key];
+  if (!confirm(on ? 'Lock the projection of ' + m.label + ' for all SKUs?\n\nThe numbers of now stay fixed for everyone, also when sales, trend, target or settings change. You can unlock it later.'
+    : 'Unlock ' + m.label + '?\n\nIts projection will be calculated again from the sales, trend and target of today, so the numbers can change.')) return;
+  let q = null;
+  if (on) { q = {}; for (const r of ALL) q[r.sku] = Math.round(r.p[i] / m.days * m.full * 1000) / 1000; }
+  LS.lock(key, q, L => { if (L) LOCK[key] = L; else delete LOCK[key]; draw(); });
+}
 function draw() {
   calc();
   const C = vis(), rows = view();
   const G = []; for (const c of C) { const l = G[G.length - 1]; if (l && l.g === c.g) l.n++; else G.push({g:c.g, n:1}); }
   $('grp').innerHTML = G.map(x => '<th colspan="' + x.n + '"><i style="background:' + GC[x.g] + '"></i>' + x.g + '</th>').join('');
   $('head').innerHTML = C.map(c => '<th data-k="' + c.k + '" class="' + (c.t ? 't ' : '') + (c.c || '') + (c.k === sortK ? ' on' : '') + '">' + esc(c.l) +
-    '<span class="ar">' + (c.k === sortK ? (sortDir < 0 ? '↓' : '↑') : '⇅') + '</span>' + (c.n ? '<small>' + c.n + '</small>' : '') + '</th>').join('');
+    (c.mon ? lockBtn(MONTHS[+c.k.slice(1)]) : '') + '<span class="ar">' + (c.k === sortK ? (sortDir < 0 ? '↓' : '↑') : '⇅') + '</span>' + (c.n ? '<small>' + c.n + '</small>' : '') + '</th>').join('');
   const S = sums(rows), usd = n => '$' + Math.round(n).toLocaleString('en-US'), tot = a => a.reduce((x, y) => x + y, 0);
   const line = (id, label, total, arr, f) => { $(id).innerHTML = C.map(c => c.k === 'sku' ? '<th class="t">' + label + '</th>' :
     '<th class="' + (c.c || '') + '">' + (c.k === 'req' ? f(total) : c.mon ? (arr[+c.k.slice(1)] ? f(arr[+c.k.slice(1)]) : '') : '') + '</th>').join(''); };
@@ -272,6 +296,7 @@ function draw() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') off(); });
   window.addEventListener('scroll', () => { if (!pin) off(); }, true); }
 $('head').addEventListener('click', e => {
+  const lk = e.target.closest('[data-lock]'); if (lk) { lockMonth(+lk.dataset.lock); return; }
   const th = e.target.closest('th'); if (!th) return;
   const k = th.dataset.k, c = cols().find(x => x.k === k);
   if (k === sortK) sortDir = -sortDir; else { sortK = k; sortDir = c && c.t ? 1 : -1; }
@@ -343,11 +368,11 @@ $('dayNote').hidden = !RD.daily; if (RD.daily) $('dayNote').textContent = RD.dai
   $('rows').addEventListener('click', e => { const b = e.target.closest('.pen'); if (!b || !CAN()) return;
     cur = ALL.find(r => r.sku === b.dataset.sku); if (!cur) return; const hv = HAND[cur.sku] || {};
     $('edT').textContent = cur.sku + ' · projected sale';
-    $('edB').innerHTML = MONTHS.map((m, i) => '<tr><td>' + m.label + (m.days < m.full ? ' (' + m.days + ' days)' : '') + '</td><td>' + (cur.ly[m.ci] || '–') + '</td><td>' + Math.round(cur.auto[i]) + '</td><td><input type="number" min="0" data-k="' + m.key + '" value="' + (hv[m.key] != null ? hv[m.key] : '') + '"></td></tr>').join('');
+    $('edB').innerHTML = MONTHS.map((m, i) => '<tr><td>' + m.label + (m.days < m.full ? ' (' + m.days + ' days)' : '') + '</td><td>' + (cur.ly[m.ci] || '–') + '</td><td>' + Math.round(cur.auto[i]) + '</td><td><input type="number" min="0" data-k="' + m.key + '" value="' + (hv[m.key] != null ? hv[m.key] : '') + '"' + (lockQ(cur, m) != null ? ' disabled title="Unlock the month to change it"> 🔒 ' + fmt(cur.p[i]) : '>') + '</td></tr>').join('');
     $('ed').hidden = false; });
   const close = () => { $('ed').hidden = true; cur = null; };
   $('edX').addEventListener('click', close);
-  $('edC').addEventListener('click', () => { if (cur) { delete HAND[cur.sku]; saveH(); } close(); calc(); draw(); });
+  $('edC').addEventListener('click', () => { if (cur) { { const hv = HAND[cur.sku] || {}, o = {}; for (const m of MONTHS) if (LOCK[m.key] && hv[m.key] != null) o[m.key] = hv[m.key]; if (Object.keys(o).length) HAND[cur.sku] = o; else delete HAND[cur.sku]; } saveH(); } close(); calc(); draw(); });
   $('edS').addEventListener('click', () => { if (!cur) return; const o = {}; let n = 0;
     $('edB').querySelectorAll('input').forEach(x => { if (x.value !== '' && +x.value >= 0) { o[x.dataset.k] = +x.value; n++; } });
     if (n) HAND[cur.sku] = o; else delete HAND[cur.sku]; saveH(); close(); calc(); draw(); });
