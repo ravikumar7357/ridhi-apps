@@ -80,6 +80,11 @@ ok(/ly pj">Proj /.test(read('public/reorder-plan/app.js')), 'each month cell sho
   ok(/lockQ\(r, MONTHS\[i\]\)/.test(js) && js.indexOf('lockQ(r, MONTHS[i])') < js.indexOf('const safety = r.p.reduce('), 'a locked month is used before the safety and the required qty'); }
 ok(/reorderlock_/.test(src) && !/reorderlock[\s\S]{0,200}delete/.test(src), 'a lock is kept in its own document and never deleted');
 ok(rplBuild(rows, { locks: { 24324: { q: { 'A-1': 5 }, at: 'x' } } }).locks[24324].q['A-1'] === 5, 'the locks reach the page');
+{ const s = rplBuild(rows, { supply: { india: { 'A-1': 15 }, prod: { 'A-1': { qty: 1488 } }, pack: k => (k === 'A-1' ? 4 : 1) } });
+  ok(s.sup === 'A-1^15^1488^4' && rd.sup === undefined && rplBuild(rows, { supErr: 'no' }).supErr === 'no', 'India stock, pieces in production and pack reach the page; not read = said so: ' + s.sup);
+  const js = read('public/reorder-plan/app.js');
+  ok(/r\.inprod = Math\.floor\(r\.prodPcs \/ r\.pack\)/.test(js) && js.indexOf('r.prodPcs / r.pack') < js.indexOf('r.short = Math.max'), 'pieces become units before the shortage');
+  ok(/loadIndiaStock\(\), loadInProdOnce\(\)/.test(src) && /prod: inProdMap\(\)/.test(src), 'the same loaders and map as Replenishment'); }
 ok(read('public/index.html').includes('tabRplan'), 'the assembled page has the new tab');
 
 console.log(fails ? `${fails} of ${n} FAILED` : `reorder-plan: all ${n} checks passed`);
