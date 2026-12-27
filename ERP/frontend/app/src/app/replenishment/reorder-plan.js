@@ -78,6 +78,8 @@ function rplBuild(rowsBy, x) {
     H: Object.keys(x.hidden || {}).filter(k => x.hidden[k]).map(k => txt(k).toUpperCase()).join('|'),
     daily: dset.length ? { t: dn(0) + ' · so far', y: dn(1), note: 'Today = Amazon.com units ordered on ' + dn(0) + ' (US Pacific day) up to when the orders were last read'
       + ' (' + [...new Set(dset.map(b => x.day[b].at).filter(Boolean).map(a => new Date(a).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' IST'))].slice(0, 1).join('') + '), so it is not a full day. Yesterday = ' + dn(1) + '. Cancelled orders left out.' } : null,
+    ...(x.supply ? { sup: ['SP', 'CPC'].flatMap(b => kept[b].map(r => { const k = txt(r.sku).toUpperCase(), p = x.supply.prod[k] || {}; const a = [nz(x.supply.india[k]), nz(p.qty), nz(x.supply.pack(k))];
+      return a[0] || a[1] || a[2] !== '1' ? [txt(r.sku), ...a].join('^') : ''; })).filter(Boolean).join(';') } : { supErr: x.supErr || '' }),
     canEdit: !!x.canEdit, saved: x.saved || {}, locks: x.locks || {} };
 }
 
@@ -111,6 +113,17 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
       return await Promise.race([R.rpc('repl_day_sales', {}, tok, R.origFetch), new Promise(r => setTimeout(() => r(null), 8000))]);
     } catch (e) { console.warn('[reorder plan] today / yesterday sale not read:', e.message || e); return null; }
   }
+  /** India stock (units) and what is being made (pieces), as Replenishment shows them: its own loaders and its own map. Either one not
+   *  read = null and the reason, and the page keeps the v17 figures and says so — a zero here would ask for goods already being made. */
+  async function rplSupply() {
+    try {
+      if (INDIA_LOADED && !INDIA_AT) { INDIA_LOADED = false; INDIA_PROMISE = null; }      // the last read failed: ask again
+      if (INPROD_LOADED && INPROD_ERR) INPROD_LOADED = false;
+      const late = await Promise.race([Promise.all([loadIndiaStock(), loadInProdOnce()]).then(() => ''), new Promise(r => setTimeout(() => r('it took more than a minute'), 60000))]);
+      const err = late || INPROD_ERR || (INDIA_AT ? '' : 'Finished Goods was not read') || (INPROD_ROWS.length ? '' : 'the order book came back empty');
+      return err ? { err } : { supply: { india: INDIA_STOCK, prod: inProdMap(), pack: fgiPackOf } };
+    } catch (e) { return { err: e.message || String(e) }; }
+  }
   /** A saved lock as the page uses it: the units per SKU and the day it was locked. */
   const rplLock = d => ({ q: JSON.parse(d.q), at: new Date(d.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) });
   /** What the page needs, read once per open / Reload: the snapshot, the notes (hidden, MSL), the US set, what was saved. */
@@ -130,13 +143,14 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
       try { const s = await getDoc(doc(db, 'repl', 'reorderlock_' + k)); locks[k] = rplLock(s.data()); }
       catch (e) { throw new Error('A locked month could not be read (' + (e.message || e) + ').'); }
     }));
-    const day = await rplDay();
+    rplSay('Reading India stock and what is in production…');
+    const [day, sup] = await Promise.all([rplDay(), rplSupply()]);
     const at = ['SP', 'CPC'].map(b => REPL[b] && REPL[b].at).filter(Boolean).sort((p, q) => q - p)[0];
     return rplBuild({ SP: (REPL.SP && REPL.SP.rows) || [], CPC: (REPL.CPC && REPL.CPC.rows) || [] }, {
       msl: typeof MSL !== 'undefined' ? MSL : {}, hidden: typeof HIDDEN !== 'undefined' ? HIDDEN : {},
       nonUs: typeof isNonUsSku === 'function' ? isNonUsSku : null, thumb: typeof thumbUrl === 'function' ? thumbUrl : null,
       recCols: { SP: (REPL.SP && REPL.SP.recCols) || [], CPC: (REPL.CPC && REPL.CPC.recCols) || [] },
-      asOf: at && at.toLocaleDateString ? at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '', canEdit: rplCanEdit(), saved, locks, day });
+      asOf: at && at.toLocaleDateString ? at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '', canEdit: rplCanEdit(), saved, locks, day, supply: sup.supply, supErr: sup.err });
   }
   /** Open (or Reload): read, then show the frame; the page asks for the data when it has loaded. */
   function rplLoad(force) {

@@ -19,7 +19,12 @@ const pic = sku => { const u = RD.IMGU && RD.IMGU[sku]; return u ? '<img class="
   for (const r of ALL) { const b = bk[r.brand]; T.l90[b] += r.l90; for (let i = 0; i < 12; i++) { T.lyTot[b][i] += r.ly[i]; if (!r.ly[i]) T.noLy[b][i] += r.l90; } } }
 const V17 = {};
 for (const s of RD.V.split(';')) { const p = s.split('^'); V17[p[0]] = {d:[1,2,3,4,5].map(i => +p[i] || 0), india:+p[6] || 0, inprod:+p[7] || 0, pack:+p[8] || 1}; }
-for (const r of ALL) { const v = V17[r.sku]; r.v17 = v ? v.d : null; r.india = v ? v.india : 0; r.inprod = v ? v.inprod : 0; r.pack = v ? v.pack : 1; }
+for (const r of ALL) { const v = V17[r.sku]; r.v17 = v ? v.d : null; r.india = v ? v.india : 0; r.inprod = v ? v.inprod : 0; r.pack = v ? v.pack : 1; r.prodPcs = r.inprod; }
+/* India stock and what is being made NOW, from the ERP: SKU^India units^pieces in production^pieces per unit. The order book counts
+   pieces and Amazon sells packs, so pieces are turned into units before they are taken off the requirement. Not read = v17's figures. */
+const SUP = RD.sup != null;
+if (SUP) { const L = {}; for (const s of RD.sup.split(';')) { const p = s.split('^'); L[p[0]] = p; }
+  for (const r of ALL) { const p = L[r.sku] || []; r.india = +p[1] || 0; r.prodPcs = +p[2] || 0; r.pack = +p[3] || 1; r.inprod = Math.floor(r.prodPcs / r.pack); } }
 const V_FIRST = 2026 * 12 + 11, V_LAST = 2027 * 12 + 3;      // v17 projection is used for Dec '26 .. Apr '27
 $('asof').textContent = RD.asOf;
 
@@ -169,7 +174,7 @@ function cols() {
   );
   MONTHS.forEach((m, i) => c.push({k:'m' + i, mon:1, l:m.label, n:[m.days < m.full ? m.days + ' days only' : '', m.late ? 'before sea arrival' : ''].filter(Boolean).join(' · '), c:'mon' + (i % 2 ? ' alt' : '') + (m.late ? ' late' : ''), v:r => r.m[i], x:r => r.m[i],
     f:r => '<b>' + (r.m[i] ? fmt(r.m[i]) : '&nbsp;') + '</b><span class="ly pj">Proj ' + fmt(r.p[i]) + '</span><span class="ly">LY ' + (r.ly[m.ci] ? fmt(r.ly[m.ci]) : '–') + '</span><span class="ly st ' + (r.av[i] <= 0 ? 'out' : r.av[i] < r.p[i] ? 'part' : 'ok') + '">Stk ' + fmt(r.av[i]) + '</span>'}));
-  c.push({k:'india', l:'India Stock', n:'units · v17, 16 Dec'}, {k:'inprod', l:'In Production', n:'units · v17, 16 Dec'}, {k:'short', l:'Shortage Qty', n:'to produce · units', c:'shortc'}, {k:'pcs', l:'Produce pcs', n:'shortage × pack', c:'shortc'});
+  c.push({k:'india', l:'India Stock', n:SUP ? 'units · ERP, now' : 'units · v17, 16 Dec'}, SUP ? {k:'prodPcs', l:'In Production', n:'pcs · ERP, now', f:r => r.prodPcs ? fmt(r.prodPcs) + (r.pack > 1 ? '<span class="ly">= ' + fmt(r.inprod) + ' units</span>' : '') : ''} : {k:'inprod', l:'In Production', n:'units · v17, 16 Dec'}, {k:'short', l:'Shortage Qty', n:'to produce · units', c:'shortc'}, {k:'pcs', l:'Produce pcs', n:'shortage × pack', c:'shortc'});
   MONTHS.forEach((m, i) => c.push({k:'x' + i, smon:1, l:m.label, n:i ? '' : 'shortage · month wise', c:'smon' + (i % 2 ? ' alt' : ''), v:r => r.sm[i], x:r => r.sm[i], f:r => r.sm[i] ? '<b>' + fmt(r.sm[i]) + '</b>' : ''}));
   for (const x of c) { x.v = x.v || (r => r[x.k]); x.f = x.f || (x.t ? r => esc(r[x.k]) : r => z(x.v(r))); x.x = x.x || x.v; }
   let g = ''; for (const x of c) { g = x.g || g; x.g = g; }
@@ -326,6 +331,7 @@ $('copy').addEventListener('click', async () => {
   setTimeout(() => btn.lastChild.textContent = 'Copy for Excel', 2500);
 });
 draw();
+if (!SUP) $('supNote').textContent = 'India Stock, In Production and pack are the v17 figures of 16 Dec (Amazon units): today\'s could not be read from the ERP' + (RD.supErr ? ' (' + RD.supErr + ')' : '') + '. Press Reload to try again.';
 $('dayNote').hidden = !RD.daily; if (RD.daily) $('dayNote').textContent = RD.daily.note;
 (function menu() {
   const list = () => { const items = [['pic', 'Picture']], seen = new Set();

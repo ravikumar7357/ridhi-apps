@@ -93,7 +93,7 @@
     $('acc').value = canEdit ? 'edit' : 'view';
     S.hand = clean((d.rd.saved || {}).hand); S.mult = clean((d.rd.saved || {}).mult);
     window.RD = Object.assign({}, d.rd, { V: st.V || '', T: { tg: st.tg || {} } });
-    const s = document.createElement('script'); s.src = 'app.js?v=3';      // v: past the copies browsers kept for an hour before firebase.json said no-cache (27 Dec)
+    const s = document.createElement('script'); s.src = 'app.js?v=4';      // v: past the copies browsers kept for an hour before firebase.json said no-cache (27 Dec)
     s.onload = () => { $('bootMsg').remove(); $('wrapAll').style.display = ''; window.dispatchEvent(new Event('resize')); };
     s.onerror = () => say('The page could not load its program (app.js). Reload the ERP.');
     /* app.js draws while the page is still hidden, so the table is ready when it shows */
