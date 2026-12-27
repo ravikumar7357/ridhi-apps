@@ -137,6 +137,7 @@ function why(r, i) {
 function whyCard(r) {
   const tot = r.p.reduce((a, b) => a + b, 0), days = MONTHS[MONTHS.length - 1].end, sd = {A:num('sa'), B:num('sb'), C:num('sc')}[r.cls] || 0, hv = HAND[r.sku] || {};
   return '<h4>' + esc(r.sku) + ' · how ' + fmt(r.req) + ' was worked out</h4>' +
+    '<p class="fx">' + fmt(tot) + ' <small>projected sale</small> + ' + fmt(r.safety) + ' <small>safety</small> − ' + fmt(r.stock) + ' <small>stock</small> = <b>' + fmt(r.req) + '</b>' + (r.req ? '' : ' <small>(stock covers it all)</small>') + '</p>' +
     '<table><thead><tr><th>Month</th><th>Projected sale</th><th class="h">How it was projected</th><th>Stock at start</th><th>To order</th></tr></thead><tbody>' +
     MONTHS.map((m, i) => '<tr><td>' + m.label + '</td><td><b>' + fmt(r.p[i]) + '</b></td><td class="h">' + (hv[m.key] != null ? 'typed by hand (calculated ' + fmt(r.auto[i]) + ')' : why(r, i).t) + '</td><td>' + fmt(r.av[i]) + '</td><td>' + (r.m[i] ? fmt(r.m[i]) : '–') + '</td></tr>').join('') + '</tbody></table>' +
     '<dl><dt>Projected sale till ' + MONTHS[MONTHS.length - 1].label + '</dt><dd>' + fmt(tot) + '</dd>' +
@@ -252,18 +253,24 @@ function draw() {
   $('more').style.display = nShow > shown ? '' : 'none';
 }
 /* Hover (or tap) a Total Required Qty cell: how that number was worked out. */
-{ let wT = 0, wC = null; const box = $('whyBox');
-  const off = () => { clearTimeout(wT); wC = null; box.hidden = true; };
+/* Hover shows the card while the mouse is on the number. A click keeps it open (✕, Esc or a click elsewhere closes it). */
+{ let wT = 0, wC = null, pin = false; const box = $('whyBox');
+  const off = () => { clearTimeout(wT); wC = null; pin = false; box.classList.remove('pin'); box.hidden = true; };
   const show = td => { const r = ALL.find(q => q.sku === td.dataset.why); if (!r || !td.isConnected) return;
     box.innerHTML = whyCard(r); box.hidden = false;
     const a = td.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, W = document.documentElement.clientWidth, V = window.innerHeight;
     box.style.left = Math.max(8, a.right + 8 + w <= W ? a.right + 8 : a.left - 8 - w >= 0 ? a.left - 8 - w : W - w - 8) + 'px';
     box.style.top = Math.max(8, Math.min(a.top - 20, V - h - 8)) + 'px'; };
-  $('rows').addEventListener('mouseover', e => { const td = e.target.closest('td[data-why]'); if (td === wC) return; off(); if (td) { wC = td; wT = setTimeout(() => show(td), 150); } });
-  $('rows').addEventListener('mouseleave', off);
-  $('rows').addEventListener('click', e => { const td = e.target.closest('td[data-why]'); if (td) { clearTimeout(wT); wC = td; show(td); } });
+  $('rows').addEventListener('mouseover', e => { if (pin) return; const td = e.target.closest('td[data-why]'); if (td === wC) return; off(); if (td) { wC = td; wT = setTimeout(() => show(td), 150); } });
+  $('rows').addEventListener('mouseleave', () => { if (!pin) off(); });
+  document.addEventListener('click', e => {
+    if (e.target.closest('#whyX')) return off();
+    if (e.target.closest('#whyBox')) return;
+    const td = e.target.closest('td[data-why]'), again = pin && td === wC;
+    off(); if (!td || again) return;
+    wC = td; pin = true; box.classList.add('pin'); show(td); box.insertAdjacentHTML('afterbegin', '<button id="whyX" type="button" aria-label="Close">✕</button>'); box.scrollTop = 0; });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') off(); });
-  window.addEventListener('scroll', off, true); }
+  window.addEventListener('scroll', () => { if (!pin) off(); }, true); }
 $('head').addEventListener('click', e => {
   const th = e.target.closest('th'); if (!th) return;
   const k = th.dataset.k, c = cols().find(x => x.k === k);

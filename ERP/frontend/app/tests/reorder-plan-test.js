@@ -72,6 +72,8 @@ for (const f of ['index.html', 'app.js', 'boot.js', 'static.js']) ok(fs.existsSy
 ok(/data-why/.test(read('public/reorder-plan/app.js')) && /id="whyBox"/.test(read('public/reorder-plan/index.html')), 'Total Required Qty shows how it was worked out');
 ok(!/localStorage\./.test(read('public/reorder-plan/app.js')), 'the page keeps nothing shared in the browser');
 { const js = read('public/reorder-plan/app.js'); ok(js.indexOf("addEventListener('input', subPrune)") > 0 && js.indexOf("addEventListener('input', subPrune)") < js.indexOf("for (const ev of ['input','change'])"), 'ticked sub-categories are cleaned before the redraw'); }
+ok(/id=\\?"whyX/.test(read('public/reorder-plan/app.js')) && /#whyBox\.pin/.test(read('public/reorder-plan/index.html')), 'a click keeps the formula card open');
+ok(JSON.parse(read('firebase.json')).hosting.headers.some(h => h.source === '/reorder-plan/**' && /no-cache/.test(h.headers[0].value)), 'the page and its scripts are always asked for afresh');
 ok(read('public/index.html').includes('tabRplan'), 'the assembled page has the new tab');
 
 console.log(fails ? `${fails} of ${n} FAILED` : `reorder-plan: all ${n} checks passed`);
