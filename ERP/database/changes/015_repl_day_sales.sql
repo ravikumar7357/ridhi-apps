@@ -1,5 +1,5 @@
 -- 015 · TODAY / YESTERDAY SALE PER SKU for the ERP's Reorder plan tab (Supabase / ERP data only).
--- Written 27 Dec 2026.   DATE RUN ON LIVE: not run yet (project xkpktnsdmpkwaingvdbd)
+-- Written 27 Dec 2026.   DATE RUN ON LIVE: 27 Dec 2026 (project xkpktnsdmpkwaingvdbd)
 --
 -- WHAT IT DOES
 --   Adds ONE read-only function, core.repl_day_sales(). It returns, per brand, the units ordered on Amazon.com on the newest
