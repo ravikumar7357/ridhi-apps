@@ -22,7 +22,6 @@ for (const s of RD.V.split(';')) { const p = s.split('^'); V17[p[0]] = {d:[1,2,3
 for (const r of ALL) { const v = V17[r.sku]; r.v17 = v ? v.d : null; r.india = v ? v.india : 0; r.inprod = v ? v.inprod : 0; r.pack = v ? v.pack : 1; }
 const V_FIRST = 2026 * 12 + 11, V_LAST = 2027 * 12 + 3;      // v17 projection is used for Dec '26 .. Apr '27
 $('asof').textContent = RD.asOf;
-for (const t of [...new Set(ALL.map(r => r.sub))].filter(Boolean).sort()) $('type').add(new Option(t, t));
 
 const START = RD.today ? new Date(RD.today[0], RD.today[1], RD.today[2]) : new Date(2026, 11, 26), MN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 let MONTHS = [], sortK = 'req', sortDir = -1, shown = 100, PAR = false; const OPENP = new Set();
@@ -175,10 +174,25 @@ const hkey = c => c.mon || c.smon ? (c.mon ? 'h' : 'x') + MONTHS[+c.k.slice(1)].
 const vis = () => cols().filter(c => !HID.has(hkey(c)) && !HID.has(hgrp(c)));
 const GC = {Product:'#3f6fb5', Sales:'#b5602f', Required:'#b08a1e', Stock:'#2f8a5b', Receipts:'#7a5cc0'};
 function markTop() { for (const b of ['Ridhi', 'CPC']) { const rs = ALL.filter(r => r.brand === b && !isHid(r.sku)).sort((x, y) => y.price * y.l90 - x.price * x.l90); const tot = rs.reduce((s, r) => s + r.price * r.l90, 0); let c = 0; for (const r of rs) { r.top = tot > 0 && c < tot * .6 && r.price * r.l90 > 0; c += r.price * r.l90; } } for (const r of ALL) if (isHid(r.sku)) r.top = false; }
+/* Sub-categories: any number can be ticked (none ticked = all). The list offers only what the table holds now, under the other filters. */
+const SUBS = new Set();
+function showOk(r) {
+  const s = $('show').value;
+  return s === 'all' || (s === 'order' ? r.req > 0 : s === 'short' ? r.short > 0 : s === 'noreq' ? r.req === 0 : s === 'noq' ? r.fNoq : s === 'hand' ? r.hand : s === 'slow' ? r.fSlow : s === 'up' ? r.fUp : s === 'oos' ? r.fOos : r.gap !== null && r.gap < 0);
+}
+/** The rows under brand, hidden list and (unless noQ) the search box, before the sub-category and Show filters. */
+function pool(noQ) {
+  const b = $('brand').value, q = noQ ? '' : $('q').value.trim().toUpperCase();
+  return ALL.filter(r => isHid(r.sku) === SHOWH && (b === 'all' || r.brand === (b === 'SP' ? 'Ridhi' : 'CPC')) && (!q || r.sku.toUpperCase().includes(q) || r.asin.includes(q)));
+}
+function subCount(noQ) { const n = {}; for (const r of pool(noQ)) if (r.sub && showOk(r)) n[r.sub] = (n[r.sub] || 0) + 1; return n; }
+/** Brand, Show or the hidden list changed: a ticked sub-category with no SKU there is unticked, so the table never goes empty without a reason. */
+function subPrune() { if (!SUBS.size) return; const n = subCount(true); for (const s of [...SUBS]) if (!n[s]) SUBS.delete(s); }
+function subLabel() { $('subBtn').textContent = (SUBS.size === 0 ? 'All sub-categories' : SUBS.size === 1 ? [...SUBS][0] : SUBS.size + ' sub-categories') + ' ▾'; $('subBtn').title = [...SUBS].join(', '); }
 function view() {
   markTop();
-  const b = $('brand').value, s = $('show').value, t = $('type').value, q = $('q').value.trim().toUpperCase();
-  let rows = ALL.filter(r => isHid(r.sku) === SHOWH && (b === 'all' || r.brand === (b === 'SP' ? 'Ridhi' : 'CPC')) && (!t || r.sub === t) && (!q || r.sku.toUpperCase().includes(q) || r.asin.includes(q)));
+  subLabel();
+  let rows = pool().filter(r => !SUBS.size || SUBS.has(r.sub));
   { const mk = n => n >= 10000 ? '$' + fmt(Math.round(n / 1000)) + 'k' : n >= 1000 ? '$' + (n / 1000).toFixed(1) + 'k' : '$' + fmt(Math.round(n));
     const line = (name, rs, cl) => { let air = 0, sea = 0, req = 0, ord = 0, risk = 0, msl = 0, tr = 0, tn = 0, to = 0, rev = 0; const cat = {A:[0,0], B:[0,0], C:[0,0], D:[0,0]};
       for (const r of rs) { req += r.req; ord += r.short; if (r.risk) risk++; if (r.gap !== null && r.gap < 0) msl++; MONTHS.forEach((m, i) => { if (m.late) air += r.m[i]; else sea += r.m[i]; });
@@ -188,7 +202,7 @@ function view() {
     const bs = ['Ridhi', 'CPC'].filter(x => rows.some(r => r.brand === x));
     $('kpiB').innerHTML = bs.map(x => line(x, rows.filter(r => r.brand === x))).join('') + line(bs.length > 1 ? 'Both' : 'Total', rows, 'all');
     $('kpiW').textContent = 'ERP data of ' + RD.asOf + ' · ' + fmt(rows.length) + ' SKUs' + (SHOWH ? ' (hidden list)' : '') + ' · lead time ' + $('lt').textContent + ' days'; }
-  rows = rows.filter(r => s === 'all' || (s === 'order' ? r.req > 0 : s === 'short' ? r.short > 0 : s === 'noreq' ? r.req === 0 : s === 'noq' ? r.fNoq : s === 'hand' ? r.hand : s === 'slow' ? r.fSlow : s === 'up' ? r.fUp : s === 'oos' ? r.fOos : r.gap !== null && r.gap < 0));
+  rows = rows.filter(showOk);
   const c = cols().find(x => x.k === sortK) || cols()[12];
   rows.sort((x, y) => { const a = c.v(x), d = c.v(y); return (typeof a === 'string' ? a.localeCompare(d) : a - d) * sortDir || y.req - x.req; });
   return rows;
@@ -256,7 +270,8 @@ $('head').addEventListener('click', e => {
   if (k === sortK) sortDir = -sortDir; else { sortK = k; sortDir = c && c.t ? 1 : -1; }
   draw();
 });
-for (const id of ['prod','sea','sa','sb','sc','plan','proj','basis','brand','show','type','q'])
+for (const id of ['brand','show']) $(id).addEventListener('input', subPrune);      // before the redraw below
+for (const id of ['prod','sea','sa','sb','sc','plan','proj','basis','brand','show','q'])
   for (const ev of ['input','change']) $(id).addEventListener(ev, () => { shown = 100; draw(); });
 $('more').addEventListener('click', () => { shown += 100; draw(); });
 /* Export: a real .xlsx of the SKUs that pass the filters (all of them, not only the 100 on screen), with the columns that are on, in the order shown.
@@ -294,7 +309,16 @@ $('dayNote').hidden = !RD.daily; if (RD.daily) $('dayNote').textContent = RD.dai
   const RL = [['s1','Subtotal (all columns)'],['s2','Projected sale · qty'],['s3','Projected sale · $'],['s4','Last year sold · qty'],['s5','Target · qty']];
   $('rowList').innerHTML = RL.map(([k, l]) => '<label><input type="checkbox" id="r_' + k + '" data-k="' + k + '"' + (HIDR.has(k) ? '' : ' checked') + '>' + l + '</label>').join('');
   $('rowList').addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? HIDR.delete(k) : HIDR.add(k); try { LS.setItem('reorder.hidr', JSON.stringify([...HIDR])); } catch (x) {} draw(); });
-  const pairs = [['colBtn','colMenu'],['rowBtn','rowMenu']];
+  const subs = () => {
+    const n = subCount(), f = $('subQ').value.trim().toLowerCase();
+    const l = [...new Set([...Object.keys(n), ...SUBS])].filter(s => s.toLowerCase().includes(f)).sort((a, b) => a.localeCompare(b));
+    $('subList').innerHTML = l.map(s => '<label><input type="checkbox" data-s="' + esc(s) + '"' + (SUBS.has(s) ? ' checked' : '') + '><span>' + esc(s) + '</span><span style="margin-left:auto">' + fmt(n[s] || 0) + '</span></label>').join('') || '<p>No sub-category here.</p>';
+  };
+  $('subBtn').addEventListener('click', () => { $('subQ').value = ''; subs(); });
+  $('subQ').addEventListener('input', subs);
+  $('subClr').addEventListener('click', () => { SUBS.clear(); subs(); shown = 100; draw(); });
+  $('subList').addEventListener('change', e => { const s = e.target.dataset.s; if (!s) return; e.target.checked ? SUBS.add(s) : SUBS.delete(s); shown = 100; draw(); });
+  const pairs = [['colBtn','colMenu'],['rowBtn','rowMenu'],['subBtn','subMenu']];
   const shut = except => pairs.forEach(([b, m]) => { if (m !== except) { $(m).hidden = true; $(b).setAttribute('aria-expanded', 'false'); } });
   pairs.forEach(([b, m]) => $(b).addEventListener('click', () => { shut(m); $(m).hidden = !$(m).hidden; $(b).setAttribute('aria-expanded', !$(m).hidden); }));
   document.addEventListener('click', e => { if (!e.target.closest('.colwrap')) shut(); });
@@ -352,7 +376,7 @@ $('dayNote').hidden = !RD.daily; if (RD.daily) $('dayNote').textContent = RD.dai
   const hsList = () => { const keys = hsKeys(), q = skuKey($('hmQ').value), can = CAN(), f = keys.filter(k => !q || k.includes(q));
     $('hmN').textContent = '· ' + fmt(keys.length); $('hmA').disabled = $('hmR').disabled = $('hmP').disabled = !can;
     $('hmL').innerHTML = f.slice(0, 400).map(k => '<div class="hr"><span>' + esc(k) + (HS_LOC[k] ? ' <small>· added here</small>' : '') + '</span><button type="button" data-u="' + esc(k) + '"' + (can ? '' : ' disabled') + '>Unhide</button></div>').join('') + (f.length > 400 ? '<div class="hr"><small>' + fmt(f.length - 400) + ' more · search to find one</small></div>' : '') || '<div class="hr"><small>Nothing hidden.</small></div>'; };
-  $('hsBtn').addEventListener('click', () => { SHOWH = !SHOWH; $('hsBtn').textContent = SHOWH ? '← All SKUs' : 'Hidden SKUs'; $('hsBtn').classList.toggle('on', SHOWH); shown = 100; draw(); });
+  $('hsBtn').addEventListener('click', () => { SHOWH = !SHOWH; $('hsBtn').textContent = SHOWH ? '← All SKUs' : 'Hidden SKUs'; $('hsBtn').classList.toggle('on', SHOWH); subPrune(); shown = 100; draw(); });
   $('hsEdit').addEventListener('click', () => { $('hmP').value = ''; $('hmQ').value = ''; $('hmMsg').textContent = CAN() ? '' : 'View only: you can see the list but not change it.'; hsList(); $('hm').hidden = false; });
   $('hmQ').addEventListener('input', hsList);
   $('hmL').addEventListener('click', e => { const k = e.target.dataset.u; if (k == null || !CAN()) return; hsSet(k, false); hsSave(); $('hmMsg').textContent = 'Unhid ' + k; hsList(); });
