@@ -101590,7 +101590,7 @@ function rplBuild(rowsBy, x) {
     H: Object.keys(x.hidden || {}).filter(k => x.hidden[k]).map(k => txt(k).toUpperCase()).join('|'),
     daily: dset.length ? { t: dn(0) + ' · so far', y: dn(1), note: 'Today = Amazon.com units ordered on ' + dn(0) + ' (US Pacific day) up to when the orders were last read'
       + ' (' + [...new Set(dset.map(b => x.day[b].at).filter(Boolean).map(a => new Date(a).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' IST'))].slice(0, 1).join('') + '), so it is not a full day. Yesterday = ' + dn(1) + '. Cancelled orders left out.' } : null,
-    canEdit: !!x.canEdit, saved: x.saved || {} };
+    canEdit: !!x.canEdit, saved: x.saved || {}, locks: x.locks || {} };
 }
 
 if (typeof document !== 'undefined' && typeof document.createElement === 'function' && $('secPlan') && $('paneRepl') && $('tabRepl') && typeof $('paneRepl').after === 'function') {
@@ -101623,6 +101623,8 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
       return await Promise.race([R.rpc('repl_day_sales', {}, tok, R.origFetch), new Promise(r => setTimeout(() => r(null), 8000))]);
     } catch (e) { console.warn('[reorder plan] today / yesterday sale not read:', e.message || e); return null; }
   }
+  /** A saved lock as the page uses it: the units per SKU and the day it was locked. */
+  const rplLock = d => ({ q: JSON.parse(d.q), at: new Date(d.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) });
   /** What the page needs, read once per open / Reload: the snapshot, the notes (hidden, MSL), the US set, what was saved. */
   async function rplRead() {
     rplSay('Reading the Replenishment snapshot…');
@@ -101631,16 +101633,22 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
     if (!(REPL.SP && REPL.SP.rows && REPL.SP.rows.length) && !(REPL.CPC && REPL.CPC.rows && REPL.CPC.rows.length)) throw new Error('There is no Replenishment snapshot to read yet.');
     /* SKUs that are not on the US marketplace are left out as in Replenishment; that set is 2.6 MB, so 25 s at most. */
     if (typeof loadUsSkus === 'function') { try { await Promise.race([loadUsSkus(), new Promise(r => setTimeout(r, 25000))]); } catch (e) { /* nothing left out then */ } }
-    let saved = {};
-    try { const s = await getDoc(doc(db, 'repl', 'reorderplan')); if (s.exists()) { const d = s.data() || {}; saved = { hand: d.hand || {}, mult: d.mult || {} }; } }
+    let saved = {}, lockKeys = [];
+    try { const s = await getDoc(doc(db, 'repl', 'reorderplan')); if (s.exists()) { const d = s.data() || {}; saved = { hand: d.hand || {}, mult: d.mult || {} }; const nowK = new Date().getFullYear() * 12 + new Date().getMonth(); lockKeys = Object.keys(d.lock || {}).filter(k => d.lock[k] && +k >= nowK); } }
     catch (e) { throw new Error('What was saved for this plan could not be read (' + (e.message || e) + ').'); }
+    /* a locked month that cannot be read stops the plan: showing it calculated would look as if it had been unlocked */
+    const locks = {};
+    await Promise.all(lockKeys.map(async k => {
+      try { const s = await getDoc(doc(db, 'repl', 'reorderlock_' + k)); locks[k] = rplLock(s.data()); }
+      catch (e) { throw new Error('A locked month could not be read (' + (e.message || e) + ').'); }
+    }));
     const day = await rplDay();
     const at = ['SP', 'CPC'].map(b => REPL[b] && REPL[b].at).filter(Boolean).sort((p, q) => q - p)[0];
     return rplBuild({ SP: (REPL.SP && REPL.SP.rows) || [], CPC: (REPL.CPC && REPL.CPC.rows) || [] }, {
       msl: typeof MSL !== 'undefined' ? MSL : {}, hidden: typeof HIDDEN !== 'undefined' ? HIDDEN : {},
       nonUs: typeof isNonUsSku === 'function' ? isNonUsSku : null, thumb: typeof thumbUrl === 'function' ? thumbUrl : null,
       recCols: { SP: (REPL.SP && REPL.SP.recCols) || [], CPC: (REPL.CPC && REPL.CPC.recCols) || [] },
-      asOf: at && at.toLocaleDateString ? at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '', canEdit: rplCanEdit(), saved, day });
+      asOf: at && at.toLocaleDateString ? at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '', canEdit: rplCanEdit(), saved, locks, day });
   }
   /** Open (or Reload): read, then show the frame; the page asks for the data when it has loaded. */
   function rplLoad(force) {
@@ -101678,6 +101686,23 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
         a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
         rplSend({ type: 'rplan-xlsx-done', ok: true, n: rows.length });
       } catch (x) { rplSend({ type: 'rplan-xlsx-done', ok: false, error: x.message || String(x) }); }
+      return;
+    }
+    if (d.type === 'rplan-lock') {
+      /* one document per month (all its SKUs, ~100 KB); repl/reorderplan.lock says which months are locked. Unlock only takes the month off that list. */
+      const no = error => rplSend({ type: 'rplan-locked', ok: false, error }), key = d.key;
+      if (!rplCanEdit()) return no('you do not have “Edit projections”');
+      if (!Number.isInteger(key) || key < 24000 || key > 25200) return no('that month is not known');
+      let q = null;
+      if (d.q != null) {
+        try { q = JSON.parse(d.q); } catch (x) { q = null; }
+        if (!q || typeof q !== 'object' || Array.isArray(q) || !Object.keys(q).length || String(d.q).length > 700000 || !Object.keys(q).every(k => typeof q[k] === 'number' && q[k] >= 0)) return no('the numbers to lock were not in a form the ERP takes');
+      }
+      const at = new Date().toISOString(), by = ME.email || '', body = { q: d.q, at, by };
+      rplChain = rplChain.then(async () => {
+        if (q) await fsSetDoc(doc(db, 'repl', 'reorderlock_' + key), body);
+        await fsSetDoc(doc(db, 'repl', 'reorderplan'), { lock: { [key]: q ? 1 : null }, at, by }, { merge: true });
+      }).then(() => rplSend({ type: 'rplan-locked', ok: true, lock: q ? rplLock(body) : null }), x => no(x.message || String(x)));
       return;
     }
     if (d.type !== 'rplan-save' && d.type !== 'rplan-hide') return;
