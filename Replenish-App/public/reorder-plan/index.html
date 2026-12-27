@@ -187,6 +187,20 @@ td.neg{color:var(--bad);font-weight:600} td.dim{color:var(--muted)}
     <div><b>Shortage Qty</b> (to produce) = Total Required Qty − India Stock − In Production · Produce pcs = Shortage × pack · month wise: India Stock and In Production are used up against the earliest months first</div>
     <div><b>Projected sale</b> · Dec '26 to Apr '27 = the v17 plan's own SKU numbers · May '27 onward = last year same month × target growth of that month. CPC target = your TARGET FOR 2026-27 file · Ridhi target = Ridhi last year × the same growth % as CPC</div>
   </section>
+  <section class="card" aria-label="Notes"><b style="font-size:14px">Notes</b>
+  <ul class="note" style="margin-top:6px">
+    <li>Data: ERP (Replenish) stock and Amazon sales as of <span id="asof"></span>. The same snapshot the Replenishment tab reads; SKUs that are not on the US marketplace are left out, as there.</li>
+    <li>Parent wise: one row per Amazon parent ASIN with the total of its child SKUs for every number column (sale, required, shortage, stock). Click a parent row to open or close its children. Filters, search and sorting work the same; SKUs with no parent on Amazon come last under “No parent”.</li>
+    <li>Hidden SKUs: the ERP’s own hidden list (parents, placeholders, dead codes) is kept out of the table, the tiles and the totals, as in Replenishment. “Hidden SKUs” shows only them; “Edit hidden list” hides more or unhides (needs “Edit projections”). It is the SAME list as the Replenishment tab’s: a SKU hidden or unhidden here changes there too.</li>
+    <li>Hand projection: with “Edit projections”, the ✎ beside a SKU opens its months; a typed month replaces the calculated one, blank keeps the calculated one. Typed projections and the Trend × multipliers are saved in the ERP and are the same for everybody.</li>
+    <li>Each month cell: the big number is the required qty for that month, "LY" below it is what that SKU sold in the same month last year (Dec = Dec 2025, Jan to Oct = 2026). Red = the month ends before an order placed today can reach by sea.</li>
+    <li>Dec '26 to Apr '27 use the v17 workbook's "Net demand" per SKU as it is (returns already taken out there; Dec scaled from its 16 days to the days left). SKUs that are not in the v17 SKU plan use the target method for every month, with India stock and In production taken as 0.</li>
+    <li>India Stock, In Production and pack are the v17 figures of 16 Dec (Amazon units), not today's.</li>
+    <li>Target (May '27 onward): the file's monthly qty is CPC's. Ridhi's monthly target = Ridhi's sale of that month last year × the growth the file gives CPC for that month (file target ÷ CPC last year). Each brand's target is shared between its SKUs by their last-year sale of that month; a SKU with no sale in that month last year gets a share by its last 90 days.</li>
+    <li>The rows on top add up the SKUs in the list below (after the filters), except "Target", which is for all SKUs of the brand(s) picked in the Brand filter. Use the Rows button to hide any of these rows. $ uses each SKU's own average price of the last 90 days.</li>
+    <li>Total Stock is the ERP figure (FBA + inbound + AWD). India stock and pieces in production are not subtracted. Sale Ave. marked H uses in-stock history.</li>
+  </ul>
+  </section>
 
   </div>
 
@@ -224,18 +238,6 @@ td.neg{color:var(--bad);font-weight:600} td.dim{color:var(--muted)}
   </div>
   <div class="foot"><span id="count"></span><button id="more" type="button" class="btn ghost">Show 100 more</button></div>
 
-  <ul class="note">
-    <li>Data: ERP (Replenish) stock and Amazon sales as of <span id="asof"></span>. The same snapshot the Replenishment tab reads; SKUs that are not on the US marketplace are left out, as there.</li>
-    <li>Parent wise: one row per Amazon parent ASIN with the total of its child SKUs for every number column (sale, required, shortage, stock). Click a parent row to open or close its children. Filters, search and sorting work the same; SKUs with no parent on Amazon come last under “No parent”.</li>
-    <li>Hidden SKUs: the ERP’s own hidden list (parents, placeholders, dead codes) is kept out of the table, the tiles and the totals, as in Replenishment. “Hidden SKUs” shows only them; “Edit hidden list” hides more or unhides (needs “Edit projections”). It is the SAME list as the Replenishment tab’s: a SKU hidden or unhidden here changes there too.</li>
-    <li>Hand projection: with “Edit projections”, the ✎ beside a SKU opens its months; a typed month replaces the calculated one, blank keeps the calculated one. Typed projections and the Trend × multipliers are saved in the ERP and are the same for everybody.</li>
-    <li>Each month cell: the big number is the required qty for that month, "LY" below it is what that SKU sold in the same month last year (Dec = Dec 2025, Jan to Oct = 2026). Red = the month ends before an order placed today can reach by sea.</li>
-    <li>Dec '26 to Apr '27 use the v17 workbook's "Net demand" per SKU as it is (returns already taken out there; Dec scaled from its 16 days to the days left). SKUs that are not in the v17 SKU plan use the target method for every month, with India stock and In production taken as 0.</li>
-    <li>India Stock, In Production and pack are the v17 figures of 16 Dec (Amazon units), not today's.</li>
-    <li>Target (May '27 onward): the file's monthly qty is CPC's. Ridhi's monthly target = Ridhi's sale of that month last year × the growth the file gives CPC for that month (file target ÷ CPC last year). Each brand's target is shared between its SKUs by their last-year sale of that month; a SKU with no sale in that month last year gets a share by its last 90 days.</li>
-    <li>The rows on top add up the SKUs in the list below (after the filters), except "Target", which is for all SKUs of the brand(s) picked in the Brand filter. Use the Rows button to hide any of these rows. $ uses each SKU's own average price of the last 90 days.</li>
-    <li>Total Stock is the ERP figure (FBA + inbound + AWD). India stock and pieces in production are not subtracted. Sale Ave. marked H uses in-stock history.</li>
-  </ul>
 </div>
 
 <script src="static.js"></script>
