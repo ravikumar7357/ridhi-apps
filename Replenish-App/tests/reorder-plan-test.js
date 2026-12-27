@@ -85,6 +85,9 @@ ok(rplBuild(rows, { locks: { 24324: { q: { 'A-1': 5 }, at: 'x' } } }).locks[2432
   const js = read('public/reorder-plan/app.js');
   ok(/r\.inprod = Math\.floor\(r\.prodPcs \/ r\.pack\)/.test(js) && js.indexOf('r.prodPcs / r.pack') < js.indexOf('r.short = Math.max'), 'pieces become units before the shortage');
   ok(/loadIndiaStock\(\), loadInProdOnce\(\)/.test(src) && /prod: inProdMap\(\)/.test(src), 'the same loaders and map as Replenishment'); }
+{ const w = {}; new Function('window', read('public/reorder-plan/static.js'))(w);
+  ok(w.RD_STATIC.V.split(';').every(s => s.split('^').length === 6) && Object.keys(w.RD_STATIC).sort().join() === 'V,tg', 'v17 gives the projected qty of Dec to Apr and nothing else');
+  const js = read('public/reorder-plan/app.js'); ok(/if \(SUP\) \{\n?\r?\n?\s*c\.push\(\{k:'india'/.test(js) && /id="supWarn"/.test(read('public/reorder-plan/index.html')), 'stock not read: no shortage, and the page says so'); }
 ok(read('public/index.html').includes('tabRplan'), 'the assembled page has the new tab');
 
 console.log(fails ? `${fails} of ${n} FAILED` : `reorder-plan: all ${n} checks passed`);
