@@ -134,7 +134,8 @@ td.neg{color:var(--bad);font-weight:600} td.dim{color:var(--muted)}
 .foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;color:var(--muted);font-size:13.5px}
 .note{color:var(--muted);font-size:13px;max-width:100ch;margin:0;padding-left:18px}
 .note li{margin:2px 0}
-td[data-why]{cursor:help}
+td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-underline-offset:4px} td[data-why]:hover{text-decoration-color:var(--accent)}
+#whyBox.pin{pointer-events:auto;border-color:var(--accent)} #whyX{float:right;border:0;background:none;font-size:16px;line-height:1;padding:4px 6px;margin:-4px -4px 0 12px;cursor:pointer;color:var(--muted)} #whyBox .fx{margin:0 0 10px;font-size:15px}
 #whyBox{position:fixed;z-index:60;width:max-content;max-width:min(680px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 34px rgba(20,30,60,.22);padding:12px 14px;font-size:13px;font-variant-numeric:tabular-nums}
 #whyBox[hidden]{display:none} #whyBox h4{margin:0 0 8px;font-size:14px;font-weight:600}
 #whyBox table{border-collapse:collapse;width:100%} #whyBox th{font-weight:500;color:var(--muted);font-size:12px;background:none;position:static} #whyBox th,#whyBox td{padding:3px 8px;text-align:right;border:0;border-bottom:1px solid var(--line);height:auto;white-space:nowrap}
@@ -252,8 +253,8 @@ td[data-why]{cursor:help}
 </div>
 
 <div id="whyBox" role="tooltip" hidden></div>
-<script src="static.js"></script>
-<script src="boot.js"></script>
+<script src="static.js?v=2"></script>
+<script src="boot.js?v=2"></script>
 <div id="tm" hidden><div class="box"><h3>Trend multipliers (backend data)</h3>
 <p id="tmP"></p>
 <div class="bar"><button type="button" class="tab on" data-d="a">Article</button><button type="button" class="tab" data-d="c">Colour</button><button type="button" class="tab" data-d="s">Size</button>
