@@ -69,11 +69,20 @@
   /** The rows of the list as a file: the ERP page writes the .xlsx and saves it. */
   window.RLS.xlsx = sheet => { status('Making the Excel…'); P.postMessage({ type: 'rplan-xlsx', sheet }, O); };
 
+  /** One month locked (q = { SKU: units }) or unlocked (null). done(lock) runs only when the ERP has saved it. */
+  let lockDone = null;
+  window.RLS.lock = (key, q, done) => {
+    if (!canEdit) return;
+    if (lockDone) { status('Still saving the last lock…'); return; }
+    lockDone = done; status('Saving…'); P.postMessage({ type: 'rplan-lock', key, q: q ? JSON.stringify(q) : null }, O);
+  };
+
   let started = false;
   window.addEventListener('message', e => {
     if (e.origin !== O || e.source !== P || !e.data) return;
     const d = e.data;
     if (d.type === 'rplan-saved') { status(d.ok ? 'Saved ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'NOT saved: ' + (d.error || 'the ERP refused it') + ' — reload and try again', !d.ok); return; }
+    if (d.type === 'rplan-locked') { const f = lockDone; lockDone = null; status(d.ok ? (d.lock ? 'Month locked' : 'Month unlocked') : 'NOT saved: ' + (d.error || 'the ERP refused it'), !d.ok); if (d.ok && f) f(d.lock); return; }
     if (d.type === 'rplan-xlsx-done') { status(d.ok ? 'Downloaded ' + d.n + ' SKUs' : 'Export failed: ' + (d.error || ''), !d.ok); return; }
     if (d.type === 'rplan-wait') { say(d.text || 'Reading the Replenishment data…'); return; }
     if (d.type === 'rplan-error') { say('Could not open the plan: ' + (d.error || 'unknown')); return; }
@@ -84,7 +93,7 @@
     $('acc').value = canEdit ? 'edit' : 'view';
     S.hand = clean((d.rd.saved || {}).hand); S.mult = clean((d.rd.saved || {}).mult);
     window.RD = Object.assign({}, d.rd, { V: st.V || '', T: { tg: st.tg || {} } });
-    const s = document.createElement('script'); s.src = 'app.js?v=2';      // v: past the copies browsers kept for an hour before firebase.json said no-cache (27 Dec)
+    const s = document.createElement('script'); s.src = 'app.js?v=3';      // v: past the copies browsers kept for an hour before firebase.json said no-cache (27 Dec)
     s.onload = () => { $('bootMsg').remove(); $('wrapAll').style.display = ''; window.dispatchEvent(new Event('resize')); };
     s.onerror = () => say('The page could not load its program (app.js). Reload the ERP.');
     /* app.js draws while the page is still hidden, so the table is ready when it shows */

@@ -75,6 +75,11 @@ ok(!/localStorage\./.test(read('public/reorder-plan/app.js')), 'the page keeps n
 ok(/id=\\?"whyX/.test(read('public/reorder-plan/app.js')) && /#whyBox\.pin/.test(read('public/reorder-plan/index.html')), 'a click keeps the formula card open');
 ok(JSON.parse(read('firebase.json')).hosting.headers.some(h => h.source === '/reorder-plan/**' && /no-cache/.test(h.headers[0].value)), 'the page and its scripts are always asked for afresh');
 ok(/ly pj">Proj /.test(read('public/reorder-plan/app.js')), 'each month cell shows its projected sale, also when nothing is to be ordered');
+{ const js = read('public/reorder-plan/app.js'), i = k => js.indexOf("{k:'" + k + "'");
+  ok(i('status') < i('stock') && i('stock') < i('msl') && i('msl') < i('awdT') && i('awdT') < i('day') && i('day') < i('req'), 'stock comes first, as in Replenishment');
+  ok(/lockQ\(r, MONTHS\[i\]\)/.test(js) && js.indexOf('lockQ(r, MONTHS[i])') < js.indexOf('const safety = r.p.reduce('), 'a locked month is used before the safety and the required qty'); }
+ok(/reorderlock_/.test(src) && !/reorderlock[\s\S]{0,200}delete/.test(src), 'a lock is kept in its own document and never deleted');
+ok(rplBuild(rows, { locks: { 24324: { q: { 'A-1': 5 }, at: 'x' } } }).locks[24324].q['A-1'] === 5, 'the locks reach the page');
 ok(read('public/index.html').includes('tabRplan'), 'the assembled page has the new tab');
 
 console.log(fails ? `${fails} of ${n} FAILED` : `reorder-plan: all ${n} checks passed`);
