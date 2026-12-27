@@ -151,6 +151,7 @@ td[data-why]{cursor:help}
     <p class="sub">Total Required Qty per SKU with its month-wise split. Change a number and the table recalculates.</p>
     <span id="svS" style="font-size:12.5px;color:var(--muted);margin-left:auto"></span>
     <button id="setBtn" type="button" class="btn" aria-expanded="false" aria-controls="setBox" style="background:var(--lav)"><span aria-hidden="true">⚙</span><span>Settings</span></button>
+    <button id="xlsx" type="button" class="btn mint" title="Download the SKUs in the list below (all of them, after the filters) with the columns that are on"><span aria-hidden="true">⤓</span><span>Export Excel</span></button>
     <button id="copy" type="button" class="btn mint"><span aria-hidden="true">⤓</span><span>Copy for Excel</span></button>
   </div>
 
@@ -197,6 +198,7 @@ td[data-why]{cursor:help}
   <ul class="note" style="margin-top:6px">
     <li>Data: ERP (Replenish) stock and Amazon sales as of <span id="asof"></span>. The same snapshot the Replenishment tab reads; SKUs that are not on the US marketplace are left out, as there.</li>
     <li>Parent wise: one row per Amazon parent ASIN with the total of its child SKUs for every number column (sale, required, shortage, stock). Click a parent row to open or close its children. Filters, search and sorting work the same; SKUs with no parent on Amazon come last under “No parent”.</li>
+    <li id="dayNote" hidden></li>
     <li>Hidden SKUs: the ERP’s own hidden list (parents, placeholders, dead codes) is kept out of the table, the tiles and the totals, as in Replenishment. “Hidden SKUs” shows only them; “Edit hidden list” hides more or unhides (needs “Edit projections”). It is the SAME list as the Replenishment tab’s: a SKU hidden or unhidden here changes there too.</li>
     <li>Hand projection: with “Edit projections”, the ✎ beside a SKU opens its months; a typed month replaces the calculated one, blank keeps the calculated one. Typed projections and the Trend × multipliers are saved in the ERP and are the same for everybody.</li>
     <li>Each month cell: the big number is the required qty for that month, "LY" below it is what that SKU sold in the same month last year (Dec = Dec 2025, Jan to Oct = 2026). Red = the month ends before an order placed today can reach by sea.</li>
@@ -227,7 +229,7 @@ td[data-why]{cursor:help}
     <select id="type" class="pill pink" aria-label="Sub-Category"><option value="">All sub-categories</option></select>
     <div class="colwrap">
       <button id="colBtn" type="button" class="pill cream" aria-expanded="false" aria-controls="colMenu">▥ Columns</button>
-      <div id="colMenu" class="menu" hidden><p>Show these columns</p><div id="colList"></div></div>
+      <div id="colMenu" class="menu" hidden><p>Show these columns</p><div style="display:flex;gap:8px;margin-bottom:6px"><button id="colAll" type="button" class="btn ghost" style="padding:5px 10px;font-size:13px">Show all</button><button id="colNone" type="button" class="btn ghost" style="padding:5px 10px;font-size:13px">Hide all</button></div><div id="colList"></div></div>
     </div>
     <div class="colwrap">
       <button id="tmBtn" type="button" class="pill" style="background:var(--lav)">📈 Trend ×</button>

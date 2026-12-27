@@ -66,11 +66,15 @@
     },
   };
 
+  /** The rows of the list as a file: the ERP page writes the .xlsx and saves it. */
+  window.RLS.xlsx = sheet => { status('Making the Excel…'); P.postMessage({ type: 'rplan-xlsx', sheet }, O); };
+
   let started = false;
   window.addEventListener('message', e => {
     if (e.origin !== O || e.source !== P || !e.data) return;
     const d = e.data;
     if (d.type === 'rplan-saved') { status(d.ok ? 'Saved ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'NOT saved: ' + (d.error || 'the ERP refused it') + ' — reload and try again', !d.ok); return; }
+    if (d.type === 'rplan-xlsx-done') { status(d.ok ? 'Downloaded ' + d.n + ' SKUs' : 'Export failed: ' + (d.error || ''), !d.ok); return; }
     if (d.type === 'rplan-wait') { say(d.text || 'Reading the Replenishment data…'); return; }
     if (d.type === 'rplan-error') { say('Could not open the plan: ' + (d.error || 'unknown')); return; }
     if (d.type !== 'rplan-data' || started || !d.rd) return;
