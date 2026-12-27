@@ -86,7 +86,16 @@ ok(rplBuild(rows, { locks: { 24324: { q: { 'A-1': 5 }, at: 'x' } } }).locks[2432
   ok(/r\.inprod = Math\.floor\(r\.prodPcs \/ r\.pack\)/.test(js) && js.indexOf('r.prodPcs / r.pack') < js.indexOf('r.short = Math.max'), 'pieces become units before the shortage');
   ok(/loadIndiaStock\(\), loadInProdOnce\(\)/.test(src) && /prod: inProdMap\(\)/.test(src), 'the same loaders and map as Replenishment'); }
 { const w = {}; new Function('window', read('public/reorder-plan/static.js'))(w);
-  ok(w.RD_STATIC.V.split(';').every(s => s.split('^').length === 6) && Object.keys(w.RD_STATIC).sort().join() === 'V,tg', 'v17 gives the projected qty of Dec to Apr and nothing else');
+  ok(w.RD_STATIC.V.split(';').every(s => s.split('^').length >= 13) && Object.keys(w.RD_STATIC).sort().join() === 'V,tg', 'v17 gives the projected qty of twelve months and nothing else');
+  { const a = read('public/reorder-plan/app.js'), h = read('public/reorder-plan/index.html'), line = a.match(/const isV = .*/)[0], isV = v => new Function('$', 'V_FIRST', line + ';return isV;')(() => ({ value: v }), 24323);
+    ok(isV('mix')({ vApr: true }, { key: 24327 }) && !isV('mix')({ vApr: true }, { key: 24328 }) && !isV('mix')({ vApr: false }, { key: 24324 }) && isV('v17')({ vApr: false }, { key: 24328 }) && !isV('target')({ vApr: true }, { key: 24324 }), 'current = v17 till April only; v17 = every month');
+    ok(/id="proj"[^>]*>\s*<option value="mix"/.test(h) && (h.match(/id="proj"/g) || []).length === 1, 'both methods are in the list and the current one stays the default'); }
+  { const a = read('public/reorder-plan/app.js'), at = a.indexOf('function v17of('), f = new Function('V_FIRST', 'fmt', a.slice(at, a.indexOf('\n}', at) + 2) + ';return v17of;')(24323, String);
+    const v = w.RD_STATIC.V.split(';').find(s => s.startsWith('RTBXRU-327^')).split('^').slice(1).map(Number), r = { v17: v, l90: 90, multM: 1, mmM: Array(12).fill(1) }, mo = (key, days, full) => ({ key, ci: key % 12, days, full });
+    ok(f(r, mo(24328, 31, 31)).q === 429 && f(r, mo(24331, 31, 31)).q === 386, "May and Aug '27 are v17's own numbers, not LY x target x trend");
+    ok(f(r, mo(24323, 4, 31)).q === 133 / 4 && f(r, mo(24336, 31, 31)).q === f(r, mo(24324, 31, 31)).q, "December is 16 days of plan; January '28 = January '27");
+    r.multM = 1.5; ok(f(r, mo(24327, 30, 30)).q === 392 && f(r, mo(24328, 31, 31)).q === 643.5, 'a typed trend counts from May');
+    r.multM = 1; r.v17 = null; ok(Math.abs(f(r, mo(24328, 30, 31)).q - 28) < .01, 'a SKU outside v17: last 90 days, less returns'); }
   const js = read('public/reorder-plan/app.js'); ok(/if \(SUP\) \{\n?\r?\n?\s*c\.push\(\{k:'india'/.test(js) && /id="supWarn"/.test(read('public/reorder-plan/index.html')), 'stock not read: no shortage, and the page says so'); }
 ok(read('public/index.html').includes('tabRplan'), 'the assembled page has the new tab');
 
