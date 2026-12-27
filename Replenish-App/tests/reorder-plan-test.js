@@ -19,7 +19,7 @@ const rd = rplBuild(rows, { msl: { 'A-1': 120 }, hidden: { 'A-2': 1, 'OLD': null
   recCols: { SP: ["Mar '27 Rec.", "Jan '27 Rec."], CPC: ["Jan '27 Rec."] }, today: new Date(2027, 0, 5), asOf: '5 Jan 2027', canEdit: false, saved: { hand: { 'A-1': { 24329: 9 } } } });
 const sp = rd.SP.split(';').map(s => s.split('^'));
 ok(sp.length === 2 && sp[0][0] === 'A-1' && sp[1][0] === 'A-2', 'non-US row left out, best seller first');
-ok(sp[0].length === 28, 'a row has 28 fields, has ' + sp[0].length);
+ok(sp[0].length === 29, 'a row has 29 fields, has ' + sp[0].length);
 ok(sp[0][6] === 'L' && sp[1][6] === 'N' && sp[0][7] === 'A', 'status code and class');
 ok(sp[0][8] === '2.5' && sp[0][9] === '1' && sp[0][12] === '200' && sp[0][16] === '120', 'sale average, history flag, L90, MSL');
 ok(rd.recL.join('|') === "Jan '27 Rec|Mar '27 Rec" && sp[0][17] === '50' && sp[0][18] === '20' && sp[0][19] === '', 'receipt columns in month order');
@@ -97,6 +97,15 @@ ok(rplBuild(rows, { locks: { 24324: { q: { 'A-1': 5 }, at: 'x' } } }).locks[2432
     r.multM = 1.5; ok(f(r, mo(24327, 30, 30)).q === 392 && f(r, mo(24328, 31, 31)).q === 643.5, 'a typed trend counts from May');
     r.multM = 1; r.v17 = null; ok(Math.abs(f(r, mo(24328, 30, 31)).q - 28) < .01, 'a SKU outside v17: last 90 days, less returns'); }
   const js = read('public/reorder-plan/app.js'); ok(/if \(SUP\) \{\n?\r?\n?\s*c\.push\(\{k:'india'/.test(js) && /id="supWarn"/.test(read('public/reorder-plan/index.html')), 'stock not read: no shortage, and the page says so'); }
+{ const a = read('public/reorder-plan/app.js'), at = a.indexOf('function flow('), flow = new Function(a.slice(at, a.indexOf('\n}', at) + 2) + ';return flow;')(), J = JSON.stringify;
+  ok(J(flow([100, 100, 100], 150, 0, -1, 30)) === J({ m: [0, 80, 100], av: [150, 50, 0], req: 180 }), 'no AWD: the numbers are as before');
+  ok(flow([100, 100, 100], 150 + 60, 0, -1, 30).req === 120, 'AWD Available comes off the requirement');
+  ok(J(flow([100, 100, 100], 150, 200, 1, 30)) === J({ m: [0, 0, 0], av: [150, 250, 150], req: 0 }), 'AWD Transit counts from the month it lands');
+  ok(J(flow([100, 100, 100], 20, 500, 1, 30)) === J({ m: [80, 0, 0], av: [20, 500, 400], req: 80 }), 'a shortage before it lands stays in its month');
+  const i = a.indexOf('function awdIdx('), idx = new Function('MONTHS', 'START', a.slice(i, a.indexOf('\n}', i) + 2) + ';return awdIdx;')([{ key: 24323 }, { key: 24324 }, { key: 24325 }], new Date(2026, 11, 27));
+  ok(idx({ awdT: 5, awdDay: null }) === 1 && idx({ awdT: 5, awdDay: 2 }) === 0 && idx({ awdT: 5, awdDay: -9 }) === 0 && idx({ awdT: 5, awdDay: 40 }) === 2 && idx({ awdT: 5, awdDay: 400 }) === -1 && idx({ awdT: 0 }) === -1, 'landing month: no date = next month, past = now, after the plan = not counted');
+  const d = rplBuild({ SP: [{ sku: 'T1', awdTransit: 7, inflow: { awdDay: 12 } }, { sku: 'T2', awdTransit: 7 }], CPC: [] }, {}).SP.split(';').map(s => s.split('^')[28]);
+  ok(d.includes('12') && d.includes(''), 'the arrival day reaches the page'); }
 ok(read('public/index.html').includes('tabRplan'), 'the assembled page has the new tab');
 
 console.log(fails ? `${fails} of ${n} FAILED` : `reorder-plan: all ${n} checks passed`);
