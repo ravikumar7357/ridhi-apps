@@ -98,7 +98,7 @@ img.th{object-fit:cover;background:#f3f5f9}
 #ed input{width:90px;font:inherit;padding:4px 6px;border:1px solid #c9d0de;border-radius:7px;text-align:right;background:#fff;color:#111}
 #ed .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px} #ed .btns button{font:inherit;padding:7px 14px;border-radius:9px;border:1px solid #c9d0de;background:#fff;cursor:pointer;color:#111} #ed .btns .ok{background:var(--accent);color:#fff;border-color:var(--accent)}
 .ly{display:block;font-size:11.5px;color:var(--muted)}
-.ly.st.ok{color:#1c7c4a} .ly.st.part{color:#b26a00} .ly.st.out{color:#c62828;font-weight:700}
+.ly.pj{color:var(--accent);font-weight:600} .ly.st.ok{color:#1c7c4a} .ly.st.part{color:#b26a00} .ly.st.out{color:#c62828;font-weight:700}
 td.smon{background:#fdf3ec} td.smon.alt{background:var(--peach)} #head th.smon{background:var(--peach);color:var(--ink)}
 td.shortc{background:var(--peach);font-weight:700} tbody tr:hover td.shortc{background:var(--peach)}
 #head th.shortc{background:var(--peach);color:var(--ink)}
@@ -202,7 +202,7 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
     <li id="dayNote" hidden></li>
     <li>Hidden SKUs: the ERP’s own hidden list (parents, placeholders, dead codes) is kept out of the table, the tiles and the totals, as in Replenishment. “Hidden SKUs” shows only them; “Edit hidden list” hides more or unhides (needs “Edit projections”). It is the SAME list as the Replenishment tab’s: a SKU hidden or unhidden here changes there too.</li>
     <li>Hand projection: with “Edit projections”, the ✎ beside a SKU opens its months; a typed month replaces the calculated one, blank keeps the calculated one. Typed projections and the Trend × multipliers are saved in the ERP and are the same for everybody.</li>
-    <li>Each month cell: the big number is the required qty for that month, "LY" below it is what that SKU sold in the same month last year (Dec = Dec 2025, Jan to Oct = 2026). Red = the month ends before an order placed today can reach by sea.</li>
+    <li>Each month cell: the big number is the required qty for that month (blank = the stock covers it), "Proj" is the projected sale, "Stk" the stock left at the start of the month, and "LY" is what that SKU sold in the same month last year (Dec = Dec 2025, Jan to Oct = 2026). Red = the month ends before an order placed today can reach by sea.</li>
     <li>Dec '26 to Apr '27 use the v17 workbook's "Net demand" per SKU as it is (returns already taken out there; Dec scaled from its 16 days to the days left). SKUs that are not in the v17 SKU plan use the target method for every month, with India stock and In production taken as 0.</li>
     <li>India Stock, In Production and pack are the v17 figures of 16 Dec (Amazon units), not today's.</li>
     <li>Target (May '27 onward): the file's monthly qty is CPC's. Ridhi's monthly target = Ridhi's sale of that month last year × the growth the file gives CPC for that month (file target ÷ CPC last year). Each brand's target is shared between its SKUs by their last-year sale of that month; a SKU with no sale in that month last year gets a share by its last 90 days.</li>
