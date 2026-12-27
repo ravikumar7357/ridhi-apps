@@ -205,7 +205,7 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
     <li>Hidden SKUs: the ERP’s own hidden list (parents, placeholders, dead codes) is kept out of the table, the tiles and the totals, as in Replenishment. “Hidden SKUs” shows only them; “Edit hidden list” hides more or unhides (needs “Edit projections”). It is the SAME list as the Replenishment tab’s: a SKU hidden or unhidden here changes there too.</li>
     <li>Hand projection: with “Edit projections”, the ✎ beside a SKU opens its months; a typed month replaces the calculated one, blank keeps the calculated one. Typed projections and the Trend × multipliers are saved in the ERP and are the same for everybody.</li>
     <li>Each month cell: the big number is the required qty for that month (blank = the stock covers it), "Proj" is the projected sale, "Stk" the stock left at the start of the month, and "LY" is what that SKU sold in the same month last year (Dec = Dec 2025, Jan to Oct = 2026). Red = the month ends before an order placed today can reach by sea.</li>
-    <li>Dec '26 to Apr '27 use the v17 workbook's "Net demand" per SKU as it is (returns already taken out there; Dec scaled from its 16 days to the days left). SKUs that are not in the v17 SKU plan use the target method for every month.</li>
+    <li>The v17 workbook gives only the projected qty of Dec '26 to Apr '27; stock, sale, last year, price, India Stock, In Production and pack are all read from the ERP. Dec '26 to Apr '27 use the v17 workbook's "Net demand" per SKU as it is (returns already taken out there; Dec scaled from its 16 days to the days left). SKUs that are not in the v17 SKU plan use the target method for every month.</li>
     <li id="supNote">India Stock and In Production are the ERP's own figures of now, the same as in the Replenishment tab. In Production is counted in pieces (ordered less finished, every open order, Shopify orders too). A pack counts as one Amazon unit, so pieces ÷ pack = units, and those units are taken off the Shortage Qty.</li>
     <li>Target (May '27 onward): the file's monthly qty is CPC's. Ridhi's monthly target = Ridhi's sale of that month last year × the growth the file gives CPC for that month (file target ÷ CPC last year). Each brand's target is shared between its SKUs by their last-year sale of that month; a SKU with no sale in that month last year gets a share by its last 90 days.</li>
     <li>The rows on top add up the SKUs in the list below (after the filters), except "Target", which is for all SKUs of the brand(s) picked in the Brand filter. Use the Rows button to hide any of these rows. $ uses each SKU's own average price of the last 90 days.</li>
@@ -216,6 +216,7 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
   </div>
 
 
+  <div id="supWarn" role="alert" hidden style="margin:0 0 12px;padding:10px 14px;border:1px solid #e3a6a0;border-radius:12px;background:#fdf0ee;color:#9c2b20;font-weight:600"></div>
   <section class="card kpi" aria-label="Summary"><div class="kpih"><b>Reorder summary</b><span id="kpiW"></span></div><table class="sumt"><thead>
     <tr><th></th><th colspan="4">Units required</th><th colspan="4" title="Per class: SKUs out of stock (Fulfillable 0) out of the SKUs in that class">Category — out of stock / total</th><th rowspan="2" title="The best-selling SKUs that together make 60% of the brand's last 90 days sale $. Top = how many of them are out of stock / how many there are. Below = their monthly sale $ out of the brand's">Top sellers (60% sales) · OOS</th><th colspan="2">Alerts — SKUs</th></tr>
     <tr><th class="sub">Brand</th><th class="sub" title="Required in the months before a sea shipment can arrive (lead time). Only air can cover these">Air Qty Req</th><th class="sub" title="Required in the months sea can still reach">Sea Qty Req</th><th class="sub">Total Required</th><th class="sub" title="Total Required − India Stock − In Production">Shortage to produce</th><th class="sub">A</th><th class="sub">B</th><th class="sub">C</th><th class="sub">D</th><th class="sub" title="Stock finishes before new stock can arrive by sea">Will run out</th><th class="sub">Below MSL</th></tr></thead><tbody id="kpiB"></tbody></table></section>
@@ -255,8 +256,8 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
 </div>
 
 <div id="whyBox" role="tooltip" hidden></div>
-<script src="static.js?v=4"></script>
-<script src="boot.js?v=4"></script>
+<script src="static.js?v=5"></script>
+<script src="boot.js?v=5"></script>
 <div id="tm" hidden><div class="box"><h3>Trend multipliers (backend data)</h3>
 <p id="tmP"></p>
 <div class="bar"><button type="button" class="tab on" data-d="a">Article</button><button type="button" class="tab" data-d="c">Colour</button><button type="button" class="tab" data-d="s">Size</button>

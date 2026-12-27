@@ -18,10 +18,11 @@ const pic = sku => { const u = RD.IMGU && RD.IMGU[sku]; return u ? '<img class="
 { const T = RD.T, bk = {CPC:'CPC', Ridhi:'SP'}; T.l90 = {CPC:0, SP:0}; T.lyTot = {CPC:Array(12).fill(0), SP:Array(12).fill(0)}; T.noLy = {CPC:Array(12).fill(0), SP:Array(12).fill(0)};
   for (const r of ALL) { const b = bk[r.brand]; T.l90[b] += r.l90; for (let i = 0; i < 12; i++) { T.lyTot[b][i] += r.ly[i]; if (!r.ly[i]) T.noLy[b][i] += r.l90; } } }
 const V17 = {};
-for (const s of RD.V.split(';')) { const p = s.split('^'); V17[p[0]] = {d:[1,2,3,4,5].map(i => +p[i] || 0), india:+p[6] || 0, inprod:+p[7] || 0, pack:+p[8] || 1}; }
-for (const r of ALL) { const v = V17[r.sku]; r.v17 = v ? v.d : null; r.india = v ? v.india : 0; r.inprod = v ? v.inprod : 0; r.pack = v ? v.pack : 1; r.prodPcs = r.inprod; }
-/* India stock and what is being made NOW, from the ERP: SKU^India units^pieces in production^pieces per unit. The order book counts
-   pieces and Amazon sells packs, so pieces are turned into units before they are taken off the requirement. Not read = v17's figures. */
+for (const s of RD.V.split(';')) { const p = s.split('^'); V17[p[0]] = [1,2,3,4,5].map(i => +p[i] || 0); }
+for (const r of ALL) { r.v17 = V17[r.sku] || null; r.india = r.prodPcs = r.inprod = 0; r.pack = 1; }
+/* The v17 file gives the projected qty of Dec to Apr and nothing else (Ravi, 27 Dec). India stock and what is being made are the ERP's of
+   now: SKU^India units^pieces in production^pieces per unit. The order book counts pieces and Amazon sells packs, so pieces are turned into
+   units before they are taken off the requirement. Not read = no shortage is shown at all: with zeros it would ask for goods already there. */
 const SUP = RD.sup != null;
 if (SUP) { const L = {}; for (const s of RD.sup.split(';')) { const p = s.split('^'); L[p[0]] = p; }
   for (const r of ALL) { const p = L[r.sku] || []; r.india = +p[1] || 0; r.prodPcs = +p[2] || 0; r.pack = +p[3] || 1; r.inprod = Math.floor(r.prodPcs / r.pack); } }
@@ -174,8 +175,10 @@ function cols() {
   );
   MONTHS.forEach((m, i) => c.push({k:'m' + i, mon:1, l:m.label, n:[m.days < m.full ? m.days + ' days only' : '', m.late ? 'before sea arrival' : ''].filter(Boolean).join(' · '), c:'mon' + (i % 2 ? ' alt' : '') + (m.late ? ' late' : ''), v:r => r.m[i], x:r => r.m[i],
     f:r => '<b>' + (r.m[i] ? fmt(r.m[i]) : '&nbsp;') + '</b><span class="ly pj">Proj ' + fmt(r.p[i]) + '</span><span class="ly">LY ' + (r.ly[m.ci] ? fmt(r.ly[m.ci]) : '–') + '</span><span class="ly st ' + (r.av[i] <= 0 ? 'out' : r.av[i] < r.p[i] ? 'part' : 'ok') + '">Stk ' + fmt(r.av[i]) + '</span>'}));
-  c.push({k:'india', l:'India Stock', n:SUP ? 'units · ERP, now' : 'units · v17, 16 Dec'}, SUP ? {k:'prodPcs', l:'In Production', n:'pcs · ERP, now', f:r => r.prodPcs ? fmt(r.prodPcs) + (r.pack > 1 ? '<span class="ly">= ' + fmt(r.inprod) + ' units</span>' : '') : ''} : {k:'inprod', l:'In Production', n:'units · v17, 16 Dec'}, {k:'short', l:'Shortage Qty', n:'to produce · units', c:'shortc'}, {k:'pcs', l:'Produce pcs', n:'shortage × pack', c:'shortc'});
+  if (SUP) {
+  c.push({k:'india', l:'India Stock', n:'units · ERP, now'}, {k:'prodPcs', l:'In Production', n:'pcs · ERP, now', f:r => r.prodPcs ? fmt(r.prodPcs) + (r.pack > 1 ? '<span class="ly">= ' + fmt(r.inprod) + ' units</span>' : '') : ''}, {k:'short', l:'Shortage Qty', n:'to produce · units', c:'shortc'}, {k:'pcs', l:'Produce pcs', n:'shortage × pack', c:'shortc'});
   MONTHS.forEach((m, i) => c.push({k:'x' + i, smon:1, l:m.label, n:i ? '' : 'shortage · month wise', c:'smon' + (i % 2 ? ' alt' : ''), v:r => r.sm[i], x:r => r.sm[i], f:r => r.sm[i] ? '<b>' + fmt(r.sm[i]) + '</b>' : ''}));
+  }
   for (const x of c) { x.v = x.v || (r => r[x.k]); x.f = x.f || (x.t ? r => esc(r[x.k]) : r => z(x.v(r))); x.x = x.x || x.v; }
   let g = ''; for (const x of c) { g = x.g || g; x.g = g; }
   return c;
@@ -212,7 +215,7 @@ function view() {
     const line = (name, rs, cl) => { let air = 0, sea = 0, req = 0, ord = 0, risk = 0, msl = 0, tr = 0, tn = 0, to = 0, rev = 0; const cat = {A:[0,0], B:[0,0], C:[0,0], D:[0,0]};
       for (const r of rs) { req += r.req; ord += r.short; if (r.risk) risk++; if (r.gap !== null && r.gap < 0) msl++; MONTHS.forEach((m, i) => { if (m.late) air += r.m[i]; else sea += r.m[i]; });
         const c = cat[r.cls]; if (c) { c[1]++; if (!(r.ful > 0)) c[0]++; } const a = r.price * r.l90 / 3; rev += a; if (r.top) { tn++; tr += a; if (!(r.ful > 0)) to++; } }
-      return '<tr class="' + (cl || '') + '"><td class="bn">' + name + '</td><td class="md">' + fmt(air) + '</td><td class="md">' + fmt(sea) + '</td><td class="md">' + fmt(req) + '</td><td class="md">' + fmt(ord) + '</td>' +
+      return '<tr class="' + (cl || '') + '"><td class="bn">' + name + '</td><td class="md">' + fmt(air) + '</td><td class="md">' + fmt(sea) + '</td><td class="md">' + fmt(req) + '</td><td class="md">' + (SUP ? fmt(ord) : '–') + '</td>' +
         ['A','B','C','D'].map(k => '<td class="ct">' + (cat[k][1] ? fmt(cat[k][0]) + '/' + fmt(cat[k][1]) : '–') + '</td>').join('') + '<td class="tp">' + (tn ? fmt(to) + '/' + fmt(tn) + '<small>' + mk(tr) + ' of ' + mk(rev) + '</small>' : '–') + '</td><td class="al">' + fmt(risk) + '</td><td class="al">' + fmt(msl) + '</td></tr>'; };
     const bs = ['Ridhi', 'CPC'].filter(x => rows.some(r => r.brand === x));
     $('kpiB').innerHTML = bs.map(x => line(x, rows.filter(r => r.brand === x))).join('') + line(bs.length > 1 ? 'Both' : 'Total', rows, 'all');
@@ -331,7 +334,7 @@ $('copy').addEventListener('click', async () => {
   setTimeout(() => btn.lastChild.textContent = 'Copy for Excel', 2500);
 });
 draw();
-if (!SUP) $('supNote').textContent = 'India Stock, In Production and pack are the v17 figures of 16 Dec (Amazon units): today\'s could not be read from the ERP' + (RD.supErr ? ' (' + RD.supErr + ')' : '') + '. Press Reload to try again.';
+if (!SUP) { $('supWarn').hidden = false; $('supWarn').textContent = 'India stock and In Production could not be read from the ERP' + (RD.supErr ? ' (' + RD.supErr + ')' : '') + ', so the Shortage and Produce columns are not shown. Total Required Qty is right. Press Reload to try again.'; }
 $('dayNote').hidden = !RD.daily; if (RD.daily) $('dayNote').textContent = RD.daily.note;
 (function menu() {
   const list = () => { const items = [['pic', 'Picture']], seen = new Set();
