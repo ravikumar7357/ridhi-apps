@@ -69,7 +69,8 @@ function rplBuild(rowsBy, x) {
     return [sku, txt(r.asin), parents.of(r), colors.of(r), sizes.of(r), subs.of(r), RPL_STATUS[txt(r.status)] || '', txt(r.category),
       r.avgSale == null ? '' : String(Math.round((Number(r.avgSale) || 0) * 100) / 100), r.avgHist ? '1' : '',
       nz(r.last14), nz(r.last30), nz(r.last90), nz(r.totalStock), nz(r.warehouse), nz(r.fulfillable), msl > 0 ? String(msl) : '',
-      ...recV, nz(r.inbReceiving), nz(r.awdAvail), nz(r.awdTransit), (Number(r.l90amt) || 0) ? String(Math.round(Number(r.l90amt))) : '', lym].join('^');
+      ...recV, nz(r.inbReceiving), nz(r.awdAvail), nz(r.awdTransit), (Number(r.l90amt) || 0) ? String(Math.round(Number(r.l90amt))) : '', lym,
+      Number(r.awdTransit) > 0 && r.inflow && r.inflow.awdDay != null ? String(Math.round(Number(r.inflow.awdDay) || 0)) : ''].join('^');   // days until the AWD transit lands
   }).join(';');
   const now = x.today || new Date();
   return { live: 1, asOf: x.asOf || '', today: [now.getFullYear(), now.getMonth(), now.getDate()],
