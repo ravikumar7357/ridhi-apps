@@ -101626,7 +101626,7 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
     } catch (e) { console.warn('[reorder plan] today / yesterday sale not read:', e.message || e); return null; }
   }
   /** India stock (units) and what is being made (pieces), as Replenishment shows them: its own loaders and its own map. Either one not
-   *  read = null and the reason, and the page keeps the v17 figures and says so — a zero here would ask for goods already being made. */
+   *  read = null and the reason, and the page says so and shows no shortage — a zero here would ask for goods already being made. */
   async function rplSupply() {
     try {
       if (INDIA_LOADED && !INDIA_AT) { INDIA_LOADED = false; INDIA_PROMISE = null; }      // the last read failed: ask again
