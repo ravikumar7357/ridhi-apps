@@ -150,7 +150,7 @@ function cols() {
     {k:'sku', l:'SKU', t:1, g:'Product', x:r => r.sku, f:r => (HID.has('pic') ? '' : pic(r.sku)) + esc(r.sku) + (r.hand ? ' <span class="hd" title="Projection typed by hand">✎ hand</span>' : '') + (CAN() ? ' <button class="pen" data-sku="' + esc(r.sku) + '" title="Type projection">✎</button>' : '')}, {k:'brand', l:'Brand', t:1, f:r => '<span class="dot ' + r.brand + '"></span>' + r.brand}, {k:'asin', l:'ASIN', t:1}, {k:'parent', l:'Parent ASIN', t:1},
     {k:'color', l:'Color', t:1}, {k:'size', l:'Size', t:1}, {k:'sub', l:'Sub-Category', t:1}, {k:'status', l:'Status', t:1, f:r => r.status ? '<span class="chip s' + r.status[0] + '">' + r.status + '</span>' : ''},
     {k:'day', g:'Sales', l:'Sale Ave.', n:'higher of L30, L90 per day', f:r => r.day.toFixed(2) + (r.hist && $('basis').value !== 'l30' && $('basis').value !== 'l90' ? ' H' : ''), x:r => r.day.toFixed(2)},
-    ...(RD.daily ? [{k:'td', l:'Today', n:'so far'}, {k:'yd', l:'Yesterday'}] : []), {k:'l14', l:'L14'}, {k:'l30', l:'L30'}, {k:'l90', l:'L90'}, {k:'mult', l:'Trend ×', n:'article × colour × size', f:r => r.mult === 1 ? '' : r.mult.toFixed(2), x:r => Math.round(r.mult * 100) / 100, cc:r => r.mult > 1.005 ? 'up' : r.mult < .995 ? 'neg' : ''},
+    ...(RD.daily ? [{k:'td', l:'Today', n:RD.daily.t}, {k:'yd', l:'Yesterday', n:RD.daily.y}] : []), {k:'l14', l:'L14'}, {k:'l30', l:'L30'}, {k:'l90', l:'L90'}, {k:'mult', l:'Trend ×', n:'article × colour × size', f:r => r.mult === 1 ? '' : r.mult.toFixed(2), x:r => Math.round(r.mult * 100) / 100, cc:r => r.mult > 1.005 ? 'up' : r.mult < .995 ? 'neg' : ''},
     {k:'req', g:'Required', l:'Total Required Qty', n:'month wise →', c:'grp qty'},
   ];
   MONTHS.forEach((m, i) => c.push({k:'m' + i, mon:1, l:m.label, n:[m.days < m.full ? m.days + ' days only' : '', m.late ? 'before sea arrival' : ''].filter(Boolean).join(' · '), c:'mon' + (i % 2 ? ' alt' : '') + (m.late ? ' late' : ''), v:r => r.m[i], x:r => r.m[i],
@@ -170,7 +170,9 @@ const HID = new Set();
 try { (JSON.parse(LS.getItem('reorder.hid')) || []).forEach(k => HID.add(k)); } catch (e) {}
 const HIDR = new Set();
 try { (JSON.parse(LS.getItem('reorder.hidr')) || []).forEach(k => HIDR.add(k)); } catch (e) {}
-const vis = () => cols().filter(c => !HID.has(c.mon ? 'months' : c.smon ? 'smonths' : c.k));
+/* A month column is remembered by its month (h24324 = Jan '27), so the choice still fits when the first month moves on. */
+const hkey = c => c.mon || c.smon ? (c.mon ? 'h' : 'x') + MONTHS[+c.k.slice(1)].key : c.k, hgrp = c => c.mon ? 'months' : c.smon ? 'smonths' : '';
+const vis = () => cols().filter(c => !HID.has(hkey(c)) && !HID.has(hgrp(c)));
 const GC = {Product:'#3f6fb5', Sales:'#b5602f', Required:'#b08a1e', Stock:'#2f8a5b', Receipts:'#7a5cc0'};
 function markTop() { for (const b of ['Ridhi', 'CPC']) { const rs = ALL.filter(r => r.brand === b && !isHid(r.sku)).sort((x, y) => y.price * y.l90 - x.price * x.l90); const tot = rs.reduce((s, r) => s + r.price * r.l90, 0); let c = 0; for (const r of rs) { r.top = tot > 0 && c < tot * .6 && r.price * r.l90 > 0; c += r.price * r.l90; } } for (const r of ALL) if (isHid(r.sku)) r.top = false; }
 function view() {
@@ -231,6 +233,7 @@ function draw() {
         if (c.t || c.k === 'mult') return '<td class="t"></td>';
         let t = 0; for (const r of g.rows) t += +c.x(r) || 0;
         return '<td' + (c.k === 'req' ? ' title="Total of its child SKUs. Click the row to open them, then hover a SKU to see how its qty was worked out"' : '') + ' class="num ' + (c.c || '') + (c.k === 'gap' && t < 0 ? ' neg' : '') + '">' + (t ? (c.k === 'day' ? t.toFixed(2) : (t > 0 && c.k === 'gap' ? '+' : '') + fmt(t)) : '') + '</td>'; }).join('') + '</tr>' + (op ? g.rows.map(r => tr(r, 'kid')).join('') : ''); }).join('') || none; }
+  $('xlsx').lastChild.textContent = 'Export Excel · ' + fmt(rows.length);
   $('count').textContent = 'Showing ' + Math.min(shown, nShow) + ' of ' + fmt(nShow) + (SHOWH ? ' hidden' : '') + what + (PAR ? ' · click a parent to see its child SKUs' : '') + (SHOWH ? ' · they stay out of the plan, the tiles and the totals. Press "← All SKUs" to go back' : '');
   $('more').style.display = nShow > shown ? '' : 'none';
 }
@@ -256,6 +259,15 @@ $('head').addEventListener('click', e => {
 for (const id of ['prod','sea','sa','sb','sc','plan','proj','basis','brand','show','type','q'])
   for (const ev of ['input','change']) $(id).addEventListener(ev, () => { shown = 100; draw(); });
 $('more').addEventListener('click', () => { shown += 100; draw(); });
+/* Export: a real .xlsx of the SKUs that pass the filters (all of them, not only the 100 on screen), with the columns that are on, in the order shown.
+   The file is written by the ERP page around this one (it has the writer the other screens use). */
+$('xlsx').addEventListener('click', () => {
+  const C = vis(), rows = view(), b = $('brand').value;
+  if (!rows.length) return;
+  const val = (c, r) => { const v = c.t ? r[c.k] : c.x(r); return c.t || v === '' || v == null ? (v == null ? '' : String(v)) : isFinite(+v) ? +v : String(v); };
+  LS.xlsx({name:['reorder-plan', b === 'all' ? '' : b, SHOWH ? 'hidden' : ''].filter(Boolean).join('-').toLowerCase(),
+    head:C.map(c => (c.mon ? 'Required ' : c.smon ? 'Shortage ' : '') + c.l), rows:rows.map(r => C.map(c => val(c, r)))});
+});
 $('copy').addEventListener('click', async () => {
   const C = vis(), rows = view();
   const S = sums(rows), tot = a => Math.round(a.reduce((x, y) => x + y, 0));
@@ -267,11 +279,18 @@ $('copy').addEventListener('click', async () => {
   setTimeout(() => btn.lastChild.textContent = 'Copy for Excel', 2500);
 });
 draw();
+$('dayNote').hidden = !RD.daily; if (RD.daily) $('dayNote').textContent = RD.daily.note;
 (function menu() {
-  const items = [['pic', 'Picture']], seen = new Set();
-  for (const c of cols()) { const k = c.mon ? 'months' : c.smon ? 'smonths' : c.k; if (seen.has(k)) continue; seen.add(k); items.push([k, c.mon ? 'Required · month-wise columns' : c.smon ? 'Shortage · month-wise columns' : c.l]); }
-  $('colList').innerHTML = items.map(([k, l]) => '<label><input type="checkbox" id="c_' + k + '" data-k="' + k + '"' + (HID.has(k) ? '' : ' checked') + (k === 'sku' ? ' disabled' : '') + '>' + esc(l) + '</label>').join('');
-  $('colList').addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? HID.delete(k) : HID.add(k); try { LS.setItem('reorder.hid', JSON.stringify([...HID])); } catch (x) {} draw(); });
+  const list = () => { const items = [['pic', 'Picture']], seen = new Set();
+  for (const c of cols()) { const g = hgrp(c); if (g && !seen.has(g)) { seen.add(g); items.push([g, c.mon ? 'Required · all months' : 'Shortage · all months']); } items.push([hkey(c), g ? (c.mon ? 'Required ' : 'Shortage ') + c.l : c.l, g]); }
+  $('colList').innerHTML = items.map(([k, l, g]) => '<label' + (g ? ' style="padding-left:24px"' : '') + '><input type="checkbox" id="c_' + k + '" data-k="' + k + '"' + (HID.has(k) || (g && HID.has(g)) ? '' : ' checked') + (k === 'sku' || (g && HID.has(g)) ? ' disabled' : '') + '>' + esc(l) + '</label>').join(''); return items; };
+  const keep = () => { try { LS.setItem('reorder.hid', JSON.stringify([...HID])); } catch (x) {} list(); draw(); };
+  list(); $('colBtn').addEventListener('click', list);
+  $('colAll').addEventListener('click', () => { HID.clear(); keep(); });
+  $('colNone').addEventListener('click', () => { for (const [k] of list()) if (k !== 'sku' && k !== 'months' && k !== 'smonths') HID.add(k); HID.delete('months'); HID.delete('smonths'); keep(); });
+  $('colList').addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? HID.delete(k) : HID.add(k);
+    if (k === 'months' || k === 'smonths') for (const c of cols()) if (hgrp(c) === k) HID.delete(hkey(c));      // the group box shows or hides all its months
+    const at = $('colMenu').scrollTop; keep(); $('colMenu').scrollTop = at; const same = $('c_' + k); if (same) same.focus(); });
   const RL = [['s1','Subtotal (all columns)'],['s2','Projected sale · qty'],['s3','Projected sale · $'],['s4','Last year sold · qty'],['s5','Target · qty']];
   $('rowList').innerHTML = RL.map(([k, l]) => '<label><input type="checkbox" id="r_' + k + '" data-k="' + k + '"' + (HIDR.has(k) ? '' : ' checked') + '>' + l + '</label>').join('');
   $('rowList').addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? HIDR.delete(k) : HIDR.add(k); try { LS.setItem('reorder.hidr', JSON.stringify([...HIDR])); } catch (x) {} draw(); });
