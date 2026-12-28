@@ -106,10 +106,14 @@ ok(rplBuild(rows, { locks: { 24324: { q: { 'A-1': 5 }, at: 'x' } } }).locks[2432
     r.multM = 1; r.v17 = null; ok(Math.abs(f(r, mo(24328, 30, 31)).q - 28) < .01, 'a SKU outside v17: last 90 days, less returns'); }
   const js = read('public/reorder-plan/app.js'); ok(/if \(SUP\) \{\n?\r?\n?\s*c\.push\(\{k:'india'/.test(js) && /id="supWarn"/.test(read('public/reorder-plan/index.html')), 'stock not read: no shortage, and the page says so'); }
 { const a = read('public/reorder-plan/app.js'), at = a.indexOf('function flow('), flow = new Function(a.slice(at, a.indexOf('\n}', at) + 2) + ';return flow;')(), J = JSON.stringify;
-  ok(J(flow([100, 100, 100], 150, 0, -1, 30)) === J({ m: [0, 80, 100], av: [150, 50, 0], req: 180 }), 'no AWD: the numbers are as before');
-  ok(flow([100, 100, 100], 150 + 60, 0, -1, 30).req === 120, 'AWD Available comes off the requirement');
-  ok(J(flow([100, 100, 100], 150, 200, 1, 30)) === J({ m: [0, 0, 0], av: [150, 250, 150], req: 0 }), 'AWD Transit counts from the month it lands');
-  ok(J(flow([100, 100, 100], 20, 500, 1, 30)) === J({ m: [80, 0, 0], av: [20, 500, 400], req: 80 }), 'a shortage before it lands stays in its month');
+  ok(J(flow([100, 100, 100], 150, [])) === J({ m: [0, 50, 100], av: [150, 50, 0], req: 150 }), 'projected sale less stock, no safety in it');
+  ok(flow([100, 100, 100], 150 + 60, []).req === 90, 'AWD Available comes off the requirement');
+  ok(J(flow([100, 100, 100], 150, [0, 200])) === J({ m: [0, 0, 0], av: [150, 250, 150], req: 0 }), 'AWD Transit counts from the month it lands');
+  ok(J(flow([100, 100, 100], 20, [0, 500])) === J({ m: [80, 0, 0], av: [20, 500, 400], req: 80 }), 'a shortage before it lands stays in its month');
+  { const k = a.indexOf('function recOf('), rec = new Function('MONTHS', 'RD', 'MN', 'REC_K', a.slice(k, a.indexOf('\n}', k) + 2) + ';return recOf;')([{ key: 24323 }, { key: 24324 }, { key: 24325 }],
+      { recL: ["Dec '26 Rec", "Jan '27 Rec", "Aug '27 Rec"] }, ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], ['aug', 'oct', 'nov'])({ aug: 5, oct: 7, nov: 9 });
+    ok(rec.map(o => o.i + ':' + o.q).join() === '1:7,-1:9', 'a Rec of this month is stock now, of a later month counts from it, after the plan not at all: ' + J(rec)); }
+  ok(!/safety/.test(a.slice(a.indexOf('r.rec = recOf(r)'), a.indexOf('r.risk ='))), 'safety stock is in neither the required qty nor the shortage');
   const i = a.indexOf('function awdIdx('), idx = new Function('MONTHS', 'START', a.slice(i, a.indexOf('\n}', i) + 2) + ';return awdIdx;')([{ key: 24323 }, { key: 24324 }, { key: 24325 }], new Date(2026, 11, 27));
   ok(idx({ awdT: 5, awdDay: null }) === 1 && idx({ awdT: 5, awdDay: 2 }) === 0 && idx({ awdT: 5, awdDay: -9 }) === 0 && idx({ awdT: 5, awdDay: 40 }) === 2 && idx({ awdT: 5, awdDay: 400 }) === -1 && idx({ awdT: 0 }) === -1, 'landing month: no date = next month, past = now, after the plan = not counted');
   const d = rplBuild({ SP: [{ sku: 'T1', awdTransit: 7, inflow: { awdDay: 12 } }, { sku: 'T2', awdTransit: 7 }], CPC: [] }, {}).SP.split(';').map(s => s.split('^')[28]);
