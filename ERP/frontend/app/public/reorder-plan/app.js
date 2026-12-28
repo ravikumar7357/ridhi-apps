@@ -303,14 +303,14 @@ function view() {
   rows.sort((x, y) => { const a = c.v(x), d = c.v(y); return (typeof a === 'string' ? a.localeCompare(d) : a - d) * sortDir || y.req - x.req; });
   return rows;
 }
-/** The four cards: each counts the SKUs under the brand, search and sub-category filters. A click lists only those SKUs (it is the Show list set for you). */
+/** The four small buttons over the summary table: each counts the SKUs under the brand, search and sub-category filters. A click lists only those SKUs (it is the Show list set for you). */
 function cards(rows) {
   const on = $('show').value, sm = (l, f) => l.reduce((t, r) => t + f(r), 0), has = f => rows.filter(f);
   const a = has(r => r.noSea > 0), b = has(r => r.fNoq), c = has(r => r.excess > 0), d = has(r => r.fX2), bs = b.filter(r => r.have + r.awdA > 0);
-  const card = (k, cl, name, l, big, sub, tip) => '<button type="button" class="kc ' + cl + (on === k ? ' on' : '') + '" data-card="' + k + '" aria-pressed="' + (on === k) + '" title="' + esc(tip) + '"><span>' + name + '</span><b>' + fmt(l.length) + ' <small>SKUs</small></b><i>' + big + '</i><em>' + (on === k ? 'Showing these · click for all' : sub) + '</em></button>';
+  const card = (k, cl, name, l, big, sub, tip) => '<button type="button" class="kc ' + cl + (on === k ? ' on' : '') + '" data-card="' + k + '" aria-pressed="' + (on === k) + '" title="' + esc(tip + '. ' + fmt(l.length) + ' SKUs, ' + big + ', ' + sub + (on === k ? '. Click again for all SKUs' : '. Click to list only these')) + '"><span>' + name + '</span><b>' + fmt(l.length) + '</b><i>' + big + '</i>' + (on === k ? '<span aria-hidden="true">✕</span>' : '') + '</button>';
   $('cards').innerHTML = card('nosea', 'k1', 'Short, sea too late', a, fmt(sm(a, r => r.noSea)) + ' units', 'only air can cover these',
       'Units short in the months a sea shipment cannot reach: nothing lands before ' + $('sea').value + ' days, India stock can after that, new production only after ' + $('lt').textContent + ' days')
-    + card('noq', 'k2', 'No projection', b, bs.length ? fmt(bs.length) + ' of them have stock' : 'none has stock', fmt(sm(bs, r => r.have + r.awdA)) + ' units lying there', 'SKUs with no projected sale in any month of the plan')
+    + card('noq', 'k2', 'No projection', b, bs.length ? fmt(bs.length) + ' have stock' : 'none has stock', fmt(sm(bs, r => r.have + r.awdA)) + ' units lying there', 'SKUs with no projected sale in any month of the plan')
     + card('excess', 'k3', 'Excess after 6 months', c, fmt(sm(c, r => r.excess)) + ' units', '$' + fmt(sm(c, r => r.excess * r.price)) + ' at sale price', 'Amazon stock (FBA, inbound, AWD) still unsold after the projected sale of the next 180 days. India stock is not in it')
     + card('x2', 'k4', 'Projection about 2× last year', d, fmt(sm(d, r => r.x2p)) + ' units', 'last year ' + fmt(sm(d, r => r.x2l)), 'Projected sale is ' + X2 + ' times last year or more, over the months that had a sale last year. SKUs under ' + X2MIN + ' projected units, or with no sale last year, are not counted');
 }
