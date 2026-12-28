@@ -231,7 +231,7 @@ function whyCard(r) {
 const trd = r => $('proj').value === 'v17' ? r.multM : r.mult;
 function cols() {
   const c = [
-    {k:'sku', l:'SKU', t:1, g:'Product', x:r => r.sku, f:r => (HID.has('pic') ? '' : pic(r.sku)) + esc(r.sku) + (r.hand ? ' <span class="hd" title="Projection typed by hand">✎ hand</span>' : '') + (CAN() ? ' <button class="pen" data-sku="' + esc(r.sku) + '" title="Type projection">✎</button>' : '')}, {k:'brand', l:'Brand', t:1, f:r => '<span class="dot ' + r.brand + '"></span>' + r.brand}, {k:'asin', l:'ASIN', t:1}, {k:'parent', l:'Parent ASIN', t:1},
+    {k:'sku', l:'SKU', t:1, g:'Product', x:r => r.sku, f:r => (HID.has('pic') ? '' : pic(r.sku)) + '<button type="button" class="cps" data-cps="' + esc(r.sku) + '" title="Click to copy">' + esc(r.sku) + '</button>' + (r.hand ? ' <span class="hd" title="Projection typed by hand">✎ hand</span>' : '') + (CAN() ? ' <button class="pen" data-sku="' + esc(r.sku) + '" title="Type projection">✎</button>' : '')}, {k:'brand', l:'Brand', t:1, f:r => '<span class="dot ' + r.brand + '"></span>' + r.brand}, {k:'asin', l:'ASIN', t:1}, {k:'parent', l:'Parent ASIN', t:1},
     {k:'color', l:'Color', t:1}, {k:'size', l:'Size', t:1}, {k:'sub', l:'Sub-Category', t:1}, {k:'status', l:'Status', t:1, f:r => r.status ? '<span class="chip s' + r.status[0] + '">' + r.status + '</span>' : ''},
   ];
   { const s = $('show').value, x = {nosea:{l:'Sea too late', n:'units · air only', v:r => r.noSea}, excess:{l:'Excess stock', n:'left after 6 months', v:r => r.excess},
@@ -404,6 +404,14 @@ $('cards').addEventListener('click', e => { const b = e.target.closest('[data-ca
 for (const id of ['brand','show']) $(id).addEventListener('input', subPrune);      // before the redraw below
 for (const id of ['prod','sea','sa','sb','sc','plan','proj','basis','brand','show','q'])
   for (const ev of ['input','change']) $(id).addEventListener(ev, () => { shown = 100; draw(); });
+/* A click on a SKU copies it. */
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) { /* refused: the old way */ }
+  const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} a.remove(); return ok;
+}
+$('rows').addEventListener('click', async e => { const b = e.target.closest('.cps'); if (!b) return;
+  const ok = await copyText(b.dataset.cps); b.dataset.said = ok ? 'Copied ✓' : 'Not copied'; clearTimeout(b.tm); b.tm = setTimeout(() => delete b.dataset.said, 1200); });
 $('more').addEventListener('click', () => { shown += 100; draw(); });
 /* Export: a real .xlsx of the SKUs that pass the filters (all of them, not only the 100 on screen), with the columns that are on, in the order shown.
    The file is written by the ERP page around this one (it has the writer the other screens use). */
