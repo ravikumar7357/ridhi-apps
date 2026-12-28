@@ -8,6 +8,7 @@
  * WHAT IS SAVED, AND WHERE (all through the ERP page, which is the one signed in):
  *   - typed projections ('reorder.hand') and the Trend multipliers ('reorder.mult')  → Firestore repl/reorderplan,
  *     one small change at a time (only what changed), so two people do not overwrite each other;
+ *   - SKUs hidden for part of every year ('reorder.hs')  → the same document, key hs;
  *   - a SKU hidden / unhidden  → the Replenishment tab's own hidden list (repl/prodstatus.hidden);
  *   - which columns and rows are shown, "use auto trend"  → this browser only.
  * Without "Edit projections" nothing is sent. */
@@ -31,8 +32,8 @@
     }
     return out; };
 
-  const S = { hand: {}, mult: {} };            // what the ERP holds, as last read or last sent
-  const KEY = { 'reorder.hand': 'hand', 'reorder.mult': 'mult' };
+  const S = { hand: {}, mult: {}, hs: {} };            // what the ERP holds, as last read or last sent
+  const KEY = { 'reorder.hand': 'hand', 'reorder.mult': 'mult', 'reorder.hs': 'hs' };
   let canEdit = false, hideQ = null, hideT = 0;
   const status = (t, bad) => { const s = $('svS'); if (s) { s.textContent = t || ''; s.style.color = bad ? '#b3261e' : ''; } };
   const real = (() => { try { return window.localStorage; } catch (e) { return null; } })();
@@ -91,9 +92,9 @@
     const st = window.RD_STATIC || {};
     canEdit = !!d.rd.canEdit;
     $('acc').value = canEdit ? 'edit' : 'view';
-    S.hand = clean((d.rd.saved || {}).hand); S.mult = clean((d.rd.saved || {}).mult);
+    S.hand = clean((d.rd.saved || {}).hand); S.mult = clean((d.rd.saved || {}).mult); S.hs = clean((d.rd.saved || {}).hs);
     window.RD = Object.assign({}, d.rd, { V: st.V || '', T: { tg: st.tg || {} } });
-    const s = document.createElement('script'); s.src = 'app.js?v=11';      // v: past the copies browsers kept for an hour before firebase.json said no-cache (27 Dec)
+    const s = document.createElement('script'); s.src = 'app.js?v=12';      // v: past the copies browsers kept for an hour before firebase.json said no-cache (27 Dec)
     s.onload = () => { $('bootMsg').remove(); $('wrapAll').style.display = ''; window.dispatchEvent(new Event('resize')); };
     s.onerror = () => say('The page could not load its program (app.js). Reload the ERP.');
     /* app.js draws while the page is still hidden, so the table is ready when it shows */
