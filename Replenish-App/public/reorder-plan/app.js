@@ -48,7 +48,10 @@ const z = n => n ? fmt(n) : '';
 /* Month target qty of a brand. CPC = the file's figure. Ridhi = its own last-year sale of that month x the same growth the file gives CPC. */
 function tgt(bk, m) { const T = RD.T, t = T.tg[m.key]; return !t ? 0 : bk === 'CPC' ? t[0] : T.lyTot.SP[m.ci] * t[0] / T.lyTot.CPC[m.ci]; }
 const XD = {}; for (const s of (RD.X || '').split(';')) { const p = s.split('^'); XD[p[0]] = p; }
-for (const r of ALL) { const x = XD[r.sku] || []; r.td = +x[1] || 0; r.yd = +x[2] || 0; r.w90 = +x[3] || 0; }
+/** A SKU that was only being launched in the same 90 days last year (nearly all of that sale fell in the last 30 of them) and now sells 3 times as much or more:
+ *  a launch is not a growth, so it says nothing about the trend (Ravi, 28 Dec: RTBXRU-327, 19 units then, got trend 2.03 on last-year months it was already selling in). */
+const isLaunch = (w90, w30, l90) => w90 > 0 && w30 >= .9 * w90 && l90 >= 3 * w90;
+for (const r of ALL) { const x = XD[r.sku] || []; r.td = +x[1] || 0; r.yd = +x[2] || 0; r.w90 = isLaunch(+x[3] || 0, +x[4] || 0, r.l90) ? 0 : +x[3] || 0; }
 /* Trend multipliers: how a group's last 90 days compare with the same 90 days last year, against its brand's own growth.
    Worked out one after another (article, then colour on what article left, then size) so one SKU's growth is not counted three times. */
 let NORM = {};
