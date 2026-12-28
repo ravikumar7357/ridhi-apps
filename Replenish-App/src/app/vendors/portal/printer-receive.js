@@ -152,8 +152,9 @@ function vprRecvCell(o, l, id) {
     + `<button type="button" data-vprgo="${esc(id)}" style="width:auto;padding:4px 10px;font-size:12px">Receive</button>${VPR.less === id ? '<button type="button" class="ghost" data-vprx="1" style="width:auto;padding:4px 8px;font-size:12px">Cancel</button>' : ''}</span>`
     + note(`${why}At most ${esc(q(v.most))} — still to come`, 'var(--muted,#6b7686)') + waitTxt;
   const cell = inner => `<td style="text-align:right;white-space:nowrap"><div style="width:230px;margin-left:auto;white-space:normal">${inner}${vprSplitHint(v)}</div></td>`;
-  if (!v.entered) return cell(box('', '<span style="color:#b45309">Printer has not entered it.</span> '));
-  if (!(v.n > 0)) return cell(box('', '<span style="color:#b45309">All the printer entered is in.</span> '));
+  const noEntry = typeof vprNoEntryBtn === 'function' ? vprNoEntryBtn(v, id) : '';   // "Printer receive": takes it in with the reason on the receipt
+  if (!v.entered) return cell(box('', '<span style="color:#b45309">Printer has not entered it.</span> ') + noEntry);
+  if (!(v.n > 0)) return cell(box('', '<span style="color:#b45309">All the printer entered is in.</span> ') + noEntry);
   if (VPR.less === id) return cell(box(v.n, '') + vprRejLink(v, id));
   return cell(`<button type="button" data-vprgo="${esc(id)}" data-q="${esc(String(v.n))}" style="width:auto;padding:5px 12px;font-size:12.5px;background:#166534;border-color:#166534">Receive ${esc(q(v.n))}</button>`
     + ` <a href="#" data-vprless="${esc(id)}" title="Another amount" style="font-size:13px;text-decoration:none">✎</a>${vprRejLink(v, id)}${waitTxt}`);

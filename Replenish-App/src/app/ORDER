@@ -125,6 +125,7 @@ vendors/orders/same-colour-twice.js
 orders/reserve.js
 vendors/portal/vendor-portal.js
 vendors/portal/printer-receive.js
+vendors/portal/printer-receive-noentry.js
 vendors/portal/daily-challan.js
 vendors/portal/printer-cloth.js
 vendors/portal/vendor-sent-excel.js
