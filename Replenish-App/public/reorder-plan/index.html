@@ -109,8 +109,8 @@ td.up{color:#1c7c4a;font-weight:600}
 .sumt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums} .sumt th,.sumt td{border:1px solid var(--line);padding:7px 10px;text-align:center} .sumt th{font:600 13.5px var(--sans);color:var(--ink);background:#fff} .sumt th.sub{font-weight:600}
 .sumt td.bn{font-weight:700} .sumt td.md{font-weight:700;font-size:15px} .sumt td.ct{color:#444} .sumt td.tp{font-weight:700} .sumt td small{display:block;font-weight:400;font-size:11.5px;color:var(--muted)} .sumt td.al{font-weight:700;color:var(--bad,#b3261e)} .sumt tr.all td{background:#f3f6fb}
 @media (max-width:900px){.kpi{overflow-x:auto}}
-#cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px} @media (max-width:900px){#cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.kc{display:flex;flex-direction:column;gap:2px;text-align:left;padding:12px 16px;border:2px solid transparent;border-radius:14px;font:inherit;color:var(--ink);cursor:pointer;font-variant-numeric:tabular-nums} .kc span{font-weight:600;font-size:13.5px} .kc b{font-size:24px;line-height:1.2} .kc small{font-size:13px;font-weight:500} .kc i{font-style:normal;font-weight:600;font-size:13.5px} .kc em{font-style:normal;font-size:12px;color:var(--muted)}
+#cards{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.kc{display:inline-flex;align-items:baseline;gap:7px;padding:5px 12px;border:1.5px solid transparent;border-radius:999px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums} .kc b{font-size:14.5px} .kc i{font-style:normal;color:var(--muted);font-size:12.5px}
 .kc.k1{background:var(--bad-soft)} .kc.k2{background:var(--lav)} .kc.k3{background:var(--cream)} .kc.k4{background:var(--sky)} .kc:hover,.kc.on{border-color:var(--accent)} .kc:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 td.cx{font-weight:700} #hm .sch{font-size:13px;margin-top:8px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center} #hm .sch label{display:flex;gap:6px;align-items:center} #hm .sch select{font:inherit;padding:3px 6px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink)} #hmS{padding:8px 10px;background:var(--soft);border-radius:8px} #hmS[hidden]{display:none} #hmSx{flex-basis:100%;color:var(--muted);font-size:12.5px}
 #hm{position:fixed;inset:0;background:rgba(20,25,40,.35);display:flex;align-items:center;justify-content:center;z-index:50} #hm[hidden]{display:none}
@@ -201,7 +201,7 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
     <li id="dayNote" hidden></li>
     <li>🔓 / 🔒 next to a month: lock its projection for all SKUs and for everyone. A locked month does not move with new sales, trend, target, settings or typed numbers. The current month still counts only its days that are left. Required qty keeps changing with the stock. Needs "Edit projections".</li>
     <li>Hidden SKUs: the ERP’s own hidden list (parents, placeholders, dead codes) is kept out of the table, the tiles and the totals, as in Replenishment. “Hidden SKUs” shows only them; “Edit hidden list” hides more or unhides (needs “Edit projections”). It is the SAME list as the Replenishment tab’s: a SKU hidden or unhidden here changes there too. A SKU can also be hidden for part of every year (Christmas items): it is out of the plan until its “in this plan from” month, and only its months of sale get a projection. That schedule is this tab’s own.</li>
-    <li>The cards above the filters: click one to list only its SKUs, click it again for all SKUs. Hover it to see how it is counted.</li>
+    <li>The small buttons above the summary table: click one to list only its SKUs, click it again for all SKUs. Hover it to see how it is counted.</li>
     <li>Hand projection: with “Edit projections”, the ✎ beside a SKU opens its months; a typed month replaces the calculated one, blank keeps the calculated one. Typed projections and the Trend × multipliers are saved in the ERP and are the same for everybody.</li>
     <li>Each month cell: the big number is the required qty for that month (blank = the stock covers it), "Proj" is the projected sale, "Stk" the stock left at the start of the month, and "LY" is what that SKU sold in the same month last year (Dec = Dec 2025, Jan to Oct = 2026). Red = the month ends before an order placed today can reach by sea.</li>
     <li>The v17 workbook gives only the projected qty; stock, sale, last year, price, India Stock, In Production and pack are all read from the ERP. Dec '26 to Aug '27 = the workbook's "Net demand" per SKU as it is (returns already taken out there; Dec scaled from its 16 days to the days left). The workbook stops at August: Sep to Nov '27 = the same level × season carried on (autumn designs: what they sold last autumn). SKUs that are not in the v17 SKU plan: with “current” the target method for every month; with “v17, all months” v17's own rule for those, last 90 days per day less returns. The plan was worked out on 16 Dec 2026, so new sales do not move it.</li>
@@ -216,11 +216,9 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
 
 
   <div id="supWarn" role="alert" hidden style="margin:0 0 12px;padding:10px 14px;border:1px solid #e3a6a0;border-radius:12px;background:#fdf0ee;color:#9c2b20;font-weight:600"></div>
-  <section class="card kpi" aria-label="Summary"><div class="kpih"><b>Reorder summary</b><span id="kpiW"></span></div><table class="sumt"><thead>
+  <section class="card kpi" aria-label="Summary"><div class="kpih"><b>Reorder summary</b><span id="kpiW"></span></div><div id="cards" role="group" aria-label="SKUs to look at"></div><table class="sumt"><thead>
     <tr><th></th><th colspan="4">Units required</th><th colspan="4" title="Per class: SKUs out of stock (Fulfillable 0) out of the SKUs in that class">Category — out of stock / total</th><th rowspan="2" title="The best-selling SKUs that together make 60% of the brand's last 90 days sale $. Top = how many of them are out of stock / how many there are. Below = their monthly sale $ out of the brand's">Top sellers (60% sales) · OOS</th><th colspan="2">Alerts — SKUs</th></tr>
     <tr><th class="sub">Brand</th><th class="sub" title="Required in the months before a sea shipment can arrive (lead time). Only air can cover these">Air Qty Req</th><th class="sub" title="Required in the months sea can still reach">Sea Qty Req</th><th class="sub">Total Required</th><th class="sub" title="Total Required − India Stock − In Production">Shortage to produce</th><th class="sub">A</th><th class="sub">B</th><th class="sub">C</th><th class="sub">D</th><th class="sub" title="Stock finishes before new stock can arrive by sea">Will run out</th><th class="sub">Below MSL</th></tr></thead><tbody id="kpiB"></tbody></table></section>
-
-  <section id="cards" aria-label="SKUs to look at"></section>
 
 
   <section class="filters" aria-label="Filters">
@@ -263,8 +261,8 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
 </div>
 
 <div id="whyBox" role="tooltip" hidden></div>
-<script src="static.js?v=12"></script>
-<script src="boot.js?v=12"></script>
+<script src="static.js?v=13"></script>
+<script src="boot.js?v=13"></script>
 <div id="tm" hidden><div class="box"><h3>Trend multipliers (backend data)</h3>
 <p id="tmP"></p>
 <div class="bar"><button type="button" class="tab on" data-d="a">Article</button><button type="button" class="tab" data-d="c">Colour</button><button type="button" class="tab" data-d="s">Size</button>
