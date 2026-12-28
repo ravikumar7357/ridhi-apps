@@ -156,7 +156,7 @@ function vprRecvCell(o, l, id) {
     + `<button type="button" data-vprgo="${esc(id)}" style="width:auto;padding:4px 10px;font-size:12px">Receive</button>${VPR.less === id ? '<button type="button" class="ghost" data-vprx="1" style="width:auto;padding:4px 8px;font-size:12px">Cancel</button>' : ''}</span>`
     + note(`${why}At most ${esc(q(cap))} — ${must ? 'what the printer sent' : 'still to come'}`, 'var(--muted,#6b7686)') + waitTxt;
   const cell = inner => `<td style="text-align:right;white-space:nowrap"><div style="width:230px;margin-left:auto;white-space:normal">${inner}${vprSplitHint(v)}</div></td>`;
-  if (must && !(v.pending > 0)) return `<td style="text-align:right"><div style="width:230px;margin-left:auto;white-space:normal;font-size:11.5px;color:#b45309">${v.entered ? 'All the printer sent is in.' : 'Waiting — the printer has not sent it yet.'}</div>${waitTxt}</td>`;
+  if (must && !(v.pending > 0)) return `<td style="text-align:right"><div style="width:230px;margin-left:auto;white-space:normal;font-size:11.5px;color:#b45309">${v.entered ? 'All the printer sent is in.' : 'Waiting — the printer has not sent it yet.'}</div>${typeof vprNoEntryBtn === 'function' ? vprNoEntryBtn(v, id) : ''}${waitTxt}</td>`;
   if (!v.entered) return cell(box('', '<span style="color:#b45309">Printer has not entered it.</span> '));
   if (!(v.n > 0)) return cell(box('', '<span style="color:#b45309">All the printer entered is in.</span> '));
   if (VPR.less === id) return cell(box(v.n, '') + vprRejLink(v, id));
