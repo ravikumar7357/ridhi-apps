@@ -92,7 +92,7 @@ ok(rplBuild(rows, { locks: { 24324: { q: { 'A-1': 5 }, at: 'x' } } }).locks[2432
   ok(s.sup === 'A-1^15^1488^4' && rd.sup === undefined && rplBuild(rows, { supErr: 'no' }).supErr === 'no', 'India stock, pieces in production and pack reach the page; not read = said so: ' + s.sup);
   const js = read('public/reorder-plan/app.js');
   ok(/r\.inprod = Math\.floor\(r\.prodPcs \/ r\.pack\)/.test(js) && js.indexOf('r.prodPcs / r.pack') < js.indexOf('r.short = Math.max'), 'pieces become units before the shortage');
-  ok(/loadIndiaStock\(\), loadInProdOnce\(\)/.test(src) && /prod: inProdMap\(\)/.test(src), 'the same loaders and map as Replenishment'); }
+  ok(/loadIndiaStock\(\), loadInProdOnce\(\)/.test(src) && /prod: rplAmzProd\(INPROD_ROWS\)/.test(src), 'the same loaders as Replenishment, Amazon orders only'); }
 { const w = {}; new Function('window', read('public/reorder-plan/static.js'))(w);
   ok(w.RD_STATIC.V.split(';').every(s => s.split('^').length >= 13) && Object.keys(w.RD_STATIC).sort().join() === 'V,tg', 'v17 gives the projected qty of twelve months and nothing else');
   { const a = read('public/reorder-plan/app.js'), h = read('public/reorder-plan/index.html'), line = a.match(/const isV = .*/)[0], isV = v => new Function('$', 'V_FIRST', line + ';return isV;')(() => ({ value: v }), 24323);
@@ -121,6 +121,29 @@ ok(rplBuild(rows, { locks: { 24324: { q: { 'A-1': 5 }, at: 'x' } } }).locks[2432
   ok(idx({ awdT: 5, awdDay: null }) === 1 && idx({ awdT: 5, awdDay: 2 }) === 0 && idx({ awdT: 5, awdDay: -9 }) === 0 && idx({ awdT: 5, awdDay: 40 }) === 2 && idx({ awdT: 5, awdDay: 400 }) === -1 && idx({ awdT: 0 }) === -1, 'landing month: no date = next month, past = now, after the plan = not counted');
   const d = rplBuild({ SP: [{ sku: 'T1', awdTransit: 7, inflow: { awdDay: 12 } }, { sku: 'T2', awdTransit: 7 }], CPC: [] }, {}).SP.split(';').map(s => s.split('^')[28]);
   ok(d.includes('12') && d.includes(''), 'the arrival day reaches the page'); }
+/* ---- 28 Dec: Amazon orders only, the cards, hidden for part of the year ---- */
+{ const amz = new Function(src + '\nreturn rplAmzProd;')(), o = amz([{ sku: 'a-1', qty: 5, orderNo: 'AMZ-011226-01-SEA' }, { sku: 'A-1', qty: '7', orderNo: 'amz-1' }, { sku: 'A-1', qty: 90, orderNo: 'SHP-5607' },
+    { sku: 'A-2', qty: 9, orderNo: 'SPY-1' }, { sku: 'A-2', qty: 9, orderNo: 'B2B-1' }, { sku: 'A-2', qty: 9, orderNo: 'ONL-1' }, { sku: '', qty: 3, orderNo: 'AMZ-1' }, null]);
+  ok(JSON.stringify(o) === '{"A-1":{"qty":12}}' && JSON.stringify(amz(null)) === '{}', 'In Production = Amazon orders only: ' + JSON.stringify(o));
+  const js = read('public/reorder-plan/app.js'), pick = (n, args, vals) => { const i = js.indexOf('function ' + n + '('); return new Function(...(args || []), js.slice(i, js.indexOf('\n}', i) + 2) + ';return ' + n + ';')(...(vals || [])); };
+  const late = pick('seaLate'), M = [{ end: 3, late: true }, { end: 34, late: true }, { end: 93, late: true }, { end: 123, late: false }];
+  ok(late([5, 10, 20, 99], M, 0, 65) === 35, 'every short unit before the lead time ends counts, later ones do not');
+  ok(late([5, 10, 20, 99], M, 12, 65) === 23, 'India stock helps only a month a sea shipment of now can reach');
+  ok(late([5, 10, 20, 99], M, 500, 65) === 15, 'and never the months before that');
+  const left = pick('leftAfter'), m30 = Array(8).fill({ days: 30 });
+  ok(left(Array(8).fill(10), m30, 100, [], 180) === 40 && left(Array(8).fill(10), m30, 100, [], 45) === 85, 'stock less the sale of the days asked for');
+  ok(left(Array(8).fill(10), m30, 5, [0, 100], 180) === 50, 'what lands later cannot serve the sale before it');
+  ok(left(Array(8).fill(10), m30, 0, [0, 0, 0, 0, 0, 0, 70], 180) === 0, 'what lands after the 6 months is not in the excess');
+  const ly = pick('vsLy'), r = ly([10, 60, 60], [{ ci: 11, days: 15, full: 30 }, { ci: 0, days: 31, full: 31 }, { ci: 1, days: 28, full: 28 }], [30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20]);
+  ok(r[0] === 70 && r[1] === 40, 'only months with a sale last year, a part month against its part: ' + r);
+  const i = js.indexOf('const schOf ='), s = new Function('SCH', 'skuKey', js.slice(i, js.indexOf('const isHid =')) + ';return { schOf, inYear, offM };')({ X: 101206, W: 110208 }, v => String(v).toUpperCase());
+  ok(JSON.stringify(s.schOf('x')) === '{"f":10,"t":12,"s":6}' && s.schOf('Y') === null, 'a schedule is read back from its number');
+  ok(s.offM('X', 9) && !s.offM('X', 10) && !s.offM('X', 12) && s.offM('X', 1) && !s.offM('Y', 1), 'a projection only in the months of sale');
+  ok(!s.offM('W', 12) && !s.offM('W', 2) && s.offM('W', 3) && s.inYear(1, 8, 2) && !s.inYear(5, 8, 2), 'a season can go round the new year');
+  ok(js.indexOf('if (offM(r.sku, m.ci + 1)) return 0;') > 0 && js.indexOf('let SCH') < js.indexOf('function calc()'), 'the schedule is used in the calculation');
+  const h = read('public/reorder-plan/index.html'); ok(['nosea', 'noq', 'excess', 'x2'].every(k => h.includes('<option value="' + k + '"') && js.includes("card('" + k + "'")), 'each card has its own choice in the Show list');
+  ok(/reorder\.hs': 'hs'/.test(read('public/reorder-plan/boot.js')) && /d\.key === 'hs'/.test(src) && /hs: d\.hs \|\| \{\}/.test(src), 'a schedule is saved and read back'); }
+ok(/data-cps=/.test(read('public/reorder-plan/app.js')) && /closest\('\.cps'\)/.test(read('public/reorder-plan/app.js')), 'a click on a SKU copies it');
 ok(read('public/index.html').includes('tabRplan'), 'the assembled page has the new tab');
 
 console.log(fails ? `${fails} of ${n} FAILED` : `reorder-plan: all ${n} checks passed`);

@@ -95,12 +95,19 @@ const CAN = () => $('acc').value === 'edit';
    it was locked: a new sale, trend, target, setting or typed number does not move it until it is unlocked. Same for everyone (saved in the ERP).
    A SKU that came later has no locked number, so it is calculated. */
 const LOCK = RD.locks || {};
-const lockQ = (r, m) => { const L = LOCK[m.key]; return L && L.q[r.sku] != null ? L.q[r.sku] * m.days / m.full : null; };
+const lockQ = (r, m) => { const L = LOCK[m.key]; return L && !offM(r.sku, m.ci + 1) && L.q[r.sku] != null ? L.q[r.sku] * m.days / m.full : null; };
 /* Hidden SKUs, same as the ERP's Replenishment: the ERP's own hidden list (RD.H) + what is hidden / unhidden here (kept in this browser). */
 const HS_BASE = new Set((RD.H || '').split('|').filter(Boolean)); let HS_LOC = {}, SHOWH = false;
 try { HS_LOC = JSON.parse(LS.getItem('reorder.hide')) || {}; } catch (e) {}
 const skuKey = v => String(v == null ? '' : v).trim().toUpperCase();
-const isHid = s => { const k = skuKey(s); return HS_LOC[k] != null ? !!HS_LOC[k] : HS_BASE.has(k); };
+/* HIDDEN FOR PART OF THE YEAR (Ravi, 28 Dec: Christmas SKUs). { SKU: 101206 } = sells Oct to Dec, back in this plan from Jun; the same every year. Outside
+   "in plan from .. sells to" the SKU is hidden here; its projection is 0 in every month it does not sell, so the order is for the season only.
+   Only this screen reads it, and it goes before the hidden list. */
+let SCH = {}; try { SCH = JSON.parse(LS.getItem('reorder.hs')) || {}; } catch (e) {}
+const schOf = s => { const v = SCH[skuKey(s)]; return v ? {f:Math.floor(v / 10000), t:Math.floor(v / 100) % 100, s:v % 100} : null; };
+const inYear = (m, a, b) => a <= b ? m >= a && m <= b : m >= a || m <= b;       // months 1..12, Nov..Feb goes round the year
+const offM = (s, mo) => { const c = schOf(s); return !!c && !inYear(mo, c.f, c.t); };
+const isHid = s => { const k = skuKey(s), c = schOf(k); if (c) return !inYear(START.getMonth() + 1, c.s, c.t); return HS_LOC[k] != null ? !!HS_LOC[k] : HS_BASE.has(k); };
 /** AWD as in the Replenishment tab: AWD Available counts from now (it is in the US already), AWD Transit from the month it lands
  *  (awdDay = days until then; not known = next month). -1 = lands after the plan, not counted. */
 function awdIdx(r) {
@@ -127,6 +134,22 @@ function flow(p, stock, land) {
   });
   return {m, av, req:prev};
 }
+/** Stock still there after `days` days of projected sale: what lands inside those days is in, what is sold cannot go below zero. */
+function leftAfter(p, months, now, land, days) {
+  let left = now, from = 0;
+  months.forEach((m, i) => { if (from >= days) return; const part = Math.min(1, (days - from) / m.days); left = Math.max(0, left + (land[i] || 0) - p[i] * part); from += m.days; });
+  return Math.max(0, Math.round(left));
+}
+/** Units short that no sea shipment can bring in time. In a month that ends before `sea` days nothing can land; up to the lead time only goods already
+ *  in India can (they need the sea days alone); after that new production can, so nothing is counted. */
+function seaLate(m, months, india, sea) {
+  let ind = india; return months.reduce((t, x, i) => { if (!x.late) return t; const u = x.end <= sea ? 0 : Math.min(ind, m[i]); ind -= u; return t + m[i] - u; }, 0);
+}
+/** Projection against last year, over the months that had a sale last year (at most 12): [projected, last year]. */
+function vsLy(p, months, ly) {
+  let a = 0, b = 0; months.slice(0, 12).forEach((m, i) => { const q = ly[m.ci]; if (q > 0) { a += p[i]; b += q * m.days / m.full; } }); return [a, b];
+}
+const X2 = 1.8, X2MIN = 30;       // "double or nearly double"; below 30 projected units a ratio says nothing
 function calc() {
   trend();
   const lt = num('prod') + num('sea'), plan = Math.min(24, Math.max(1, Math.round(num('plan')) || 10)), basis = $('basis').value, useT = $('proj').value !== 'flat';
@@ -149,6 +172,7 @@ function calc() {
     r.day = basis === 'erp' || (basis === 'max' && r.hist) ? r.erp : basis === 'l30' ? a : basis === 'l90' ? b : Math.max(a, b);
     const hv = HAND[r.sku]; r.hand = !!hv;
     r.auto = MONTHS.map(m => {
+      if (offM(r.sku, m.ci + 1)) return 0;                      // hidden for part of the year: no sale outside its season
       if (isV(r, m)) return v17of(r, m).q;
       const bk = r.brand === 'CPC' ? 'CPC' : 'SP', tq = useT ? tgt(bk, m) : 0;
       if (!tq) return r.day * m.days * r.multM * r.mmM[m.ci];
@@ -166,6 +190,9 @@ function calc() {
     r.short = Math.max(0, r.req - r.india - r.inprod); { let pool = r.india + r.inprod; r.sm = r.m.map(q => { const u = Math.min(pool, q); pool -= u; return q - u; }); } r.pcs = Math.round(r.short * r.pack);
     for (let i = 0; i < MONTHS.length; i++) { const m = MONTHS[i]; if (lt >= m.end) c += r.p[i]; else { c += r.p[i] * Math.max(0, lt - (m.end - m.days)) / m.days; break; } }
     r.risk = c > r.now + r.rec.reduce((t, o) => t + (o.i > 0 && MONTHS[o.i].end - MONTHS[o.i].days < lt ? o.q : 0), 0) + (r.at >= 0 && (r.awdDay == null || r.awdDay <= lt) ? r.awdT : 0);
+    r.noSea = seaLate(r.m, MONTHS, r.india, num('sea'));
+    r.excess = leftAfter(r.p, MONTHS, r.now, r.land, 180);
+    { const [a, b] = vsLy(r.p, MONTHS, r.ly); r.x2p = a; r.x2l = b; r.xly = b > 0 ? a / b : 0; r.fX2 = r.xly >= X2 && a >= X2MIN; }
     r.gap = r.msl === null ? null : r.ful - r.msl;
   }
 }
@@ -190,7 +217,7 @@ function whyCard(r) {
   return '<h4>' + esc(r.sku) + ' · how ' + fmt(r.req) + ' was worked out</h4>' +
     '<p class="fx">' + fmt(tot) + ' <small>projected sale</small> − ' + fmt(all) + ' <small>stock' + (r.awdA + inT ? ' with AWD' : '') + '</small>' + (gap ? ' + ' + fmt(gap) + ' <small>short before the stock on the way lands</small>' : '') + ' = <b>' + fmt(r.req) + '</b>' + (r.req ? '' : ' <small>(stock covers it all)</small>') + '</p>' +
     '<table><thead><tr><th>Month</th><th>Projected sale</th><th class="h">How it was projected</th><th>Stock at start</th><th>To order</th></tr></thead><tbody>' +
-    MONTHS.map((m, i) => '<tr><td>' + m.label + '</td><td><b>' + fmt(r.p[i]) + '</b></td><td class="h">' + (lockQ(r, m) != null ? '🔒 locked on ' + esc(LOCK[m.key].at || '') + ' (would be ' + fmt(hv[m.key] != null ? hv[m.key] : r.auto[i]) + ' now)' : hv[m.key] != null ? 'typed by hand (calculated ' + fmt(r.auto[i]) + ')' : why(r, i).t) + '</td><td>' + fmt(r.av[i]) + '</td><td>' + (r.m[i] ? fmt(r.m[i]) : '–') + '</td></tr>').join('') + '</tbody></table>' +
+    MONTHS.map((m, i) => '<tr><td>' + m.label + '</td><td><b>' + fmt(r.p[i]) + '</b></td><td class="h">' + (offM(r.sku, m.ci + 1) && hv[m.key] == null ? 'not sold in this month (hidden for part of the year)' : lockQ(r, m) != null ? '🔒 locked on ' + esc(LOCK[m.key].at || '') + ' (would be ' + fmt(hv[m.key] != null ? hv[m.key] : r.auto[i]) + ' now)' : hv[m.key] != null ? 'typed by hand (calculated ' + fmt(r.auto[i]) + ')' : why(r, i).t) + '</td><td>' + fmt(r.av[i]) + '</td><td>' + (r.m[i] ? fmt(r.m[i]) : '–') + '</td></tr>').join('') + '</tbody></table>' +
     '<dl><dt>Projected sale till ' + MONTHS[MONTHS.length - 1].label + '</dt><dd>' + fmt(tot) + '</dd>' +
     '<dt>− Total Stock <small>FBA + inbound</small></dt><dd>' + fmt(r.stock) + '</dd>' +
     (r.od ? '<dt>+ Overdue shipments <small>in Total Stock, but past their date and not received: not counted</small></dt><dd>' + fmt(r.stock - r.have) + '</dd>' : '') +
@@ -204,9 +231,12 @@ function whyCard(r) {
 const trd = r => $('proj').value === 'v17' ? r.multM : r.mult;
 function cols() {
   const c = [
-    {k:'sku', l:'SKU', t:1, g:'Product', x:r => r.sku, f:r => (HID.has('pic') ? '' : pic(r.sku)) + esc(r.sku) + (r.hand ? ' <span class="hd" title="Projection typed by hand">✎ hand</span>' : '') + (CAN() ? ' <button class="pen" data-sku="' + esc(r.sku) + '" title="Type projection">✎</button>' : '')}, {k:'brand', l:'Brand', t:1, f:r => '<span class="dot ' + r.brand + '"></span>' + r.brand}, {k:'asin', l:'ASIN', t:1}, {k:'parent', l:'Parent ASIN', t:1},
+    {k:'sku', l:'SKU', t:1, g:'Product', x:r => r.sku, f:r => (HID.has('pic') ? '' : pic(r.sku)) + '<button type="button" class="cps" data-cps="' + esc(r.sku) + '" title="Click to copy">' + esc(r.sku) + '</button>' + (r.hand ? ' <span class="hd" title="Projection typed by hand">✎ hand</span>' : '') + (CAN() ? ' <button class="pen" data-sku="' + esc(r.sku) + '" title="Type projection">✎</button>' : '')}, {k:'brand', l:'Brand', t:1, f:r => '<span class="dot ' + r.brand + '"></span>' + r.brand}, {k:'asin', l:'ASIN', t:1}, {k:'parent', l:'Parent ASIN', t:1},
     {k:'color', l:'Color', t:1}, {k:'size', l:'Size', t:1}, {k:'sub', l:'Sub-Category', t:1}, {k:'status', l:'Status', t:1, f:r => r.status ? '<span class="chip s' + r.status[0] + '">' + r.status + '</span>' : ''},
   ];
+  { const s = $('show').value, x = {nosea:{l:'Sea too late', n:'units · air only', v:r => r.noSea}, excess:{l:'Excess stock', n:'left after 6 months', v:r => r.excess},
+      x2:{l:'× last year', n:'projection ÷ LY', ns:1, v:r => r.xly, x:r => r.xly ? Math.round(r.xly * 100) / 100 : '', f:r => r.xly ? r.xly.toFixed(1) + '×<span class="ly">' + fmt(r.x2p) + ' vs ' + fmt(r.x2l) + '</span>' : ''}}[s];
+    if (x) c.splice(1, 0, {k:'cx', c:'cx', ...x}); }                    // the figure of the card that is on, beside the SKU
   /* Stock first, in the Replenishment tab's own order */
   c.push({k:'stock', g:'Stock', l:'Total Stock'}, {k:'wh', l:'Warehouse'}, {k:'ful', l:'Fulfillable'},
     {k:'msl', l:'MSL', v:r => r.msl === null ? -1 : r.msl, f:r => r.msl === null ? '' : fmt(r.msl), x:r => r.msl === null ? '' : r.msl},
@@ -223,7 +253,7 @@ function cols() {
   MONTHS.forEach((m, i) => c.push({k:'m' + i, mon:1, l:m.label, n:[m.days < m.full ? m.days + ' days only' : '', m.late ? 'before sea arrival' : ''].filter(Boolean).join(' · '), c:'mon' + (i % 2 ? ' alt' : '') + (m.late ? ' late' : ''), v:r => r.m[i], x:r => r.m[i],
     f:r => '<b>' + (r.m[i] ? fmt(r.m[i]) : '&nbsp;') + '</b><span class="ly pj">Proj ' + fmt(r.p[i]) + '</span><span class="ly">LY ' + (r.ly[m.ci] ? fmt(r.ly[m.ci]) : '–') + '</span><span class="ly st ' + (r.av[i] <= 0 ? 'out' : r.av[i] < r.p[i] ? 'part' : 'ok') + '">Stk ' + fmt(r.av[i]) + '</span>'}));
   if (SUP) {
-  c.push({k:'india', l:'India Stock', n:'units · ERP, now'}, {k:'prodPcs', l:'In Production', n:'pcs · ERP, now', f:r => r.prodPcs ? fmt(r.prodPcs) + (r.pack > 1 ? '<span class="ly">= ' + fmt(r.inprod) + ' units</span>' : '') : ''}, {k:'short', l:'Shortage Qty', n:'to produce · units', c:'shortc'}, {k:'pcs', l:'Produce pcs', n:'shortage × pack', c:'shortc'});
+  c.push({k:'india', l:'India Stock', n:'units · ERP, now'}, {k:'prodPcs', l:'In Production', n:'pcs · Amazon orders', f:r => r.prodPcs ? fmt(r.prodPcs) + (r.pack > 1 ? '<span class="ly">= ' + fmt(r.inprod) + ' units</span>' : '') : ''}, {k:'short', l:'Shortage Qty', n:'to produce · units', c:'shortc'}, {k:'pcs', l:'Produce pcs', n:'shortage × pack', c:'shortc'});
   MONTHS.forEach((m, i) => c.push({k:'x' + i, smon:1, l:m.label, n:i ? '' : 'shortage · month wise', c:'smon' + (i % 2 ? ' alt' : ''), v:r => r.sm[i], x:r => r.sm[i], f:r => r.sm[i] ? '<b>' + fmt(r.sm[i]) + '</b>' : ''}));
   }
   for (const x of c) { x.v = x.v || (r => r[x.k]); x.f = x.f || (x.t ? r => esc(r[x.k]) : r => z(x.v(r))); x.x = x.x || x.v; }
@@ -243,7 +273,7 @@ function markTop() { for (const b of ['Ridhi', 'CPC']) { const rs = ALL.filter(r
 const SUBS = new Set();
 function showOk(r) {
   const s = $('show').value;
-  return s === 'all' || (s === 'order' ? r.req > 0 : s === 'short' ? r.short > 0 : s === 'noreq' ? r.req === 0 : s === 'noq' ? r.fNoq : s === 'hand' ? r.hand : s === 'slow' ? r.fSlow : s === 'up' ? r.fUp : s === 'oos' ? r.fOos : r.gap !== null && r.gap < 0);
+  return s === 'all' || (s === 'order' ? r.req > 0 : s === 'short' ? r.short > 0 : s === 'noreq' ? r.req === 0 : s === 'noq' ? r.fNoq : s === 'nosea' ? r.noSea > 0 : s === 'excess' ? r.excess > 0 : s === 'x2' ? r.fX2 : s === 'hand' ? r.hand : s === 'slow' ? r.fSlow : s === 'up' ? r.fUp : s === 'oos' ? r.fOos : r.gap !== null && r.gap < 0);
 }
 /** The rows under brand, hidden list and (unless noQ) the search box, before the sub-category and Show filters. */
 function pool(noQ) {
@@ -267,10 +297,22 @@ function view() {
     const bs = ['Ridhi', 'CPC'].filter(x => rows.some(r => r.brand === x));
     $('kpiB').innerHTML = bs.map(x => line(x, rows.filter(r => r.brand === x))).join('') + line(bs.length > 1 ? 'Both' : 'Total', rows, 'all');
     $('kpiW').textContent = 'ERP data of ' + RD.asOf + ' · ' + fmt(rows.length) + ' SKUs' + (SHOWH ? ' (hidden list)' : '') + ' · lead time ' + $('lt').textContent + ' days · ' + $('proj').selectedOptions[0].text; }
+  cards(rows);
   rows = rows.filter(showOk);
   const c = cols().find(x => x.k === sortK) || cols().find(x => x.k === 'req');
   rows.sort((x, y) => { const a = c.v(x), d = c.v(y); return (typeof a === 'string' ? a.localeCompare(d) : a - d) * sortDir || y.req - x.req; });
   return rows;
+}
+/** The four small buttons over the summary table: each counts the SKUs under the brand, search and sub-category filters. A click lists only those SKUs (it is the Show list set for you). */
+function cards(rows) {
+  const on = $('show').value, sm = (l, f) => l.reduce((t, r) => t + f(r), 0), has = f => rows.filter(f);
+  const a = has(r => r.noSea > 0), b = has(r => r.fNoq), c = has(r => r.excess > 0), d = has(r => r.fX2), bs = b.filter(r => r.have + r.awdA > 0);
+  const card = (k, cl, name, l, big, sub, tip) => '<button type="button" class="kc ' + cl + (on === k ? ' on' : '') + '" data-card="' + k + '" aria-pressed="' + (on === k) + '" title="' + esc(tip + '. ' + fmt(l.length) + ' SKUs, ' + big + ', ' + sub + (on === k ? '. Click again for all SKUs' : '. Click to list only these')) + '"><span>' + name + '</span><b>' + fmt(l.length) + '</b><i>' + big + '</i>' + (on === k ? '<span aria-hidden="true">✕</span>' : '') + '</button>';
+  $('cards').innerHTML = card('nosea', 'k1', 'Short, sea too late', a, fmt(sm(a, r => r.noSea)) + ' units', 'only air can cover these',
+      'Units short in the months a sea shipment cannot reach: nothing lands before ' + $('sea').value + ' days, India stock can after that, new production only after ' + $('lt').textContent + ' days')
+    + card('noq', 'k2', 'No projection', b, bs.length ? fmt(bs.length) + ' have stock' : 'none has stock', fmt(sm(bs, r => r.have + r.awdA)) + ' units lying there', 'SKUs with no projected sale in any month of the plan')
+    + card('excess', 'k3', 'Excess after 6 months', c, fmt(sm(c, r => r.excess)) + ' units', '$' + fmt(sm(c, r => r.excess * r.price)) + ' at sale price', 'Amazon stock (FBA, inbound, AWD) still unsold after the projected sale of the next 180 days. India stock is not in it')
+    + card('x2', 'k4', 'Projection about 2× last year', d, fmt(sm(d, r => r.x2p)) + ' units', 'last year ' + fmt(sm(d, r => r.x2l)), 'Projected sale is ' + X2 + ' times last year or more, over the months that had a sale last year. SKUs under ' + X2MIN + ' projected units, or with no sale last year, are not counted');
 }
 function sums(rows) {
   const S = {req:0, m:MONTHS.map(() => 0), pq:MONTHS.map(() => 0), pa:MONTHS.map(() => 0), ly:MONTHS.map(() => 0), tg:MONTHS.map(m => ($('brand').value !== 'SP' ? tgt('CPC', m) : 0) + ($('brand').value !== 'CPC' ? tgt('SP', m) : 0))};
@@ -290,7 +332,7 @@ function lockMonth(key) {
   if (!confirm(on ? 'Lock the projection of ' + m.label + ' for all SKUs?\n\n' + $('proj').selectedOptions[0].text + '\n\nThe numbers of now stay fixed for everyone, also when sales, trend, target or settings change. You can unlock it later.'
     : 'Unlock ' + m.label + '?\n\nIts projection will be calculated again from the sales, trend and target of today, so the numbers can change.')) return;
   let q = null;
-  if (on) { q = {}; for (const r of ALL) q[r.sku] = Math.round(r.p[i] / m.days * m.full * 1000) / 1000; }
+  if (on) { q = {}; for (const r of ALL) if (!offM(r.sku, m.ci + 1)) q[r.sku] = Math.round(r.p[i] / m.days * m.full * 1000) / 1000; }
   LS.lock(key, q, L => { if (L) LOCK[key] = L; else delete LOCK[key]; draw(); });
 }
 function draw() {
@@ -303,7 +345,7 @@ function draw() {
   const S = sums(rows), usd = n => '$' + Math.round(n).toLocaleString('en-US'), tot = a => a.reduce((x, y) => x + y, 0);
   const line = (id, label, total, arr, f) => { $(id).innerHTML = C.map(c => c.k === 'sku' ? '<th class="t">' + label + '</th>' :
     '<th class="' + (c.c || '') + '">' + (c.k === 'req' ? f(total) : c.mon ? (arr[+c.k.slice(1)] ? f(arr[+c.k.slice(1)]) : '') : '') + '</th>').join(''); };
-  $('s1').innerHTML = C.map(c => { if (c.k === 'sku') return '<th class="t" title="Sum of every SKU that passes the filters above, for each number column">Total of ' + fmt(rows.length) + ' SKUs shown</th>'; if (c.t || c.k === 'mult') return '<th></th>';
+  $('s1').innerHTML = C.map(c => { if (c.k === 'sku') return '<th class="t" title="Sum of every SKU that passes the filters above, for each number column">Total of ' + fmt(rows.length) + ' SKUs shown</th>'; if (c.t || c.ns || c.k === 'mult') return '<th class="' + (c.c || '') + '"></th>';
     let t = 0; for (const r of rows) t += +c.x(r) || 0;
     return '<th class="' + (c.c || '') + '">' + (t ? (c.k === 'day' ? t.toFixed(1) : (t > 0 && c.k === 'gap' ? '+' : '') + fmt(t)) : '') + '</th>'; }).join('');
   line('s2', 'Projected sale · qty', tot(S.pq), S.pq, fmt);
@@ -324,7 +366,7 @@ function draw() {
     $('rows').innerHTML = gs.slice(0, shown).map(g => { const op = OPENP.has(g.k);
       return '<tr class="par" data-par="' + esc(g.k) + '">' + C.map(c => { if (c.k === 'sku') return '<td class="t"><span class="tw">' + (op ? '▾' : '▸') + '</span>' + (HID.has('pic') ? '' : pic(g.top.sku)) + (g.k ? esc(g.k) : 'No parent') + ' <small>· ' + fmt(g.rows.length) + ' SKU' + (g.rows.length > 1 ? 's' : '') + '</small></td>';
         if (c.k === 'brand') return '<td class="t">' + (g.br === 'Both' ? 'Both' : '<span class="dot ' + g.br + '"></span>' + g.br) + '</td>'; if (c.k === 'sub') return '<td class="t">' + esc(g.sub) + '</td>'; if (c.k === 'parent') return '<td class="t">' + esc(g.k) + '</td>';
-        if (c.t || c.k === 'mult') return '<td class="t"></td>';
+        if (c.t || c.ns || c.k === 'mult') return '<td class="t"></td>';
         let t = 0; for (const r of g.rows) t += +c.x(r) || 0;
         return '<td' + (c.k === 'req' ? ' title="Total of its child SKUs. Click the row to open them, then hover a SKU to see how its qty was worked out"' : '') + ' class="num ' + (c.c || '') + (c.k === 'gap' && t < 0 ? ' neg' : '') + '">' + (t ? (c.k === 'day' ? t.toFixed(2) : (t > 0 && c.k === 'gap' ? '+' : '') + fmt(t)) : '') + '</td>'; }).join('') + '</tr>' + (op ? g.rows.map(r => tr(r, 'kid')).join('') : ''); }).join('') || none; }
   $('xlsx').lastChild.textContent = 'Export Excel · ' + fmt(rows.length);
@@ -357,9 +399,19 @@ $('head').addEventListener('click', e => {
   if (k === sortK) sortDir = -sortDir; else { sortK = k; sortDir = c && c.t ? 1 : -1; }
   draw();
 });
+$('cards').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b) return; const k = b.dataset.card, off = $('show').value === k;
+  $('show').value = off ? 'all' : k; sortK = off ? 'req' : k === 'noq' ? 'stock' : 'cx'; sortDir = -1; subPrune(); shown = 100; draw(); });
 for (const id of ['brand','show']) $(id).addEventListener('input', subPrune);      // before the redraw below
 for (const id of ['prod','sea','sa','sb','sc','plan','proj','basis','brand','show','q'])
   for (const ev of ['input','change']) $(id).addEventListener(ev, () => { shown = 100; draw(); });
+/* A click on a SKU copies it. */
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) { /* refused: the old way */ }
+  const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} a.remove(); return ok;
+}
+$('rows').addEventListener('click', async e => { const b = e.target.closest('.cps'); if (!b) return;
+  const ok = await copyText(b.dataset.cps); b.dataset.said = ok ? 'Copied ✓' : 'Not copied'; clearTimeout(b.tm); b.tm = setTimeout(() => delete b.dataset.said, 1200); });
 $('more').addEventListener('click', () => { shown += 100; draw(); });
 /* Export: a real .xlsx of the SKUs that pass the filters (all of them, not only the 100 on screen), with the columns that are on, in the order shown.
    The file is written by the ERP page around this one (it has the writer the other screens use). */
@@ -369,16 +421,6 @@ $('xlsx').addEventListener('click', () => {
   const val = (c, r) => { const v = c.t ? r[c.k] : c.x(r); return c.t || v === '' || v == null ? (v == null ? '' : String(v)) : isFinite(+v) ? +v : String(v); };
   LS.xlsx({name:['reorder-plan', b === 'all' ? '' : b, SHOWH ? 'hidden' : ''].filter(Boolean).join('-').toLowerCase(),
     head:C.map(c => (c.mon ? 'Required ' : c.smon ? 'Shortage ' : '') + c.l), rows:rows.map(r => C.map(c => val(c, r)))});
-});
-$('copy').addEventListener('click', async () => {
-  const C = vis(), rows = view();
-  const S = sums(rows), tot = a => Math.round(a.reduce((x, y) => x + y, 0));
-  const sl = (label, total, arr) => C.map(c => c.k === 'sku' ? label : c.k === 'req' ? total : c.mon ? Math.round(arr[+c.k.slice(1)]) : '').join('\t') + '\n';
-  const text = C.map(c => c.l).join('\t') + '\n' + (HIDR.has('s1') ? '' : C.map(c => c.k === 'sku' ? 'Subtotal' : c.t ? '' : Math.round(rows.reduce((t, r) => t + (+c.x(r) || 0), 0) * 10) / 10).join('\t') + '\n') + (HIDR.has('s2') ? '' : sl('Projected sale qty', tot(S.pq), S.pq)) + (HIDR.has('s3') ? '' : sl('Projected sale $', tot(S.pa), S.pa)) + (HIDR.has('s4') ? '' : sl('Last year sold qty', tot(S.ly), S.ly)) + (HIDR.has('s5') ? '' : sl('Target qty (all SKUs)', tot(S.tg), S.tg)) + rows.map(r => C.map(c => c.t ? r[c.k] : c.x(r)).join('\t')).join('\n');
-  const btn = $('copy');
-  try { await navigator.clipboard.writeText(text); btn.lastChild.textContent = 'Copied ' + rows.length + ' SKUs. Paste in Excel'; }
-  catch (e) { btn.lastChild.textContent = 'Copy was blocked by the browser'; }
-  setTimeout(() => btn.lastChild.textContent = 'Copy for Excel', 2500);
 });
 draw();
 if (!SUP) { $('supWarn').hidden = false; $('supWarn').textContent = 'India stock and In Production could not be read from the ERP' + (RD.supErr ? ' (' + RD.supErr + ')' : '') + ', so the Shortage and Produce columns are not shown. Total Required Qty is right. Press Reload to try again.'; }
@@ -459,17 +501,32 @@ $('dayNote').hidden = !RD.daily; if (RD.daily) $('dayNote').textContent = RD.dai
   /* ---- hidden SKUs ---- */
   const hsKeys = () => { const s = new Set(HS_BASE); for (const k in HS_LOC) { if (HS_LOC[k]) s.add(k); else s.delete(k); } return [...s].sort(); };
   const hsSave = () => { try { LS.setItem('reorder.hide', JSON.stringify(HS_LOC)); } catch (e) {} };
+  /* hidden for part of the year */
+  const mSel = (id, v) => { $(id).innerHTML = MN12.map((x, i) => '<option value="' + (i + 1) + '">' + x + '</option>').join(''); $(id).value = v; };
+  const back = () => { $('hmV').value = (+$('hmF').value - 1 - Math.ceil((num('prod') + num('sea')) / 30) + 24) % 12 + 1; };      // lead time before the first month of sale
+  const schDo = () => { const y = document.querySelector('#hm input[name=hmK]:checked').value === 'y'; $('hmS').hidden = !y; $('hmA').textContent = y ? 'Save schedule' : 'Hide';
+    const f = +$('hmF').value, t = +$('hmT').value, v = +$('hmV').value; $('hmSx').textContent = 'In this plan from 1 ' + MN12[v - 1] + ', projected for ' + MN12[f - 1] + (f === t ? '' : ' to ' + MN12[t - 1]) + ' only, hidden again from 1 ' + MN12[t % 12] + '. The same every year.'; };
+  mSel('hmF', 10); mSel('hmT', 12); mSel('hmV', 6); back(); schDo();
+  $('hmF').addEventListener('change', back); $('hm').addEventListener('change', schDo);
+  const schSave = () => { try { LS.setItem('reorder.hs', JSON.stringify(SCH)); } catch (e) {} };
   const hsSet = (k, on) => { if (on) HS_BASE.add(k); else HS_BASE.delete(k); LS.hide(k, on); };
   $('hmR').style.display = 'none';
-  const hsList = () => { const keys = hsKeys(), q = skuKey($('hmQ').value), can = CAN(), f = keys.filter(k => !q || k.includes(q));
-    $('hmN').textContent = '· ' + fmt(keys.length); $('hmA').disabled = $('hmR').disabled = $('hmP').disabled = !can;
-    $('hmL').innerHTML = f.slice(0, 400).map(k => '<div class="hr"><span>' + esc(k) + (HS_LOC[k] ? ' <small>· added here</small>' : '') + '</span><button type="button" data-u="' + esc(k) + '"' + (can ? '' : ' disabled') + '>Unhide</button></div>').join('') + (f.length > 400 ? '<div class="hr"><small>' + fmt(f.length - 400) + ' more · search to find one</small></div>' : '') || '<div class="hr"><small>Nothing hidden.</small></div>'; };
+  const hsList = () => { const q = skuKey($('hmQ').value), can = CAN(), sk = Object.keys(SCH).sort(), keys = hsKeys().filter(k => !SCH[k]), f = keys.filter(k => !q || k.includes(q));
+    $('hmN').textContent = '· ' + fmt(keys.length) + ' always' + (sk.length ? ' · ' + fmt(sk.length) + ' for part of the year' : ''); $('hmA').disabled = $('hmR').disabled = $('hmP').disabled = !can;
+    $('hmL').innerHTML = sk.filter(k => !q || k.includes(q)).map(k => { const c = schOf(k); return '<div class="hr"><span>' + esc(k) + ' <small>· sells ' + MN12[c.f - 1] + (c.f === c.t ? '' : '–' + MN12[c.t - 1]) + ' · in plan from ' + MN12[c.s - 1] + ' · ' + (isHid(k) ? 'hidden now' : 'in the plan now') + '</small></span><button type="button" data-us="' + esc(k) + '"' + (can ? '' : ' disabled') + '>Remove schedule</button></div>'; }).join('') + f.slice(0, 400).map(k => '<div class="hr"><span>' + esc(k) + (HS_LOC[k] ? ' <small>· added here</small>' : '') + '</span><button type="button" data-u="' + esc(k) + '"' + (can ? '' : ' disabled') + '>Unhide</button></div>').join('') + (f.length > 400 ? '<div class="hr"><small>' + fmt(f.length - 400) + ' more · search to find one</small></div>' : ''); if (!$('hmL').innerHTML) $('hmL').innerHTML = '<div class="hr"><small>Nothing hidden.</small></div>'; };
   $('hsBtn').addEventListener('click', () => { SHOWH = !SHOWH; $('hsBtn').textContent = SHOWH ? '← All SKUs' : 'Hidden SKUs'; $('hsBtn').classList.toggle('on', SHOWH); subPrune(); shown = 100; draw(); });
   $('hsEdit').addEventListener('click', () => { $('hmP').value = ''; $('hmQ').value = ''; $('hmMsg').textContent = CAN() ? '' : 'View only: you can see the list but not change it.'; hsList(); $('hm').hidden = false; });
   $('hmQ').addEventListener('input', hsList);
-  $('hmL').addEventListener('click', e => { const k = e.target.dataset.u; if (k == null || !CAN()) return; hsSet(k, false); hsSave(); $('hmMsg').textContent = 'Unhid ' + k; hsList(); });
+  $('hmL').addEventListener('click', e => { const s = e.target.dataset.us;
+    if (s != null && CAN()) { delete SCH[s]; schSave(); $('hmMsg').textContent = s + ': schedule removed' + (isHid(s) ? '. It is still in the hidden list' : '. It is in the plan all year'); hsList(); return; }
+    const k = e.target.dataset.u; if (k == null || !CAN()) return; hsSet(k, false); hsSave(); $('hmMsg').textContent = 'Unhid ' + k; hsList(); });
   $('hmA').addEventListener('click', () => { if (!CAN()) return; const raw = $('hmP').value.split(/[\n,;\t]+/).map(skuKey).filter(Boolean);
     if (!raw.length) { $('hmMsg').textContent = 'Nothing pasted.'; return; }
+    if (!$('hmS').hidden) { const u = [...new Set(raw)], c = +$('hmF').value * 10000 + +$('hmT').value * 100 + +$('hmV').value, kn = new Set(ALL.map(r => skuKey(r.sku))), no = u.filter(k => !kn.has(k));
+      if (!inYear(+$('hmF').value, +$('hmV').value, +$('hmT').value)) { $('hmMsg').textContent = '“In this plan from” has to come before the first month of sale.'; return; }
+      const good = u.filter(k => kn.has(k)); good.forEach(k => { SCH[k] = c; }); if (good.length) schSave(); $('hmP').value = no.join('\n');
+      $('hmMsg').textContent = 'Schedule saved for ' + good.length + ' SKUs' + (no.length ? ' · ' + no.length + ' not a SKU of this plan, left in the box' : ''); hsList(); return; }
+    { let n = 0; for (const k of raw) if (SCH[k]) { delete SCH[k]; n++; } if (n) schSave(); }        // hidden always takes the place of a schedule
     const uniq = [...new Set(raw)], fresh = uniq.filter(k => !isHid(k)), dupes = raw.length - uniq.length;
     if (!fresh.length) { $('hmMsg').textContent = 'All of those are already hidden.'; return; }
     fresh.forEach(k => hsSet(k, true)); hsSave(); $('hmP').value = '';

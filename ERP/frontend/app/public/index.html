@@ -101611,6 +101611,7 @@ if ($('secShopify') && $('paneShop') && typeof $('paneShop').after === 'function
  *
  * WHAT IT SAVES:
  *   repl/reorderplan  { hand: { SKU: { "year*12+month": units } }, mult: { a|c|s: { name: × }, m: { a|c|s: { name: { 0..11: × } } } }, at, by }
+ *                     and hs: { SKU: sells-from, sells-to and in-plan-from month as one number, 101206 = Oct, Dec, Jun } = hidden for part of every year;
  *                     merged leaf by leaf (fsSetDoc … { merge: true }); a cleared entry is null, as in the hidden list.
  *   repl/prodstatus.hidden   the SAME hidden list the Replenishment tab uses (priority.js) — one list, two screens.
  * Names in a saved key have their dots and slashes written as %2E, %2F (public/reorder-plan/boot.js).
@@ -101622,6 +101623,17 @@ const RPL_URL = (() => { try { return new URL('reorder-plan/index.html', locatio
 const RPL_START = (() => { try { return String(location.hash || ''); } catch (e) { return ''; } })();
 const RPL_STATUS = { 'Listed': 'L', 'Need Listing': 'N', 'Use In Mix': 'M', 'Etsy': 'E', 'Need Picture': 'P' };
 
+/** Pieces still to be made for AMAZON orders only, per SKU (Ravi, 28 Dec: "in production me only wahi qty jo amazon ke liye open h"). Shopify (SHP, SPY),
+ *  B2B and Online orders are promised to somebody else, so they are not stock for this plan. The order number says whose it is: AMZ-… = Amazon.
+ *  The Replenishment tab's own map (inProdMap, every order) is not changed. Pure. */
+function rplAmzProd(rows) {
+  const m = {};
+  (rows || []).forEach(r => {
+    const k = String((r && r.sku) || '').trim().toUpperCase(); if (!k || !/^AMZ-/i.test(String(r.orderNo || '').trim())) return;
+    (m[k] = m[k] || { qty: 0 }).qty += Number(r.qty) || 0;
+  });
+  return m;
+}
 /** The signed-in person may open the page: the same people who may read the full Replenishment snapshot. */
 function rplMay() {
   if (typeof ME === 'undefined' || !ME || !ME.email) return false;
@@ -101715,7 +101727,7 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
       return await Promise.race([R.rpc('repl_day_sales', {}, tok, R.origFetch), new Promise(r => setTimeout(() => r(null), 8000))]);
     } catch (e) { console.warn('[reorder plan] today / yesterday sale not read:', e.message || e); return null; }
   }
-  /** India stock (units) and what is being made (pieces), as Replenishment shows them: its own loaders and its own map. Either one not
+  /** India stock (units) and what is being made for Amazon orders (pieces), through Replenishment's own loaders. Either one not
    *  read = null and the reason, and the page says so and shows no shortage — a zero here would ask for goods already being made. */
   async function rplSupply() {
     try {
@@ -101723,7 +101735,7 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
       if (INPROD_LOADED && INPROD_ERR) INPROD_LOADED = false;
       const late = await Promise.race([Promise.all([loadIndiaStock(), loadInProdOnce()]).then(() => ''), new Promise(r => setTimeout(() => r('it took more than a minute'), 60000))]);
       const err = late || INPROD_ERR || (INDIA_AT ? '' : 'Finished Goods was not read') || (INPROD_ROWS.length ? '' : 'the order book came back empty');
-      return err ? { err } : { supply: { india: INDIA_STOCK, prod: inProdMap(), pack: fgiPackOf } };
+      return err ? { err } : { supply: { india: INDIA_STOCK, prod: rplAmzProd(INPROD_ROWS), pack: fgiPackOf } };
     } catch (e) { return { err: e.message || String(e) }; }
   }
   /** A saved lock as the page uses it: the units per SKU and the day it was locked. */
@@ -101737,7 +101749,7 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
     /* SKUs that are not on the US marketplace are left out as in Replenishment; that set is 2.6 MB, so 25 s at most. */
     if (typeof loadUsSkus === 'function') { try { await Promise.race([loadUsSkus(), new Promise(r => setTimeout(r, 25000))]); } catch (e) { /* nothing left out then */ } }
     let saved = {}, lockKeys = [];
-    try { const s = await getDoc(doc(db, 'repl', 'reorderplan')); if (s.exists()) { const d = s.data() || {}; saved = { hand: d.hand || {}, mult: d.mult || {} }; const nowK = new Date().getFullYear() * 12 + new Date().getMonth(); lockKeys = Object.keys(d.lock || {}).filter(k => d.lock[k] && +k >= nowK); } }
+    try { const s = await getDoc(doc(db, 'repl', 'reorderplan')); if (s.exists()) { const d = s.data() || {}; saved = { hand: d.hand || {}, mult: d.mult || {}, hs: d.hs || {} }; const nowK = new Date().getFullYear() * 12 + new Date().getMonth(); lockKeys = Object.keys(d.lock || {}).filter(k => d.lock[k] && +k >= nowK); } }
     catch (e) { throw new Error('What was saved for this plan could not be read (' + (e.message || e) + ').'); }
     /* a locked month that cannot be read stops the plan: showing it calculated would look as if it had been unlocked */
     const locks = {};
@@ -101812,7 +101824,7 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
     if (d.type !== 'rplan-save' && d.type !== 'rplan-hide') return;
     if (!rplCanEdit()) { rplSend({ type: 'rplan-saved', ok: false, error: 'you do not have “Edit projections”' }); return; }
     if (!rplPlain(d.patch)) { rplSend({ type: 'rplan-saved', ok: false, error: 'the change was not in a form the ERP takes' }); return; }
-    if (d.type === 'rplan-save' && (d.key === 'hand' || d.key === 'mult')) {
+    if (d.type === 'rplan-save' && (d.key === 'hand' || d.key === 'mult' || d.key === 'hs')) {
       rplQueue(() => fsSetDoc(doc(db, 'repl', 'reorderplan'), { [d.key]: d.patch, at: new Date().toISOString(), by: ME.email || '' }, { merge: true }));
     } else if (d.type === 'rplan-hide') {
       /* the Replenishment tab's own list: the same write as its "Edit hidden list" (priority.js saveHidden) */
