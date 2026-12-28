@@ -106,14 +106,21 @@ function awdIdx(r) {
   const a = new Date(START.getFullYear(), START.getMonth(), START.getDate() + r.awdDay), k = a.getFullYear() * 12 + a.getMonth();
   return k <= MONTHS[0].key ? 0 : MONTHS.findIndex(m => m.key === k);
 }
-/** Month by month: what is there at the start and what has to be ordered. A shortage before the AWD transit lands stays a need of that month
- *  (the later stock cannot serve it), as in the Replenishment tab; safety is asked for once everything on the way is in. */
-function flow(p, stock, awdT, at, safety) {
+/** What lands later, per month: the AWD transit, and each "Rec" of a coming month (they are inside Total Stock). As in the Replenishment tab.
+ *  A Rec of a month after the plan is not counted. rec = [{i: month index, q: units}] of this SKU. */
+const REC_K = ['aug', 'oct', 'nov', 'dec', 'jan', 'mar'];
+function recOf(r) {
+  return (RD.recL || []).slice(0, 6).map((l, j) => { const x = /^([A-Za-z]{3})[a-z]*\s*'?(\d{2})/.exec(l), mi = x ? MN.findIndex(n => n.toLowerCase() === x[1].toLowerCase()) : -1;
+    return {i:mi < 0 ? 0 : MONTHS.findIndex(m => m.key === (2000 + +x[2]) * 12 + mi), q:r[REC_K[j]] || 0, l}; }).filter(o => o.q > 0 && o.i !== 0);
+}
+/** Month by month: what is there at the start and what has to be ordered. A shortage before something lands stays a need of that month (the later
+ *  stock cannot serve it). SAFETY STOCK IS NOT IN IT (Ravi, 28 Dec: "safety stock just backup ke liye h, actual shortage par impact nahi"). */
+function flow(p, stock, land) {
   const m = [], av = []; let cum = 0, prev = 0, have = stock, left = stock;
   p.forEach((q, i) => {
-    if (i === at) { have += awdT; left += awdT; }
+    have += land[i] || 0; left += land[i] || 0;
     av.push(Math.max(0, Math.round(left))); left = Math.max(0, left - q); cum += q;
-    const need = Math.max(prev, Math.ceil(cum + (i < at ? 0 : safety) - have)); m.push(need - prev); prev = need;
+    const need = Math.max(prev, Math.ceil(cum - have - 1e-9)); m.push(need - prev); prev = need;
   });
   return {m, av, req:prev};
 }
@@ -151,10 +158,11 @@ function calc() {
     r.cover = r.have <= 0 ? 0 : r.day > 0 ? r.have / r.day : 9999;
     r.isNew = [11,0,1,2,3,4].every(i => !r.ly[i]);            // no sale Dec '25 .. May '26 = launched in the last 6 months
     r.fNoq = r.p.reduce((x, y) => x + y, 0) < 1; if (!r.price) r.price = r.brand === 'CPC' ? 42.9 : 36.05; r.fSlow = r.isNew && r.have >= 50 && r.cover > 180; r.fUp = r.l90 > 0 && r.l30 / 30 >= 1.3 * r.l90 / 90; r.fOos = r.ful <= 0 && (r.l90 > 0 || r.ly.some(Boolean));
-    let c = 0; r.at = awdIdx(r); { const f = flow(r.p, r.have + r.awdA, r.awdT, r.at, safety); r.m = f.m; r.av = f.av; r.req = f.req; }
+    let c = 0; r.at = awdIdx(r); r.rec = recOf(r); r.now = Math.max(0, r.have - r.rec.reduce((t, o) => t + o.q, 0)) + r.awdA; r.land = MONTHS.map((m, i) => (i === r.at ? r.awdT : 0) + r.rec.reduce((t, o) => t + (o.i === i ? o.q : 0), 0));
+    { const f = flow(r.p, r.now, r.land); r.m = f.m; r.av = f.av; r.req = f.req; }
     r.short = Math.max(0, r.req - r.india - r.inprod); { let pool = r.india + r.inprod; r.sm = r.m.map(q => { const u = Math.min(pool, q); pool -= u; return q - u; }); } r.pcs = Math.round(r.short * r.pack);
     for (let i = 0; i < MONTHS.length; i++) { const m = MONTHS[i]; if (lt >= m.end) c += r.p[i]; else { c += r.p[i] * Math.max(0, lt - (m.end - m.days)) / m.days; break; } }
-    r.risk = c > r.have + r.awdA + (r.at >= 0 && (r.awdDay == null || r.awdDay <= lt) ? r.awdT : 0);
+    r.risk = c > r.now + r.rec.reduce((t, o) => t + (o.i > 0 && MONTHS[o.i].end - MONTHS[o.i].days < lt ? o.q : 0), 0) + (r.at >= 0 && (r.awdDay == null || r.awdDay <= lt) ? r.awdT : 0);
     r.gap = r.msl === null ? null : r.ful - r.msl;
   }
 }
@@ -174,19 +182,20 @@ function why(r, i) {
 }
 function whyCard(r) {
   const tot = r.p.reduce((a, b) => a + b, 0), days = MONTHS[MONTHS.length - 1].end, sd = {A:num('sa'), B:num('sb'), C:num('sc')}[r.cls] || 0, hv = HAND[r.sku] || {};
-  const inT = r.at >= 0 ? r.awdT : 0, gap = Math.max(0, r.req - Math.max(0, Math.ceil(tot + tot / days * sd - r.have - r.awdA - inT)));
+  const inT = r.at >= 0 ? r.awdT : 0, inR = r.rec.reduce((t, o) => t + (o.i > 0 ? o.q : 0), 0), offR = r.rec.filter(o => o.i < 0), all = r.now + inR + inT,
+    gap = Math.max(0, r.req - Math.max(0, Math.ceil(tot - all - 1e-9)));
   return '<h4>' + esc(r.sku) + ' · how ' + fmt(r.req) + ' was worked out</h4>' +
-    '<p class="fx">' + fmt(tot) + ' <small>projected sale</small> + ' + fmt(r.safety) + ' <small>safety</small> − ' + fmt(r.have + r.awdA + inT) + ' <small>stock' + (r.awdA + inT ? ' with AWD' : '') + '</small>' + (gap ? ' + ' + fmt(gap) + ' <small>short before AWD lands</small>' : '') + ' = <b>' + fmt(r.req) + '</b>' + (r.req ? '' : ' <small>(stock covers it all)</small>') + '</p>' +
+    '<p class="fx">' + fmt(tot) + ' <small>projected sale</small> − ' + fmt(all) + ' <small>stock' + (r.awdA + inT ? ' with AWD' : '') + '</small>' + (gap ? ' + ' + fmt(gap) + ' <small>short before the stock on the way lands</small>' : '') + ' = <b>' + fmt(r.req) + '</b>' + (r.req ? '' : ' <small>(stock covers it all)</small>') + '</p>' +
     '<table><thead><tr><th>Month</th><th>Projected sale</th><th class="h">How it was projected</th><th>Stock at start</th><th>To order</th></tr></thead><tbody>' +
     MONTHS.map((m, i) => '<tr><td>' + m.label + '</td><td><b>' + fmt(r.p[i]) + '</b></td><td class="h">' + (lockQ(r, m) != null ? '🔒 locked on ' + esc(LOCK[m.key].at || '') + ' (would be ' + fmt(hv[m.key] != null ? hv[m.key] : r.auto[i]) + ' now)' : hv[m.key] != null ? 'typed by hand (calculated ' + fmt(r.auto[i]) + ')' : why(r, i).t) + '</td><td>' + fmt(r.av[i]) + '</td><td>' + (r.m[i] ? fmt(r.m[i]) : '–') + '</td></tr>').join('') + '</tbody></table>' +
     '<dl><dt>Projected sale till ' + MONTHS[MONTHS.length - 1].label + '</dt><dd>' + fmt(tot) + '</dd>' +
-    '<dt>+ Safety stock <small>' + (tot / days).toFixed(2) + ' a day × ' + sd + ' days (class ' + esc(r.cls) + ')</small></dt><dd>' + fmt(r.safety) + '</dd>' +
     '<dt>− Total Stock <small>FBA + inbound</small></dt><dd>' + fmt(r.stock) + '</dd>' +
     (r.od ? '<dt>+ Overdue shipments <small>in Total Stock, but past their date and not received: not counted</small></dt><dd>' + fmt(r.stock - r.have) + '</dd>' : '') +
+    r.rec.map(o => '<dt class="sb">' + (o.i > 0 ? 'of it ' + esc(o.l) + ' <small>counts from ' + MONTHS[o.i].label + '</small>' : '+ ' + esc(o.l) + ' <small>lands after the plan, not counted</small>') + '</dt><dd>' + fmt(o.q) + '</dd>').join('') +
     (r.awdA ? '<dt>− AWD Available <small>in the US now</small></dt><dd>' + fmt(r.awdA) + '</dd>' : '') +
     (r.awdT ? '<dt>− AWD Transit <small>' + (inT ? 'counts from ' + MONTHS[r.at].label + (r.awdDay == null ? ' (no arrival date)' : '') : 'lands after the plan, not counted') + '</small></dt><dd>' + fmt(inT) + '</dd>' : '') +
-    (gap ? '<dt>+ Short before the AWD Transit lands</dt><dd>' + fmt(gap) + '</dd>' : '') +
-    '<dt class="r">= Total Required Qty' + (r.req ? '' : ' <small>stock covers it all</small>') + '</dt><dd class="r">' + fmt(r.req) + '</dd></dl><small>' + ($('proj').value === 'v17' ? 'v17 plan = the SKU’s own monthly level × its season × growth, less returns (worked out on 16 Dec)' : 'LY = sold in the same month last year · growth = the month target against last year · trend = article × colour × size') + ' · the last figure is rounded up</small>';
+    (gap ? '<dt>+ Short before the stock on the way lands</dt><dd>' + fmt(gap) + '</dd>' : '') +
+    '<dt class="r">= Total Required Qty' + (r.req ? '' : ' <small>stock covers it all</small>') + '</dt><dd class="r">' + fmt(r.req) + '</dd><dt>Safety stock <small>backup only, not added above · ' + (tot / days).toFixed(2) + ' a day × ' + sd + ' days (class ' + esc(r.cls) + ')</small></dt><dd>' + fmt(r.safety) + '</dd></dl><small>' + ($('proj').value === 'v17' ? 'v17 plan = the SKU’s own monthly level × its season × growth, less returns (worked out on 16 Dec)' : 'LY = sold in the same month last year · growth = the month target against last year · trend = article × colour × size') + ' · the last figure is rounded up</small>';
 }
 /* What the calculation really uses: v17 takes no auto trend, only one typed by hand */
 const trd = r => $('proj').value === 'v17' ? r.multM : r.mult;
@@ -199,13 +208,14 @@ function cols() {
   c.push({k:'stock', g:'Stock', l:'Total Stock'}, {k:'wh', l:'Warehouse'}, {k:'ful', l:'Fulfillable'},
     {k:'msl', l:'MSL', v:r => r.msl === null ? -1 : r.msl, f:r => r.msl === null ? '' : fmt(r.msl), x:r => r.msl === null ? '' : r.msl},
     {k:'gap', l:'Fulfillable vs MSL', v:r => r.gap === null ? 1e9 : r.gap, f:r => r.gap === null ? '' : (r.gap > 0 ? '+' : '') + fmt(r.gap), x:r => r.gap === null ? '' : r.gap, cc:r => r.gap !== null && r.gap < 0 ? 'neg' : ''},
-    ...(RD.recL || []).slice(0, 6).map((l, i) => ({k:['aug','oct','nov','dec','jan','mar'][i], l:l, g:i ? undefined : 'Receipts'})),
+    ...(RD.recL || []).slice(0, 6).map((l, i) => ({k:REC_K[i], l:l, g:i ? undefined : 'Receipts'})),
     ...(ALL.some(r => r.od) ? [{k:'od', l:'Overdue', n:'past date · not counted', g:(RD.recL || []).length ? undefined : 'Receipts', cc:r => r.od ? 'neg' : ''}] : []),
     {k:'inb', l:'Inb-Recv', g:(RD.recL || []).length || ALL.some(r => r.od) ? undefined : 'Receipts'}, {k:'awdA', l:'AWD Available'}, {k:'awdT', l:'AWD Transit', f:r => r.awdT ? fmt(r.awdT) + (r.at >= 0 ? '<span class="ly">' + MONTHS[r.at].label + '</span>' : '') : '', x:r => r.awdT || ''});
   c.push(
     {k:'day', g:'Sales', l:'Sale Ave.', n:'higher of L30, L90 per day', f:r => r.day.toFixed(2) + (r.hist && $('basis').value !== 'l30' && $('basis').value !== 'l90' ? ' H' : ''), x:r => r.day.toFixed(2)},
     ...(RD.daily ? [{k:'td', l:'Today', n:RD.daily.t}, {k:'yd', l:'Yesterday', n:RD.daily.y}] : []), {k:'l14', l:'L14'}, {k:'l30', l:'L30'}, {k:'l90', l:'L90'}, {k:'mult', l:'Trend ×', n:$('proj').value === 'v17' ? 'typed only' : 'article × colour × size', v:trd, f:r => trd(r) === 1 ? '' : trd(r).toFixed(2), x:r => Math.round(trd(r) * 100) / 100, cc:r => trd(r) > 1.005 ? 'up' : trd(r) < .995 ? 'neg' : ''},
     {k:'req', g:'Required', l:'Total Required Qty', n:'month wise →', c:'grp qty', f:r => { const p = r.p.reduce((a, q) => a + q, 0); return fmt(r.req) + (p > 0 ? '<span class="ly pj">Proj ' + fmt(p) + '</span>' : '') + (r.req ? '' : '<span class="ly">' + (p > 0 ? 'stock is enough' : 'no projection') + '</span>'); }},
+    {k:'safety', l:'Safety stock', n:'backup · not in required'},
   );
   MONTHS.forEach((m, i) => c.push({k:'m' + i, mon:1, l:m.label, n:[m.days < m.full ? m.days + ' days only' : '', m.late ? 'before sea arrival' : ''].filter(Boolean).join(' · '), c:'mon' + (i % 2 ? ' alt' : '') + (m.late ? ' late' : ''), v:r => r.m[i], x:r => r.m[i],
     f:r => '<b>' + (r.m[i] ? fmt(r.m[i]) : '&nbsp;') + '</b><span class="ly pj">Proj ' + fmt(r.p[i]) + '</span><span class="ly">LY ' + (r.ly[m.ci] ? fmt(r.ly[m.ci]) : '–') + '</span><span class="ly st ' + (r.av[i] <= 0 ? 'out' : r.av[i] < r.p[i] ? 'part' : 'ok') + '">Stk ' + fmt(r.av[i]) + '</span>'}));
