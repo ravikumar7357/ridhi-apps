@@ -105,6 +105,9 @@ ok(rplBuild(rows, { locks: { 24324: { q: { 'A-1': 5 }, at: 'x' } } }).locks[2432
     r.multM = 1.5; ok(f(r, mo(24327, 30, 30)).q === 392 && f(r, mo(24328, 31, 31)).q === 643.5, 'a typed trend counts from May');
     r.multM = 1; r.v17 = null; ok(Math.abs(f(r, mo(24328, 30, 31)).q - 28) < .01, 'a SKU outside v17: last 90 days, less returns'); }
   const js = read('public/reorder-plan/app.js'); ok(/if \(SUP\) \{\n?\r?\n?\s*c\.push\(\{k:'india'/.test(js) && /id="supWarn"/.test(read('public/reorder-plan/index.html')), 'stock not read: no shortage, and the page says so'); }
+{ const js = read('public/reorder-plan/app.js'), k = js.indexOf('const isLaunch = '), f = new Function(js.slice(k, js.indexOf(';\n', k) + 1) + 'return isLaunch;')();
+  ok(f(19, 19, 943) && f(12, 12, 460), 'a SKU launched in the window a year ago is left out of the trend');
+  ok(!f(340, 110, 1098) && !f(300, 290, 500) && !f(0, 0, 900), 'a SKU with a real sale a year ago stays in it'); }
 { const a = read('public/reorder-plan/app.js'), at = a.indexOf('function flow('), flow = new Function(a.slice(at, a.indexOf('\n}', at) + 2) + ';return flow;')(), J = JSON.stringify;
   ok(J(flow([100, 100, 100], 150, [])) === J({ m: [0, 50, 100], av: [150, 50, 0], req: 150 }), 'projected sale less stock, no safety in it');
   ok(flow([100, 100, 100], 150 + 60, []).req === 90, 'AWD Available comes off the requirement');
