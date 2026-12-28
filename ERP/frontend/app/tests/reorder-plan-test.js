@@ -143,6 +143,7 @@ ok(rplBuild(rows, { locks: { 24324: { q: { 'A-1': 5 }, at: 'x' } } }).locks[2432
   ok(js.indexOf('if (offM(r.sku, m.ci + 1)) return 0;') > 0 && js.indexOf('let SCH') < js.indexOf('function calc()'), 'the schedule is used in the calculation');
   const h = read('public/reorder-plan/index.html'); ok(['nosea', 'noq', 'excess', 'x2'].every(k => h.includes('<option value="' + k + '"') && js.includes("card('" + k + "'")), 'each card has its own choice in the Show list');
   ok(/reorder\.hs': 'hs'/.test(read('public/reorder-plan/boot.js')) && /d\.key === 'hs'/.test(src) && /hs: d\.hs \|\| \{\}/.test(src), 'a schedule is saved and read back'); }
+ok(/data-cps=/.test(read('public/reorder-plan/app.js')) && /closest\('\.cps'\)/.test(read('public/reorder-plan/app.js')), 'a click on a SKU copies it');
 ok(read('public/index.html').includes('tabRplan'), 'the assembled page has the new tab');
 
 console.log(fails ? `${fails} of ${n} FAILED` : `reorder-plan: all ${n} checks passed`);
