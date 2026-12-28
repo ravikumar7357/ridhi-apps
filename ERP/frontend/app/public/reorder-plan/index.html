@@ -202,7 +202,7 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
     <li id="supNote">India Stock and In Production are the ERP's own figures of now, the same as in the Replenishment tab. In Production is counted in pieces (ordered less finished, every open order, Shopify orders too). A pack counts as one Amazon unit, so pieces ÷ pack = units, and those units are taken off the Shortage Qty.</li>
     <li>Target (May '27 onward in “current”; not used in “v17, all months”): the file's monthly qty is CPC's. Ridhi's monthly target = Ridhi's sale of that month last year × the growth the file gives CPC for that month (file target ÷ CPC last year). Each brand's target is shared between its SKUs by their last-year sale of that month; a SKU with no sale in that month last year gets a share by its last 90 days.</li>
     <li>The rows on top add up the SKUs in the list below (after the filters), except "Target", which is for all SKUs of the brand(s) picked in the Brand filter. Use the Rows button to hide any of these rows. $ uses each SKU's own average price of the last 90 days.</li>
-    <li>Total Stock is the ERP figure (FBA + inbound, no AWD); AWD Available and AWD Transit are added to it as described above. India stock and pieces in production are not subtracted. Sale Ave. marked H uses in-stock history.</li>
+    <li>Total Stock is the ERP figure (FBA + inbound, no AWD); shipments in it that are past their month and still not received are shown under Overdue and are not counted as stock; AWD Available and AWD Transit are added to it as described above. India stock and pieces in production are not subtracted. Sale Ave. marked H uses in-stock history.</li>
   </ul>
   </section>
 
@@ -255,8 +255,8 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
 </div>
 
 <div id="whyBox" role="tooltip" hidden></div>
-<script src="static.js?v=8"></script>
-<script src="boot.js?v=8"></script>
+<script src="static.js?v=9"></script>
+<script src="boot.js?v=9"></script>
 <div id="tm" hidden><div class="box"><h3>Trend multipliers (backend data)</h3>
 <p id="tmP"></p>
 <div class="bar"><button type="button" class="tab on" data-d="a">Article</button><button type="button" class="tab" data-d="c">Colour</button><button type="button" class="tab" data-d="s">Size</button>

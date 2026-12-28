@@ -101561,10 +101561,14 @@ function rplBuild(rowsBy, x) {
   const dict = f => { const n = new Map(); ['SP', 'CPC'].forEach(b => kept[b].forEach(r => { const k = txt(r[f]); n.set(k, (n.get(k) || 0) + 1); }));
     const list = [...n.keys()].sort((p, q) => n.get(q) - n.get(p) || (p < q ? -1 : 1)); const ix = new Map(list.map((k, i) => [k, i])); return { list, of: r => ix.get(txt(r[f])) }; };
   const colors = dict('color'), subs = dict('subcat'), parents = dict('parent'), sizes = dict('size');
-  /* the receipt columns: each brand's snapshot names its own months; the page shows up to six, the newest ones */
+  /* the receipt columns: each brand's snapshot names its own months; the page shows up to six, from this month on */
   const recAll = []; ['SP', 'CPC'].forEach(b => ((x.recCols || {})[b] || []).forEach(c => { if (c && !recAll.includes(c)) recAll.push(c); }));
   const recT = c => { const m = /^([A-Za-z]{3})[a-z]*\s*'?(\d{2})/.exec(String(c)); const i = m ? ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[1].toLowerCase()) : -1; return m && i >= 0 ? (+m[2]) * 12 + i : 1e9; };
-  const recL = recAll.slice().sort((p, q) => recT(p) - recT(q)).slice(-6);
+  /* A month that is over cannot still receive (Ravi, 28 Dec: "back month me receive hoga kese kah sakte h"). What the snapshot still holds in one is a
+   * shipment past its date that Amazon never checked in: shown as "Overdue", and NOT counted as stock — the Replenishment tab's forecast skips it too. */
+  const now = x.today || new Date(), nowT = (now.getFullYear() % 100) * 12 + now.getMonth();
+  const late = recAll.filter(c => recT(c) < nowT);
+  const recL = recAll.filter(c => !late.includes(c)).sort((p, q) => recT(p) - recT(q)).slice(0, 6);
   /* today / yesterday sale: { SP|CPC: { day, at, s: { SKU: [units on day, units the day before] } } } or nothing → no such columns */
   const day = {}, MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], dl = t => t.getUTCDate() + ' ' + MO[t.getUTCMonth()];
   const dset = ['SP', 'CPC'].filter(b => x.day && x.day[b] && x.day[b].day && x.day[b].s);
@@ -101582,9 +101586,9 @@ function rplBuild(rowsBy, x) {
       r.avgSale == null ? '' : String(Math.round((Number(r.avgSale) || 0) * 100) / 100), r.avgHist ? '1' : '',
       nz(r.last14), nz(r.last30), nz(r.last90), nz(r.totalStock), nz(r.warehouse), nz(r.fulfillable), msl > 0 ? String(msl) : '',
       ...recV, nz(r.inbReceiving), nz(r.awdAvail), nz(r.awdTransit), (Number(r.l90amt) || 0) ? String(Math.round(Number(r.l90amt))) : '', lym,
-      Number(r.awdTransit) > 0 && r.inflow && r.inflow.awdDay != null ? String(Math.round(Number(r.inflow.awdDay) || 0)) : ''].join('^');   // days until the AWD transit lands
+      Number(r.awdTransit) > 0 && r.inflow && r.inflow.awdDay != null ? String(Math.round(Number(r.inflow.awdDay) || 0)) : '',   // days until the AWD transit lands
+      nz(late.reduce((t, c) => t + (Number(rec[c]) || 0), 0))].join('^');   // overdue shipments, held inside totalStock
   }).join(';');
-  const now = x.today || new Date();
   return { live: 1, asOf: x.asOf || '', today: [now.getFullYear(), now.getMonth(), now.getDate()],
     colors: colors.list.join('|'), subs: subs.list.join('|'), parents: parents.list.join('|'), sizes: sizes.list.join('|'),
     SP: pack('SP'), CPC: pack('CPC'), X: lyx.join(';'), IMGU: imgu, recL: recL.map(c => String(c).replace(/\.$/, '')),

@@ -11,7 +11,7 @@ for (const b of ['SP','CPC']) for (const s of RD[b].split(';')) {
   ALL.push({brand:b === 'SP' ? 'Ridhi' : 'CPC', sku:p[0], asin:p[1], parent:parents[+p[2]] || '', color:colors[+p[3]] || '', size:sizes[+p[4]] || '',
     sub:subs[+p[5]] || '', status:ST[p[6]] || '', cls:p[7] || 'C', erp:n(8), hist:p[9] === '1', l14:n(10), l30:n(11), l90:n(12),
     stock:n(13), wh:n(14), ful:n(15), msl:p[16] === '' ? null : n(16), aug:n(17), oct:n(18), nov:n(19), dec:n(20), jan:n(21), mar:n(22),
-    inb:n(23), awdA:n(24), awdT:n(25), price:n(12) ? n(26) / n(12) : 0, ly:Array.from({length:12}, (_, i) => +((p[27] || '').split(',')[i]) || 0), awdDay:p[28] ? +p[28] : null});
+    inb:n(23), awdA:n(24), awdT:n(25), price:n(12) ? n(26) / n(12) : 0, ly:Array.from({length:12}, (_, i) => +((p[27] || '').split(',')[i]) || 0), awdDay:p[28] ? +p[28] : null, od:n(29), have:Math.max(0, n(13) - n(29))});   // have = Total Stock without shipments stuck past their date
 }
 const pic = sku => { const u = RD.IMGU && RD.IMGU[sku]; return u ? '<img class="th" loading="lazy" decoding="async" alt="" src="' + esc(u) + '">' : '<span class="th no"></span>'; };
 /* The brand totals the target is shared by: worked out from the rows in hand (the preview carried them as fixed numbers). */
@@ -148,13 +148,13 @@ function calc() {
     r.p = hv ? r.auto.map((q, i) => hv[MONTHS[i].key] != null ? hv[MONTHS[i].key] : q) : r.auto;
     if (MONTHS.some(m => LOCK[m.key])) r.p = r.p.map((q, i) => { const l = lockQ(r, MONTHS[i]); return l == null ? q : l; });
     const safety = r.p.reduce((x, y) => x + y, 0) / H * (safe[r.cls] || 0); r.safety = Math.round(safety);
-    r.cover = r.stock <= 0 ? 0 : r.day > 0 ? r.stock / r.day : 9999;
+    r.cover = r.have <= 0 ? 0 : r.day > 0 ? r.have / r.day : 9999;
     r.isNew = [11,0,1,2,3,4].every(i => !r.ly[i]);            // no sale Dec '25 .. May '26 = launched in the last 6 months
-    r.fNoq = r.p.reduce((x, y) => x + y, 0) < 1; if (!r.price) r.price = r.brand === 'CPC' ? 42.9 : 36.05; r.fSlow = r.isNew && r.stock >= 50 && r.cover > 180; r.fUp = r.l90 > 0 && r.l30 / 30 >= 1.3 * r.l90 / 90; r.fOos = r.ful <= 0 && (r.l90 > 0 || r.ly.some(Boolean));
-    let c = 0; r.at = awdIdx(r); { const f = flow(r.p, r.stock + r.awdA, r.awdT, r.at, safety); r.m = f.m; r.av = f.av; r.req = f.req; }
+    r.fNoq = r.p.reduce((x, y) => x + y, 0) < 1; if (!r.price) r.price = r.brand === 'CPC' ? 42.9 : 36.05; r.fSlow = r.isNew && r.have >= 50 && r.cover > 180; r.fUp = r.l90 > 0 && r.l30 / 30 >= 1.3 * r.l90 / 90; r.fOos = r.ful <= 0 && (r.l90 > 0 || r.ly.some(Boolean));
+    let c = 0; r.at = awdIdx(r); { const f = flow(r.p, r.have + r.awdA, r.awdT, r.at, safety); r.m = f.m; r.av = f.av; r.req = f.req; }
     r.short = Math.max(0, r.req - r.india - r.inprod); { let pool = r.india + r.inprod; r.sm = r.m.map(q => { const u = Math.min(pool, q); pool -= u; return q - u; }); } r.pcs = Math.round(r.short * r.pack);
     for (let i = 0; i < MONTHS.length; i++) { const m = MONTHS[i]; if (lt >= m.end) c += r.p[i]; else { c += r.p[i] * Math.max(0, lt - (m.end - m.days)) / m.days; break; } }
-    r.risk = c > r.stock + r.awdA + (r.at >= 0 && (r.awdDay == null || r.awdDay <= lt) ? r.awdT : 0);
+    r.risk = c > r.have + r.awdA + (r.at >= 0 && (r.awdDay == null || r.awdDay <= lt) ? r.awdT : 0);
     r.gap = r.msl === null ? null : r.ful - r.msl;
   }
 }
@@ -174,14 +174,15 @@ function why(r, i) {
 }
 function whyCard(r) {
   const tot = r.p.reduce((a, b) => a + b, 0), days = MONTHS[MONTHS.length - 1].end, sd = {A:num('sa'), B:num('sb'), C:num('sc')}[r.cls] || 0, hv = HAND[r.sku] || {};
-  const inT = r.at >= 0 ? r.awdT : 0, gap = Math.max(0, r.req - Math.max(0, Math.ceil(tot + tot / days * sd - r.stock - r.awdA - inT)));
+  const inT = r.at >= 0 ? r.awdT : 0, gap = Math.max(0, r.req - Math.max(0, Math.ceil(tot + tot / days * sd - r.have - r.awdA - inT)));
   return '<h4>' + esc(r.sku) + ' · how ' + fmt(r.req) + ' was worked out</h4>' +
-    '<p class="fx">' + fmt(tot) + ' <small>projected sale</small> + ' + fmt(r.safety) + ' <small>safety</small> − ' + fmt(r.stock + r.awdA + inT) + ' <small>stock' + (r.awdA + inT ? ' with AWD' : '') + '</small>' + (gap ? ' + ' + fmt(gap) + ' <small>short before AWD lands</small>' : '') + ' = <b>' + fmt(r.req) + '</b>' + (r.req ? '' : ' <small>(stock covers it all)</small>') + '</p>' +
+    '<p class="fx">' + fmt(tot) + ' <small>projected sale</small> + ' + fmt(r.safety) + ' <small>safety</small> − ' + fmt(r.have + r.awdA + inT) + ' <small>stock' + (r.awdA + inT ? ' with AWD' : '') + '</small>' + (gap ? ' + ' + fmt(gap) + ' <small>short before AWD lands</small>' : '') + ' = <b>' + fmt(r.req) + '</b>' + (r.req ? '' : ' <small>(stock covers it all)</small>') + '</p>' +
     '<table><thead><tr><th>Month</th><th>Projected sale</th><th class="h">How it was projected</th><th>Stock at start</th><th>To order</th></tr></thead><tbody>' +
     MONTHS.map((m, i) => '<tr><td>' + m.label + '</td><td><b>' + fmt(r.p[i]) + '</b></td><td class="h">' + (lockQ(r, m) != null ? '🔒 locked on ' + esc(LOCK[m.key].at || '') + ' (would be ' + fmt(hv[m.key] != null ? hv[m.key] : r.auto[i]) + ' now)' : hv[m.key] != null ? 'typed by hand (calculated ' + fmt(r.auto[i]) + ')' : why(r, i).t) + '</td><td>' + fmt(r.av[i]) + '</td><td>' + (r.m[i] ? fmt(r.m[i]) : '–') + '</td></tr>').join('') + '</tbody></table>' +
     '<dl><dt>Projected sale till ' + MONTHS[MONTHS.length - 1].label + '</dt><dd>' + fmt(tot) + '</dd>' +
     '<dt>+ Safety stock <small>' + (tot / days).toFixed(2) + ' a day × ' + sd + ' days (class ' + esc(r.cls) + ')</small></dt><dd>' + fmt(r.safety) + '</dd>' +
     '<dt>− Total Stock <small>FBA + inbound</small></dt><dd>' + fmt(r.stock) + '</dd>' +
+    (r.od ? '<dt>+ Overdue shipments <small>in Total Stock, but past their date and not received: not counted</small></dt><dd>' + fmt(r.stock - r.have) + '</dd>' : '') +
     (r.awdA ? '<dt>− AWD Available <small>in the US now</small></dt><dd>' + fmt(r.awdA) + '</dd>' : '') +
     (r.awdT ? '<dt>− AWD Transit <small>' + (inT ? 'counts from ' + MONTHS[r.at].label + (r.awdDay == null ? ' (no arrival date)' : '') : 'lands after the plan, not counted') + '</small></dt><dd>' + fmt(inT) + '</dd>' : '') +
     (gap ? '<dt>+ Short before the AWD Transit lands</dt><dd>' + fmt(gap) + '</dd>' : '') +
@@ -199,7 +200,8 @@ function cols() {
     {k:'msl', l:'MSL', v:r => r.msl === null ? -1 : r.msl, f:r => r.msl === null ? '' : fmt(r.msl), x:r => r.msl === null ? '' : r.msl},
     {k:'gap', l:'Fulfillable vs MSL', v:r => r.gap === null ? 1e9 : r.gap, f:r => r.gap === null ? '' : (r.gap > 0 ? '+' : '') + fmt(r.gap), x:r => r.gap === null ? '' : r.gap, cc:r => r.gap !== null && r.gap < 0 ? 'neg' : ''},
     ...(RD.recL || []).slice(0, 6).map((l, i) => ({k:['aug','oct','nov','dec','jan','mar'][i], l:l, g:i ? undefined : 'Receipts'})),
-    {k:'inb', l:'Inb-Recv', g:(RD.recL || []).length ? undefined : 'Receipts'}, {k:'awdA', l:'AWD Available'}, {k:'awdT', l:'AWD Transit', f:r => r.awdT ? fmt(r.awdT) + (r.at >= 0 ? '<span class="ly">' + MONTHS[r.at].label + '</span>' : '') : '', x:r => r.awdT || ''});
+    ...(ALL.some(r => r.od) ? [{k:'od', l:'Overdue', n:'past date · not counted', g:(RD.recL || []).length ? undefined : 'Receipts', cc:r => r.od ? 'neg' : ''}] : []),
+    {k:'inb', l:'Inb-Recv', g:(RD.recL || []).length || ALL.some(r => r.od) ? undefined : 'Receipts'}, {k:'awdA', l:'AWD Available'}, {k:'awdT', l:'AWD Transit', f:r => r.awdT ? fmt(r.awdT) + (r.at >= 0 ? '<span class="ly">' + MONTHS[r.at].label + '</span>' : '') : '', x:r => r.awdT || ''});
   c.push(
     {k:'day', g:'Sales', l:'Sale Ave.', n:'higher of L30, L90 per day', f:r => r.day.toFixed(2) + (r.hist && $('basis').value !== 'l30' && $('basis').value !== 'l90' ? ' H' : ''), x:r => r.day.toFixed(2)},
     ...(RD.daily ? [{k:'td', l:'Today', n:RD.daily.t}, {k:'yd', l:'Yesterday', n:RD.daily.y}] : []), {k:'l14', l:'L14'}, {k:'l30', l:'L30'}, {k:'l90', l:'L90'}, {k:'mult', l:'Trend ×', n:$('proj').value === 'v17' ? 'typed only' : 'article × colour × size', v:trd, f:r => trd(r) === 1 ? '' : trd(r).toFixed(2), x:r => Math.round(trd(r) * 100) / 100, cc:r => trd(r) > 1.005 ? 'up' : trd(r) < .995 ? 'neg' : ''},
