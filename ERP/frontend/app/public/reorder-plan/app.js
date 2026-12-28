@@ -422,16 +422,6 @@ $('xlsx').addEventListener('click', () => {
   LS.xlsx({name:['reorder-plan', b === 'all' ? '' : b, SHOWH ? 'hidden' : ''].filter(Boolean).join('-').toLowerCase(),
     head:C.map(c => (c.mon ? 'Required ' : c.smon ? 'Shortage ' : '') + c.l), rows:rows.map(r => C.map(c => val(c, r)))});
 });
-$('copy').addEventListener('click', async () => {
-  const C = vis(), rows = view();
-  const S = sums(rows), tot = a => Math.round(a.reduce((x, y) => x + y, 0));
-  const sl = (label, total, arr) => C.map(c => c.k === 'sku' ? label : c.k === 'req' ? total : c.mon ? Math.round(arr[+c.k.slice(1)]) : '').join('\t') + '\n';
-  const text = C.map(c => c.l).join('\t') + '\n' + (HIDR.has('s1') ? '' : C.map(c => c.k === 'sku' ? 'Subtotal' : c.t || c.ns ? '' : Math.round(rows.reduce((t, r) => t + (+c.x(r) || 0), 0) * 10) / 10).join('\t') + '\n') + (HIDR.has('s2') ? '' : sl('Projected sale qty', tot(S.pq), S.pq)) + (HIDR.has('s3') ? '' : sl('Projected sale $', tot(S.pa), S.pa)) + (HIDR.has('s4') ? '' : sl('Last year sold qty', tot(S.ly), S.ly)) + (HIDR.has('s5') ? '' : sl('Target qty (all SKUs)', tot(S.tg), S.tg)) + rows.map(r => C.map(c => c.t ? r[c.k] : c.x(r)).join('\t')).join('\n');
-  const btn = $('copy');
-  try { await navigator.clipboard.writeText(text); btn.lastChild.textContent = 'Copied ' + rows.length + ' SKUs. Paste in Excel'; }
-  catch (e) { btn.lastChild.textContent = 'Copy was blocked by the browser'; }
-  setTimeout(() => btn.lastChild.textContent = 'Copy for Excel', 2500);
-});
 draw();
 if (!SUP) { $('supWarn').hidden = false; $('supWarn').textContent = 'India stock and In Production could not be read from the ERP' + (RD.supErr ? ' (' + RD.supErr + ')' : '') + ', so the Shortage and Produce columns are not shown. Total Required Qty is right. Press Reload to try again.'; }
 $('dayNote').hidden = !RD.daily; if (RD.daily) $('dayNote').textContent = RD.daily.note;
