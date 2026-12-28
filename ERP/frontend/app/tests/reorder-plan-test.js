@@ -19,7 +19,7 @@ const rd = rplBuild(rows, { msl: { 'A-1': 120 }, hidden: { 'A-2': 1, 'OLD': null
   recCols: { SP: ["Mar '27 Rec.", "Jan '27 Rec."], CPC: ["Jan '27 Rec."] }, today: new Date(2027, 0, 5), asOf: '5 Jan 2027', canEdit: false, saved: { hand: { 'A-1': { 24329: 9 } } } });
 const sp = rd.SP.split(';').map(s => s.split('^'));
 ok(sp.length === 2 && sp[0][0] === 'A-1' && sp[1][0] === 'A-2', 'non-US row left out, best seller first');
-ok(sp[0].length === 29, 'a row has 29 fields, has ' + sp[0].length);
+ok(sp[0].length === 30, 'a row has 30 fields, has ' + sp[0].length);
 ok(sp[0][6] === 'L' && sp[1][6] === 'N' && sp[0][7] === 'A', 'status code and class');
 ok(sp[0][8] === '2.5' && sp[0][9] === '1' && sp[0][12] === '200' && sp[0][16] === '120', 'sale average, history flag, L90, MSL');
 ok(rd.recL.join('|') === "Jan '27 Rec|Mar '27 Rec" && sp[0][17] === '50' && sp[0][18] === '20' && sp[0][19] === '', 'receipt columns in month order');
@@ -29,6 +29,14 @@ ok(rd.colors.split('|')[+sp[0][3]] === 'Red' && rd.sizes.split('|')[+sp[1][4]] =
 ok(rd.CPC.split('^')[0] === 'C 1 x' && rd.CPC.split('^')[8] === '', 'a SKU cannot break the packing; no average = blank');
 ok(rd.H === 'A-2' && rd.IMGU['A-1'].endsWith('#t') && rd.X === 'A-1^^^80^20', 'hidden list, picture, last-year window');
 ok(rd.today.join('-') === '2027-0-5' && rd.canEdit === false && rd.saved.hand['A-1'][24329] === 9 && rd.live === 1, 'today, right, saved');
+
+/* ---- a month that is over ---- */
+{ const o = rplBuild({ SP: [Object.assign({}, rows.SP[0], { rec: { "Aug '26 Rec.": 6, "Oct '26 Rec.": 108, "Nov '26 Rec.": 135, "Dec '26 Rec.": 9, "Mar '27 Rec.": 20 } })], CPC: [] },
+    { today: new Date(2026, 11, 28), recCols: { SP: ["Aug '26 Rec.", "Oct '26 Rec.", "Nov '26 Rec.", "Dec '26 Rec.", "Mar '27 Rec."] } }), f = o.SP.split('^');
+  ok(o.recL.join('|') === "Dec '26 Rec|Mar '27 Rec" && f[17] === '9' && f[18] === '20' && f[19] === '', 'no receipt column for a month that is over: ' + o.recL);
+  ok(f[29] === '249' && sp[0][29] === '', 'its units are overdue, not a receipt: ' + f[29]);
+  const j = rplBuild({ SP: [rows.SP[0]], CPC: [] }, { today: new Date(2027, 1, 1), recCols: { SP: ["Jan '27 Rec.", "Mar '27 Rec."] } });
+  ok(j.recL.join() === "Mar '27 Rec" && j.SP.split('^')[29] === '50', 'on the 1st the month before turns overdue'); }
 
 /* ---- today / yesterday ---- */
 ok(rd.daily === null, 'no daily sale read: no such columns');
