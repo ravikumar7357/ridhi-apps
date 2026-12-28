@@ -90,6 +90,8 @@ img.th{object-fit:cover;background:#f3f5f9}
 .th{display:inline-block;width:44px;height:44px;border-radius:8px;background-size:880px 880px;background-repeat:no-repeat;vertical-align:middle;margin-right:10px;border:1px solid #e3e7ef;background-color:#f3f5f9;transition:transform .12s;transform-origin:left center;position:relative}
 .th:not(.no):hover{transform:scale(2.6);z-index:5;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .hd{font-size:11px;font-weight:600;color:#8a5a00;background:var(--cream);border-radius:8px;padding:1px 6px;margin-left:4px}
+.cps{position:relative;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:copy;user-select:text} .cps:hover{color:var(--accent);text-decoration:underline} .cps:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cps[data-said]::after{content:attr(data-said);position:absolute;left:0;top:100%;margin-top:2px;padding:2px 8px;border-radius:6px;background:var(--ink);color:#fff;font-size:11.5px;white-space:nowrap;z-index:5}
 .pen{border:1px solid var(--line,#d9dee8);background:#fff;border-radius:7px;cursor:pointer;font-size:12px;padding:1px 6px;margin-left:4px;color:var(--accent)}
 .acc{margin-left:auto;font-size:12.5px;color:var(--muted);display:flex;gap:6px;align-items:center} .acc select{font:inherit;padding:4px 8px;border-radius:8px;border:1px solid #d9dee8;background:#fff;color:inherit}
 #ed{position:fixed;inset:0;background:rgba(20,25,40,.35);display:flex;align-items:center;justify-content:center;z-index:50} #ed[hidden]{display:none}
@@ -261,8 +263,8 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
 </div>
 
 <div id="whyBox" role="tooltip" hidden></div>
-<script src="static.js?v=13"></script>
-<script src="boot.js?v=13"></script>
+<script src="static.js?v=14"></script>
+<script src="boot.js?v=14"></script>
 <div id="tm" hidden><div class="box"><h3>Trend multipliers (backend data)</h3>
 <p id="tmP"></p>
 <div class="bar"><button type="button" class="tab on" data-d="a">Article</button><button type="button" class="tab" data-d="c">Colour</button><button type="button" class="tab" data-d="s">Size</button>
