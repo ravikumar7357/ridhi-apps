@@ -184,7 +184,7 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
     <div><b>Sale Ave.</b> = higher of L30 ÷ 30 and L90 ÷ 90 (long out-of-stock SKUs: sale from when it was in stock)</div>
     <div><b>Total Required Qty</b> = Projected sale till the plan month − Total Stock − AWD Available − AWD Transit. As in the Replenishment tab: AWD Available counts from now, AWD Transit and each coming month’s Rec from the month they land (AWD with no date = next month). If the stock runs out before they land, that shortage stays in its own month</div>
     <div><b>Safety stock</b> = safety days of sale by class, shown as a backup only: it is not part of Total Required Qty or Shortage</div>
-    <div><b>Trend ×</b> (May '27 onward) = article × colour × size multiplier. With “v17, all months” only a number typed by hand counts. In the other methods the auto values count too, kept between 0.4 and 2.5: they only move sale between SKUs (the brand's month total does not change) and apply where the month is built from last year's sale; a manual value raises or lowers that group itself, in every calculated month. Open "Trend ×" to see and change them · Month wise there sets a group's good and weak months (auto recommendation from last year, or your own number)</div>
+    <div><b>Trend ×</b> (May '27 onward) = article × colour × size multiplier. With “v17, all months” only a number typed by hand counts. In the other methods the auto values count too, kept between 0.4 and 2.5: they only move sale between SKUs (the brand's month total does not change) and apply where the month is built from last year's sale; SKUs that were only being launched in the same 90 days last year are left out of the auto trend; a manual value raises or lowers that group itself, in every calculated month. Open "Trend ×" to see and change them · Month wise there sets a group's good and weak months (auto recommendation from last year, or your own number)</div>
     <div><b>Filters</b> · New launch, slow = no sale before Jun '26 and stock is 50+ units and covers more than 180 days of today's sale · Recent pick up = last 30 days per day is 30%+ above last 90 days per day · Out of stock = Fulfillable 0</div>
     <div><b>Stk</b> in a month cell = Total Stock + AWD left at the start of that month, after the projected sale of the earlier months · green = covers the month, orange = part of it, red = no stock</div>
     <div><b>Shortage Qty</b> (to produce) = Total Required Qty − India Stock − In Production (in units) · Produce pcs = Shortage × pack · month wise: India Stock and In Production are used up against the earliest months first</div>
@@ -256,8 +256,8 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
 </div>
 
 <div id="whyBox" role="tooltip" hidden></div>
-<script src="static.js?v=10"></script>
-<script src="boot.js?v=10"></script>
+<script src="static.js?v=11"></script>
+<script src="boot.js?v=11"></script>
 <div id="tm" hidden><div class="box"><h3>Trend multipliers (backend data)</h3>
 <p id="tmP"></p>
 <div class="bar"><button type="button" class="tab on" data-d="a">Article</button><button type="button" class="tab" data-d="c">Colour</button><button type="button" class="tab" data-d="s">Size</button>
