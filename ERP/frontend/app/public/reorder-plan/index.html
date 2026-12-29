@@ -85,7 +85,7 @@ tbody tr:hover td{background:var(--soft)}
 td.grp{background:var(--sky);font-weight:700} tbody tr:hover td.grp{background:var(--sky)}
 td.mon{padding:6px 12px} td.mon.alt{background:var(--soft)}
 th .lk{border:0;background:none;padding:0 2px;font-size:13px;line-height:1;cursor:pointer;opacity:.45} th .lk:hover,th .lk.on{opacity:1} th .lk:disabled{cursor:default}
-td.mon b{display:block;font-weight:600} td.mon.late b{color:var(--bad)}
+td.mon b{display:block;font-weight:600} td.mon.late b{color:var(--bad)} td.mon b i{font-style:normal;font-size:12px}
 img.th{object-fit:cover;background:#f3f5f9}
 .th{display:inline-block;width:44px;height:44px;border-radius:8px;background-size:880px 880px;background-repeat:no-repeat;vertical-align:middle;margin-right:10px;border:1px solid #e3e7ef;background-color:#f3f5f9;transition:transform .12s;transform-origin:left center;position:relative}
 .th:not(.no):hover{transform:scale(2.6);z-index:5;box-shadow:0 6px 20px rgba(0,0,0,.25)}
@@ -101,7 +101,7 @@ img.th{object-fit:cover;background:#f3f5f9}
 #ed input{width:90px;font:inherit;padding:4px 6px;border:1px solid #c9d0de;border-radius:7px;text-align:right;background:#fff;color:#111}
 #ed .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px} #ed .btns button{font:inherit;padding:7px 14px;border-radius:9px;border:1px solid #c9d0de;background:#fff;cursor:pointer;color:#111} #ed .btns .ok{background:var(--accent);color:#fff;border-color:var(--accent)}
 .ly{display:block;font-size:11.5px;color:var(--muted)}
-.ly.pj{color:var(--accent);font-weight:700;font-size:13.5px} .ly.st.ok{color:#1c7c4a} .ly.st.part{color:#b26a00} .ly.st.out{color:#c62828;font-weight:700}
+.ly.ip{color:#6b3fa0;font-weight:600;white-space:nowrap} .ly.pj{color:var(--accent);font-weight:700;font-size:13.5px} .ly.st.ok{color:#1c7c4a} .ly.st.part{color:#b26a00} .ly.st.out{color:#c62828;font-weight:700}
 td.smon{background:#fdf3ec} td.smon.alt{background:var(--peach)} #head th.smon{background:var(--peach);color:var(--ink)}
 td.shortc{background:var(--peach);font-weight:700} tbody tr:hover td.shortc{background:var(--peach)}
 #head th.shortc{background:var(--peach);color:var(--ink)}
@@ -262,8 +262,8 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
 </div>
 
 <div id="whyBox" role="tooltip" hidden></div>
-<script src="static.js?v=15"></script>
-<script src="boot.js?v=15"></script>
+<script src="static.js?v=16"></script>
+<script src="boot.js?v=16"></script>
 <div id="tm" hidden><div class="box"><h3>Trend multipliers (backend data)</h3>
 <p id="tmP"></p>
 <div class="bar"><button type="button" class="tab on" data-d="a">Article</button><button type="button" class="tab" data-d="c">Colour</button><button type="button" class="tab" data-d="s">Size</button>

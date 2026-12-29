@@ -140,6 +140,12 @@ function leftAfter(p, months, now, land, days) {
   months.forEach((m, i) => { if (from >= days) return; const part = Math.min(1, (days - from) / m.days); left = Math.max(0, left + (land[i] || 0) - p[i] * part); from += m.days; });
   return Math.max(0, Math.round(left));
 }
+/** Who covers each month's shortage: India stock first, then what is in production, the earliest month first. sm = nobody, still to produce. */
+function useOf(m, india, prod) {
+  const ui = [], up = [], sm = [];
+  for (const q of m) { const a = Math.min(india, q), b = Math.min(prod, q - a); india -= a; prod -= b; ui.push(a); up.push(b); sm.push(q - a - b); }
+  return {ui, up, sm};
+}
 /** Units short that no sea shipment can bring in time. In a month that ends before `sea` days nothing can land; up to the lead time only goods already
  *  in India can (they need the sea days alone); after that new production can, so nothing is counted. */
 function seaLate(m, months, india, sea) {
@@ -187,7 +193,7 @@ function calc() {
     r.fNoq = r.p.reduce((x, y) => x + y, 0) < 1; if (!r.price) r.price = r.brand === 'CPC' ? 42.9 : 36.05; r.fSlow = r.isNew && r.have >= 50 && r.cover > 180; r.fUp = r.l90 > 0 && r.l30 / 30 >= 1.3 * r.l90 / 90; r.fOos = r.ful <= 0 && (r.l90 > 0 || r.ly.some(Boolean));
     let c = 0; r.at = awdIdx(r); r.rec = recOf(r); r.now = Math.max(0, r.have - r.rec.reduce((t, o) => t + o.q, 0)) + r.awdA; r.land = MONTHS.map((m, i) => (i === r.at ? r.awdT : 0) + r.rec.reduce((t, o) => t + (o.i === i ? o.q : 0), 0));
     { const f = flow(r.p, r.now, r.land); r.m = f.m; r.av = f.av; r.req = f.req; }
-    r.short = Math.max(0, r.req - r.india - r.inprod); { let pool = r.india + r.inprod; r.sm = r.m.map(q => { const u = Math.min(pool, q); pool -= u; return q - u; }); } r.pcs = Math.round(r.short * r.pack);
+    r.short = Math.max(0, r.req - r.india - r.inprod); Object.assign(r, useOf(r.m, r.india, r.inprod)); r.pcs = Math.round(r.short * r.pack);
     for (let i = 0; i < MONTHS.length; i++) { const m = MONTHS[i]; if (lt >= m.end) c += r.p[i]; else { c += r.p[i] * Math.max(0, lt - (m.end - m.days)) / m.days; break; } }
     r.risk = c > r.now + r.rec.reduce((t, o) => t + (o.i > 0 && MONTHS[o.i].end - MONTHS[o.i].days < lt ? o.q : 0), 0) + (r.at >= 0 && (r.awdDay == null || r.awdDay <= lt) ? r.awdT : 0);
     r.noSea = seaLate(r.m, MONTHS, r.india, num('sea'));
@@ -251,7 +257,7 @@ function cols() {
     {k:'safety', l:'Safety stock', n:'backup · not in required'},
   );
   MONTHS.forEach((m, i) => c.push({k:'m' + i, mon:1, l:m.label, n:[m.days < m.full ? m.days + ' days only' : '', m.late ? 'before sea arrival' : ''].filter(Boolean).join(' · '), c:'mon' + (i % 2 ? ' alt' : '') + (m.late ? ' late' : ''), v:r => r.m[i], x:r => r.m[i],
-    f:r => '<b>' + (r.m[i] ? fmt(r.m[i]) : '&nbsp;') + '</b><span class="ly pj">Proj ' + fmt(r.p[i]) + '</span><span class="ly">LY ' + (r.ly[m.ci] ? fmt(r.ly[m.ci]) : '–') + '</span><span class="ly st ' + (r.av[i] <= 0 ? 'out' : r.av[i] < r.p[i] ? 'part' : 'ok') + '">Stk ' + fmt(r.av[i]) + '</span>'}));
+    f:r => '<b>' + (r.m[i] ? '<i>Short</i> ' + fmt(r.m[i]) : '&nbsp;') + '</b>' + (SUP && r.m[i] ? '<span class="ly ip" title="Of this month\'s shortage of ' + fmt(r.m[i]) + ' units: ' + fmt(r.ui[i]) + ' from India stock, ' + fmt(r.up[i]) + ' from In Production (' + fmt(r.inprod) + ' units in all, earliest month first), ' + fmt(r.sm[i]) + ' still to be produced">' + (r.ui[i] ? 'India ' + fmt(r.ui[i]) + ' · ' : '') + 'In prod ' + fmt(r.up[i]) + '</span>' : '') + '<span class="ly pj">Proj ' + fmt(r.p[i]) + '</span><span class="ly">LY ' + (r.ly[m.ci] ? fmt(r.ly[m.ci]) : '–') + '</span><span class="ly st ' + (r.av[i] <= 0 ? 'out' : r.av[i] < r.p[i] ? 'part' : 'ok') + '">Stk ' + fmt(r.av[i]) + '</span>'}));
   if (SUP) {
   c.push({k:'india', l:'India Stock', n:'units · ERP, now'}, {k:'prodPcs', l:'In Production', n:'pcs · Amazon orders', f:r => r.prodPcs ? fmt(r.prodPcs) + (r.pack > 1 ? '<span class="ly">= ' + fmt(r.inprod) + ' units</span>' : '') : ''}, {k:'short', l:'Shortage Qty', n:'to produce · units', c:'shortc'}, {k:'pcs', l:'Produce pcs', n:'shortage × pack', c:'shortc'});
   MONTHS.forEach((m, i) => c.push({k:'x' + i, smon:1, l:m.label, n:i ? '' : 'shortage · month wise', c:'smon' + (i % 2 ? ' alt' : ''), v:r => r.sm[i], x:r => r.sm[i], f:r => r.sm[i] ? '<b>' + fmt(r.sm[i]) + '</b>' : ''}));
