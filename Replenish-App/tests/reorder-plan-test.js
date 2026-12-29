@@ -143,6 +143,10 @@ ok(rplBuild(rows, { locks: { 24324: { q: { 'A-1': 5 }, at: 'x' } } }).locks[2432
   ok(js.indexOf('if (offM(r.sku, m.ci + 1)) return 0;') > 0 && js.indexOf('let SCH') < js.indexOf('function calc()'), 'the schedule is used in the calculation');
   const h = read('public/reorder-plan/index.html'); ok(['nosea', 'noq', 'excess', 'x2'].every(k => h.includes('<option value="' + k + '"') && js.includes("card('" + k + "'")), 'each card has its own choice in the Show list');
   ok(/reorder\.hs': 'hs'/.test(read('public/reorder-plan/boot.js')) && /d\.key === 'hs'/.test(src) && /hs: d\.hs \|\| \{\}/.test(src), 'a schedule is saved and read back'); }
+{ const a = read('public/reorder-plan/app.js'), i = a.indexOf('function useOf('), u = new Function(a.slice(i, a.indexOf('\n}', i) + 2) + ';return useOf;')(), J = JSON.stringify;
+  ok(J(u([59, 170, 251], 20, 365)) === J({ ui: [20, 0, 0], up: [39, 170, 156], sm: [0, 0, 95] }), 'India stock, then production, the earliest month first; the rest is still to be produced');
+  ok(J(u([5, 0, 7], 0, 0)) === J({ ui: [0, 0, 0], up: [0, 0, 0], sm: [5, 0, 7] }), 'nothing in hand: the whole shortage is to be produced');
+  ok(a.includes('<i>Short</i>') && a.includes("SUP && r.m[i] ?"), 'a month says Short, and its share of production only when the ERP stock was read'); }
 ok(/data-cps=/.test(read('public/reorder-plan/app.js')) && /closest\('\.cps'\)/.test(read('public/reorder-plan/app.js')), 'a click on a SKU copies it');
 ok(read('public/index.html').includes('tabRplan'), 'the assembled page has the new tab');
 
