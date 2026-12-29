@@ -253,13 +253,13 @@ function cols() {
   c.push(
     {k:'day', g:'Sales', l:'Sale Ave.', n:'higher of L30, L90 per day', f:r => r.day.toFixed(2) + (r.hist && $('basis').value !== 'l30' && $('basis').value !== 'l90' ? ' H' : ''), x:r => r.day.toFixed(2)},
     ...(RD.daily ? [{k:'td', l:'Today', n:RD.daily.t}, {k:'yd', l:'Yesterday', n:RD.daily.y}] : []), {k:'l14', l:'L14'}, {k:'l30', l:'L30'}, {k:'l90', l:'L90'}, {k:'mult', l:'Trend ×', n:$('proj').value === 'v17' ? 'typed only' : 'article × colour × size', v:trd, f:r => trd(r) === 1 ? '' : trd(r).toFixed(2), x:r => Math.round(trd(r) * 100) / 100, cc:r => trd(r) > 1.005 ? 'up' : trd(r) < .995 ? 'neg' : ''},
-    {k:'req', g:'Required', l:'Total Required Qty', n:'month wise →', c:'grp qty', f:r => { const p = r.p.reduce((a, q) => a + q, 0); return fmt(r.req) + (p > 0 ? '<span class="ly pj">Proj ' + fmt(p) + '</span>' : '') + (r.req ? '' : '<span class="ly">' + (p > 0 ? 'stock is enough' : 'no projection') + '</span>'); }},
+    {k:'req', g:'Required', l:'Total Required Qty', h:'Total Required', n:'month wise →', c:'grp qty', f:r => { const p = r.p.reduce((a, q) => a + q, 0); return fmt(r.req) + (p > 0 ? '<span class="ly pj">Proj ' + fmt(p) + '</span>' : '') + (r.req ? '' : '<span class="ly">' + (p > 0 ? 'stock is enough' : 'no projection') + '</span>'); }},
     {k:'safety', l:'Safety stock', n:'backup · not in required'},
   );
   MONTHS.forEach((m, i) => c.push({k:'m' + i, mon:1, l:m.label, n:[m.days < m.full ? m.days + ' days only' : '', m.late ? 'before sea arrival' : ''].filter(Boolean).join(' · '), c:'mon' + (i % 2 ? ' alt' : '') + (m.late ? ' late' : ''), v:r => r.m[i], x:r => r.m[i],
-    f:r => '<b>' + (r.m[i] ? '<i>Short</i> ' + fmt(r.m[i]) : '&nbsp;') + '</b>' + (SUP && r.m[i] ? '<span class="ly ip" title="Of this month\'s shortage of ' + fmt(r.m[i]) + ' units: ' + fmt(r.ui[i]) + ' from India stock, ' + fmt(r.up[i]) + ' from In Production (' + fmt(r.inprod) + ' units in all, earliest month first), ' + fmt(r.sm[i]) + ' still to be produced">' + (r.ui[i] ? 'India ' + fmt(r.ui[i]) + ' · ' : '') + 'In prod ' + fmt(r.up[i]) + '</span>' : '') + '<span class="ly pj">Proj ' + fmt(r.p[i]) + '</span><span class="ly">LY ' + (r.ly[m.ci] ? fmt(r.ly[m.ci]) : '–') + '</span><span class="ly st ' + (r.av[i] <= 0 ? 'out' : r.av[i] < r.p[i] ? 'part' : 'ok') + '">Stk ' + fmt(r.av[i]) + '</span>'}));
+    f:r => monCell(r, m, i)}));
   if (SUP) {
-  c.push({k:'india', l:'India Stock', n:'units · ERP, now'}, {k:'prodPcs', l:'In Production', n:'pcs · Amazon orders', f:r => r.prodPcs ? fmt(r.prodPcs) + (r.pack > 1 ? '<span class="ly">= ' + fmt(r.inprod) + ' units</span>' : '') : ''}, {k:'short', l:'Shortage Qty', n:'to produce · units', c:'shortc'}, {k:'pcs', l:'Produce pcs', n:'shortage × pack', c:'shortc'});
+  c.push({k:'india', l:'India Stock', n:'units · ERP, now'}, {k:'prodPcs', l:'In Production', h:'In Production pcs', n:'pcs · Amazon orders', f:r => r.prodPcs ? fmt(r.prodPcs) + (r.pack > 1 ? '<span class="ly">= ' + fmt(r.inprod) + ' units</span>' : '') : ''}, {k:'short', l:'Shortage Qty', n:'to produce · units', c:'shortc'}, {k:'pcs', l:'Produce pcs', n:'shortage × pack', c:'shortc'});
   MONTHS.forEach((m, i) => c.push({k:'x' + i, smon:1, l:m.label, n:i ? '' : 'shortage · month wise', c:'smon' + (i % 2 ? ' alt' : ''), v:r => r.sm[i], x:r => r.sm[i], f:r => r.sm[i] ? '<b>' + fmt(r.sm[i]) + '</b>' : ''}));
   }
   for (const x of c) { x.v = x.v || (r => r[x.k]); x.f = x.f || (x.t ? r => esc(r[x.k]) : r => z(x.v(r))); x.x = x.x || x.v; }
@@ -270,10 +270,11 @@ const HID = new Set();
 try { (JSON.parse(LS.getItem('reorder.hid')) || []).forEach(k => HID.add(k)); } catch (e) {}
 const HIDR = new Set();
 try { (JSON.parse(LS.getItem('reorder.hidr')) || []).forEach(k => HIDR.add(k)); } catch (e) {}
+let MORE = false; try { MORE = LS.getItem('reorder.more') === '1'; } catch (e) {}      // the rows under the total: closed until "More totals" is pressed
+function setMore(on) { MORE = on; try { LS.setItem('reorder.more', on ? '1' : '0'); } catch (e) {} }
 /* A month column is remembered by its month (h24324 = Jan '27), so the choice still fits when the first month moves on. */
 const hkey = c => c.mon || c.smon ? (c.mon ? 'h' : 'x') + MONTHS[+c.k.slice(1)].key : c.k, hgrp = c => c.mon ? 'months' : c.smon ? 'smonths' : '';
 const vis = () => cols().filter(c => !HID.has(hkey(c)) && !HID.has(hgrp(c)));
-const GC = {Product:'#3f6fb5', Sales:'#b5602f', Required:'#b08a1e', Stock:'#2f8a5b', Receipts:'#7a5cc0'};
 function markTop() { for (const b of ['Ridhi', 'CPC']) { const rs = ALL.filter(r => r.brand === b && !isHid(r.sku)).sort((x, y) => y.price * y.l90 - x.price * x.l90); const tot = rs.reduce((s, r) => s + r.price * r.l90, 0); let c = 0; for (const r of rs) { r.top = tot > 0 && c < tot * .6 && r.price * r.l90 > 0; c += r.price * r.l90; } } for (const r of ALL) if (isHid(r.sku)) r.top = false; }
 /* Sub-categories: any number can be ticked (none ticked = all). The list offers only what the table holds now, under the other filters. */
 const SUBS = new Set();
@@ -326,6 +327,14 @@ function sums(rows) {
   return S;
 }
 function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+/** A month of one SKU in two lines: what covers the shortage | Short, then the stock | the projected sale. Last year and the split are on hover. */
+function monCell(r, m, i) {
+  const s = r.m[i], cv = SUP && s ? [r.ui[i] ? 'India ' + fmt(r.ui[i]) : '', r.up[i] ? 'Prod ' + fmt(r.up[i]) : ''].filter(Boolean).join(' + ') : '';
+  const tip = m.label + ' · last year ' + (r.ly[m.ci] ? fmt(r.ly[m.ci]) : 'no sale') + (s ? ' · short ' + fmt(s) + (SUP ? ': India stock ' + fmt(r.ui[i]) + ', In Production ' + fmt(r.up[i]) + ' (of ' + fmt(r.inprod) + ' units in all, earliest month first), still to be produced ' + fmt(r.sm[i]) : '') : '');
+  return '<div class="g2" title="' + esc(tip) + '"><span class="cv">' + cv + '</span><span class="sh">' + (s ? 'Short <b>' + fmt(s) + '</b>' : '') + '</span><span class="sk ' + (r.av[i] <= 0 ? 'out' : r.av[i] < r.p[i] ? 'part' : 'ok') + '">Stk ' + fmt(r.av[i]) + '</span><span class="pr">Proj ' + fmt(r.p[i]) + '</span></div>';
+}
+/** The same cell for a total: Short and Proj only. */
+const monTot = (s, p) => '<div class="g2 one"><span class="sh">' + (s ? 'Short <b>' + fmt(s) + '</b>' : '') + '</span><span class="pr">Proj ' + fmt(p) + '</span></div>';
 function lockBtn(m) {
   const L = LOCK[m.key]; if (!L && !CAN()) return '';
   const t = L ? 'Projection of ' + m.label + ' is locked' + (L.at ? ' since ' + L.at : '') + (CAN() ? '. Click to unlock' : '') : 'Lock the projection of ' + m.label + ' so that it does not change';
@@ -344,21 +353,20 @@ function lockMonth(key) {
 function draw() {
   calc();
   const C = vis(), rows = view();
-  const G = []; for (const c of C) { const l = G[G.length - 1]; if (l && l.g === c.g) l.n++; else G.push({g:c.g, n:1}); }
-  $('grp').innerHTML = G.map(x => '<th colspan="' + x.n + '"><i style="background:' + GC[x.g] + '"></i>' + x.g + '</th>').join('');
-  $('head').innerHTML = C.map(c => '<th data-k="' + c.k + '" class="' + (c.t ? 't ' : '') + (c.c || '') + (c.k === sortK ? ' on' : '') + '">' + esc(c.l) +
-    (c.mon ? lockBtn(MONTHS[+c.k.slice(1)]) : '') + '<span class="ar">' + (c.k === sortK ? (sortDir < 0 ? '↓' : '↑') : '⇅') + '</span>' + (c.n ? '<small>' + c.n + '</small>' : '') + '</th>').join('');
+  $('head').innerHTML = C.map(c => '<th data-k="' + c.k + '" class="' + (c.t ? 't ' : '') + (c.c || '') + (c.k === sortK ? ' on' : '') + '"' + (c.n ? ' title="' + esc(c.n) + '"' : '') + '>' + esc(c.h || (c.smon ? 'To make ' : '') + c.l) +
+    (c.mon ? lockBtn(MONTHS[+c.k.slice(1)]) : '') + '<span class="ar">' + (c.k === sortK ? (sortDir < 0 ? '↓' : '↑') : '⇅') + '</span></th>').join('');
   const S = sums(rows), usd = n => '$' + Math.round(n).toLocaleString('en-US'), tot = a => a.reduce((x, y) => x + y, 0);
   const line = (id, label, total, arr, f) => { $(id).innerHTML = C.map(c => c.k === 'sku' ? '<th class="t">' + label + '</th>' :
     '<th class="' + (c.c || '') + '">' + (c.k === 'req' ? f(total) : c.mon ? (arr[+c.k.slice(1)] ? f(arr[+c.k.slice(1)]) : '') : '') + '</th>').join(''); };
-  $('s1').innerHTML = C.map(c => { if (c.k === 'sku') return '<th class="t" title="Sum of every SKU that passes the filters above, for each number column">Total of ' + fmt(rows.length) + ' SKUs shown</th>'; if (c.t || c.ns || c.k === 'mult') return '<th class="' + (c.c || '') + '"></th>';
+  $('s1').innerHTML = C.map(c => { if (c.k === 'sku') return '<th class="t" title="Sum of every SKU that passes the filters above, for each number column">Total · ' + fmt(rows.length) + ' SKUs <button type="button" class="mt" id="moreT" aria-expanded="' + MORE + '" title="Projected sale, last year sold and target of each month">' + (MORE ? 'Less ▴' : 'More totals ▾') + '</button></th>';
+    if (c.mon) { const i = +c.k.slice(1); return '<th class="' + (c.c || '') + '">' + monTot(S.m[i], S.pq[i]) + '</th>'; } if (c.t || c.ns || c.k === 'mult') return '<th class="' + (c.c || '') + '"></th>';
     let t = 0; for (const r of rows) t += +c.x(r) || 0;
     return '<th class="' + (c.c || '') + '">' + (t ? (c.k === 'day' ? t.toFixed(1) : (t > 0 && c.k === 'gap' ? '+' : '') + fmt(t)) : '') + '</th>'; }).join('');
   line('s2', 'Projected sale · qty', tot(S.pq), S.pq, fmt);
   line('s3', 'Projected sale · $', tot(S.pa), S.pa, usd);
   line('s4', 'Last year sold · qty', tot(S.ly), S.ly, fmt);
   line('s5', 'Target · qty (all SKUs)', tot(S.tg), S.tg, fmt);
-  for (const id of ['s1','s2','s3','s4','s5']) $(id).style.display = HIDR.has(id) ? 'none' : '';
+  for (const id of ['s2','s3','s4','s5']) $(id).style.display = !MORE || HIDR.has(id) ? 'none' : '';
   const tr = (r, cl) => '<tr' + (cl ? ' class="' + cl + '"' : '') + '>' + C.map(c => '<td' + (c.k === 'req' ? ' data-why="' + esc(r.sku) + '"' : '') + ' class="' + (c.t ? 't ' : 'num ') + (c.c || '') + ' ' + (c.cc ? c.cc(r) : '') + '">' + c.f(r) + '</td>').join('') + '</tr>';
   const none = '<tr><td colspan="' + C.length + '" class="t dim">No SKU matches these filters.</td></tr>';
   let nShow = rows.length, what = ' SKUs';
@@ -373,6 +381,7 @@ function draw() {
       return '<tr class="par" data-par="' + esc(g.k) + '">' + C.map(c => { if (c.k === 'sku') return '<td class="t"><span class="tw">' + (op ? '▾' : '▸') + '</span>' + (HID.has('pic') ? '' : pic(g.top.sku)) + (g.k ? esc(g.k) : 'No parent') + ' <small>· ' + fmt(g.rows.length) + ' SKU' + (g.rows.length > 1 ? 's' : '') + '</small></td>';
         if (c.k === 'brand') return '<td class="t">' + (g.br === 'Both' ? 'Both' : '<span class="dot ' + g.br + '"></span>' + g.br) + '</td>'; if (c.k === 'sub') return '<td class="t">' + esc(g.sub) + '</td>'; if (c.k === 'parent') return '<td class="t">' + esc(g.k) + '</td>';
         if (c.t || c.ns || c.k === 'mult') return '<td class="t"></td>';
+        if (c.mon) { const i = +c.k.slice(1); return '<td class="num ' + (c.c || '') + '">' + monTot(g.rows.reduce((t, r) => t + r.m[i], 0), g.rows.reduce((t, r) => t + r.p[i], 0)) + '</td>'; }
         let t = 0; for (const r of g.rows) t += +c.x(r) || 0;
         return '<td' + (c.k === 'req' ? ' title="Total of its child SKUs. Click the row to open them, then hover a SKU to see how its qty was worked out"' : '') + ' class="num ' + (c.c || '') + (c.k === 'gap' && t < 0 ? ' neg' : '') + '">' + (t ? (c.k === 'day' ? t.toFixed(2) : (t > 0 && c.k === 'gap' ? '+' : '') + fmt(t)) : '') + '</td>'; }).join('') + '</tr>' + (op ? g.rows.map(r => tr(r, 'kid')).join('') : ''); }).join('') || none; }
   $('xlsx').lastChild.textContent = 'Export Excel · ' + fmt(rows.length);
@@ -405,6 +414,9 @@ $('head').addEventListener('click', e => {
   if (k === sortK) sortDir = -sortDir; else { sortK = k; sortDir = c && c.t ? 1 : -1; }
   draw();
 });
+$('s1').addEventListener('click', e => { if (!e.target.closest('#moreT')) return; setMore(!MORE);
+  if (MORE && ['s2','s3','s4','s5'].every(k => HIDR.has(k))) { HIDR.clear(); try { LS.setItem('reorder.hidr', '[]'); } catch (x) {} document.querySelectorAll('#rowList input').forEach(x => { x.checked = true; }); }
+  draw(); $('moreT').focus(); });
 $('cards').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b) return; const k = b.dataset.card, off = $('show').value === k;
   $('show').value = off ? 'all' : k; sortK = off ? 'req' : k === 'noq' ? 'stock' : 'cx'; sortDir = -1; subPrune(); shown = 100; draw(); });
 for (const id of ['brand','show']) $(id).addEventListener('input', subPrune);      // before the redraw below
@@ -442,9 +454,9 @@ $('dayNote').hidden = !RD.daily; if (RD.daily) $('dayNote').textContent = RD.dai
   $('colList').addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? HID.delete(k) : HID.add(k);
     if (k === 'months' || k === 'smonths') for (const c of cols()) if (hgrp(c) === k) HID.delete(hkey(c));      // the group box shows or hides all its months
     const at = $('colMenu').scrollTop; keep(); $('colMenu').scrollTop = at; const same = $('c_' + k); if (same) same.focus(); });
-  const RL = [['s1','Subtotal (all columns)'],['s2','Projected sale · qty'],['s3','Projected sale · $'],['s4','Last year sold · qty'],['s5','Target · qty']];
+  const RL = [['s2','Projected sale · qty'],['s3','Projected sale · $'],['s4','Last year sold · qty'],['s5','Target · qty']];
   $('rowList').innerHTML = RL.map(([k, l]) => '<label><input type="checkbox" id="r_' + k + '" data-k="' + k + '"' + (HIDR.has(k) ? '' : ' checked') + '>' + l + '</label>').join('');
-  $('rowList').addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? HIDR.delete(k) : HIDR.add(k); try { LS.setItem('reorder.hidr', JSON.stringify([...HIDR])); } catch (x) {} draw(); });
+  $('rowList').addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; if (e.target.checked) { HIDR.delete(k); setMore(true); } else HIDR.add(k); try { LS.setItem('reorder.hidr', JSON.stringify([...HIDR])); } catch (x) {} draw(); });
   const subs = () => {
     const n = subCount(), f = $('subQ').value.trim().toLowerCase();
     const l = [...new Set([...Object.keys(n), ...SUBS])].filter(s => s.toLowerCase().includes(f)).sort((a, b) => a.localeCompare(b));
@@ -466,6 +478,12 @@ $('dayNote').hidden = !RD.daily; if (RD.daily) $('dayNote').textContent = RD.dai
   const saveH = () => { try { LS.setItem('reorder.hand', JSON.stringify(HAND)); } catch (e) {} };
   try { const a = LS.getItem('reorder.acc'); if (a) $('acc').value = a; } catch (e) {}
   $('acc').addEventListener('change', () => { try { LS.setItem('reorder.acc', $('acc').value); } catch (e) {} draw(); });
+  /* Settings and Export Excel are on the ERP's own line above this page; it says which one was pressed. */
+  window.addEventListener('message', e => { if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.type !== 'rplan-do') return;
+    const id = {settings:'setBtn', xlsx:'xlsx'}[e.data.what]; if (id) $(id).click(); if (id === 'setBtn') window.scrollTo(0, 0); });
+  const sumShow = on => { $('sumBox').hidden = !on; $('sumBtn').setAttribute('aria-expanded', on); $('sumBtn').textContent = 'Brand summary ' + (on ? '▴' : '▾'); };
+  try { sumShow(LS.getItem('reorder.sum') === '1'); } catch (e) {}
+  $('sumBtn').addEventListener('click', () => { const on = $('sumBox').hidden; sumShow(on); try { LS.setItem('reorder.sum', on ? '1' : '0'); } catch (e) {} });
   $('setBtn').addEventListener('click', () => { const o = $('setBox').hidden; $('setBox').hidden = !o; $('setBtn').setAttribute('aria-expanded', o); });
   $('rows').addEventListener('click', e => { if (e.target.closest('.pen')) return; const p = e.target.closest('tr.par'); if (!p) return; const k = p.dataset.par; if (OPENP.has(k)) OPENP.delete(k); else OPENP.add(k); draw(); });
   $('parBtn').addEventListener('click', () => { PAR = !PAR; $('parBtn').textContent = PAR ? '← SKU wise' : 'Parent wise'; $('parBtn').classList.toggle('on', PAR); shown = 100; draw(); });
