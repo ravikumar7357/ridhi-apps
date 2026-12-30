@@ -327,14 +327,16 @@ function sums(rows) {
   return S;
 }
 function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-/** A month of one SKU in two lines: what covers the shortage | Short, then the stock | the projected sale. Last year and the split are on hover. */
+/** A month of one SKU in two lines: what covers the shortage | Short, then the stock | last year's sale and the projected one. The split is on hover. */
 function monCell(r, m, i) {
   const s = r.m[i], cv = SUP && s ? [r.ui[i] ? 'India ' + fmt(r.ui[i]) : '', r.up[i] ? 'Prod ' + fmt(r.up[i]) : ''].filter(Boolean).join(' + ') : '';
   const tip = m.label + ' · last year ' + (r.ly[m.ci] ? fmt(r.ly[m.ci]) : 'no sale') + (s ? ' · short ' + fmt(s) + (SUP ? ': India stock ' + fmt(r.ui[i]) + ', In Production ' + fmt(r.up[i]) + ' (of ' + fmt(r.inprod) + ' units in all, earliest month first), still to be produced ' + fmt(r.sm[i]) : '') : '');
-  return '<div class="g2" title="' + esc(tip) + '"><span class="cv">' + cv + '</span><span class="sh">' + (s ? 'Short <b>' + fmt(s) + '</b>' : '') + '</span><span class="sk ' + (r.av[i] <= 0 ? 'out' : r.av[i] < r.p[i] ? 'part' : 'ok') + '">Stk ' + fmt(r.av[i]) + '</span><span class="pr">Proj ' + fmt(r.p[i]) + '</span></div>';
+  return '<div class="g2" title="' + esc(tip) + '"><span class="cv">' + cv + '</span><span class="sh">' + (s ? 'Short <b>' + fmt(s) + '</b>' : '') + '</span><span class="sk ' + (r.av[i] <= 0 ? 'out' : r.av[i] < r.p[i] ? 'part' : 'ok') + '">Stk ' + fmt(r.av[i]) + '</span><span class="pr">' + lyOf(r.ly[m.ci]) + 'Proj ' + fmt(r.p[i]) + '</span></div>';
 }
-/** The same cell for a total: Short and Proj only. */
-const monTot = (s, p) => '<div class="g2 one"><span class="sh">' + (s ? 'Short <b>' + fmt(s) + '</b>' : '') + '</span><span class="pr">Proj ' + fmt(p) + '</span></div>';
+/** Last year's sale of the month, beside its projection. */
+function lyOf(q) { return '<i>LY ' + (q ? fmt(q) : '–') + '</i>'; }
+/** The same cell for a total: Short, last year and Proj. */
+const monTot = (s, p, ly) => '<div class="g2 one"><span class="sh">' + (s ? 'Short <b>' + fmt(s) + '</b>' : '') + '</span><span class="pr">' + lyOf(ly) + 'Proj ' + fmt(p) + '</span></div>';
 function lockBtn(m) {
   const L = LOCK[m.key]; if (!L && !CAN()) return '';
   const t = L ? 'Projection of ' + m.label + ' is locked' + (L.at ? ' since ' + L.at : '') + (CAN() ? '. Click to unlock' : '') : 'Lock the projection of ' + m.label + ' so that it does not change';
@@ -359,7 +361,7 @@ function draw() {
   const line = (id, label, total, arr, f) => { $(id).innerHTML = C.map(c => c.k === 'sku' ? '<th class="t">' + label + '</th>' :
     '<th class="' + (c.c || '') + '">' + (c.k === 'req' ? f(total) : c.mon ? (arr[+c.k.slice(1)] ? f(arr[+c.k.slice(1)]) : '') : '') + '</th>').join(''); };
   $('s1').innerHTML = C.map(c => { if (c.k === 'sku') return '<th class="t" title="Sum of every SKU that passes the filters above, for each number column">Total · ' + fmt(rows.length) + ' SKUs <button type="button" class="mt" id="moreT" aria-expanded="' + MORE + '" title="Projected sale, last year sold and target of each month">' + (MORE ? 'Less ▴' : 'More totals ▾') + '</button></th>';
-    if (c.mon) { const i = +c.k.slice(1); return '<th class="' + (c.c || '') + '">' + monTot(S.m[i], S.pq[i]) + '</th>'; } if (c.t || c.ns || c.k === 'mult') return '<th class="' + (c.c || '') + '"></th>';
+    if (c.mon) { const i = +c.k.slice(1); return '<th class="' + (c.c || '') + '">' + monTot(S.m[i], S.pq[i], S.ly[i]) + '</th>'; } if (c.t || c.ns || c.k === 'mult') return '<th class="' + (c.c || '') + '"></th>';
     let t = 0; for (const r of rows) t += +c.x(r) || 0;
     return '<th class="' + (c.c || '') + '">' + (t ? (c.k === 'day' ? t.toFixed(1) : (t > 0 && c.k === 'gap' ? '+' : '') + fmt(t)) : '') + '</th>'; }).join('');
   line('s2', 'Projected sale · qty', tot(S.pq), S.pq, fmt);
@@ -381,7 +383,7 @@ function draw() {
       return '<tr class="par" data-par="' + esc(g.k) + '">' + C.map(c => { if (c.k === 'sku') return '<td class="t"><span class="tw">' + (op ? '▾' : '▸') + '</span>' + (HID.has('pic') ? '' : pic(g.top.sku)) + (g.k ? esc(g.k) : 'No parent') + ' <small>· ' + fmt(g.rows.length) + ' SKU' + (g.rows.length > 1 ? 's' : '') + '</small></td>';
         if (c.k === 'brand') return '<td class="t">' + (g.br === 'Both' ? 'Both' : '<span class="dot ' + g.br + '"></span>' + g.br) + '</td>'; if (c.k === 'sub') return '<td class="t">' + esc(g.sub) + '</td>'; if (c.k === 'parent') return '<td class="t">' + esc(g.k) + '</td>';
         if (c.t || c.ns || c.k === 'mult') return '<td class="t"></td>';
-        if (c.mon) { const i = +c.k.slice(1); return '<td class="num ' + (c.c || '') + '">' + monTot(g.rows.reduce((t, r) => t + r.m[i], 0), g.rows.reduce((t, r) => t + r.p[i], 0)) + '</td>'; }
+        if (c.mon) { const i = +c.k.slice(1); return '<td class="num ' + (c.c || '') + '">' + monTot(g.rows.reduce((t, r) => t + r.m[i], 0), g.rows.reduce((t, r) => t + r.p[i], 0), g.rows.reduce((t, r) => t + (r.ly[MONTHS[i].ci] || 0), 0)) + '</td>'; }
         let t = 0; for (const r of g.rows) t += +c.x(r) || 0;
         return '<td' + (c.k === 'req' ? ' title="Total of its child SKUs. Click the row to open them, then hover a SKU to see how its qty was worked out"' : '') + ' class="num ' + (c.c || '') + (c.k === 'gap' && t < 0 ? ' neg' : '') + '">' + (t ? (c.k === 'day' ? t.toFixed(2) : (t > 0 && c.k === 'gap' ? '+' : '') + fmt(t)) : '') + '</td>'; }).join('') + '</tr>' + (op ? g.rows.map(r => tr(r, 'kid')).join('') : ''); }).join('') || none; }
   $('xlsx').lastChild.textContent = 'Export Excel · ' + fmt(rows.length);
