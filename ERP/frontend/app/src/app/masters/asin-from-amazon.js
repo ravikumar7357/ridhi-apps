@@ -68,41 +68,53 @@ async function mdbAsinCheck() {
   const btn = $('ptmAsin'); btn.disabled = true;
   const say = t => { $('ptmMsg').className = 'muted'; $('ptmMsg').textContent = t; };
   try {
-    say('Reading Amazon\'s listings report and the Replenishment snapshot…');
-    const [, R] = await Promise.all([lstLoad(), mdbAsinRepl()]);
-    const L = LST.map || new Map();
-    if (!L.size && !R.m.size) throw new Error('neither Amazon\'s listings report nor the Replenishment snapshot could be read'
-      + (LST.err ? ' (' + LST.err + ')' : '') + (R.err ? ' (' + R.err + ')' : ''));
-
-    /* The snapshot's parent belongs to the snapshot's ASIN — never carried over to a different one. */
-    const replParent = new Map();
-    R.m.forEach(e => { if (e.asin && e.parent && !replParent.has(e.asin)) replParent.set(e.asin, e.parent); });
-
-    const rows = (PTG.mdb || []).filter(r => r && obUC(r.sku));
-    const plan = [];
-    rows.forEach(r => {
-      const k = obUC(r.sku);
-      const la = obUC((L.get(k) || {}).asin), ra = obUC((R.m.get(k) || {}).asin);
-      const amz = MDB_ASIN_RE.test(la) ? la : MDB_ASIN_RE.test(ra) ? ra : '';
-      plan.push({ r, cur: obUC(r.asin), curP: obUC(r.parentAsin), amz, src: amz ? (amz === la ? 'lst' : 'repl') : '' });
-    });
-
-    /* Which ASINs still need a parent from Amazon: every one this could end up writing, whose snapshot has none. */
-    const need = new Set();
-    plan.forEach(x => {
-      [x.amz, x.cur].forEach(a => { if (MDB_ASIN_RE.test(a) && !replParent.has(a)) need.add(a); });
-    });
-    say(`Asking Amazon's catalogue for the parent of ${nf(need.size)} ASIN(s)…`);
-    const A = await mdbAsinAskParents([...need], (d, n) => say(`Asking Amazon's catalogue for parents… ${nf(d)} of ${nf(n)} batches`));
-    const parentOf = a => replParent.get(a) || A.parents.get(a) || '';
-
-    MDB_ASIN = { plan, parentOf, replParent, A, at: LST.at };
+    await mdbAsinPlan(say);
     mdbAsinShow();
     say('');
   } catch (e) {
     $('ptmMsg').className = 'err'; $('ptmMsg').textContent = 'ASIN from Amazon stopped: ' + (e.message || e);
   }
   btn.disabled = false;
+}
+
+/** What Amazon says about every SKU of the master, kept in MDB_ASIN. The new pages ask for it too (erp2-actions.js). */
+async function mdbAsinPlan(say) {
+  say('Reading Amazon\'s listings report and the Replenishment snapshot…');
+  const [, R] = await Promise.all([lstLoad(), mdbAsinRepl()]);
+  const L = LST.map || new Map();
+  if (!L.size && !R.m.size) throw new Error('neither Amazon\'s listings report nor the Replenishment snapshot could be read'
+    + (LST.err ? ' (' + LST.err + ')' : '') + (R.err ? ' (' + R.err + ')' : ''));
+
+  /* The snapshot's parent belongs to the snapshot's ASIN — never carried over to a different one. */
+  const replParent = new Map();
+  R.m.forEach(e => { if (e.asin && e.parent && !replParent.has(e.asin)) replParent.set(e.asin, e.parent); });
+
+  const rows = (PTG.mdb || []).filter(r => r && obUC(r.sku));
+  const plan = [];
+  rows.forEach(r => {
+    const k = obUC(r.sku);
+    const la = obUC((L.get(k) || {}).asin), ra = obUC((R.m.get(k) || {}).asin);
+    const amz = MDB_ASIN_RE.test(la) ? la : MDB_ASIN_RE.test(ra) ? ra : '';
+    plan.push({ r, cur: obUC(r.asin), curP: obUC(r.parentAsin), amz, src: amz ? (amz === la ? 'lst' : 'repl') : '' });
+  });
+
+  /* Which ASINs still need a parent from Amazon: every one this could end up writing, whose snapshot has none. */
+  const need = new Set();
+  plan.forEach(x => {
+    [x.amz, x.cur].forEach(a => { if (MDB_ASIN_RE.test(a) && !replParent.has(a)) need.add(a); });
+  });
+  say(`Asking Amazon's catalogue for the parent of ${nf(need.size)} ASIN(s)…`);
+  const A = await mdbAsinAskParents([...need], (d, n) => say(`Asking Amazon's catalogue for parents… ${nf(d)} of ${nf(n)} batches`));
+  const parentOf = a => replParent.get(a) || A.parents.get(a) || '';
+
+  MDB_ASIN = { plan, parentOf, replParent, A, at: LST.at };
+}
+
+/** The database write of these changes: one path per field, so nothing else on a row is touched. */
+function mdbAsinPatch(writes) {
+  const patch = {};
+  writes.forEach(x => Object.entries(x.o).forEach(([f, v]) => { patch['pt_masterDB/' + x.r._key + '/' + f] = v; }));
+  return patch;
 }
 
 /** What Write would do, with the box ticked or not. */
@@ -158,8 +170,7 @@ async function mdbAsinWrite() {
   if (!mdbCanEdit()) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = MDB_NO_EDIT; return; }
   const w = mdbAsinWrites(!!$('ptmAsinFix').checked);
   if (!w.length) return;
-  const patch = {};
-  w.forEach(x => Object.entries(x.o).forEach(([f, v]) => { patch['pt_masterDB/' + x.r._key + '/' + f] = v; }));
+  const patch = mdbAsinPatch(w);
   $('ptmAsinGo').disabled = true;
   try {
     await ptPatch(patch);        // one write: every row changes, or none does
@@ -268,6 +279,9 @@ let MDB_IMP = null;      // the checked file, waiting to be applied
 
 if ($('ptmFsFile')) $('ptmFsFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) fsManualFile(f); };
 $('ptmImport').onclick = () => {
+  /* the new SKU page instead (30 Dec); the recipe, printing-fabric and base-code uploads stay, as nothing there replaces them */
+  const otherUpload = ['recipe', 'fabric', 'skucode'].includes(($('ptmView') || {}).value);
+  if (!otherUpload && typeof erp2Instead === 'function' && erp2Instead()) return;
   if (($('ptmView') || {}).value === 'recipe') return $('ptmRecFile').click();
   if (($('ptmView') || {}).value === 'fabric') return $('ptmFsFile').click();
   if (($('ptmView') || {}).value === 'skucode') return $('ptmSkcFile').click();
@@ -376,8 +390,10 @@ $('ptmImpGo').onclick = async () => {
       $('ptmImpMsg').textContent = `Saving… ${nf(done)} of ${nf(add.length + upd.length)}`;
     }
     for (const { v, existing } of upd) {
-      const rec = mdbRecord(v, existing.isCustom === true);
-      rec.imageUrl = v.imageUrl || existing.imageUrl || '';
+      const made = mdbRecord(v, existing.isCustom === true);
+      made.imageUrl = v.imageUrl || existing.imageUrl || '';
+      /* the new pages' own boxes stay on the record (masters/erp2-pages.js, 30 Dec) */
+      const rec = typeof erp2KeepNewBoxes === 'function' ? await erp2KeepNewBoxes('pt_masterDB/' + existing._key, made, existing) : made;
       await ptPut('pt_masterDB/' + existing._key, rec);
       PTG.mdb = PTG.mdb.map(x => (x._key === existing._key ? Object.assign({ _key: existing._key }, rec) : x));
       done++;

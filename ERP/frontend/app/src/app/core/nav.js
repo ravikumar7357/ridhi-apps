@@ -471,6 +471,8 @@ function showTab(which) {
   if (TAB_NOW && TAB_NOW !== which) tabShed(TAB_NOW);
   Object.entries(panes).forEach(([k, id]) => $(id).classList.toggle('hide', which !== k));
   Object.entries(navs).forEach(([k, id]) => $(id).classList.toggle('on', which === k));
+  /* NEW MASTERS PAGES (Ravi, 30 Dec): with their switch on they stand where Master Database and Masters did (masters/erp2-pages.js). */
+  const erp2Took = typeof erp2Show === 'function' && erp2Show(which);
   if (SHOP_ONLY() && which === 'ord') { $('pageTitle').textContent = 'Shopify Orders'; }
   const TITLES = { dash: 'Dashboard', repl: 'Replenishment', article: 'Article Review', target: 'Revenue Target', follow: 'Ongoing Purchase Order', top: 'Top ASIN Status', india: 'India Stock', shopify: 'Shopify Stock', prod: 'In Production', pack: 'Packing List', plan: 'Action Plan',
     att: 'Attendance', pmdb: 'Master Database', mst: 'Masters', pbase: 'Job Work Register', pcut: 'Cutting Data', ppress: 'Press Inventory', qc: 'Quality Control', ord: 'Order Console', so: 'Sales Orders', vord: 'Vendor Orders', vreq: 'Vendor Order Requests', rfd: 'RFD Requirements', vend: 'Vendor Portal', vlog: 'History — what printers have sent', cx: 'Customer Orders', palloc: 'Printer Allocation', fgi: 'Finished Goods', fba: 'FBA Dispatch', fab: 'Store Desk', acc: 'Accessories', rep: 'Reports', pa: 'Production Analysis', ka: 'Karigar Analysis', hr: 'Finance & HR', shop: 'Shopify Orders', adj: 'Adjustments', flow: 'Production flow', gdesk: 'Greige Desk (test)', pled: 'Printer Ledger' };
@@ -522,8 +524,8 @@ function showTab(which) {
   if (which === 'prod') ensureProd();
   if (which === 'pack') ensurePack();
   if (which === 'att') ensureAtt();
-  if (which === 'pmdb') ensurePmdb();
-  if (which === 'mst') ensureMst();
+  if (which === 'pmdb' && !erp2Took) ensurePmdb();
+  if (which === 'mst' && !erp2Took) ensureMst();
   if (which === 'pbase') ptOpenFresh('pbase', ensurePbase);
   if (which === 'pcut') ptOpenFresh('pcut', ensurePcut);
   if (which === 'ppress') ptOpenFresh('ppress', ensurePpress);

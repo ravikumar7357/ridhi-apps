@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 236 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 238 files of src/ joined into one page.
      The real, grouped source: ERP/frontend/app/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, replenishment, masters, production, vendors, orders, shopify, flow, dashboard, people-pay, inventory, reports, shared, meera
@@ -3659,6 +3659,9 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
     </div>
 
     <!-- ============ MASTERS ============ -->
+    <!-- the new Master Database and Masters pages, when switched on (masters/erp2-pages.js) -->
+    <button type="button" id="erp2Back" class="ghost hide" style="margin-bottom:10px">Back to the new Masters pages</button>
+    <div id="paneErp2" class="hide"></div>
     <div id="paneMst" class="hide">
       <div class="card" style="padding:12px 14px">
         <div class="toolbar">
@@ -6877,6 +6880,8 @@ onAuthStateChanged(auth, async user => {
         if (typeof b2bpsSaveFlag === 'function') b2bpsSaveFlag(!(d && d.printerLedgerOrders === false));   // on unless explicitly false (Ravi, 5 Dec)
         if (typeof pslSaveFlag === 'function') pslSaveFlag(!(d && d.printerLedgerLines === false));   // on unless explicitly false (Ravi, 5 Dec)
         if (typeof psaSaveFlag === 'function') psaSaveFlag(!(d && d.printerStockAlloc === false));   // Inventory counts cloth at printers: on unless explicitly false (Ravi, 7 Dec)
+        /* ...and the new Master Database and Masters pages (masters/erp2-pages.js), also from the next page load; off unless switched on (Ravi, 30 Dec). */
+        if (typeof erp2SaveFlag === 'function') erp2SaveFlag(!!d && (d.erp2Setup === true || d.erp2Setup === 1 || d.erp2Setup === '1' || d.erp2Setup === 'on'));
         /* ...and the cloth switches, on unless config/flags says false (flow/flow-challan.js, Ravi 18 Dec), also from the next page load. */
         if (typeof flowClothSaveFlags === 'function') flowClothSaveFlags(d);
       })
@@ -7417,6 +7422,8 @@ function showTab(which) {
   if (TAB_NOW && TAB_NOW !== which) tabShed(TAB_NOW);
   Object.entries(panes).forEach(([k, id]) => $(id).classList.toggle('hide', which !== k));
   Object.entries(navs).forEach(([k, id]) => $(id).classList.toggle('on', which === k));
+  /* NEW MASTERS PAGES (Ravi, 30 Dec): with their switch on they stand where Master Database and Masters did (masters/erp2-pages.js). */
+  const erp2Took = typeof erp2Show === 'function' && erp2Show(which);
   if (SHOP_ONLY() && which === 'ord') { $('pageTitle').textContent = 'Shopify Orders'; }
   const TITLES = { dash: 'Dashboard', repl: 'Replenishment', article: 'Article Review', target: 'Revenue Target', follow: 'Ongoing Purchase Order', top: 'Top ASIN Status', india: 'India Stock', shopify: 'Shopify Stock', prod: 'In Production', pack: 'Packing List', plan: 'Action Plan',
     att: 'Attendance', pmdb: 'Master Database', mst: 'Masters', pbase: 'Job Work Register', pcut: 'Cutting Data', ppress: 'Press Inventory', qc: 'Quality Control', ord: 'Order Console', so: 'Sales Orders', vord: 'Vendor Orders', vreq: 'Vendor Order Requests', rfd: 'RFD Requirements', vend: 'Vendor Portal', vlog: 'History — what printers have sent', cx: 'Customer Orders', palloc: 'Printer Allocation', fgi: 'Finished Goods', fba: 'FBA Dispatch', fab: 'Store Desk', acc: 'Accessories', rep: 'Reports', pa: 'Production Analysis', ka: 'Karigar Analysis', hr: 'Finance & HR', shop: 'Shopify Orders', adj: 'Adjustments', flow: 'Production flow', gdesk: 'Greige Desk (test)', pled: 'Printer Ledger' };
@@ -7468,8 +7475,8 @@ function showTab(which) {
   if (which === 'prod') ensureProd();
   if (which === 'pack') ensurePack();
   if (which === 'att') ensureAtt();
-  if (which === 'pmdb') ensurePmdb();
-  if (which === 'mst') ensureMst();
+  if (which === 'pmdb' && !erp2Took) ensurePmdb();
+  if (which === 'mst' && !erp2Took) ensureMst();
   if (which === 'pbase') ptOpenFresh('pbase', ensurePbase);
   if (which === 'pcut') ptOpenFresh('pcut', ensurePcut);
   if (which === 'ppress') ptOpenFresh('ppress', ensurePpress);
@@ -18508,6 +18515,507 @@ function renderPmdb() {
     + (MDBIMG.msg ? ' · ' + MDBIMG.msg : '');
 }
 
+/* ============================== FILE: src/app/masters/erp2-pages.js ============================== */
+/* ================= MASTER DATABASE AND MASTERS: THE NEW PAGES INSIDE THE ERP (Ravi, 30 Dec 2026) =================
+ *
+ * With the switch on, 'pmdb' and 'mst' show the new pages in place of the old two screens: same address, menu, sign-in and rights.
+ * The pages are built in the ERP 2.0 project (npm run erp-build) into public/erp2/ and run in a frame of their own, so their
+ * styles never touch another screen, and nothing of them is loaded until one of the two is first opened. They reach the ERP
+ * only through the host object made here; every write goes through the same helpers as the old screens (history, recycle bin).
+ * What the new pages have not rebuilt (custom SKUs, fabric for printing, recipe upload, printers' logins) is still done on the
+ * old screens, which the new pages open; nothing is lost with the switch on (review, 30 Dec).
+ *
+ * THE SWITCH, off by default: localStorage erp2Setup '1' on / '0' off on this device, otherwise config/flags.erp2Setup as last
+ * read at sign-in. Never for a vendor. Off, the ERP behaves exactly as before. On, the old SKU edit window, the old SKU import
+ * and the PO settings window give way to the new pages.
+ *
+ * ERRORS: a write that did not happen rejects with a sentence, and the new page says it. A read that decides a delete (where a
+ * SKU is used) fails rather than guess. Refreshing the old screens' copies after a save is quiet: the save stands. An old screen
+ * that cannot read a record afresh before writing it whole keeps the new boxes from its own copy, and says so in the console.
+ */
+const ERP2_PAGE = 'erp2/erp2.html';
+/* what each of the two page keys opens first */
+const ERP2_FIRST_SCREEN = { pmdb: 'sku', mst: '' };
+const ERP2_SAVE_LIMIT_MS = 45000;
+const ERP2_MIN_HEIGHT = 420;
+/* an import asks for the recipes once for every new SKU: one read serves all asked within this long */
+const ERP2_RECIPE_FRESH_MS = 30000;
+let ERP2_RECIPES_AT = 0;
+/* the boxes only the new pages have, on a SKU or a recipe (ERP 2.0 database/masters/erpSave.ts names the same ones);
+ * besides these, each shop's Yes or No (shop-...) and a "No" said for an accessory (...There, ...-there) */
+const ERP2_NEW_BOXES = ['hasLabel', 'label', 'others', 'tag1', 'tag2', 'tag3', 'fabricDyeing', 'fabric2Dyeing', 'fabric3Dyeing',
+  'bucket', 'bucketSince', 'skuKind', 'baseCode', 'printed', 'cutSize', 'readyProduct', 'exportDesign', 'printer',
+  'box', 'boxSize', 'polybagType', 'polybagSize', 'accessoryLines', 'pictures'];
+/* `old`: the person is on the old Master Database for a tool; `stale`: the new pages are to be read again on the way back */
+const ERP2 = { key: '', next: null, find: '', frame: null, old: false, stale: false };
+
+function erp2On() {
+  try {
+    if (spIsVendor()) return false;
+    const mine = localStorage.getItem('erp2Setup');
+    if (mine === '1') return true;
+    if (mine === '0') return false;
+    return localStorage.getItem('erp2FlagLast') === '1';
+  } catch (e) { return false; }   /* no storage: the old screens */
+}
+/** Keep the flag's answer for this device (core/auth.js reads it with the other switches). */
+function erp2SaveFlag(on) {
+  try { if (on) localStorage.setItem('erp2FlagLast', '1'); else localStorage.removeItem('erp2FlagLast'); } catch (e) { /* no storage: stays off */ }
+}
+
+/* ---- what the old screens call to give way ---- */
+
+/** The new pages at one screen, with something to search for when a link names it: true when they were opened. */
+function erp2OpenAt(screen, find) {
+  if (!erp2On()) return false;
+  ERP2.old = false;
+  ERP2.next = screen;
+  ERP2.find = find || '';
+  showTab(screen === 'company' ? 'mst' : 'pmdb');
+  return true;
+}
+/** The old SKU edit window and SKU import: true when the new SKU page was opened instead. */
+function erp2Instead() {
+  if (!erp2On()) return false;
+  ERP2.old = false;
+  showTab('pmdb');
+  return true;
+}
+/** PO settings: true when Company details was opened instead. */
+function erp2OpenCompany() { return erp2OpenAt('company'); }
+
+/* ---- what the new pages have not rebuilt: the old screen, as it was ---- */
+
+/** The old Master Database in place of the new pages, until another tab or the Back button. True when it was opened. */
+function erp2OldScreen() {
+  if (!erp2On()) return false;
+  ERP2.old = true;
+  ERP2.stale = true;   /* what is changed there must show when they come back */
+  showTab('pmdb');
+  return true;
+}
+/** The old table at one of its views, as picking it in the old screen's own list does. */
+function erp2OldTable(view) {
+  if (!erp2OldScreen()) return;
+  fmSetView('table');
+  $('ptmView').value = view;
+  $('ptmView').dispatchEvent(new Event('change'));
+}
+const ERP2_OLD_TOOLS = {
+  customSkus: () => erp2OldTable('custom'),
+  customCodes: () => erp2OldTable('master'),
+  fabricPrinting: () => erp2OldTable('fabric'),
+  recipes: () => erp2OldTable('recipe'),
+  fabrics: () => { if (erp2OldScreen()) fmSetView('fabric'); },
+  /* a window of its own, over whatever is on screen */
+  printers: () => vmOpen(),
+};
+/** The new pages' way to them. */
+async function erp2OpenOld(tool) {
+  if (spIsVendor() || !Object.prototype.hasOwnProperty.call(ERP2_OLD_TOOLS, tool)) throw new Error('This is not available on this sign-in.');
+  await ERP2_OLD_TOOLS[tool]();
+}
+if ($('erp2Back')) $('erp2Back').onclick = () => { ERP2.old = false; showTab('pmdb'); };
+
+/* ---- the old screens' whole-record saves ---- */
+
+const erp2IsNewBox = k => ERP2_NEW_BOXES.includes(k) || k.startsWith('shop-') || /(There|-there)$/.test(k);
+
+/** `next`, built by an old screen from its own fields alone, with the new boxes the stored record already has, so saving it
+ *  whole does not erase them. A record without any comes back as it was. Asked with the switch off too: another PC may have
+ *  the new pages on. `held` is the old screen's copy, for when the database cannot be asked. */
+async function erp2KeepNewBoxes(path, next, held) {
+  let stored = held;
+  try { stored = (await ptGetFresh(path)) || held; }
+  catch (e) { console.warn('[new masters] could not read ' + path + ' afresh; its new boxes are kept from this screen\'s copy:', e); }
+  const kept = Object.fromEntries(Object.keys(stored || {}).filter(erp2IsNewBox).map(k => [k, stored[k]]));
+  return Object.assign(kept, next);
+}
+
+/** The same for the many recipes of one upload or seeding, read once: each record of the patch gets its new boxes back. */
+async function erp2KeepNewRecipeBoxes(patch) {
+  let stored = (PTG.masters || {}).recipe || {};
+  try { stored = (await ptGetFresh('pt_masters/recipe')) || {}; }
+  catch (e) { console.warn('[new masters] could not read the recipes afresh; their new boxes are kept from this screen\'s copy:', e); }
+  Object.entries(patch).forEach(([path, next]) => {
+    const was = stored[path.split('/').pop()] || {};
+    Object.keys(was).filter(k => erp2IsNewBox(k) && !(k in next)).forEach(k => { next[k] = was[k]; });
+  });
+}
+
+/* ---- showing the pages ---- */
+
+/** Called by showTab for every tab: true when the new pages took this one, so the old screen is not opened. */
+function erp2Show(which) {
+  const pane = $('paneErp2');
+  if (!pane) return false;
+  ERP2.old = ERP2.old && which === 'pmdb';
+  if ($('erp2Back')) $('erp2Back').classList.toggle('hide', !ERP2.old);
+  const takes = Object.prototype.hasOwnProperty.call(ERP2_FIRST_SCREEN, which) && erp2On() && !ERP2.old;
+  pane.classList.toggle('hide', !takes);
+  if (!takes) { ERP2.key = ''; ERP2.next = null; ERP2.find = ''; return false; }
+  $('panePmdb').classList.add('hide');
+  $('paneMst').classList.add('hide');
+  /* the same tab drawn again (a background read landing) leaves the person on the screen they are on */
+  const screen = ERP2.next !== null ? ERP2.next : ERP2.key === which ? null : ERP2_FIRST_SCREEN[which];
+  ERP2.key = which;
+  ERP2.next = null;
+  erp2Open(screen, ERP2.find);
+  ERP2.find = '';
+  return true;
+}
+
+/** `screen` null = leave the pages where they are. */
+function erp2Open(screen, find) {
+  if (ERP2.stale) ERP2.frame = null;   /* loaded anew below, so it reads what the old screen changed */
+  ERP2.stale = false;
+  if (!ERP2.frame) erp2Load(screen || '', find);
+  else if (screen !== null) {
+    const pages = ERP2.frame.contentWindow && ERP2.frame.contentWindow.ridhiErpPages;
+    if (pages) pages.show(screen, find); else erp2Src(ERP2.frame, screen, find);   /* still loading: start it at that screen */
+  }
+  window.scrollTo(0, 0);
+  erp2Fit();
+  setTimeout(erp2Fit, 0);   /* again once the header has settled */
+}
+const erp2Src = (frame, screen, find) => {
+  frame.src = ERP2_PAGE + '#masters' + (screen ? '/' + screen + (find ? '/' + encodeURIComponent(find) : '') : '');
+};
+
+/** The first opening: the host is handed over, then the page's files are fetched. */
+function erp2Load(screen, find) {
+  const pane = $('paneErp2');
+  window.ridhiErpHost = erp2Host();
+  pane.textContent = '';
+  const frame = document.createElement('iframe');
+  frame.id = 'erp2Frame';
+  frame.title = 'Masters';
+  frame.style.cssText = 'display:block;width:100%;border:0';
+  frame.addEventListener('load', () => {
+    if (frame.contentWindow && frame.contentWindow.ridhiErpPages) return erp2Fit();
+    /* the files did not arrive: say so, and let the next opening try again */
+    ERP2.frame = null;
+    ERP2.key = '';
+    pane.textContent = 'The Masters pages could not be loaded. Check the internet, then open Master Database or Masters again.';
+  });
+  erp2Src(frame, screen, find);
+  ERP2.frame = frame;
+  pane.appendChild(frame);
+  window.addEventListener('resize', erp2Fit);
+}
+
+/** The frame fills the window below the ERP's header, above the phone's bottom bar. */
+function erp2Fit() {
+  if (!ERP2.frame || !ERP2.key) return;
+  const bar = $('mobBar');
+  const room = window.innerHeight - ERP2.frame.getBoundingClientRect().top - (bar ? bar.offsetHeight : 0);
+  ERP2.frame.style.height = Math.max(ERP2_MIN_HEIGHT, Math.floor(room)) + 'px';
+}
+
+/* ---- the host: the new pages' only way into the ERP ---- */
+
+function erp2Host() {
+  const vendor = spIsVendor();
+  const right = name => !vendor && !!ME[name];
+  const held = ['pmdb', 'mst'].filter(key => !(ME.tabs && ME.tabs.length) || ME.tabs.includes(key));
+  return {
+    user: { email: ME.email, pages: held,
+      rights: { admin: right('admin'), mdbEdit: right('mdbEdit'), accEdit: right('accEdit'), prodEdit: right('prodEdit') } },
+    get: async path => { const v = await erp2Reach(() => ptGet(path)); return v === undefined ? null : v; },
+    patch: updates => erp2Write(Object.keys(updates), () => ptPatch(updates, { timeoutMs: ERP2_SAVE_LIMIT_MS })),
+    put: (path, value) => erp2Write([path], () => ptPut(path, value)),
+    remove: path => erp2Write([path], () => ptDelete(path)),
+    cas: (path, expect, next) => erp2Write([path], () => ptCas(path, expect, next)),
+    skuUsage: erp2SkuUsage,
+    skuAction: erp2SkuAction,
+    openOld: erp2OpenOld,
+    fillFromRecipe: erp2FillFromRecipe,
+    fillSkusFromRecipes: erp2FillSkusFromRecipes,
+  };
+}
+
+/** A lost connection comes out of the browser as "Failed to fetch": put it in words. Every other error is already a sentence. */
+async function erp2Reach(ask) {
+  try { return await ask(); }
+  catch (e) {
+    if (e && (e.name === 'TypeError' || e.name === 'AbortError' || e.name === 'TimeoutError'))
+      throw new Error('The ERP did not answer. Check the internet, press Reload and see whether it was saved.');
+    throw e;
+  }
+}
+/** A write, then the old screens' copies brought up to date, after a failure too (a save that timed out may have arrived). */
+async function erp2Write(paths, write) {
+  try { return await erp2Reach(write); }
+  finally { await erp2Refresh(paths); }
+}
+
+async function erp2ReadSkus() {
+  PTG.mdb = ptList(await ptGet('pt_masterDB')).map(mdbYnFix);
+  PTG.mdbAt = Date.now();
+  PT.mdb = PTG.mdb;
+}
+async function erp2ReadMasters() {
+  PTG.masters = (await ptGet('pt_masters')) || {};
+  ERP2_RECIPES_AT = Date.now();
+  RECIPE_IX = { src: null, map: null };   /* the width and printing-rule indexes rebuild themselves from the new copy */
+}
+/** Only the copies this page had already read are read again; the others are read when a screen first asks. */
+async function erp2Refresh(paths) {
+  const under = node => paths.some(p => p === node || String(p).startsWith(node + '/'));
+  try {
+    if (under('pt_masterDB') && (ptPeek('mdb') || PT.mdb)) await erp2ReadSkus();
+    if (under('pt_masters') && ptPeek('masters')) await erp2ReadMasters();
+    if (under('pt_poSettings') && GPO.settings) GPO.settings = (await ptGet('pt_poSettings')) || {};
+    ptMasterLanded();
+  } catch (e) {
+    console.warn('[new masters] the save stands, but the other screens keep their earlier copy until Refresh:', e);
+  }
+}
+
+/** Where a SKU is in use, read afresh: a SKU is never deleted on a list that could not be read. */
+async function erp2SkuUsage(sku) {
+  await ptNeed(PTG_ALL, { why: 'masters delete', force: true });
+  if (PTG.err) throw new Error(`Could not read where ${sku} is used: ${PTG.err}`);
+  const [checks, issue] = await erp2Reach(() => Promise.all([ptGet('pt_qcChecks'), ptGet('pt_qcIssuance')]));
+  QC.checks = ptList(checks);
+  QC.issue = ptList(issue);
+  return mdbUsage(sku);
+}
+
+/** A new SKU takes its blank boxes from the recipe, as the old New SKU window does. */
+async function erp2FillFromRecipe(record) {
+  if (Date.now() - ERP2_RECIPES_AT > ERP2_RECIPE_FRESH_MS) await erp2Reach(erp2ReadMasters);
+  return recipeFill(record).rec;
+}
+/** A saved recipe fills the blank boxes of its SKUs, as the old recipe save does. Answers how many SKUs. */
+async function erp2FillSkusFromRecipes(recipeKeys) {
+  await erp2Reach(() => Promise.all([erp2ReadMasters(), erp2ReadSkus()]));
+  const filled = await recipeFillBlanks(recipeKeys);
+  if (filled.err) throw new Error(filled.err);
+  return filled.skus;
+}
+/* ============================== FILE: src/app/masters/erp2-actions.js ============================== */
+/* ================= THE SKU ACTIONS ON THE NEW PAGES (Ravi, 30 Dec 2026) =================
+ *
+ * Change SKU, ASIN from Amazon, pictures, filling from the BOM, cloth per piece, fabric for printing and Custom SKUs, as the
+ * old Master Database did them. Nothing is worked out a second time here: each action calls the old screen's own functions, so
+ * it moves and writes exactly what the old button did. The Amazon backend's address and key stay in this page.
+ *
+ * Each action first answers what it would do ({ notes, table, go }) and writes only when go.run() is called.
+ *
+ * ERRORS: a list that could not be read stops the action with a sentence, before anything is written. A write that did not
+ * happen rejects with a sentence. Pictures that could not be fetched are said in words; nothing else depends on them.
+ */
+
+/** Why this person may only look: '' when they may write. */
+const erp2SkuRefusal = () => (mdbCanEdit() ? '' : MDB_NO_EDIT);
+const erp2ConsRefusal = () => (ptCanEdit() ? '' : PT_NO_EDIT);
+const erp2Said = (head, rows) => ({ head, rows: rows.map(r => r.map(v => (v === null || v === undefined ? '' : String(v)))) });
+
+/** A preview with its button, or with the reason there is none. */
+function erp2Preview(refusal, { notes, table, go, tick, also }) {
+  if (refusal) return { notes: notes.concat(refusal), table, tick, also };
+  return { notes, table, go, tick, also };
+}
+
+/** The master database and the masters lists, read afresh. */
+const erp2FreshSkus = () => erp2Reach(() => Promise.all([erp2ReadMasters(), erp2ReadSkus()]));
+
+/* ---- Change SKU ---- */
+
+/** Every register a code can stand in, read afresh: a rename moves only what it can see. */
+async function erp2ReadRegisters() {
+  await ptNeed(PTG_ALL, { why: 'masters change sku', force: true });
+  if (PTG.err) throw new Error(`Nothing was changed: not every register could be read (${PTG.err}).`);
+  PT.mdb = PTG.mdb;
+  PTE.priority = (await erp2Reach(() => ptGet('pt_skuPriority'))) || {};
+  const held = { checks: QC.checks, issue: QC.issue, fgi: FGI.rows, sales: SOX.rows, custom: PTE.custom, acc: ACC.ledger, vendor: VO.rows };
+  QC.checks = QC.issue = FGI.rows = SOX.rows = PTE.custom = ACC.ledger = VO.rows = null;
+  await mdbRenameLoadAll();
+  const unread = [['QC checks', QC.checks], ['QC issuance', QC.issue], ['finished goods', FGI.rows], ['sales orders', SOX.rows],
+    ['custom SKUs', PTE.custom], ['accessories', ACC.ledger], ['vendor orders', VO.rows]].filter(x => !x[1]).map(x => x[0]);
+  if (!unread.length) return;
+  QC.checks = QC.checks || held.checks; QC.issue = QC.issue || held.issue; FGI.rows = FGI.rows || held.fgi;
+  SOX.rows = SOX.rows || held.sales; PTE.custom = PTE.custom || held.custom; ACC.ledger = ACC.ledger || held.acc; VO.rows = VO.rows || held.vendor;
+  throw new Error(`Nothing was changed: ${unread.join(', ')} could not be read.`);
+}
+
+/** The renames of a sheet ("Old SKU", "New SKU"), checked as the old screen checks them. */
+async function erp2RenamePlan(sheet) {
+  const got = mdbRenameFromRows(sheet || []);
+  if (got.err) throw new Error(got.err);
+  if (!got.rows.length) throw new Error('There is no old and new SKU to change.');
+  if (got.rows.length > MDB_RENAME_MAX) throw new Error(`${nf(got.rows.length)} changes is too many to write in one step. Split the file into ${nf(MDB_RENAME_MAX)} or fewer.`);
+  await erp2ReadRegisters();
+  const plan = mdbRenamePlan(got.rows);
+  const upd = {};
+  const moves = plan.errs.length ? 0 : plan.pairs.reduce((n, p) => n + mdbRenamePaths(p.from, p.to, upd), 0);
+  return Object.assign(plan, { upd, moves });
+}
+
+async function erp2ChangeSku({ sheet }) {
+  if (!sheet) return erp2Preview(erp2SkuRefusal(), { notes: ['The old code is changed everywhere it appears: job work, cutting, press, quality, orders, '
+    + 'finished goods, sales and vendor orders, custom SKUs, accessories and the priority list, all in one step.'] });
+  const plan = await erp2RenamePlan(sheet);
+  if (plan.errs.length) return { notes: ['Nothing will be changed.'].concat(plan.errs) };
+  return erp2Preview(erp2SkuRefusal(), {
+    notes: [`${nf(plan.pairs.length)} SKU(s) to change. ${nf(plan.moves)} line(s) in other registers move with them.`],
+    table: erp2Said(['Old SKU', 'New SKU'], plan.pairs.map(p => [p.from, p.to])),
+    go: { label: `Change ${nf(plan.pairs.length)} SKU(s)`, run: () => erp2RenameRun(sheet) } });
+}
+
+/** Read and checked again at the press: the registers may have moved since the preview. */
+async function erp2RenameRun(sheet) {
+  if (!mdbCanEdit()) throw new Error(MDB_NO_EDIT);
+  const plan = await erp2RenamePlan(sheet);
+  if (plan.errs.length) throw new Error('Nothing was changed. ' + plan.errs.join(' '));
+  await erp2Write(Object.keys(plan.upd), () => ptPatch(plan.upd, { timeoutMs: ERP2_SAVE_LIMIT_MS }));
+  plan.pairs.forEach(p => mdbRenameLocal(p.from, p.to));
+  return { said: `${nf(plan.pairs.length)} SKU(s) changed. ${nf(plan.moves)} line(s) moved with them.` };
+}
+
+/* ---- ASIN and Parent ASIN from Amazon ---- */
+
+async function erp2Asin({ fix }) {
+  await erp2FreshSkus();
+  await mdbAsinPlan(() => {});
+  const P = MDB_ASIN, writes = mdbAsinWrites(!!fix);
+  const differ = P.plan.filter(x => x.amz && x.cur && x.cur !== x.amz).length;
+  const notOn = P.plan.filter(x => !x.amz && !x.cur).map(x => x.r);
+  const notes = [`${nf(writes.filter(w => 'asin' in w.o).length)} ASIN(s) and ${nf(writes.filter(w => 'parentAsin' in w.o).length)} Parent ASIN(s) to write.`,
+    `${nf(notOn.length)} SKU(s) have no listing on Amazon in either brand.`];
+  if (P.A.err) notes.push(`Amazon's catalogue did not answer: ${P.A.err}. Some parents stay blank; run this again later.`);
+  const now = (w, f) => (f in w.o ? w.o[f] || '(cleared)' : '');
+  return erp2Preview(erp2SkuRefusal(), { notes,
+    table: erp2Said(['SKU', 'ASIN now', 'New ASIN', 'Parent ASIN now', 'New Parent ASIN'],
+      writes.map(w => [w.r.sku, w.r.asin, now(w, 'asin'), w.r.parentAsin, now(w, 'parentAsin')])),
+    go: writes.length ? { label: `Write ${nf(writes.length)} SKU(s)`, run: () => erp2AsinRun(writes) } : undefined,
+    tick: differ ? `Also correct ${nf(differ)} ASIN(s) that differ from Amazon's listing` : '',
+    also: notOn.length ? { label: 'SKUs not on Amazon', table: erp2Said(['SKU', 'Brand', 'Article', 'Subtype', 'Color', 'Size'],
+      notOn.map(r => [r.sku, r.brand, r.articleType, r.subtype, r.color, r.size])) } : undefined });
+}
+
+/** Writes what was shown, in one step. */
+async function erp2AsinRun(writes) {
+  if (!mdbCanEdit()) throw new Error(MDB_NO_EDIT);
+  const patch = mdbAsinPatch(writes);
+  await erp2Write(Object.keys(patch), () => ptPatch(patch, { timeoutMs: ERP2_SAVE_LIMIT_MS }));
+  return { said: `${nf(writes.length)} SKU(s) written from Amazon.` };
+}
+
+/* ---- pictures ---- */
+
+const erp2PictureTable = skus => erp2Said(['SKU', 'Picture'], skus.map(s => [s, ptImgOf(s) || '']).filter(x => x[1]));
+
+/** The picture links of the SKUs on screen; the button asks Amazon again for those without a link of their own. */
+async function erp2Pictures({ skus }) {
+  await erp2FreshSkus();
+  await ptImgShared();
+  await mdbImgCacheLoad();
+  const shown = (skus || []).slice(0, PMDB_MAX).map(obUC);
+  const table = erp2PictureTable(shown);
+  return { notes: [`${nf(table.rows.length)} of the ${nf(shown.length)} SKU(s) shown have a picture link.`], table,
+    go: { label: 'Ask Amazon for pictures', run: async () => {
+      MDBIMG.msg = '';
+      await ptImgFill(shown, true);
+      return { said: MDBIMG.msg || 'Pictures are up to date.', table: erp2PictureTable(shown) };
+    } } };
+}
+
+/* ---- fill from the BOM (the old "Apply recipes") ---- */
+
+async function erp2FromBom() {
+  await erp2FreshSkus();
+  const plan = recipeApplyPlan();
+  const all = plan.fill.concat(plan.change);
+  return erp2Preview(erp2SkuRefusal(), {
+    notes: all.length ? [`${nf(plan.fill.length)} blank(s) to fill and ${nf(plan.change.length)} value(s) to change.`,
+      'A changed value overwrites what somebody typed on that SKU: read those first.'] : ['Every SKU already matches its BOM.'],
+    table: erp2Said(['SKU', 'Field', 'Now', 'From the BOM'], all.map(x => [x.sku, x.label, x.from === '' ? '(blank)' : x.from, x.to])),
+    go: all.length ? { label: 'Write them', run: () => erp2FromBomRun(plan) } : undefined });
+}
+
+/** The plan says 'yes' or 'no' for a Yes/No box, to be read by people. Written as words, the old writer takes Zip as
+ *  not said and wipes the zip size (found in the demo, 30 Dec), so the new pages hand it true or false. */
+function erp2YesNoAsStored(changes) {
+  const yesNo = new Set(RECIPE_FIELDS.filter(([, , kind]) => kind === 'yn').map(([field]) => field));
+  return changes.map(x => (yesNo.has(x.field) ? Object.assign({}, x, { to: x.to === 'yes' }) : x));
+}
+
+/** The old screen's own write: it answers with words when it did not happen. */
+async function erp2FromBomRun(plan) {
+  const err = await recipeApplyRun({ fill: plan.fill, change: erp2YesNoAsStored(plan.change) });
+  await erp2Refresh(['pt_masterDB']);
+  if (err) throw new Error(err);
+  return { said: `${nf(plan.fill.length)} blank(s) filled and ${nf(plan.change.length)} value(s) changed.` };
+}
+
+/* ---- cloth per piece, and writing it as consumption ---- */
+
+const ERP2_CONS_HEAD = ['SKU', 'Article', 'Size', 'Raw cut', 'Off which roll', 'Across', 'Waste', 'Panels', 'Cloth a piece (m)', 'Stored now (m)', 'Change (m)'];
+const erp2M3 = v => (Math.round(v * 1000) / 1000).toFixed(3);
+
+function erp2ConsLine({ row: r, stored, plan: p }) {
+  const article = r.subtype || r.articleType || '';
+  if (p.why) return [r.sku, article, r.size, '', p.why, '', '', '', '', stored > 0 ? erp2M3(stored) : '', ''];
+  return [r.sku, article, r.size, `${p.cut.w}" x ${p.cut.l}"`, `${p.fabric} ${p.widthIn}"${p.namedUnfit ? ` (${p.named} is too narrow)` : ''}`,
+    p.across, `${Math.round(p.waste * 100)}%`, p.panels, erp2M3(p.metres), stored > 0 ? erp2M3(stored) : 'none',
+    stored > 0 ? (p.metres >= stored ? '+' : '') + erp2M3(p.metres - stored) : ''];
+}
+
+/** The worksheet of the SKUs on screen; the button writes the worked-out figure where it differs. */
+async function erp2Consumption({ skus }) {
+  await erp2FreshSkus();
+  const want = new Set((skus || []).map(obUC));
+  const rows = (PTG.mdb || []).filter(r => !want.size || want.has(obUC(r.sku)))
+    .map(r => ({ row: r, stored: parseFloat(r.consumption) || 0, plan: ptConsPlan(r) }))
+    .sort((a, b) => String(a.row.sku || '').localeCompare(String(b.row.sku || '')));
+  const done = rows.filter(x => !x.plan.why);
+  const change = done.filter(x => x.row._key && Math.abs(x.plan.metres - x.stored) > 0.005);
+  const big = change.filter(x => x.stored > 0 && Math.abs(x.plan.metres - x.stored) > 0.25 * x.stored);
+  return erp2Preview(erp2ConsRefusal(), {
+    notes: [
+      `${nf(rows.length)} SKU(s): ${nf(done.length)} worked out, ${nf(rows.length - done.length)} cannot be. ${PT_MARGIN_IN}" stitching margin, then the roll that wastes least.`,
+      `${nf(change.length)} would change, ${nf(change.filter(x => !(x.stored > 0)).length)} of them have no figure now, ${nf(big.length)} move by more than a quarter.`],
+    table: erp2Said(ERP2_CONS_HEAD, rows.map(erp2ConsLine)),
+    go: change.length ? { label: `Write ${nf(change.length)} figure(s)`, run: () => erp2ConsRun(change) } : undefined });
+}
+
+async function erp2ConsRun(change) {
+  if (!ptCanEdit()) throw new Error(PT_NO_EDIT);
+  const patch = {};
+  change.forEach(x => { patch[`pt_masterDB/${x.row._key}/consumption`] = mdbM2(x.plan.metres); });
+  await erp2Write(Object.keys(patch), () => ptPatch(patch, { timeoutMs: ERP2_SAVE_LIMIT_MS }));
+  return { said: `${nf(change.length)} SKU(s) updated.` };
+}
+
+/* ---- the two lists that are only read here ---- */
+
+async function erp2FabricPrinting() {
+  await erp2FreshSkus();
+  await ptImgShared();
+  const rows = fsRows({});
+  return { notes: [`${nf(rows.length)} fabric SKU(s) built from the master database. A colour marked "check" is called by more than one name.`],
+    table: erp2Said(['Colour code', 'Colour', 'Brand', 'Fabric', 'Print direction', 'SKU', 'Picture'],
+      rows.map(r => [r.code, r.colour + (r.alsoCalled.length ? ' (check)' : ''), r.brandName, r.fabric + (r.side ? ' · ' + r.side : ''), r.dir, r.sku, r.imageUrl])) };
+}
+
+async function erp2CustomSkus() {
+  const rows = ptList(await erp2Reach(() => ptGet('pt_customSkus'))).filter(r => r && r.sku)
+    .sort((a, b) => String(a.sku).localeCompare(String(b.sku)));
+  return { notes: [`${nf(rows.length)} custom SKU(s). They are one-off items, kept apart from the master database.`],
+    table: erp2Said(['SKU', 'Shop name', 'Brand', 'Article', 'Subtype', 'Color', 'Size', 'Fabric', 'Consumption', 'Picture'],
+      rows.map(r => [r.sku, r.shopName, r.brand, r.articleType, r.subtype, r.color, r.size, r.fabric, r.consumption, r.imageUrl])) };
+}
+
+const ERP2_SKU_ACTIONS = { changeSku: erp2ChangeSku, asin: erp2Asin, pictures: erp2Pictures, fromBom: erp2FromBom,
+  consumption: erp2Consumption, fabricPrinting: erp2FabricPrinting, customSkus: erp2CustomSkus };
+
+/** The new pages' one way into these actions. */
+function erp2SkuAction(id, ask) {
+  if (spIsVendor() || !Object.prototype.hasOwnProperty.call(ERP2_SKU_ACTIONS, id)) return Promise.reject(new Error('This is not available on this sign-in.'));
+  return ERP2_SKU_ACTIONS[id](ask || {});
+}
 
 /* ####################################################################################################
  * GROUP: src/app/production/
@@ -27531,6 +28039,7 @@ function mdbRecipeSays() {
 }
 
 function mdbAddNew() {
+  if (typeof erp2Instead === 'function' && erp2Instead()) return;   /* the new SKU page instead (30 Dec) */
   if (!mdbCanEdit()) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = MDB_NO_EDIT; return; }
   ptOpenDialog({
     title: 'New SKU',
@@ -27576,6 +28085,7 @@ function mdbAddNew() {
 }
 
 function mdbEdit(sku) {
+  if (typeof erp2Instead === 'function' && erp2Instead()) return;   /* the new SKU page instead (30 Dec) */
   if (!mdbCanEdit()) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = MDB_NO_EDIT; return; }
   /* The edit window says where the SKU is in use (order book, Job Work, cutting, press, QC), and Delete refuses a SKU in use:
    * with page registers on, the Master Database opens on the master alone, so the rest is read now, before the window opens. */
@@ -27602,7 +28112,9 @@ function mdbEdit(sku) {
     onSave: async v => {
       const err = mdbValidate(v, r.sku);
       if (err) return err;
-      const rec = mdbRecord(v, r.isCustom === true);
+      const made = mdbRecord(v, r.isCustom === true);
+      /* the new pages' own boxes stay on the record (masters/erp2-pages.js, 30 Dec) */
+      const rec = typeof erp2KeepNewBoxes === 'function' ? await erp2KeepNewBoxes('pt_masterDB/' + r._key, made, r) : made;
       await ptPut('pt_masterDB/' + r._key, rec);
       PTG.mdb = (PTG.mdb || []).map(x => (x._key === r._key ? Object.assign({ _key: r._key }, rec) : x));
       PT.mdb = PTG.mdb;
@@ -28003,41 +28515,53 @@ async function mdbAsinCheck() {
   const btn = $('ptmAsin'); btn.disabled = true;
   const say = t => { $('ptmMsg').className = 'muted'; $('ptmMsg').textContent = t; };
   try {
-    say('Reading Amazon\'s listings report and the Replenishment snapshot…');
-    const [, R] = await Promise.all([lstLoad(), mdbAsinRepl()]);
-    const L = LST.map || new Map();
-    if (!L.size && !R.m.size) throw new Error('neither Amazon\'s listings report nor the Replenishment snapshot could be read'
-      + (LST.err ? ' (' + LST.err + ')' : '') + (R.err ? ' (' + R.err + ')' : ''));
-
-    /* The snapshot's parent belongs to the snapshot's ASIN — never carried over to a different one. */
-    const replParent = new Map();
-    R.m.forEach(e => { if (e.asin && e.parent && !replParent.has(e.asin)) replParent.set(e.asin, e.parent); });
-
-    const rows = (PTG.mdb || []).filter(r => r && obUC(r.sku));
-    const plan = [];
-    rows.forEach(r => {
-      const k = obUC(r.sku);
-      const la = obUC((L.get(k) || {}).asin), ra = obUC((R.m.get(k) || {}).asin);
-      const amz = MDB_ASIN_RE.test(la) ? la : MDB_ASIN_RE.test(ra) ? ra : '';
-      plan.push({ r, cur: obUC(r.asin), curP: obUC(r.parentAsin), amz, src: amz ? (amz === la ? 'lst' : 'repl') : '' });
-    });
-
-    /* Which ASINs still need a parent from Amazon: every one this could end up writing, whose snapshot has none. */
-    const need = new Set();
-    plan.forEach(x => {
-      [x.amz, x.cur].forEach(a => { if (MDB_ASIN_RE.test(a) && !replParent.has(a)) need.add(a); });
-    });
-    say(`Asking Amazon's catalogue for the parent of ${nf(need.size)} ASIN(s)…`);
-    const A = await mdbAsinAskParents([...need], (d, n) => say(`Asking Amazon's catalogue for parents… ${nf(d)} of ${nf(n)} batches`));
-    const parentOf = a => replParent.get(a) || A.parents.get(a) || '';
-
-    MDB_ASIN = { plan, parentOf, replParent, A, at: LST.at };
+    await mdbAsinPlan(say);
     mdbAsinShow();
     say('');
   } catch (e) {
     $('ptmMsg').className = 'err'; $('ptmMsg').textContent = 'ASIN from Amazon stopped: ' + (e.message || e);
   }
   btn.disabled = false;
+}
+
+/** What Amazon says about every SKU of the master, kept in MDB_ASIN. The new pages ask for it too (erp2-actions.js). */
+async function mdbAsinPlan(say) {
+  say('Reading Amazon\'s listings report and the Replenishment snapshot…');
+  const [, R] = await Promise.all([lstLoad(), mdbAsinRepl()]);
+  const L = LST.map || new Map();
+  if (!L.size && !R.m.size) throw new Error('neither Amazon\'s listings report nor the Replenishment snapshot could be read'
+    + (LST.err ? ' (' + LST.err + ')' : '') + (R.err ? ' (' + R.err + ')' : ''));
+
+  /* The snapshot's parent belongs to the snapshot's ASIN — never carried over to a different one. */
+  const replParent = new Map();
+  R.m.forEach(e => { if (e.asin && e.parent && !replParent.has(e.asin)) replParent.set(e.asin, e.parent); });
+
+  const rows = (PTG.mdb || []).filter(r => r && obUC(r.sku));
+  const plan = [];
+  rows.forEach(r => {
+    const k = obUC(r.sku);
+    const la = obUC((L.get(k) || {}).asin), ra = obUC((R.m.get(k) || {}).asin);
+    const amz = MDB_ASIN_RE.test(la) ? la : MDB_ASIN_RE.test(ra) ? ra : '';
+    plan.push({ r, cur: obUC(r.asin), curP: obUC(r.parentAsin), amz, src: amz ? (amz === la ? 'lst' : 'repl') : '' });
+  });
+
+  /* Which ASINs still need a parent from Amazon: every one this could end up writing, whose snapshot has none. */
+  const need = new Set();
+  plan.forEach(x => {
+    [x.amz, x.cur].forEach(a => { if (MDB_ASIN_RE.test(a) && !replParent.has(a)) need.add(a); });
+  });
+  say(`Asking Amazon's catalogue for the parent of ${nf(need.size)} ASIN(s)…`);
+  const A = await mdbAsinAskParents([...need], (d, n) => say(`Asking Amazon's catalogue for parents… ${nf(d)} of ${nf(n)} batches`));
+  const parentOf = a => replParent.get(a) || A.parents.get(a) || '';
+
+  MDB_ASIN = { plan, parentOf, replParent, A, at: LST.at };
+}
+
+/** The database write of these changes: one path per field, so nothing else on a row is touched. */
+function mdbAsinPatch(writes) {
+  const patch = {};
+  writes.forEach(x => Object.entries(x.o).forEach(([f, v]) => { patch['pt_masterDB/' + x.r._key + '/' + f] = v; }));
+  return patch;
 }
 
 /** What Write would do, with the box ticked or not. */
@@ -28093,8 +28617,7 @@ async function mdbAsinWrite() {
   if (!mdbCanEdit()) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = MDB_NO_EDIT; return; }
   const w = mdbAsinWrites(!!$('ptmAsinFix').checked);
   if (!w.length) return;
-  const patch = {};
-  w.forEach(x => Object.entries(x.o).forEach(([f, v]) => { patch['pt_masterDB/' + x.r._key + '/' + f] = v; }));
+  const patch = mdbAsinPatch(w);
   $('ptmAsinGo').disabled = true;
   try {
     await ptPatch(patch);        // one write: every row changes, or none does
@@ -28203,6 +28726,9 @@ let MDB_IMP = null;      // the checked file, waiting to be applied
 
 if ($('ptmFsFile')) $('ptmFsFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) fsManualFile(f); };
 $('ptmImport').onclick = () => {
+  /* the new SKU page instead (30 Dec); the recipe, printing-fabric and base-code uploads stay, as nothing there replaces them */
+  const otherUpload = ['recipe', 'fabric', 'skucode'].includes(($('ptmView') || {}).value);
+  if (!otherUpload && typeof erp2Instead === 'function' && erp2Instead()) return;
   if (($('ptmView') || {}).value === 'recipe') return $('ptmRecFile').click();
   if (($('ptmView') || {}).value === 'fabric') return $('ptmFsFile').click();
   if (($('ptmView') || {}).value === 'skucode') return $('ptmSkcFile').click();
@@ -28311,8 +28837,10 @@ $('ptmImpGo').onclick = async () => {
       $('ptmImpMsg').textContent = `Saving… ${nf(done)} of ${nf(add.length + upd.length)}`;
     }
     for (const { v, existing } of upd) {
-      const rec = mdbRecord(v, existing.isCustom === true);
-      rec.imageUrl = v.imageUrl || existing.imageUrl || '';
+      const made = mdbRecord(v, existing.isCustom === true);
+      made.imageUrl = v.imageUrl || existing.imageUrl || '';
+      /* the new pages' own boxes stay on the record (masters/erp2-pages.js, 30 Dec) */
+      const rec = typeof erp2KeepNewBoxes === 'function' ? await erp2KeepNewBoxes('pt_masterDB/' + existing._key, made, existing) : made;
       await ptPut('pt_masterDB/' + existing._key, rec);
       PTG.mdb = PTG.mdb.map(x => (x._key === existing._key ? Object.assign({ _key: existing._key }, rec) : x));
       done++;
@@ -28426,7 +28954,7 @@ function custNewMasterRec(c) {
   const sib = (PTG.mdb || []).find(m => m && m.sku && !CUST_RE.test(m.sku) && ptNorm(m.articleType) === ptNorm(c.articleType)
     && ptNorm(m.subtype) === ptNorm(c.subtype) && ptNorm(m.size) === ptNorm(c.size));
   const rec = sib ? Object.assign({}, sib) : { cuttingRequired: true };
-  delete rec._key; delete rec.asin; delete rec.parentAsin; delete rec.renamedFrom; delete rec.mergedInto;
+  delete rec._key; delete rec.asin; delete rec.parentAsin; delete rec.renamedFrom; delete rec.mergedInto; delete rec.pictures;
   return Object.assign(rec, { sku: c.to, articleType: c.articleType, subtype: c.subtype, color: c.color, size: c.size,
     brand: c.brand || rec.brand || '', imageUrl: '', isCustom: false, createdFrom: c.from, createdAt: new Date().toISOString(), createdBy: ME.email });
 }
@@ -52506,6 +53034,7 @@ function gdLinkMasters() {
 /** Over to Setup -> Master Database, at its Greige & RFD fabric or its Vendors. */
 function gdOpenMasterData(view) {
   if (typeof showTab !== 'function') return;
+  if (typeof erp2OpenAt === 'function' && erp2OpenAt(view === 'vendors' ? 'vendors' : 'greige-rfd')) return;   /* the new page (30 Dec) */
   showTab('pmdb');
   try { if (typeof fmSetView === 'function') fmSetView(view === 'vendors' ? 'vendors' : 'fabric'); } catch (e) { /* the page opens where it was */ }
 }
@@ -56997,6 +57526,7 @@ function gpoOpen(id) {
 }
 
 function gpoSettingsOpen() {
+  if (typeof erp2OpenCompany === 'function' && erp2OpenCompany()) return;   /* Company details instead (30 Dec) */
   const s = GPO.settings || {};
   ptOpenDialog({
     title: 'PO settings',
@@ -88633,6 +89163,7 @@ async function recipeUploadRun(plan) {
     patch['pt_masters/recipe/' + recPath(key)] = next;
     keep[recPath(key)] = next;
   });
+  if (typeof erp2KeepNewRecipeBoxes === 'function') await erp2KeepNewRecipeBoxes(patch);   /* the new pages' boxes stay (30 Dec) */
   try { await ptPatch(patch); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   const masters = Object.assign({}, PTG.masters || {});
@@ -89025,6 +89556,7 @@ function skcPlanNew(colour, code, brand) {
     const sib = skcSibling(r);
     const base = sib ? Object.assign({}, sib) : { brand: '', cuttingRequired: true };
     delete base._key; delete base.asin; delete base.parentAsin;     // the sibling's listing is not this SKU's
+    delete base.pictures;                                           // nor are its pictures (the new pages keep several)
     const rec = Object.assign(base, { sku: full, articleType: String(r.article).trim(), subtype: String(r.subtype).trim(),
       color: colT, size: String(r.size).trim(), brand: brd, imageUrl: '', isCustom: false });
     const filled = recipeFill(rec);
@@ -90750,7 +91282,7 @@ async function recipeSave(rec) {
   if (!mdbCanEdit()) return MDB_NO_EDIT;
   const k = recKey(rec);
   if (k === '||') return 'A recipe needs an article, a subtype and a size.';
-  const next = Object.assign({}, rec, { articleType: String(rec.articleType || '').trim(),
+  let next = Object.assign({}, rec, { articleType: String(rec.articleType || '').trim(),
     subtype: String(rec.subtype || '').trim(), size: String(rec.size || '').trim(),
     editedBy: ME.email, editedAt: new Date().toISOString() });
   RECIPE_FIELDS.forEach(([f, , kind]) => {
@@ -90758,6 +91290,8 @@ async function recipeSave(rec) {
     next[f] = kind === 'yn' ? (recNorm(next[f]) === 'yes' ? 'yes' : 'no')
       : (MDB_M2.indexOf(f) >= 0 && mdbM2(next[f]) != null ? String(mdbM2(next[f])) : String(next[f]).trim());
   });
+  /* the new pages' own boxes stay on the recipe (masters/erp2-pages.js, 30 Dec) */
+  if (typeof erp2KeepNewBoxes === 'function') next = await erp2KeepNewBoxes('pt_masters/recipe/' + recPath(k), next, recipeOf(next));
   try { await ptPut('pt_masters/recipe/' + recPath(k), next); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   const masters = Object.assign({}, PTG.masters || {});
@@ -90784,6 +91318,7 @@ async function recipeSeedRun(rows) {
     patch['pt_masters/recipe/' + recPath(key)] = next;
     keep[recPath(key)] = next;
   });
+  if (typeof erp2KeepNewRecipeBoxes === 'function') await erp2KeepNewRecipeBoxes(patch);   /* the new pages' boxes stay (30 Dec) */
   try { await ptPatch(patch); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   const masters = Object.assign({}, PTG.masters || {});
@@ -106006,7 +106541,7 @@ function mobSheet(title, sub, html, same) {
       const fg = e.target.closest('[data-sku-fgi]');
       if (fg) { const v = fg.dataset.skuFgi; s.classList.add('hide'); showTab('fgi'); setTimeout(() => { if ($('fgView')) { $('fgView').value = 'ledger'; $('fgQ').value = v; FGI_KPI = ''; renderFgi(); } }, 150); return; }
       const md = e.target.closest('[data-sku-mdb]');
-      if (md) { const v = md.dataset.skuMdb; s.classList.add('hide'); if (TAB_NOW !== 'pmdb') showTab('pmdb'); setTimeout(() => { try { fmToTable(v); } catch (err) { /* the Master Database is open */ } }, 150); }
+      if (md) { const v = md.dataset.skuMdb; s.classList.add('hide'); if (typeof erp2OpenAt === 'function' && erp2OpenAt('sku', v)) return; if (TAB_NOW !== 'pmdb') showTab('pmdb'); setTimeout(() => { try { fmToTable(v); } catch (err) { /* the Master Database is open */ } }, 150); }
     });
   }
   /* A sheet opened from a sheet (a size → one of its SKUs) is a step: Back shows the one before. `same` redraws in place. */
@@ -107258,7 +107793,8 @@ ERP_MEERA.data = {
     /* ONE CLOTH ON THE MASTER DATABASE (Ravi, 10 Nov): the fabric page, that fabric's row opened with its products, searched to the
      * colour when one was named. Only what the screen itself does when somebody types in its search and opens the row. */
     if (kind === 'pmdbfab' && mdMay('pmdb')) {
-      showTab('pmdb');
+      /* with the new Masters pages on, the old screen still shows a cloth with its products (30 Dec) */
+      if (!(typeof erp2OldScreen === 'function' && erp2OldScreen())) showTab('pmdb');
       if (typeof FM !== 'undefined' && typeof fmRender === 'function' && typeof fmProducts === 'function') {
         const [fab, col] = String(key || '').split('|'), k = s => String(s || '').trim().toLowerCase();
         if (typeof fmSetView === 'function' && FM.view !== 'fabric') fmSetView('fabric');

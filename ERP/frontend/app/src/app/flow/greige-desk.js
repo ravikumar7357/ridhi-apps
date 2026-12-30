@@ -6696,6 +6696,7 @@ function gdLinkMasters() {
 /** Over to Setup -> Master Database, at its Greige & RFD fabric or its Vendors. */
 function gdOpenMasterData(view) {
   if (typeof showTab !== 'function') return;
+  if (typeof erp2OpenAt === 'function' && erp2OpenAt(view === 'vendors' ? 'vendors' : 'greige-rfd')) return;   /* the new page (30 Dec) */
   showTab('pmdb');
   try { if (typeof fmSetView === 'function') fmSetView(view === 'vendors' ? 'vendors' : 'fabric'); } catch (e) { /* the page opens where it was */ }
 }

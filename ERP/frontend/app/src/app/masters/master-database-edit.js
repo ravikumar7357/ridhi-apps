@@ -205,6 +205,7 @@ function mdbRecipeSays() {
 }
 
 function mdbAddNew() {
+  if (typeof erp2Instead === 'function' && erp2Instead()) return;   /* the new SKU page instead (30 Dec) */
   if (!mdbCanEdit()) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = MDB_NO_EDIT; return; }
   ptOpenDialog({
     title: 'New SKU',
@@ -250,6 +251,7 @@ function mdbAddNew() {
 }
 
 function mdbEdit(sku) {
+  if (typeof erp2Instead === 'function' && erp2Instead()) return;   /* the new SKU page instead (30 Dec) */
   if (!mdbCanEdit()) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = MDB_NO_EDIT; return; }
   /* The edit window says where the SKU is in use (order book, Job Work, cutting, press, QC), and Delete refuses a SKU in use:
    * with page registers on, the Master Database opens on the master alone, so the rest is read now, before the window opens. */
@@ -276,7 +278,9 @@ function mdbEdit(sku) {
     onSave: async v => {
       const err = mdbValidate(v, r.sku);
       if (err) return err;
-      const rec = mdbRecord(v, r.isCustom === true);
+      const made = mdbRecord(v, r.isCustom === true);
+      /* the new pages' own boxes stay on the record (masters/erp2-pages.js, 30 Dec) */
+      const rec = typeof erp2KeepNewBoxes === 'function' ? await erp2KeepNewBoxes('pt_masterDB/' + r._key, made, r) : made;
       await ptPut('pt_masterDB/' + r._key, rec);
       PTG.mdb = (PTG.mdb || []).map(x => (x._key === r._key ? Object.assign({ _key: r._key }, rec) : x));
       PT.mdb = PTG.mdb;

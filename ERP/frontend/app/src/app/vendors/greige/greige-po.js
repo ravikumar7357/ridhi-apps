@@ -414,6 +414,7 @@ function gpoOpen(id) {
 }
 
 function gpoSettingsOpen() {
+  if (typeof erp2OpenCompany === 'function' && erp2OpenCompany()) return;   /* Company details instead (30 Dec) */
   const s = GPO.settings || {};
   ptOpenDialog({
     title: 'PO settings',

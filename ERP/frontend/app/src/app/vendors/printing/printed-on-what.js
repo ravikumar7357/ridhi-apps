@@ -324,6 +324,7 @@ async function recipeUploadRun(plan) {
     patch['pt_masters/recipe/' + recPath(key)] = next;
     keep[recPath(key)] = next;
   });
+  if (typeof erp2KeepNewRecipeBoxes === 'function') await erp2KeepNewRecipeBoxes(patch);   /* the new pages' boxes stay (30 Dec) */
   try { await ptPatch(patch); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   const masters = Object.assign({}, PTG.masters || {});

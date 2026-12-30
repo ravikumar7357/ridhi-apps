@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pretend ERP (demo, made-up data)</title>
+<style>
+  body { margin: 0; font: 14px sans-serif; background: #f3f5f8; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: #fff; border-bottom: 1px solid #ddd; }
+  .hide { display: none; }
+  .pane { padding: 16px; }
+</style>
+<header>
+  <b>Pretend ERP (made-up data)</b>
+  <button id="tabPmdb">Master Database</button><button id="tabMst">Masters</button><button id="poSet">PO settings</button><button id="tabOrd">Another ERP tab</button>
+  <label><input type="checkbox" id="sw"> new pages switched on</label>
+  <button id="refuse">Refuse the next save</button>
+  <span id="said"></span>
+</header>
+<div id="paneOrd" class="pane">
+  <p>Press <b>Master Database</b> or <b>Masters</b>. A reload puts the made-up records back.</p>
+  <p>Who is signed in: <a href="/">everything</a> · <a href="/?who=view">may only look</a> · <a href="/?who=pmdb">Master Database only</a></p>
+  <p>To try <b>Change SKU</b>: CPCC101-1818 to CPCC909-1818. <b>ASIN from Amazon</b>, pictures, <b>Fill from BOM</b> and <b>Apply consumption</b> all have something to do.</p>
+</div>
+<div id="panePmdb" class="pane hide">The OLD Master Database screen (switch off).</div>
+<div id="paneMst" class="pane hide">The OLD Masters screen (switch off).</div>
+<button type="button" id="erp2Back" class="hide" style="margin:10px 16px 0">Back to the new Masters pages</button>
+<div id="paneErp2" class="hide"></div>
+<select id="ptmView" class="hide"><option>master</option><option>custom</option><option>fabric</option><option>recipe</option></select>
+<script src="data.js"></script>
+<script src="pretend-erp.js"></script>
+<script src="old-screen.js"></script>
+<script src="erp2-pages.js"></script>
+<script src="erp2-actions.js"></script>
+<script>
+  function showTab(which) {
+    for (const [k, id] of [['ord', 'paneOrd'], ['pmdb', 'panePmdb'], ['mst', 'paneMst']]) $(id).classList.toggle('hide', which !== k);
+    erp2Show(which);
+  }
+  /* the old screens are not part of this demo: it says which one the real ERP would open */
+  const oldOpens = what => { $('panePmdb').textContent = 'The real ERP opens ' + what + ' here.'; };
+  function fmSetView(view) { oldOpens(view === 'fabric' ? 'the old fabric view' : 'the old Master Database table'); }
+  $('ptmView').addEventListener('change', () => oldOpens('the old table, "' + $('ptmView').value + '" view,'));
+  function vmOpen() { $('said').textContent = 'The real ERP opens Printers & logins here.'; }
+  $('tabPmdb').onclick = () => showTab('pmdb');
+  $('tabMst').onclick = () => showTab('mst');
+  $('tabOrd').onclick = () => showTab('ord');
+  $('poSet').onclick = () => { if (!erp2OpenCompany()) $('said').textContent = 'Switch off: the old PO settings window would open.'; };
+  $('refuse').onclick = () => { refuseNext = true; $('said').textContent = 'The next save will be refused.'; };
+  $('sw').checked = localStorage.getItem('erp2Setup') !== '0';
+  localStorage.setItem('erp2Setup', $('sw').checked ? '1' : '0');
+  $('sw').onchange = () => { localStorage.setItem('erp2Setup', $('sw').checked ? '1' : '0'); location.reload(); };
+</script>

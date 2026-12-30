@@ -652,7 +652,7 @@ function mobSheet(title, sub, html, same) {
       const fg = e.target.closest('[data-sku-fgi]');
       if (fg) { const v = fg.dataset.skuFgi; s.classList.add('hide'); showTab('fgi'); setTimeout(() => { if ($('fgView')) { $('fgView').value = 'ledger'; $('fgQ').value = v; FGI_KPI = ''; renderFgi(); } }, 150); return; }
       const md = e.target.closest('[data-sku-mdb]');
-      if (md) { const v = md.dataset.skuMdb; s.classList.add('hide'); if (TAB_NOW !== 'pmdb') showTab('pmdb'); setTimeout(() => { try { fmToTable(v); } catch (err) { /* the Master Database is open */ } }, 150); }
+      if (md) { const v = md.dataset.skuMdb; s.classList.add('hide'); if (typeof erp2OpenAt === 'function' && erp2OpenAt('sku', v)) return; if (TAB_NOW !== 'pmdb') showTab('pmdb'); setTimeout(() => { try { fmToTable(v); } catch (err) { /* the Master Database is open */ } }, 150); }
     });
   }
   /* A sheet opened from a sheet (a size → one of its SKUs) is a step: Back shows the one before. `same` redraws in place. */

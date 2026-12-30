@@ -324,6 +324,8 @@ onAuthStateChanged(auth, async user => {
         if (typeof b2bpsSaveFlag === 'function') b2bpsSaveFlag(!(d && d.printerLedgerOrders === false));   // on unless explicitly false (Ravi, 5 Dec)
         if (typeof pslSaveFlag === 'function') pslSaveFlag(!(d && d.printerLedgerLines === false));   // on unless explicitly false (Ravi, 5 Dec)
         if (typeof psaSaveFlag === 'function') psaSaveFlag(!(d && d.printerStockAlloc === false));   // Inventory counts cloth at printers: on unless explicitly false (Ravi, 7 Dec)
+        /* ...and the new Master Database and Masters pages (masters/erp2-pages.js), also from the next page load; off unless switched on (Ravi, 30 Dec). */
+        if (typeof erp2SaveFlag === 'function') erp2SaveFlag(!!d && (d.erp2Setup === true || d.erp2Setup === 1 || d.erp2Setup === '1' || d.erp2Setup === 'on'));
         /* ...and the cloth switches, on unless config/flags says false (flow/flow-challan.js, Ravi 18 Dec), also from the next page load. */
         if (typeof flowClothSaveFlags === 'function') flowClothSaveFlags(d);
       })

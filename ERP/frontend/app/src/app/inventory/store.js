@@ -1420,7 +1420,7 @@ async function recipeSave(rec) {
   if (!mdbCanEdit()) return MDB_NO_EDIT;
   const k = recKey(rec);
   if (k === '||') return 'A recipe needs an article, a subtype and a size.';
-  const next = Object.assign({}, rec, { articleType: String(rec.articleType || '').trim(),
+  let next = Object.assign({}, rec, { articleType: String(rec.articleType || '').trim(),
     subtype: String(rec.subtype || '').trim(), size: String(rec.size || '').trim(),
     editedBy: ME.email, editedAt: new Date().toISOString() });
   RECIPE_FIELDS.forEach(([f, , kind]) => {
@@ -1428,6 +1428,8 @@ async function recipeSave(rec) {
     next[f] = kind === 'yn' ? (recNorm(next[f]) === 'yes' ? 'yes' : 'no')
       : (MDB_M2.indexOf(f) >= 0 && mdbM2(next[f]) != null ? String(mdbM2(next[f])) : String(next[f]).trim());
   });
+  /* the new pages' own boxes stay on the recipe (masters/erp2-pages.js, 30 Dec) */
+  if (typeof erp2KeepNewBoxes === 'function') next = await erp2KeepNewBoxes('pt_masters/recipe/' + recPath(k), next, recipeOf(next));
   try { await ptPut('pt_masters/recipe/' + recPath(k), next); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   const masters = Object.assign({}, PTG.masters || {});
@@ -1454,6 +1456,7 @@ async function recipeSeedRun(rows) {
     patch['pt_masters/recipe/' + recPath(key)] = next;
     keep[recPath(key)] = next;
   });
+  if (typeof erp2KeepNewRecipeBoxes === 'function') await erp2KeepNewRecipeBoxes(patch);   /* the new pages' boxes stay (30 Dec) */
   try { await ptPatch(patch); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   const masters = Object.assign({}, PTG.masters || {});
