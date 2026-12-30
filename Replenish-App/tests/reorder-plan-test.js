@@ -146,9 +146,9 @@ ok(rplBuild(rows, { locks: { 24324: { q: { 'A-1': 5 }, at: 'x' } } }).locks[2432
 { const a = read('public/reorder-plan/app.js'), i = a.indexOf('function useOf('), u = new Function(a.slice(i, a.indexOf('\n}', i) + 2) + ';return useOf;')(), J = JSON.stringify;
   ok(J(u([59, 170, 251], 20, 365)) === J({ ui: [20, 0, 0], up: [39, 170, 156], sm: [0, 0, 95] }), 'India stock, then production, the earliest month first; the rest is still to be produced');
   ok(J(u([5, 0, 7], 0, 0)) === J({ ui: [0, 0, 0], up: [0, 0, 0], sm: [5, 0, 7] }), 'nothing in hand: the whole shortage is to be produced');
-  const f0 = a.indexOf('function monCell('), cellOf = SUP => new Function('fmt', 'esc', 'SUP', a.slice(f0, a.indexOf('\n}', f0) + 2) + ';return monCell;')(String, String, SUP),
+  const f0 = a.indexOf('function monCell('), cellOf = SUP => new Function('fmt', 'esc', 'SUP', a.slice(f0, a.indexOf('\n}', f0) + 2) + a.match(/function lyOf.*/)[0] + ';return monCell;')(String, String, SUP),
     r = { m: [59, 0], ui: [20, 0], up: [39, 0], sm: [0, 0], av: [95, 0], p: [153, 0], ly: [113, 0], inprod: 365 }, c = cellOf(true)(r, { label: "Jan '27", ci: 0 }, 0);
-  ok(/Short <b>59</.test(c) && c.includes('India 20 + Prod 39') && c.includes('Stk 95') && c.includes('Proj 153') && c.includes('last year 113'), 'a month cell: shortage, what covers it, stock, projection; last year on hover');
+  ok(/Short <b>59</.test(c) && c.includes('India 20 + Prod 39') && c.includes('Stk 95') && c.includes('Proj 153') && c.includes('LY 113'), 'a month cell: shortage, what covers it, stock, last year, projection');
   ok(!/India|Prod/.test(cellOf(false)(r, { label: 'Jan', ci: 0 }, 0)), 'ERP stock not read: the cell says nothing of India stock or production');
   ok(!/Short/.test(cellOf(true)(r, { label: 'Feb', ci: 1 }, 1)), 'a month the stock covers does not say Short');
   const h = read('public/reorder-plan/index.html'), p = read('src/app/replenishment/reorder-plan.js');
