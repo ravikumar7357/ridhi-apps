@@ -152,7 +152,7 @@ th,td{padding:3px 10px} tbody td{font-size:13.5px} #head th{padding:6px 10px;fon
 .th{width:34px;height:34px;margin-right:8px;border-radius:6px}
 .g2{display:grid;grid-template-columns:auto auto;justify-content:space-between;column-gap:12px;line-height:1.35;font-size:12px;font-weight:400;min-width:134px} .g2.one{grid-template-columns:auto;justify-content:end;min-width:0} .g2 span{min-height:17px}
 .g2 .sh{text-align:right;color:var(--ink)} .g2 .sh b{font-size:14.5px;font-weight:700} .late .g2 .sh,.late .g2 .sh b{color:var(--bad)} .sum .late .g2 .sh,.sum .late .g2 .sh b{color:var(--ink)}
-.g2 .cv{color:#6b3fa0;font-weight:600;text-align:left} .g2 .pr{text-align:right;color:var(--accent);font-weight:600} .g2 .sk{text-align:left} .g2 .sk.ok{color:#1c7c4a} .g2 .sk.part{color:#b26a00} .g2 .sk.out{color:#c62828;font-weight:700}
+.g2 .cv{color:#6b3fa0;font-weight:600;text-align:left} .g2 .pr{text-align:right;color:var(--accent);font-weight:600} .g2 .pr i{font-style:normal;font-weight:500;color:var(--muted);margin-right:8px} .g2 .sk{text-align:left} .g2 .sk.ok{color:#1c7c4a} .g2 .sk.part{color:#b26a00} .g2 .sk.out{color:#c62828;font-weight:700}
 .mt{font:600 11.5px var(--sans);border:1px solid var(--line);background:var(--panel);border-radius:99px;padding:2px 9px;margin-left:8px;color:var(--accent);cursor:pointer}
 </style>
 </head>
@@ -207,7 +207,7 @@ th,td{padding:3px 10px} tbody td{font-size:13.5px} #head th{padding:6px 10px;fon
     <li>Hidden SKUs: the ERP’s own hidden list (parents, placeholders, dead codes) is kept out of the table, the tiles and the totals, as in Replenishment. “Hidden SKUs” shows only them; “Edit hidden list” hides more or unhides (needs “Edit projections”). It is the SAME list as the Replenishment tab’s: a SKU hidden or unhidden here changes there too. A SKU can also be hidden for part of every year (Christmas items): it is out of the plan until its “in this plan from” month, and only its months of sale get a projection. That schedule is this tab’s own.</li>
     <li>The small buttons on top: click one to list only its SKUs, click it again for all SKUs. Hover it to see how it is counted.</li>
     <li>Hand projection: with “Edit projections”, the ✎ beside a SKU opens its months; a typed month replaces the calculated one, blank keeps the calculated one. Typed projections and the Trend × multipliers are saved in the ERP and are the same for everybody.</li>
-    <li>Each month cell: "Short" is the required qty for that month (blank = the stock covers it); beside it, how much of it India stock and In Production cover, earliest month first; "Stk" is the stock left at the start of the month and "Proj" the projected sale. Hover the cell for last year's sale of that month (Dec = Dec 2025, Jan to Oct = 2026) and for what is still to be produced. Red = the month ends before an order placed today can reach by sea.</li>
+    <li>Each month cell: "Short" is the required qty for that month (blank = the stock covers it); beside it, how much of it India stock and In Production cover, earliest month first; "Stk" is the stock left at the start of the month "LY" what that SKU sold in the same month last year (Dec = Dec 2025, Jan to Oct = 2026) and "Proj" the projected sale. Hover the cell for what is still to be produced. Red = the month ends before an order placed today can reach by sea.</li>
     <li>The v17 workbook gives only the projected qty; stock, sale, last year, price, India Stock, In Production and pack are all read from the ERP. Dec '26 to Aug '27 = the workbook's "Net demand" per SKU as it is (returns already taken out there; Dec scaled from its 16 days to the days left). The workbook stops at August: Sep to Nov '27 = the same level × season carried on (autumn designs: what they sold last autumn). SKUs that are not in the v17 SKU plan: with “current” the target method for every month; with “v17, all months” v17's own rule for those, last 90 days per day less returns. The plan was worked out on 16 Dec 2026, so new sales do not move it.</li>
     <li id="supNote">India Stock and In Production are the ERP's own figures of now. In Production = pieces still to be made for open Amazon orders (AMZ- numbers) only: ordered less finished. Shopify, B2B and Online orders are not shown here and are not taken off the shortage (the Replenishment tab still counts every order). A pack counts as one Amazon unit, so pieces ÷ pack = units, and those units are taken off the Shortage Qty.</li>
     <li>Target (May '27 onward in “current”; not used in “v17, all months”): the file's monthly qty is CPC's. Ridhi's monthly target = Ridhi's sale of that month last year × the growth the file gives CPC for that month (file target ÷ CPC last year). Each brand's target is shared between its SKUs by their last-year sale of that month; a SKU with no sale in that month last year gets a share by its last 90 days.</li>
@@ -265,8 +265,8 @@ th,td{padding:3px 10px} tbody td{font-size:13.5px} #head th{padding:6px 10px;fon
 </div>
 
 <div id="whyBox" role="tooltip" hidden></div>
-<script src="static.js?v=17"></script>
-<script src="boot.js?v=17"></script>
+<script src="static.js?v=18"></script>
+<script src="boot.js?v=18"></script>
 <div id="tm" hidden><div class="box"><h3>Trend multipliers (backend data)</h3>
 <p id="tmP"></p>
 <div class="bar"><button type="button" class="tab on" data-d="a">Article</button><button type="button" class="tab" data-d="c">Colour</button><button type="button" class="tab" data-d="s">Size</button>
