@@ -71,21 +71,17 @@ thead th{background:var(--panel)}
 #s4 th{background:var(--lav)}
 #s5 th{background:var(--cream);border-bottom:2px solid var(--line)}
 #head th.late{background:var(--pink)}
-#grp th{height:30px;padding:6px 12px 0;text-align:left;font-size:12.5px;font-weight:700;color:var(--accent);border-bottom:0;border-top:2px solid var(--accent)}
-#grp i{display:inline-block;width:9px;height:9px;margin-right:7px}
 #head th{font-size:15px;font-weight:600;color:var(--muted);cursor:pointer;user-select:none;vertical-align:bottom}
 #head th.on{color:var(--ink)}
 .ar{margin-left:6px;opacity:.55;font-weight:400}
 th small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
 th:first-child,td:first-child{position:sticky;left:0;background:var(--panel);box-shadow:1px 0 0 var(--line)}
 #head th:first-child,.sum th:first-child{z-index:3}
-#grp th:first-child{left:auto;box-shadow:none}
 td:first-child{font-weight:600}
 tbody tr:hover td{background:var(--soft)}
 td.grp{background:var(--sky);font-weight:700} tbody tr:hover td.grp{background:var(--sky)}
-td.mon{padding:6px 12px} td.mon.alt{background:var(--soft)}
+td.mon.alt{background:var(--soft)}
 th .lk{border:0;background:none;padding:0 2px;font-size:13px;line-height:1;cursor:pointer;opacity:.45} th .lk:hover,th .lk.on{opacity:1} th .lk:disabled{cursor:default}
-td.mon b{display:block;font-weight:600} td.mon.late b{color:var(--bad)} td.mon b i{font-style:normal;font-size:12px}
 img.th{object-fit:cover;background:#f3f5f9}
 .th{display:inline-block;width:44px;height:44px;border-radius:8px;background-size:880px 880px;background-repeat:no-repeat;vertical-align:middle;margin-right:10px;border:1px solid #e3e7ef;background-color:#f3f5f9;transition:transform .12s;transform-origin:left center;position:relative}
 .th:not(.no):hover{transform:scale(2.6);z-index:5;box-shadow:0 6px 20px rgba(0,0,0,.25)}
@@ -101,7 +97,7 @@ img.th{object-fit:cover;background:#f3f5f9}
 #ed input{width:90px;font:inherit;padding:4px 6px;border:1px solid #c9d0de;border-radius:7px;text-align:right;background:#fff;color:#111}
 #ed .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px} #ed .btns button{font:inherit;padding:7px 14px;border-radius:9px;border:1px solid #c9d0de;background:#fff;cursor:pointer;color:#111} #ed .btns .ok{background:var(--accent);color:#fff;border-color:var(--accent)}
 .ly{display:block;font-size:11.5px;color:var(--muted)}
-.ly.ip{color:#6b3fa0;font-weight:600;white-space:nowrap} .ly.pj{color:var(--accent);font-weight:700;font-size:13.5px} .ly.st.ok{color:#1c7c4a} .ly.st.part{color:#b26a00} .ly.st.out{color:#c62828;font-weight:700}
+.ly.pj{color:var(--accent);font-weight:700;font-size:12px}
 td.smon{background:#fdf3ec} td.smon.alt{background:var(--peach)} #head th.smon{background:var(--peach);color:var(--ink)}
 td.shortc{background:var(--peach);font-weight:700} tbody tr:hover td.shortc{background:var(--peach)}
 #head th.shortc{background:var(--peach);color:var(--ink)}
@@ -148,16 +144,23 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
 #whyBox table{border-collapse:collapse;width:100%} #whyBox th{font-weight:500;color:var(--muted);font-size:12px;background:none;position:static} #whyBox th,#whyBox td{padding:3px 8px;text-align:right;border:0;border-bottom:1px solid var(--line);height:auto;white-space:nowrap}
 #whyBox th:first-child,#whyBox td:first-child{text-align:left;padding-left:0} #whyBox .h{text-align:left;white-space:normal;color:var(--muted)}
 #whyBox dl{display:grid;grid-template-columns:1fr auto;gap:3px 20px;margin:10px 0 0} #whyBox dt,#whyBox dd{margin:0} #whyBox dd{text-align:right;font-weight:600} #whyBox small{color:var(--muted)} #whyBox .r{font-weight:700;color:var(--accent);border-top:1px solid var(--line);padding-top:4px}
+/* Compact page (29 Dec 2026): the table gets the screen. The page is as tall as its frame and the table takes what is left. */
+.wrap{max-width:none;height:100vh;padding:8px 12px;gap:7px} .wrap>*{flex:none} .wrap>.tablebox{flex:1 1 0;min-height:340px;max-height:none}
+.kpi{border:0;padding:0} #cards{margin-bottom:0} .kpit{display:flex;flex-wrap:wrap;gap:8px;align-items:center} #sumBtn{font-size:13px;padding:5px 12px;background:var(--panel)} #svS{margin-left:auto;font-size:12.5px;color:var(--muted)} #sumBox{margin-top:8px}
+.filters{border:0;padding:0;gap:6px} .filters>.pill,.filters .colwrap>.pill,.filters input#q{font-size:13px!important;padding:5px 10px!important} .filters input#q{min-width:150px;flex:0 1 190px} .filters select.pill{max-width:215px}
+th,td{padding:3px 10px} tbody td{font-size:13.5px} #head th{padding:6px 10px;font-size:13.5px;vertical-align:middle} .sum th{padding:4px 10px;font-size:13.5px} td.grp{line-height:1.25} .foot .btn{padding:5px 12px;font-size:13px}
+.th{width:34px;height:34px;margin-right:8px;border-radius:6px}
+.g2{display:grid;grid-template-columns:auto auto;justify-content:space-between;column-gap:12px;line-height:1.35;font-size:12px;font-weight:400;min-width:134px} .g2.one{grid-template-columns:auto;justify-content:end;min-width:0} .g2 span{min-height:17px}
+.g2 .sh{text-align:right;color:var(--ink)} .g2 .sh b{font-size:14.5px;font-weight:700} .late .g2 .sh,.late .g2 .sh b{color:var(--bad)} .sum .late .g2 .sh,.sum .late .g2 .sh b{color:var(--ink)}
+.g2 .cv{color:#6b3fa0;font-weight:600;text-align:left} .g2 .pr{text-align:right;color:var(--accent);font-weight:600} .g2 .sk{text-align:left} .g2 .sk.ok{color:#1c7c4a} .g2 .sk.part{color:#b26a00} .g2 .sk.out{color:#c62828;font-weight:700}
+.mt{font:600 11.5px var(--sans);border:1px solid var(--line);background:var(--panel);border-radius:99px;padding:2px 9px;margin-left:8px;color:var(--accent);cursor:pointer}
 </style>
 </head>
 <body>
 <div hidden><select id="acc"><option value="edit">edit</option><option value="view">view</option></select></div>
 <div id="bootMsg" style="padding:40px 24px;font:15px Figtree,system-ui,sans-serif;color:#6b7280">Reading the Replenishment data…</div>
 <div class="wrap" id="wrapAll" style="display:none">
-  <div class="titlerow">
-    <h1>Reorder plan</h1>
-    <p class="sub">Total Required Qty per SKU with its month-wise split. Change a number and the table recalculates.</p>
-    <span id="svS" style="font-size:12.5px;color:var(--muted);margin-left:auto"></span>
+  <div hidden>
     <button id="setBtn" type="button" class="btn" aria-expanded="false" aria-controls="setBox" style="background:var(--lav)"><span aria-hidden="true">⚙</span><span>Settings</span></button>
     <button id="xlsx" type="button" class="btn mint" title="Download the SKUs in the list below (all of them, after the filters) with the columns that are on"><span aria-hidden="true">⤓</span><span>Export Excel</span></button>
   </div>
@@ -202,13 +205,13 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
     <li id="dayNote" hidden></li>
     <li>🔓 / 🔒 next to a month: lock its projection for all SKUs and for everyone. A locked month does not move with new sales, trend, target, settings or typed numbers. The current month still counts only its days that are left. Required qty keeps changing with the stock. Needs "Edit projections".</li>
     <li>Hidden SKUs: the ERP’s own hidden list (parents, placeholders, dead codes) is kept out of the table, the tiles and the totals, as in Replenishment. “Hidden SKUs” shows only them; “Edit hidden list” hides more or unhides (needs “Edit projections”). It is the SAME list as the Replenishment tab’s: a SKU hidden or unhidden here changes there too. A SKU can also be hidden for part of every year (Christmas items): it is out of the plan until its “in this plan from” month, and only its months of sale get a projection. That schedule is this tab’s own.</li>
-    <li>The small buttons above the summary table: click one to list only its SKUs, click it again for all SKUs. Hover it to see how it is counted.</li>
+    <li>The small buttons on top: click one to list only its SKUs, click it again for all SKUs. Hover it to see how it is counted.</li>
     <li>Hand projection: with “Edit projections”, the ✎ beside a SKU opens its months; a typed month replaces the calculated one, blank keeps the calculated one. Typed projections and the Trend × multipliers are saved in the ERP and are the same for everybody.</li>
-    <li>Each month cell: the big number is the required qty for that month (blank = the stock covers it), "Proj" is the projected sale, "Stk" the stock left at the start of the month, and "LY" is what that SKU sold in the same month last year (Dec = Dec 2025, Jan to Oct = 2026). Red = the month ends before an order placed today can reach by sea.</li>
+    <li>Each month cell: "Short" is the required qty for that month (blank = the stock covers it); beside it, how much of it India stock and In Production cover, earliest month first; "Stk" is the stock left at the start of the month and "Proj" the projected sale. Hover the cell for last year's sale of that month (Dec = Dec 2025, Jan to Oct = 2026) and for what is still to be produced. Red = the month ends before an order placed today can reach by sea.</li>
     <li>The v17 workbook gives only the projected qty; stock, sale, last year, price, India Stock, In Production and pack are all read from the ERP. Dec '26 to Aug '27 = the workbook's "Net demand" per SKU as it is (returns already taken out there; Dec scaled from its 16 days to the days left). The workbook stops at August: Sep to Nov '27 = the same level × season carried on (autumn designs: what they sold last autumn). SKUs that are not in the v17 SKU plan: with “current” the target method for every month; with “v17, all months” v17's own rule for those, last 90 days per day less returns. The plan was worked out on 16 Dec 2026, so new sales do not move it.</li>
     <li id="supNote">India Stock and In Production are the ERP's own figures of now. In Production = pieces still to be made for open Amazon orders (AMZ- numbers) only: ordered less finished. Shopify, B2B and Online orders are not shown here and are not taken off the shortage (the Replenishment tab still counts every order). A pack counts as one Amazon unit, so pieces ÷ pack = units, and those units are taken off the Shortage Qty.</li>
     <li>Target (May '27 onward in “current”; not used in “v17, all months”): the file's monthly qty is CPC's. Ridhi's monthly target = Ridhi's sale of that month last year × the growth the file gives CPC for that month (file target ÷ CPC last year). Each brand's target is shared between its SKUs by their last-year sale of that month; a SKU with no sale in that month last year gets a share by its last 90 days.</li>
-    <li>The rows on top add up the SKUs in the list below (after the filters), except "Target", which is for all SKUs of the brand(s) picked in the Brand filter. Use the Rows button to hide any of these rows. $ uses each SKU's own average price of the last 90 days.</li>
+    <li>The rows on top add up the SKUs in the list below (after the filters), except "Target", which is for all SKUs of the brand(s) picked in the Brand filter. "More totals" opens and closes the rows under the total; the Rows button picks which of them. $ uses each SKU's own average price of the last 90 days.</li>
     <li>Total Stock is the ERP figure (FBA + inbound, no AWD); shipments in it that are past their month and still not received are shown under Overdue and are not counted as stock; AWD Available and AWD Transit are added to it as described above. India stock and pieces in production are not subtracted. Sale Ave. marked H uses in-stock history.</li>
   </ul>
   </section>
@@ -217,9 +220,9 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
 
 
   <div id="supWarn" role="alert" hidden style="margin:0 0 12px;padding:10px 14px;border:1px solid #e3a6a0;border-radius:12px;background:#fdf0ee;color:#9c2b20;font-weight:600"></div>
-  <section class="card kpi" aria-label="Summary"><div class="kpih"><b>Reorder summary</b><span id="kpiW"></span></div><div id="cards" role="group" aria-label="SKUs to look at"></div><table class="sumt"><thead>
+  <section class="card kpi" aria-label="Summary"><div class="kpit"><div id="cards" role="group" aria-label="SKUs to look at"></div><button id="sumBtn" type="button" class="pill" aria-expanded="false" aria-controls="sumBox">Brand summary ▾</button><span id="svS" role="status"></span></div><div id="sumBox" hidden><div class="kpih"><b>Reorder summary</b><span id="kpiW"></span></div><table class="sumt"><thead>
     <tr><th></th><th colspan="4">Units required</th><th colspan="4" title="Per class: SKUs out of stock (Fulfillable 0) out of the SKUs in that class">Category — out of stock / total</th><th rowspan="2" title="The best-selling SKUs that together make 60% of the brand's last 90 days sale $. Top = how many of them are out of stock / how many there are. Below = their monthly sale $ out of the brand's">Top sellers (60% sales) · OOS</th><th colspan="2">Alerts — SKUs</th></tr>
-    <tr><th class="sub">Brand</th><th class="sub" title="Required in the months before a sea shipment can arrive (lead time). Only air can cover these">Air Qty Req</th><th class="sub" title="Required in the months sea can still reach">Sea Qty Req</th><th class="sub">Total Required</th><th class="sub" title="Total Required − India Stock − In Production">Shortage to produce</th><th class="sub">A</th><th class="sub">B</th><th class="sub">C</th><th class="sub">D</th><th class="sub" title="Stock finishes before new stock can arrive by sea">Will run out</th><th class="sub">Below MSL</th></tr></thead><tbody id="kpiB"></tbody></table></section>
+    <tr><th class="sub">Brand</th><th class="sub" title="Required in the months before a sea shipment can arrive (lead time). Only air can cover these">Air Qty Req</th><th class="sub" title="Required in the months sea can still reach">Sea Qty Req</th><th class="sub">Total Required</th><th class="sub" title="Total Required − India Stock − In Production">Shortage to produce</th><th class="sub">A</th><th class="sub">B</th><th class="sub">C</th><th class="sub">D</th><th class="sub" title="Stock finishes before new stock can arrive by sea">Will run out</th><th class="sub">Below MSL</th></tr></thead><tbody id="kpiB"></tbody></table></div></section>
 
 
   <section class="filters" aria-label="Filters">
@@ -250,20 +253,20 @@ td[data-why]{cursor:pointer;text-decoration:underline dotted var(--muted);text-u
       <button id="hsBtn" type="button" class="pill" title="Show the hidden SKUs in this table, with their real stock and sales. Press again for all SKUs">Hidden SKUs</button>
       <button id="hsEdit" type="button" class="pill" style="font-size:12px;padding:5px 10px" title="SKUs kept out of this plan: parents, placeholders, dead codes. Add or unhide them here">Edit hidden list</button>
       <button id="rowBtn" type="button" class="pill mintp" aria-expanded="false" aria-controls="rowMenu">☰ Rows</button>
-      <div id="rowMenu" class="menu" hidden><p>Show these rows on top</p><div id="rowList"></div></div>
+      <div id="rowMenu" class="menu" hidden><p>Show these rows under the total</p><div id="rowList"></div></div>
     </div>
   </section>
 
   <div class="tablebox">
-    <table><thead><tr id="grp"></tr><tr id="head"></tr><tr id="s1" class="sum"></tr><tr id="s2" class="sum"></tr><tr id="s3" class="sum"></tr><tr id="s4" class="sum"></tr><tr id="s5" class="sum"></tr></thead><tbody id="rows"></tbody></table>
+    <table><thead><tr id="head"></tr><tr id="s1" class="sum"></tr><tr id="s2" class="sum"></tr><tr id="s3" class="sum"></tr><tr id="s4" class="sum"></tr><tr id="s5" class="sum"></tr></thead><tbody id="rows"></tbody></table>
   </div>
   <div class="foot"><span id="count"></span><button id="more" type="button" class="btn ghost">Show 100 more</button></div>
 
 </div>
 
 <div id="whyBox" role="tooltip" hidden></div>
-<script src="static.js?v=16"></script>
-<script src="boot.js?v=16"></script>
+<script src="static.js?v=17"></script>
+<script src="boot.js?v=17"></script>
 <div id="tm" hidden><div class="box"><h3>Trend multipliers (backend data)</h3>
 <p id="tmP"></p>
 <div class="bar"><button type="button" class="tab on" data-d="a">Article</button><button type="button" class="tab" data-d="c">Colour</button><button type="button" class="tab" data-d="s">Size</button>

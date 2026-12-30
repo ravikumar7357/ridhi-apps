@@ -108,10 +108,11 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
 
   const pane = document.createElement('div');
   pane.id = 'paneRplan'; pane.className = 'hide';
-  pane.innerHTML = `<div class="card" style="padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+  pane.innerHTML = `<div class="card" style="padding:7px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
       <span style="font-weight:700">Reorder plan</span>
-      <span class="muted" style="font-size:12.5px">New · beside Replenishment, which is unchanged · the same snapshot, hidden list and MSLs</span>
       <span id="rplState" class="muted" style="font-size:12.5px;margin-left:auto"></span>
+      <button type="button" class="ghost" id="rplSet" style="padding:7px 13px;font-size:12.5px" title="Production, sea and safety days, plan months, the formulas and the notes">⚙ Settings</button>
+      <button type="button" class="ghost" id="rplXlsx" style="padding:7px 13px;font-size:12.5px" title="Download the SKUs in the list below (all of them, after the filters) with the columns that are on">⤓ Export Excel</button>
       <button type="button" class="ghost" id="rplReload" style="padding:7px 13px;font-size:12.5px" title="Read the snapshot and what was saved again, and draw the plan again">Reload</button>
     </div>
     <iframe id="rplFrame" title="Reorder plan" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:18px;background:#fff"></iframe>`;
@@ -184,6 +185,9 @@ if (typeof document !== 'undefined' && typeof document.createElement === 'functi
   }
   /* Reload reads what was saved again and draws again. The snapshot in hand is kept: Replenishment's own Refresh is what reads Amazon. */
   $('rplReload').onclick = () => rplLoad(true);
+  /* These two act inside the plan page. */
+  $('rplSet').onclick = () => rplSend({ type: 'rplan-do', what: 'settings' });
+  $('rplXlsx').onclick = () => rplSend({ type: 'rplan-do', what: 'xlsx' });
 
   /* Saves, one after another, so two quick changes cannot overtake each other. */
   let rplChain = Promise.resolve();
