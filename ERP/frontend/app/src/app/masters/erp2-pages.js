@@ -18,6 +18,8 @@
 const ERP2_PAGE = 'erp2/erp2.html';
 /* what each of the two page keys opens first */
 const ERP2_FIRST_SCREEN = { pmdb: 'sku', mst: '' };
+/* which screens the Master Database key opens; the Masters key has the rest (ERP 2.0 frontend/frame/erpScreens.ts) */
+const ERP2_DATABASE_SCREENS = ['sku', 'recipe', 'greige-rfd', 'vendors'];
 const ERP2_SAVE_LIMIT_MS = 45000;
 const ERP2_MIN_HEIGHT = 420;
 /* an import asks for the recipes once for every new SKU: one read serves all asked within this long */
@@ -45,6 +47,16 @@ function erp2SaveFlag(on) {
   try { if (on) localStorage.setItem('erp2FlagLast', '1'); else localStorage.removeItem('erp2FlagLast'); } catch (e) { /* no storage: stays off */ }
 }
 
+/* ---- who may open what ---- */
+
+/** The new pages' two keys that this person holds; no list of tabs means everything. */
+const erp2HeldPages = () => ['pmdb', 'mst'].filter(key => !(ME.tabs && ME.tabs.length) || ME.tabs.includes(key));
+/** The key a screen opens under. The front page ('') takes either. */
+function erp2KeyOf(screen) {
+  if (screen === '') return erp2HeldPages().includes('mst') ? 'mst' : 'pmdb';
+  return ERP2_DATABASE_SCREENS.includes(screen) ? 'pmdb' : 'mst';
+}
+
 /* ---- what the old screens call to give way ---- */
 
 /** The new pages at one screen, with something to search for when a link names it: true when they were opened. */
@@ -53,7 +65,7 @@ function erp2OpenAt(screen, find) {
   ERP2.old = false;
   ERP2.next = screen;
   ERP2.find = find || '';
-  showTab(screen === 'company' ? 'mst' : 'pmdb');
+  showTab(erp2KeyOf(screen));
   return true;
 }
 /** The old SKU edit window and SKU import: true when the new SKU page was opened instead. */
@@ -199,9 +211,8 @@ function erp2Fit() {
 function erp2Host() {
   const vendor = spIsVendor();
   const right = name => !vendor && !!ME[name];
-  const held = ['pmdb', 'mst'].filter(key => !(ME.tabs && ME.tabs.length) || ME.tabs.includes(key));
   return {
-    user: { email: ME.email, pages: held,
+    user: { email: ME.email, pages: erp2HeldPages(),
       rights: { admin: right('admin'), mdbEdit: right('mdbEdit'), accEdit: right('accEdit'), prodEdit: right('prodEdit') } },
     get: async path => { const v = await erp2Reach(() => ptGet(path)); return v === undefined ? null : v; },
     patch: updates => erp2Write(Object.keys(updates), () => ptPatch(updates, { timeoutMs: ERP2_SAVE_LIMIT_MS })),

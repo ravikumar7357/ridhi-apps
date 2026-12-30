@@ -130,11 +130,13 @@ const NAV_GROUPS =[...document.querySelectorAll('.navgrp')].map(head => ({
   tabs: (head.dataset.tabs || '').split(',').filter(Boolean),
 }));
 function setGroupOpen(g, open) {
+  /* made as it opens: the new pages' switch is only known after sign-in (masters/erp2-menu.js) */
+  if (open && g.key === 'setup' && typeof erp2SetupMenu === 'function') erp2SetupMenu(g.sec);
   g.head.classList.toggle('open', open);
   g.head.setAttribute('aria-expanded', String(open));
   g.sec.classList.toggle('open', open);
-  /* The mega menu hangs from the bar, not from its heading: the bar can wrap to two rows. */
-  if (open && g.sec.classList.contains('navmega') && g.head.getBoundingClientRect)
+  /* The wide menus hang from the bar, not from their headings: the bar can wrap to two rows. */
+  if (open && (g.sec.classList.contains('navmega') || g.sec.classList.contains('erp2-menu')) && g.head.getBoundingClientRect)
     g.sec.style.top = Math.round(g.head.getBoundingClientRect().bottom + 7) + 'px';
 }
 /* A MENU IS NOT A SHAPE TO REMEMBER. A sidebar's open group was worth keeping between visits; a

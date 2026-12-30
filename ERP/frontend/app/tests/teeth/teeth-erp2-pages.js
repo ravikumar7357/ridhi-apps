@@ -2,7 +2,8 @@
  *   node tests/teeth/teeth-erp2-pages.js */
 const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
 const ROOT = path.join(__dirname, '..');
-const code = fs.readFileSync(path.join(ROOT, '..', 'src', 'app', 'masters', 'erp2-pages.js'), 'utf8').replace(/\r\n/g, '\n');
+const codeOf = file => fs.readFileSync(path.join(ROOT, '..', 'src', 'app', 'masters', file), 'utf8').replace(/\r\n/g, '\n');
+const code = codeOf('erp2-pages.js');
 const BROKEN = [
   ['on by default', "localStorage.getItem('erp2FlagLast') === '1';", "localStorage.getItem('erp2FlagLast') !== '0';"],
   ['vendors get the pages', 'if (spIsVendor()) return false;', ''],
@@ -27,18 +28,30 @@ const BROKEN = [
   ['a link loses its search', "(find ? '/' + encodeURIComponent(find) : '')", "''"],
   ['recipe upload opens the wrong view', "erp2OldTable('recipe')", "erp2OldTable('master')"],
   ['a vendor opens the old tools', 'if (spIsVendor() || !Object.prototype.hasOwnProperty.call(ERP2_OLD_TOOLS', 'if (!Object.prototype.hasOwnProperty.call(ERP2_OLD_TOOLS'],
+  ['every screen under the Master Database key', "return ERP2_DATABASE_SCREENS.includes(screen) ? 'pmdb' : 'mst';", "return 'pmdb';"],
+  ['front page under a page not held', "erp2HeldPages().includes('mst') ? 'mst' : 'pmdb'", "'mst'"],
   ['many recipes lose the new boxes', 'next[k] = was[k];', ''],
   ['upload beats the stored', 'erp2IsNewBox(k) && !(k in next)', 'erp2IsNewBox(k)'],
 ];
+const BROKEN_MENU = [
+  ['panel with the switch off', 'const wanted = erp2On();', 'const wanted = true;'],
+  ['old drop-down left hanging wide', "menu.style.top = '';", ''],
+  ['a second panel on every opening', 'if (was) was.remove();', ''],
+  ['screens the person may not open', 'group.screens.filter(screen => held.includes(erp2KeyOf(screen.id)))', 'group.screens'],
+  ['empty groups shown', '.filter(group => group.screens.length);', ';'],
+  ['the menu stays open', 'NAV_GROUPS.forEach(group => setGroupOpen(group, false));', ''],
+  ['an entry opens the front page', "erp2MenuButton('erp2-menu-screen', screen.id)", "erp2MenuButton('erp2-menu-screen', '')"],
+];
 let bad = 0;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teeth-erp2-'));
-for (const [name, from, to] of BROKEN) {
+const ALL = [...BROKEN.map(b => ['PAGES', code, ...b]), ...BROKEN_MENU.map(b => ['MENU', codeOf('erp2-menu.js'), ...b])];
+for (const [env, code, name, from, to] of ALL) {
   if (!code.includes(from)) { bad++; console.log('  FAIL ' + name + ' -- the line to break is gone'); continue; }
   const f = path.join(dir, 'broken.js');
   fs.writeFileSync(f, code.replace(from, to));
-  const r = cp.spawnSync(process.execPath, [path.join(ROOT, 'erp2-pages-test.js')], { env: Object.assign({}, process.env, { PAGES: f }), encoding: 'utf8', timeout: 30000 });
+  const r = cp.spawnSync(process.execPath, [path.join(ROOT, 'erp2-pages-test.js')], { env: Object.assign({}, process.env, { [env]: f }), encoding: 'utf8', timeout: 30000 });
   if (r.status === 0) { bad++; console.log('  FAIL ' + name + ' -- the test still passed'); } else console.log('  PASS caught: ' + name);
 }
 fs.rmSync(dir, { recursive: true, force: true });
-console.log('\n' + (BROKEN.length - bad) + ' broken copies caught, ' + bad + ' missed');
+console.log('\n' + (ALL.length - bad) + ' broken copies caught, ' + bad + ' missed');
 process.exit(bad ? 1 : 0);

@@ -1,11 +1,12 @@
 /* THE NEW MASTER DATABASE AND MASTERS PAGES, the ERP's side of them (Ravi, 30 Dec). The switch, who may do what, every way into
  * the database, and the old screens giving way. A pretend database in memory, made-up records, no browser and no network.
  *   node tests/erp2-pages-test.js
- *   PAGES=<a broken copy of erp2-pages.js> node tests/erp2-pages-test.js   (the teeth check) */
+ *   PAGES=<a broken copy of erp2-pages.js> node tests/erp2-pages-test.js   (the teeth check; MENU= the same for erp2-menu.js) */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const SRC = path.join(__dirname, '..', 'src');
 const read = f => fs.readFileSync(path.join(SRC, f), 'utf8');
-const CODE = fs.readFileSync(process.env.PAGES ? path.resolve(process.env.PAGES) : path.join(SRC, 'app', 'masters', 'erp2-pages.js'), 'utf8');
+const codeOf = (broken, file) => fs.readFileSync(broken ? path.resolve(broken) : path.join(SRC, 'app', 'masters', file), 'utf8');
+const CODE = codeOf(process.env.PAGES, 'erp2-pages.js') + '\n' + codeOf(process.env.MENU, 'erp2-menu.js');
 
 let pass = 0, fail = 0;
 const ok = (name, cond, info) => { if (cond) { pass++; console.log('  PASS ' + name); } else { fail++; console.log('  FAIL ' + name + (info ? ' -- ' + info : '')); } };
@@ -98,6 +99,64 @@ const rejects = async f => { try { await f(); return ''; } catch (e) { return e.
   h = page({ vendor: true, me: { admin: true, mdbEdit: true, accEdit: true, prodEdit: true } }).c.erp2Host();
   ok('a vendor login holds no right', Object.values(h.user.rights).every(v => v === false));
 
+  console.log('== Setup\'s drop-down ==');
+  /* a Setup menu with its three old links, and enough of the page to make and press the panel */
+  const setupMenu = opts => {
+    const q = page(opts), closed = [];
+    const node = tag => {
+      const cls = new Set();
+      return { tag, kids: [], style: {}, className: '', textContent: '', innerHTML: '', listeners: {},
+        classList: { toggle: (n, on) => (on ? cls.add(n) : cls.delete(n)), contains: n => cls.has(n) },
+        appendChild(k) { k.parent = this; this.kids.push(k); }, addEventListener(n, f) { this.listeners[n] = f; },
+        remove() { this.parent.kids.splice(this.parent.kids.indexOf(this), 1); },
+        querySelector(sel) { return this.kids.find(k => '.' + k.className === sel) || null; } };
+    };
+    const menu = node('div');
+    ['tabPmdb', 'tabMst', 'tabPoSet'].forEach(() => menu.appendChild(node('a')));
+    Object.assign(q.c, { document: { createElement: tag => (tag === 'iframe' ? Object.assign(node(tag), { getBoundingClientRect: () => ({ top: 100 }), contentWindow: null }) : node(tag)) },
+      NAV_GROUPS: ['orders', 'setup'], setGroupOpen: (g, open) => closed.push(g + ' ' + open) });
+    const all = n => [n, ...n.kids.flatMap(all)];
+    q.menu = menu; q.closed = closed;
+    q.of = cls => all(menu).filter(n => n.className === cls);
+    q.words = n => all(n).map(x => x.textContent).filter(Boolean).join(' ');
+    q.groups = () => q.of('erp2-menu-group').map(q.words);
+    q.press = name => q.of('erp2-menu-screen').concat(q.of('erp2-menu-front')).find(b => q.words(b) === name).listeners.click();
+    return q;
+  };
+  let m = setupMenu(); m.c.erp2SetupMenu(m.menu);
+  ok('switch off: the three old links and nothing else', m.menu.kids.length === 3 && !m.menu.classList.contains('erp2-menu'));
+  m.c.erp2SaveFlag(true); m.c.erp2SetupMenu(m.menu);
+  ok('the switch learnt after the menu was built: the panel shows at the next opening', m.menu.kids.length === 4 && m.menu.classList.contains('erp2-menu'));
+  m.c.erp2SetupMenu(m.menu);
+  ok('opened again, one panel, the old links still in the page', m.of('erp2-menu-panel').length === 1 && m.menu.kids.filter(k => k.tag === 'a').length === 3);
+  ok('the panel is headed Masters, with its line and its page', m.words(m.of('erp2-menu-head')[0]) === 'Masters SKUs, fabrics, printers and other lists. Open Masters page', m.words(m.of('erp2-menu-head')[0]));
+  ok('the new pages\' groups and names, numbered', m.groups().join('|') === '1 Products SKU master BOM|2 Fabric and printing Greige and RFD fabric|3 Vendors Vendors|4 Accessories Accessories|5 Company Company details', m.groups().join('|'));
+  ok('every entry has its drawing', m.of('erp2-menu-icon').length === 6 && m.of('erp2-menu-icon').every(n => /<path d="M/.test(n.innerHTML)) && /<path d="M/.test(m.of('erp2-menu-badge')[0].innerHTML));
+  ok('every entry is a button the keyboard reaches', m.of('erp2-menu-screen').concat(m.of('erp2-menu-front')).every(n => n.tag === 'button' && n.type === 'button'));
+  m.c.erp2SaveFlag(false); m.menu.style.top = '60px'; m.c.erp2SetupMenu(m.menu);
+  ok('switched off again: the old drop-down is back where it hung', m.menu.kids.length === 3 && !m.menu.classList.contains('erp2-menu') && m.menu.style.top === '');
+  m = setupMenu({ mine: '1', vendor: true }); m.c.erp2SetupMenu(m.menu);
+  ok('a vendor never sees the panel', m.menu.kids.length === 3);
+  m = setupMenu({ mine: '1', me: { tabs: [] } }); m.c.erp2SetupMenu(m.menu);
+  ok('no list of tabs: everything', m.of('erp2-menu-screen').length === 6);
+  m = setupMenu({ mine: '1', me: { tabs: ['pmdb', 'ord'] } }); m.c.erp2SetupMenu(m.menu);
+  ok('Master Database alone: its four screens, no empty group', m.groups().join('|') === '1 Products SKU master BOM|2 Fabric and printing Greige and RFD fabric|3 Vendors Vendors', m.groups().join('|'));
+  m.press('Open Masters page');
+  ok('...and the front page opens under the page they hold', m.shown.join() === 'pmdb');
+  m = setupMenu({ mine: '1', me: { tabs: ['mst'] } }); m.c.erp2SetupMenu(m.menu);
+  ok('Masters alone: the groups left are numbered from 1', m.groups().join('|') === '1 Accessories Accessories|2 Company Company details', m.groups().join('|'));
+  m.press('Accessories');
+  ok('Accessories opens under the Masters page', m.shown.join() === 'mst' && frameOf(m).src === 'erp2/erp2.html#masters/accessories', m.shown.join());
+
+  for (const [name, screen, key] of [['SKU master', 'sku', 'pmdb'], ['BOM', 'recipe', 'pmdb'], ['Greige and RFD fabric', 'greige-rfd', 'pmdb'], ['Vendors', 'vendors', 'pmdb'], ['Accessories', 'accessories', 'mst'], ['Company details', 'company', 'mst']]) {
+    m = setupMenu({ mine: '1' }); m.c.erp2SetupMenu(m.menu); m.press(name);
+    ok(name + ' opens from another tab, and the menu closes', m.shown.join() === key && frameOf(m).src === 'erp2/erp2.html#masters/' + screen && m.closed.join() === 'orders false,setup false', m.shown.join() + ' ' + frameOf(m).src);
+  }
+  m = setupMenu({ mine: '1' }); m.c.erp2SetupMenu(m.menu); m.press('SKU master');
+  const went = []; frameOf(m).contentWindow = { ridhiErpPages: { show: s => went.push(s) } };
+  m.press('BOM'); m.press('Open Masters page');
+  ok('already on the new pages: they move to the screen picked, then to the front page', went.join('|') === 'recipe|' && went.length === 2 && m.els.paneErp2.kids.length === 1, went.join('|'));
+
   console.log('== reading and writing ==');
   p = page({ me: { admin: true }, tree: { pt_masterDB: { a: { sku: 'DEMO-1', color: 'Red', keep: 'x' } } } });
   h = p.c.erp2Host();
@@ -174,6 +233,10 @@ const rejects = async f => { try { await f(); return ''; } catch (e) { return e.
   ok('the old edit window keeps the new boxes', has('app/masters/master-database-edit.js', /const rec = [^\n]*erp2KeepNewBoxes\('pt_masterDB\/' \+ r\._key, made, r\)[^\n]*\n\s*await ptPut\('pt_masterDB\/' \+ r\._key, rec\)/));
   ok('the old import keeps them on the rows it updates', has('app/masters/asin-from-amazon.js', /const rec = [^\n]*erp2KeepNewBoxes\('pt_masterDB\/' \+ existing\._key, made, existing\)[^\n]*\n\s*await ptPut\('pt_masterDB\/' \+ existing\._key, rec\)/));
   ok('a SKU made from another does not take its pictures', has('app/masters/sku-codes.js', /delete base\.pictures/) && has('app/orders/custom-order-skus.js', /delete rec\.pictures/));
+  ok('Setup makes its panel as it opens', has('app/core/nav.js', /if \(open && g\.key === 'setup' && typeof erp2SetupMenu === 'function'\) erp2SetupMenu\(g\.sec\);/));
+  ok('the wide panel hangs from the bar', has('app/core/nav.js', /classList\.contains\('erp2-menu'\)\) && g\.head\.getBoundingClientRect/));
+  ok('the old links are out of sight under the panel', has('styles.css', /\.navsec\.erp2-menu > \.nav\{display:none\}/));
+  ok('the menu file is joined into the page', has('app/ORDER', /^masters\/erp2-menu\.js\r?$/m));
   ok('the pane is in the page', has('index.html', /id="paneErp2" class="hide"/) && has('index.html', /id="erp2Back" class="ghost hide"/));
 
   console.log('== what the new pages have not rebuilt stays on the old screens ==');

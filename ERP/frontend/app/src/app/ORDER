@@ -39,6 +39,7 @@ core/database-read.js
 core/job-work-split.js
 masters/master-database.js
 masters/erp2-pages.js
+masters/erp2-menu.js
 masters/erp2-actions.js
 production/job-work.js
 production/attendance.js
