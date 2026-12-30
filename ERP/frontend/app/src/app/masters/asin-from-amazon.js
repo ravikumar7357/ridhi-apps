@@ -392,10 +392,10 @@ $('ptmImpGo').onclick = async () => {
     for (const { v, existing } of upd) {
       const made = mdbRecord(v, existing.isCustom === true);
       made.imageUrl = v.imageUrl || existing.imageUrl || '';
-      /* the new pages' own boxes stay on the record (masters/erp2-pages.js, 30 Dec) */
-      const rec = typeof erp2KeepNewBoxes === 'function' ? await erp2KeepNewBoxes('pt_masterDB/' + existing._key, made, existing) : made;
-      await ptPut('pt_masterDB/' + existing._key, rec);
-      PTG.mdb = PTG.mdb.map(x => (x._key === existing._key ? Object.assign({ _key: existing._key }, rec) : x));
+      /* only this screen's own fields are written, so what anybody saves in the new pages' boxes while a long import runs
+       * stays (30 Dec) */
+      await ptPatch(Object.fromEntries(Object.entries(made).map(([field, value]) => [`pt_masterDB/${existing._key}/${field}`, value])));
+      PTG.mdb = PTG.mdb.map(x => (x._key === existing._key ? Object.assign({}, x, made) : x));
       done++;
       $('ptmImpMsg').textContent = `Saving… ${nf(done)} of ${nf(add.length + upd.length)}`;
     }

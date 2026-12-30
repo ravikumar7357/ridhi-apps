@@ -49,12 +49,57 @@ function erp2SaveFlag(on) {
 
 /* ---- who may open what ---- */
 
+/* ONE TICK PER SCREEN (Ravi, 30 Dec: "change the access page according to the new masters page"). The two keys stay stored as
+ * they were, and keep meaning what they meant to the database rules and the old screens. A person's record may also carry
+ * setupScreens, the screens ticked for them. No list, or a key with none of its screens in it (given by a screen that knows only
+ * the keys), means all of that key's screens, as before. */
+const ERP2_PAGE_KEYS = ['pmdb', 'mst'];
+const ERP2_TICKED_SCREENS = ['sku', 'recipe', 'greige-rfd', 'vendors', 'accessories', 'company'];
+const ERP2_TICK = 'screen:';   /* marks a screen's tick among the Access page's boxes, apart from the stored keys */
+const erp2PageOfScreen = screen => (ERP2_DATABASE_SCREENS.includes(screen) ? 'pmdb' : 'mst');
+
+/** The screens one held key opens. */
+function erp2ScreensOf(key, setupScreens) {
+  const all = ERP2_TICKED_SCREENS.filter(screen => erp2PageOfScreen(screen) === key);
+  const ticked = all.filter(screen => (setupScreens || []).includes(screen));
+  return ticked.length ? ticked : all;
+}
+
+/** A record's ERP boxes as the Access page ticks them: each of the two keys becomes its screens' ticks. */
+function erp2TicksOf(boxes, setupScreens) {
+  return boxes.flatMap(box => (ERP2_PAGE_KEYS.includes(box) ? erp2ScreensOf(box, setupScreens).map(screen => ERP2_TICK + screen) : [box]));
+}
+
+/** The ticks as they are stored: { boxes } with the keys back, and { setupScreens } only when a held key opens less than all. */
+function erp2BoxesOf(ticks) {
+  const screens = ticks.filter(tick => tick.startsWith(ERP2_TICK)).map(tick => tick.slice(ERP2_TICK.length));
+  const keys = ERP2_PAGE_KEYS.filter(key => screens.some(screen => erp2PageOfScreen(screen) === key));
+  const boxes = [...new Set(ticks.filter(tick => !tick.startsWith(ERP2_TICK) && !ERP2_PAGE_KEYS.includes(tick)).concat(keys))];
+  const narrowed = ERP2_TICKED_SCREENS.some(screen => keys.includes(erp2PageOfScreen(screen)) && !screens.includes(screen));
+  return narrowed ? { boxes, setupScreens: ERP2_TICKED_SCREENS.filter(screen => screens.includes(screen)) } : { boxes };
+}
+
 /** The new pages' two keys that this person holds; no list of tabs means everything. */
-const erp2HeldPages = () => ['pmdb', 'mst'].filter(key => !(ME.tabs && ME.tabs.length) || ME.tabs.includes(key));
+const erp2HeldPages = () => ERP2_PAGE_KEYS.filter(key => !(ME.tabs && ME.tabs.length) || ME.tabs.includes(key));
+/** The ticked screens this person may open. Admins, and a record with no list of tabs, open them all. */
+function erp2HeldScreens() {
+  const everything = ME.admin || !(ME.tabs && ME.tabs.length);
+  return erp2HeldPages().flatMap(key => erp2ScreensOf(key, everything ? null : ME.setupScreens));
+}
+/** May this person be offered the screen? A list with no tick of its own goes by its key alone. */
+function erp2MayOpen(screen) {
+  return ERP2_TICKED_SCREENS.includes(screen) ? erp2HeldScreens().includes(screen) : erp2HeldPages().includes(erp2PageOfScreen(screen));
+}
+/** What a key opens first: its usual screen, or the first of its screens this person holds. */
+function erp2FirstScreen(key) {
+  const usual = ERP2_FIRST_SCREEN[key];
+  if (usual === '' || erp2MayOpen(usual)) return usual;
+  return erp2HeldScreens().find(screen => erp2PageOfScreen(screen) === key) || usual;
+}
 /** The key a screen opens under. The front page ('') takes either. */
 function erp2KeyOf(screen) {
   if (screen === '') return erp2HeldPages().includes('mst') ? 'mst' : 'pmdb';
-  return ERP2_DATABASE_SCREENS.includes(screen) ? 'pmdb' : 'mst';
+  return erp2PageOfScreen(screen);
 }
 
 /* ---- what the old screens call to give way ---- */
@@ -69,12 +114,7 @@ function erp2OpenAt(screen, find) {
   return true;
 }
 /** The old SKU edit window and SKU import: true when the new SKU page was opened instead. */
-function erp2Instead() {
-  if (!erp2On()) return false;
-  ERP2.old = false;
-  showTab('pmdb');
-  return true;
-}
+function erp2Instead() { return erp2OpenAt('sku'); }
 /** PO settings: true when Company details was opened instead. */
 function erp2OpenCompany() { return erp2OpenAt('company'); }
 
@@ -122,8 +162,17 @@ async function erp2KeepNewBoxes(path, next, held) {
   let stored = held;
   try { stored = (await ptGetFresh(path)) || held; }
   catch (e) { console.warn('[new masters] could not read ' + path + ' afresh; its new boxes are kept from this screen\'s copy:', e); }
+  return erp2WithNewBoxes(next, stored);
+}
+
+function erp2WithNewBoxes(next, stored) {
   const kept = Object.fromEntries(Object.keys(stored || {}).filter(erp2IsNewBox).map(k => [k, stored[k]]));
   return Object.assign(kept, next);
+}
+
+/** A new SKU made from a sibling takes none of the new pages' boxes: they were said for the other SKU (30 Dec). */
+function erp2DropNewBoxes(rec) {
+  Object.keys(rec).filter(erp2IsNewBox).forEach(k => delete rec[k]);
 }
 
 /** The same for the many recipes of one upload or seeding, read once: each record of the patch gets its new boxes back. */
@@ -151,7 +200,7 @@ function erp2Show(which) {
   $('panePmdb').classList.add('hide');
   $('paneMst').classList.add('hide');
   /* the same tab drawn again (a background read landing) leaves the person on the screen they are on */
-  const screen = ERP2.next !== null ? ERP2.next : ERP2.key === which ? null : ERP2_FIRST_SCREEN[which];
+  const screen = ERP2.next !== null ? ERP2.next : ERP2.key === which ? null : erp2FirstScreen(which);
   ERP2.key = which;
   ERP2.next = null;
   erp2Open(screen, ERP2.find);
@@ -212,7 +261,7 @@ function erp2Host() {
   const vendor = spIsVendor();
   const right = name => !vendor && !!ME[name];
   return {
-    user: { email: ME.email, pages: erp2HeldPages(),
+    user: { email: ME.email, pages: erp2HeldPages(), screens: erp2HeldScreens(),
       rights: { admin: right('admin'), mdbEdit: right('mdbEdit'), accEdit: right('accEdit'), prodEdit: right('prodEdit') } },
     get: async path => { const v = await erp2Reach(() => ptGet(path)); return v === undefined ? null : v; },
     patch: updates => erp2Write(Object.keys(updates), () => ptPatch(updates, { timeoutMs: ERP2_SAVE_LIMIT_MS })),

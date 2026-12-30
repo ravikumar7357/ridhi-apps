@@ -81,6 +81,7 @@ onAuthStateChanged(auth, async user => {
        * part of a blanket grant should just not be there. */
       ME.tabsExplicit = rt.length > 0;
       ME.tabs = rt.length ? rt : (ME.repl ? REPL_TABS.slice() : []);
+      ME.setupScreens = d.setupScreens;      // which new Setup screens the two keys open (masters/erp2-pages.js)
       ME.projEdit = d.replProj === true;     // separate right: may change the monthly projections
       // …and another: may CHANGE a production entry someone has already made. Entering is not editing.
       ME.prodEdit = d.prodEdit === true;

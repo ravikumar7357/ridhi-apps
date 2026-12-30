@@ -86,6 +86,7 @@ function custNewMasterRec(c) {
     && ptNorm(m.subtype) === ptNorm(c.subtype) && ptNorm(m.size) === ptNorm(c.size));
   const rec = sib ? Object.assign({}, sib) : { cuttingRequired: true };
   delete rec._key; delete rec.asin; delete rec.parentAsin; delete rec.renamedFrom; delete rec.mergedInto; delete rec.pictures;
+  if (typeof erp2DropNewBoxes === 'function') erp2DropNewBoxes(rec);
   return Object.assign(rec, { sku: c.to, articleType: c.articleType, subtype: c.subtype, color: c.color, size: c.size,
     brand: c.brand || rec.brand || '', imageUrl: '', isCustom: false, createdFrom: c.from, createdAt: new Date().toISOString(), createdBy: ME.email });
 }

@@ -207,6 +207,7 @@ function skcPlanNew(colour, code, brand) {
     const base = sib ? Object.assign({}, sib) : { brand: '', cuttingRequired: true };
     delete base._key; delete base.asin; delete base.parentAsin;     // the sibling's listing is not this SKU's
     delete base.pictures;                                           // nor are its pictures (the new pages keep several)
+    if (typeof erp2DropNewBoxes === 'function') erp2DropNewBoxes(base);
     const rec = Object.assign(base, { sku: full, articleType: String(r.article).trim(), subtype: String(r.subtype).trim(),
       color: colT, size: String(r.size).trim(), brand: brd, imageUrl: '', isCustom: false });
     const filled = recipeFill(rec);

@@ -895,6 +895,25 @@ const SELLORA_RIGHTS = ['approve', 'accessView'];
 const SIDE_RIGHT = k => SIDE === 'sellora' ? SELLORA_RIGHTS.includes(k) : (k !== 'approve');
 const SIDE_NAME = SIDE === 'erp' ? 'the ERP' : 'Sellora';
 const ROLE_TAG = SIDE === 'erp' ? 'accessRole' : 'selloraRole';
+/* ONE TICK PER SETUP SCREEN while the new pages are switched on (Ravi, 30 Dec; masters/erp2-pages.js has the rules). The stored
+ * record keeps the two keys and gains setupScreens; with the switch off this page is as before and carries setupScreens along. */
+const SCREEN_TICKS = SIDE === 'erp' && typeof erp2On === 'function' && erp2On();
+if (SCREEN_TICKS) ERP_GROUPS.find(g => g.name === 'Setup').items = erp2AccessTicks();
+const ticksOf = (boxes, setupScreens) => (SCREEN_TICKS ? erp2TicksOf(boxes, setupScreens) : boxes);
+/** A role's boxes as saved (config/accessRoles), as this page ticks them. */
+function ticksOfRole(saved) {
+  const access = JSON.parse(JSON.stringify(saved));
+  if (!SCREEN_TICKS) return access;
+  access.erp = ticksOf(access.erp || [], access.setupScreens);
+  delete access.setupScreens;
+  return access;
+}
+/** …and back to how they are saved. */
+function savedRole(access) {
+  if (!SCREEN_TICKS) return access;
+  const { boxes, setupScreens } = erp2BoxesOf(access.erp || []);
+  return Object.assign({}, access, { erp: boxes }, setupScreens ? { setupScreens } : {});
+}
 const ALL_SELLORA = SELLORA_GROUPS.flatMap(g => g.items.map(i => i[0]));
 const ALL_ERP = ERP_GROUPS.flatMap(g => g.items.map(i => i[0]));
 
@@ -905,11 +924,11 @@ const DEPARTMENTS = ACX_DEPTS;
 /* What a role grants, as plain lists. */
 function roleAccess(role) {
   const sv = ACX_ROLES_DOC && ACX_ROLES_DOC.roles && ACX_ROLES_DOC.roles[role.key];
-  if (sv && sv.access) return JSON.parse(JSON.stringify(sv.access));
-  if (role.access) return JSON.parse(JSON.stringify(role.access));
+  if (sv && sv.access) return ticksOfRole(sv.access);
+  if (role.access) return ticksOfRole(role.access);
   if (role.admin) return { admin: true, sellora: ALL_SELLORA.slice(), erp: ALL_ERP.slice(), rights: RIGHTS.map(r => r[0]) };
   const sellora = role.sellora === 'all' ? ALL_SELLORA.slice() : (role.sellora || []).slice();
-  const erp = role.erp === 'director' ? ALL_ERP.filter(k => !['shopprod', 'shopret', 'vend', 'gdappr', 'gdcut', 'gdpoappr'].includes(k)) : (role.erp || []).slice();
+  const erp = role.erp === 'director' ? ALL_ERP.filter(k => !['shopprod', 'shopret', 'vend', 'gdappr', 'gdcut', 'gdpoappr'].includes(k)) : ticksOf((role.erp || []).slice());
   return { admin: false, sellora, erp, rights: (role.rights || []).slice() };
 }
 
@@ -918,7 +937,7 @@ function roleAccess(role) {
 function personAccess(p) {
   if (p.admin || (p.email || '').toLowerCase() === OWNER_EMAIL) return { admin: true, sellora: ALL_SELLORA.slice(), erp: ALL_ERP.slice(), rights: RIGHTS.map(r => r[0]) };
   const sellora = (Array.isArray(p.tabs) ? p.tabs : []).filter(t => !SELLORA_HIDDEN.includes(t) && ALL_SELLORA.includes(t));
-  let erp = (Array.isArray(p.replTabs) ? p.replTabs : []).filter(t => ALL_ERP.includes(t));
+  let erp = ticksOf(Array.isArray(p.replTabs) ? p.replTabs : [], p.setupScreens).filter(t => ALL_ERP.includes(t));
   if (!erp.length && p.repl === true) erp = ALL_ERP.filter(k => !['shopprod', 'shopret'].includes(k));
   const rights = RIGHTS.map(r => r[0]).filter(k => p[k] === true);
   return { admin: false, sellora, erp, rights };
@@ -927,8 +946,10 @@ function personAccess(p) {
 const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
 const sideOf = a => ({ admin: !!a.admin, sellora: SIDE === 'sellora' ? a.sellora : [], erp: SIDE === 'erp' ? a.erp : [], rights: a.rights.filter(SIDE_RIGHT) });
 /** These boxes on this side, the other side's from base — what a role keeps when one page edits its half. */
-const withOther = (next, base) => ({ admin: !!next.admin, sellora: SIDE === 'sellora' ? next.sellora : (base ? base.sellora : []), erp: SIDE === 'erp' ? next.erp : (base ? base.erp : []),
-  rights: next.rights.filter(SIDE_RIGHT).concat(base ? base.rights.filter(k => !SIDE_RIGHT(k)) : []) });
+const withOther = (next, base) => Object.assign({ admin: !!next.admin, sellora: SIDE === 'sellora' ? next.sellora : (base ? base.sellora : []), erp: SIDE === 'erp' ? next.erp : (base ? base.erp : []),
+  rights: next.rights.filter(SIDE_RIGHT).concat(base ? base.rights.filter(k => !SIDE_RIGHT(k)) : []) },
+  /* boxes read off the page do not name screens it has no ticks for: the role keeps the ones it had */
+  base && base.setupScreens ? { setupScreens: base.setupScreens } : {});
 function sameAccess(a, b) {
   if (a.admin || b.admin) return !!a.admin === !!b.admin;
   a = sideOf(a); b = sideOf(b);
@@ -1038,7 +1059,7 @@ function load() {
   S = { customRoles: custom };
   const st = freshState();
   st.customRoles = custom;
-  ROLES.forEach(r => { const v = saved[r.key]; if (v && v.access) st.roles[r.key] = v.access; });
+  ROLES.forEach(r => { const v = saved[r.key]; if (v && v.access) st.roles[r.key] = ticksOfRole(v.access); });
   return st;
 }
 function save() { /* nothing is kept in the browser: every change is written (acxDo) */ }
@@ -1050,6 +1071,9 @@ const acxOld = email => DATA.people.find(p => p.email === email) || null;
 function acxRecord(old, a, roleKey) {
   old = old || {};
   const keepS = (old.tabs || []).filter(t => !ALL_SELLORA.includes(t)), keepE = (old.replTabs || []).filter(t => !ALL_ERP.includes(t));
+  /* which Setup screens: the record's own, unless this save ticks them or gives a role */
+  const givesRole = !!roleKey && roleKey !== '__special';
+  let setupScreens = old.setupScreens;
   /* admin is the ERP side's to give or take */
   const rec = { admin: SIDE === 'erp' ? !!a.admin : old.admin === true, brands: old.brands || [], prod: !!old.prod };
   if (rec.admin) { rec.tabs = old.tabs || []; rec.replTabs = old.replTabs || []; rec.repl = !!old.repl; RIGHTS.forEach(([k]) => { rec[k] = old[k] === true; }); }
@@ -1058,6 +1082,9 @@ function acxRecord(old, a, roleKey) {
     rec.tabs = SIDE === 'sellora' ? [...new Set(a.sellora.concat(keepS))] : (old.tabs || []);
     if (SIDE === 'erp') {
       rec.replTabs = [...new Set(a.erp.concat(keepE))];
+      if (SCREEN_TICKS) ({ boxes: rec.replTabs, setupScreens } = erp2BoxesOf(rec.replTabs));
+      /* no screen ticks on this device: a role still brings its own list, or nobody's if it has none */
+      else if (givesRole) setupScreens = a.setupScreens;
       /* only a section that reads Firestore turns repl on (Save access's rule); the old "whole app" flag stays only while no section is ticked */
       rec.repl = (old.repl === true && !(old.replTabs || []).length && !a.erp.length) || rec.replTabs.some(t => !FACTORY_SECTIONS.includes(t));
     } else { rec.replTabs = old.replTabs || []; rec.repl = old.repl === true; }
@@ -1065,6 +1092,7 @@ function acxRecord(old, a, roleKey) {
   }
   rec.accessRole = SIDE === 'erp' ? (roleKey || '') : String(old.accessRole || '');
   rec.selloraRole = SIDE === 'sellora' ? (roleKey || '') : String(old.selloraRole || '');
+  if (setupScreens) rec.setupScreens = setupScreens;
   return rec;
 }
 /** Nothing left anywhere: no screen in either app, no right, not admin. */
@@ -1098,7 +1126,7 @@ async function acxDel(email) {
 async function acxSaveRoles() {
   if (!acxCanEdit()) throw new Error('view only — only an admin can change access');
   const out = {};
-  ROLES.forEach(r => { out[r.key] = { access: S.roles[r.key] }; });
+  ROLES.forEach(r => { out[r.key] = { access: savedRole(S.roles[r.key]) }; });
   (S.customRoles || []).forEach(r => { out[r.key] = Object.assign({}, out[r.key], { custom: { name: r.name, dept: r.dept, group: r.group, limit: r.limit || '', cannot: r.cannot || '' } }); });
   await fsSetDoc(doc(db, 'config', 'accessRoles'), { roles: out, at: serverTimestamp(), by: ME.email });
 }
@@ -1483,7 +1511,9 @@ function openAddRole(deptKey, w) {
     const a = { admin: false, sellora: [], erp: [], rights: [] };
     $('arBoxes').querySelectorAll('input[data-kind]:checked').forEach(c => a[c.dataset.kind].push(c.value));
     return { ...w, name: $('arName').value, group: $('arGroup').value, newGroup: $('arNewGroup') ? $('arNewGroup').value : w.newGroup,
-      limit: $('arLimit').value, cannot: $('arCannot').value, copy: $('arCopy').value, access: a };
+      limit: $('arLimit').value, cannot: $('arCannot').value, copy: $('arCopy').value,
+      /* the boxes do not name screens with the switch off: a copied role keeps its list */
+      access: w.access.setupScreens ? { ...a, setupScreens: w.access.setupScreens } : a };
   };
   const count = () => { const a = read().access; $('arCount').textContent = isEmptyAccess(a) ? 'Nothing ticked yet' : summaryText(a) + ' ticked'; $('arErr').textContent = ''; };
   count();

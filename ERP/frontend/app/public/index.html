@@ -6656,6 +6656,7 @@ onAuthStateChanged(auth, async user => {
        * part of a blanket grant should just not be there. */
       ME.tabsExplicit = rt.length > 0;
       ME.tabs = rt.length ? rt : (ME.repl ? REPL_TABS.slice() : []);
+      ME.setupScreens = d.setupScreens;      // which new Setup screens the two keys open (masters/erp2-pages.js)
       ME.projEdit = d.replProj === true;     // separate right: may change the monthly projections
       // …and another: may CHANGE a production entry someone has already made. Entering is not editing.
       ME.prodEdit = d.prodEdit === true;
@@ -18588,12 +18589,57 @@ function erp2SaveFlag(on) {
 
 /* ---- who may open what ---- */
 
+/* ONE TICK PER SCREEN (Ravi, 30 Dec: "change the access page according to the new masters page"). The two keys stay stored as
+ * they were, and keep meaning what they meant to the database rules and the old screens. A person's record may also carry
+ * setupScreens, the screens ticked for them. No list, or a key with none of its screens in it (given by a screen that knows only
+ * the keys), means all of that key's screens, as before. */
+const ERP2_PAGE_KEYS = ['pmdb', 'mst'];
+const ERP2_TICKED_SCREENS = ['sku', 'recipe', 'greige-rfd', 'vendors', 'accessories', 'company'];
+const ERP2_TICK = 'screen:';   /* marks a screen's tick among the Access page's boxes, apart from the stored keys */
+const erp2PageOfScreen = screen => (ERP2_DATABASE_SCREENS.includes(screen) ? 'pmdb' : 'mst');
+
+/** The screens one held key opens. */
+function erp2ScreensOf(key, setupScreens) {
+  const all = ERP2_TICKED_SCREENS.filter(screen => erp2PageOfScreen(screen) === key);
+  const ticked = all.filter(screen => (setupScreens || []).includes(screen));
+  return ticked.length ? ticked : all;
+}
+
+/** A record's ERP boxes as the Access page ticks them: each of the two keys becomes its screens' ticks. */
+function erp2TicksOf(boxes, setupScreens) {
+  return boxes.flatMap(box => (ERP2_PAGE_KEYS.includes(box) ? erp2ScreensOf(box, setupScreens).map(screen => ERP2_TICK + screen) : [box]));
+}
+
+/** The ticks as they are stored: { boxes } with the keys back, and { setupScreens } only when a held key opens less than all. */
+function erp2BoxesOf(ticks) {
+  const screens = ticks.filter(tick => tick.startsWith(ERP2_TICK)).map(tick => tick.slice(ERP2_TICK.length));
+  const keys = ERP2_PAGE_KEYS.filter(key => screens.some(screen => erp2PageOfScreen(screen) === key));
+  const boxes = [...new Set(ticks.filter(tick => !tick.startsWith(ERP2_TICK) && !ERP2_PAGE_KEYS.includes(tick)).concat(keys))];
+  const narrowed = ERP2_TICKED_SCREENS.some(screen => keys.includes(erp2PageOfScreen(screen)) && !screens.includes(screen));
+  return narrowed ? { boxes, setupScreens: ERP2_TICKED_SCREENS.filter(screen => screens.includes(screen)) } : { boxes };
+}
+
 /** The new pages' two keys that this person holds; no list of tabs means everything. */
-const erp2HeldPages = () => ['pmdb', 'mst'].filter(key => !(ME.tabs && ME.tabs.length) || ME.tabs.includes(key));
+const erp2HeldPages = () => ERP2_PAGE_KEYS.filter(key => !(ME.tabs && ME.tabs.length) || ME.tabs.includes(key));
+/** The ticked screens this person may open. Admins, and a record with no list of tabs, open them all. */
+function erp2HeldScreens() {
+  const everything = ME.admin || !(ME.tabs && ME.tabs.length);
+  return erp2HeldPages().flatMap(key => erp2ScreensOf(key, everything ? null : ME.setupScreens));
+}
+/** May this person be offered the screen? A list with no tick of its own goes by its key alone. */
+function erp2MayOpen(screen) {
+  return ERP2_TICKED_SCREENS.includes(screen) ? erp2HeldScreens().includes(screen) : erp2HeldPages().includes(erp2PageOfScreen(screen));
+}
+/** What a key opens first: its usual screen, or the first of its screens this person holds. */
+function erp2FirstScreen(key) {
+  const usual = ERP2_FIRST_SCREEN[key];
+  if (usual === '' || erp2MayOpen(usual)) return usual;
+  return erp2HeldScreens().find(screen => erp2PageOfScreen(screen) === key) || usual;
+}
 /** The key a screen opens under. The front page ('') takes either. */
 function erp2KeyOf(screen) {
   if (screen === '') return erp2HeldPages().includes('mst') ? 'mst' : 'pmdb';
-  return ERP2_DATABASE_SCREENS.includes(screen) ? 'pmdb' : 'mst';
+  return erp2PageOfScreen(screen);
 }
 
 /* ---- what the old screens call to give way ---- */
@@ -18608,12 +18654,7 @@ function erp2OpenAt(screen, find) {
   return true;
 }
 /** The old SKU edit window and SKU import: true when the new SKU page was opened instead. */
-function erp2Instead() {
-  if (!erp2On()) return false;
-  ERP2.old = false;
-  showTab('pmdb');
-  return true;
-}
+function erp2Instead() { return erp2OpenAt('sku'); }
 /** PO settings: true when Company details was opened instead. */
 function erp2OpenCompany() { return erp2OpenAt('company'); }
 
@@ -18661,8 +18702,17 @@ async function erp2KeepNewBoxes(path, next, held) {
   let stored = held;
   try { stored = (await ptGetFresh(path)) || held; }
   catch (e) { console.warn('[new masters] could not read ' + path + ' afresh; its new boxes are kept from this screen\'s copy:', e); }
+  return erp2WithNewBoxes(next, stored);
+}
+
+function erp2WithNewBoxes(next, stored) {
   const kept = Object.fromEntries(Object.keys(stored || {}).filter(erp2IsNewBox).map(k => [k, stored[k]]));
   return Object.assign(kept, next);
+}
+
+/** A new SKU made from a sibling takes none of the new pages' boxes: they were said for the other SKU (30 Dec). */
+function erp2DropNewBoxes(rec) {
+  Object.keys(rec).filter(erp2IsNewBox).forEach(k => delete rec[k]);
 }
 
 /** The same for the many recipes of one upload or seeding, read once: each record of the patch gets its new boxes back. */
@@ -18690,7 +18740,7 @@ function erp2Show(which) {
   $('panePmdb').classList.add('hide');
   $('paneMst').classList.add('hide');
   /* the same tab drawn again (a background read landing) leaves the person on the screen they are on */
-  const screen = ERP2.next !== null ? ERP2.next : ERP2.key === which ? null : ERP2_FIRST_SCREEN[which];
+  const screen = ERP2.next !== null ? ERP2.next : ERP2.key === which ? null : erp2FirstScreen(which);
   ERP2.key = which;
   ERP2.next = null;
   erp2Open(screen, ERP2.find);
@@ -18751,7 +18801,7 @@ function erp2Host() {
   const vendor = spIsVendor();
   const right = name => !vendor && !!ME[name];
   return {
-    user: { email: ME.email, pages: erp2HeldPages(),
+    user: { email: ME.email, pages: erp2HeldPages(), screens: erp2HeldScreens(),
       rights: { admin: right('admin'), mdbEdit: right('mdbEdit'), accEdit: right('accEdit'), prodEdit: right('prodEdit') } },
     get: async path => { const v = await erp2Reach(() => ptGet(path)); return v === undefined ? null : v; },
     patch: updates => erp2Write(Object.keys(updates), () => ptPatch(updates, { timeoutMs: ERP2_SAVE_LIMIT_MS })),
@@ -18853,6 +18903,9 @@ const ERP2_MENU_ICONS = {
   office: ['M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 3.75h.008v.008h-.008v-.008Zm0 3h.008v.008h-.008v-.008Zm0 3h.008v.008h-.008v-.008Z'],
 };
 
+/** The Access page's ticks, one per screen, under the names this panel gives them. */
+const erp2AccessTicks = () => ERP2_MENU_GROUPS.flatMap(group => group.screens.map(screen => [ERP2_TICK + screen.id, screen.name]));
+
 /** Called as Setup opens: the panel with the switch on, the three old links with it off. */
 function erp2SetupMenu(menu) {
   const was = menu.querySelector('.erp2-menu-panel');
@@ -18865,9 +18918,8 @@ function erp2SetupMenu(menu) {
 
 /** The groups with only the screens this person may open; a group left empty is dropped. */
 function erp2MenuGroups() {
-  const held = erp2HeldPages();
   return ERP2_MENU_GROUPS
-    .map(group => ({ name: group.name, screens: group.screens.filter(screen => held.includes(erp2KeyOf(screen.id))) }))
+    .map(group => ({ name: group.name, screens: group.screens.filter(screen => erp2MayOpen(screen.id)) }))
     .filter(group => group.screens.length);
 }
 
@@ -18958,6 +19010,25 @@ function erp2Preview(refusal, { notes, table, go, tick, also }) {
 /** The master database and the masters lists, read afresh. */
 const erp2FreshSkus = () => erp2Reach(() => Promise.all([erp2ReadMasters(), erp2ReadSkus()]));
 
+/** Fill from BOM, ASIN and consumption work on the ticked SKUs, or on those on the list when none is ticked (30 Dec).
+ *  An empty list means no SKU is on it (a search that found nothing), so none is looked at; only no list at all means every one. */
+function erp2Asked(skus) {
+  if (!skus) return () => true;
+  const want = new Set(skus.map(obUC));
+  return r => want.has(obUC(r.sku));
+}
+const erp2AskedNote = n => `${nf(n)} SKU(s) looked at: those ticked, or those on the list when none is ticked.`;
+
+/** Asked again at the press: of these SKUs, the ones still there whose `fields` say what they said when the list was made. A
+ *  deleted SKU is not made again, and what somebody typed since the preview stays (30 Dec). */
+async function erp2Unmoved(rows, fields) {
+  await erp2Reach(erp2ReadSkus);
+  const now = new Map((PTG.mdb || []).map(r => [r._key, r]));
+  const says = r => JSON.stringify(['sku'].concat(fields).map(f => r[f] ?? ''));
+  return new Set(rows.filter(r => now.has(r._key) && says(now.get(r._key)) === says(r)).map(r => r._key));
+}
+const erp2LeftNote = n => (n ? ` ${nf(n)} SKU(s) left alone: deleted or changed since this list was made. Open it again to see them.` : '');
+
 /* ---- Change SKU ---- */
 
 /** Every register a code can stand in, read afresh: a rename moves only what it can see. */
@@ -19013,13 +19084,14 @@ async function erp2RenameRun(sheet) {
 
 /* ---- ASIN and Parent ASIN from Amazon ---- */
 
-async function erp2Asin({ fix }) {
+async function erp2Asin({ fix, skus }) {
   await erp2FreshSkus();
   await mdbAsinPlan(() => {});
-  const P = MDB_ASIN, writes = mdbAsinWrites(!!fix);
-  const differ = P.plan.filter(x => x.amz && x.cur && x.cur !== x.amz).length;
-  const notOn = P.plan.filter(x => !x.amz && !x.cur).map(x => x.r);
-  const notes = [`${nf(writes.filter(w => 'asin' in w.o).length)} ASIN(s) and ${nf(writes.filter(w => 'parentAsin' in w.o).length)} Parent ASIN(s) to write.`,
+  const P = MDB_ASIN, asked = erp2Asked(skus), plan = P.plan.filter(x => asked(x.r));
+  const writes = mdbAsinWrites(!!fix).filter(w => asked(w.r));
+  const differ = plan.filter(x => x.amz && x.cur && x.cur !== x.amz).length;
+  const notOn = plan.filter(x => !x.amz && !x.cur).map(x => x.r);
+  const notes = [erp2AskedNote(plan.length), `${nf(writes.filter(w => 'asin' in w.o).length)} ASIN(s) and ${nf(writes.filter(w => 'parentAsin' in w.o).length)} Parent ASIN(s) to write.`,
     `${nf(notOn.length)} SKU(s) have no listing on Amazon in either brand.`];
   if (P.A.err) notes.push(`Amazon's catalogue did not answer: ${P.A.err}. Some parents stay blank; run this again later.`);
   const now = (w, f) => (f in w.o ? w.o[f] || '(cleared)' : '');
@@ -19035,9 +19107,11 @@ async function erp2Asin({ fix }) {
 /** Writes what was shown, in one step. */
 async function erp2AsinRun(writes) {
   if (!mdbCanEdit()) throw new Error(MDB_NO_EDIT);
-  const patch = mdbAsinPatch(writes);
-  await erp2Write(Object.keys(patch), () => ptPatch(patch, { timeoutMs: ERP2_SAVE_LIMIT_MS }));
-  return { said: `${nf(writes.length)} SKU(s) written from Amazon.` };
+  const unmoved = await erp2Unmoved(writes.map(w => w.r), ['asin', 'parentAsin']);
+  const still = writes.filter(w => unmoved.has(w.r._key));
+  const patch = mdbAsinPatch(still);
+  if (still.length) await erp2Write(Object.keys(patch), () => ptPatch(patch, { timeoutMs: ERP2_SAVE_LIMIT_MS }));
+  return { said: `${nf(still.length)} SKU(s) written from Amazon.` + erp2LeftNote(writes.length - still.length) };
 }
 
 /* ---- pictures ---- */
@@ -19061,15 +19135,16 @@ async function erp2Pictures({ skus }) {
 
 /* ---- fill from the BOM (the old "Apply recipes") ---- */
 
-async function erp2FromBom() {
+async function erp2FromBom({ skus }) {
   await erp2FreshSkus();
-  const plan = recipeApplyPlan();
+  const rows = (PTG.mdb || []).filter(erp2Asked(skus));
+  const plan = recipeApplyPlan(rows);
   const all = plan.fill.concat(plan.change);
   return erp2Preview(erp2SkuRefusal(), {
-    notes: all.length ? [`${nf(plan.fill.length)} blank(s) to fill and ${nf(plan.change.length)} value(s) to change.`,
-      'A changed value overwrites what somebody typed on that SKU: read those first.'] : ['Every SKU already matches its BOM.'],
+    notes: [erp2AskedNote(rows.length)].concat(all.length ? [`${nf(plan.fill.length)} blank(s) to fill and ${nf(plan.change.length)} value(s) to change.`,
+      'A changed value overwrites what somebody typed on that SKU: read those first.'] : ['Each of them already matches its BOM.']),
     table: erp2Said(['SKU', 'Field', 'Now', 'From the BOM'], all.map(x => [x.sku, x.label, x.from === '' ? '(blank)' : x.from, x.to])),
-    go: all.length ? { label: 'Write them', run: () => erp2FromBomRun(plan) } : undefined });
+    go: all.length ? { label: 'Write them', run: () => erp2FromBomRun(plan, rows) } : undefined });
 }
 
 /** The plan says 'yes' or 'no' for a Yes/No box, to be read by people. Written as words, the old writer takes Zip as
@@ -19080,11 +19155,20 @@ function erp2YesNoAsStored(changes) {
 }
 
 /** The old screen's own write: it answers with words when it did not happen. */
-async function erp2FromBomRun(plan) {
-  const err = await recipeApplyRun({ fill: plan.fill, change: erp2YesNoAsStored(plan.change) });
-  await erp2Refresh(['pt_masterDB']);
-  if (err) throw new Error(err);
-  return { said: `${nf(plan.fill.length)} blank(s) filled and ${nf(plan.change.length)} value(s) changed.` };
+async function erp2FromBomRun(plan, rows) {
+  const all = plan.fill.concat(plan.change);
+  const planned = new Set(all.map(x => x.sku)), shown = rows.filter(r => planned.has(r.sku));
+  const unmoved = await erp2Unmoved(shown, [...new Set(all.map(x => x.field))]);
+  /* the old writer goes by SKU code, so one record of a code that moved holds back that code */
+  const moved = new Set(shown.filter(r => !unmoved.has(r._key)).map(r => r.sku));
+  const still = list => list.filter(x => !moved.has(x.sku));
+  const fill = still(plan.fill), change = still(plan.change);
+  if (fill.length + change.length) {
+    const err = await recipeApplyRun({ fill, change: erp2YesNoAsStored(change) });
+    await erp2Refresh(['pt_masterDB']);
+    if (err) throw new Error(err);
+  }
+  return { said: `${nf(fill.length)} blank(s) filled and ${nf(change.length)} value(s) changed.` + erp2LeftNote(moved.size) };
 }
 
 /* ---- cloth per piece, and writing it as consumption ---- */
@@ -19103,8 +19187,7 @@ function erp2ConsLine({ row: r, stored, plan: p }) {
 /** The worksheet of the SKUs on screen; the button writes the worked-out figure where it differs. */
 async function erp2Consumption({ skus }) {
   await erp2FreshSkus();
-  const want = new Set((skus || []).map(obUC));
-  const rows = (PTG.mdb || []).filter(r => !want.size || want.has(obUC(r.sku)))
+  const rows = (PTG.mdb || []).filter(erp2Asked(skus))
     .map(r => ({ row: r, stored: parseFloat(r.consumption) || 0, plan: ptConsPlan(r) }))
     .sort((a, b) => String(a.row.sku || '').localeCompare(String(b.row.sku || '')));
   const done = rows.filter(x => !x.plan.why);
@@ -19120,10 +19203,11 @@ async function erp2Consumption({ skus }) {
 
 async function erp2ConsRun(change) {
   if (!ptCanEdit()) throw new Error(PT_NO_EDIT);
-  const patch = {};
-  change.forEach(x => { patch[`pt_masterDB/${x.row._key}/consumption`] = mdbM2(x.plan.metres); });
-  await erp2Write(Object.keys(patch), () => ptPatch(patch, { timeoutMs: ERP2_SAVE_LIMIT_MS }));
-  return { said: `${nf(change.length)} SKU(s) updated.` };
+  const unmoved = await erp2Unmoved(change.map(x => x.row), ['consumption']);
+  const still = change.filter(x => unmoved.has(x.row._key)), patch = {};
+  still.forEach(x => { patch[`pt_masterDB/${x.row._key}/consumption`] = mdbM2(x.plan.metres); });
+  if (still.length) await erp2Write(Object.keys(patch), () => ptPatch(patch, { timeoutMs: ERP2_SAVE_LIMIT_MS }));
+  return { said: `${nf(still.length)} SKU(s) updated.` + erp2LeftNote(change.length - still.length) };
 }
 
 /* ---- the two lists that are only read here ---- */
@@ -28976,10 +29060,10 @@ $('ptmImpGo').onclick = async () => {
     for (const { v, existing } of upd) {
       const made = mdbRecord(v, existing.isCustom === true);
       made.imageUrl = v.imageUrl || existing.imageUrl || '';
-      /* the new pages' own boxes stay on the record (masters/erp2-pages.js, 30 Dec) */
-      const rec = typeof erp2KeepNewBoxes === 'function' ? await erp2KeepNewBoxes('pt_masterDB/' + existing._key, made, existing) : made;
-      await ptPut('pt_masterDB/' + existing._key, rec);
-      PTG.mdb = PTG.mdb.map(x => (x._key === existing._key ? Object.assign({ _key: existing._key }, rec) : x));
+      /* only this screen's own fields are written, so what anybody saves in the new pages' boxes while a long import runs
+       * stays (30 Dec) */
+      await ptPatch(Object.fromEntries(Object.entries(made).map(([field, value]) => [`pt_masterDB/${existing._key}/${field}`, value])));
+      PTG.mdb = PTG.mdb.map(x => (x._key === existing._key ? Object.assign({}, x, made) : x));
       done++;
       $('ptmImpMsg').textContent = `Saving… ${nf(done)} of ${nf(add.length + upd.length)}`;
     }
@@ -29092,6 +29176,7 @@ function custNewMasterRec(c) {
     && ptNorm(m.subtype) === ptNorm(c.subtype) && ptNorm(m.size) === ptNorm(c.size));
   const rec = sib ? Object.assign({}, sib) : { cuttingRequired: true };
   delete rec._key; delete rec.asin; delete rec.parentAsin; delete rec.renamedFrom; delete rec.mergedInto; delete rec.pictures;
+  if (typeof erp2DropNewBoxes === 'function') erp2DropNewBoxes(rec);
   return Object.assign(rec, { sku: c.to, articleType: c.articleType, subtype: c.subtype, color: c.color, size: c.size,
     brand: c.brand || rec.brand || '', imageUrl: '', isCustom: false, createdFrom: c.from, createdAt: new Date().toISOString(), createdBy: ME.email });
 }
@@ -89694,6 +89779,7 @@ function skcPlanNew(colour, code, brand) {
     const base = sib ? Object.assign({}, sib) : { brand: '', cuttingRequired: true };
     delete base._key; delete base.asin; delete base.parentAsin;     // the sibling's listing is not this SKU's
     delete base.pictures;                                           // nor are its pictures (the new pages keep several)
+    if (typeof erp2DropNewBoxes === 'function') erp2DropNewBoxes(base);
     const rec = Object.assign(base, { sku: full, articleType: String(r.article).trim(), subtype: String(r.subtype).trim(),
       color: colT, size: String(r.size).trim(), brand: brd, imageUrl: '', isCustom: false });
     const filled = recipeFill(rec);
@@ -106897,7 +106983,7 @@ function mobSkuSheet(sku) {
     + `<div class="ml-figs">${seeStock ? `<div><small>India store</small><b>${store == null ? '—' : mobNum(store)}</b></div>` : ''}${seeOrders ? `<div><small>Orders want</small><b>${mobNum(left)}</b></div>` : ''}${seeStock && seeOrders ? `<div><small>Short</small><b class="${store != null && left > store ? 'ml-bad' : ''}">${store == null ? '—' : mobNum(Math.max(0, left - store))}</b></div>` : ''}</div>`
     + (!seeOrders ? '' : rows.length ? `<div class="ml-sec">Who wants it</div>` + rows.map(x => `<div class="ml-kv"><span>${mobEsc(x.no)} · ${mobEsc(x.what)}</span><b>${x.left ? mobNum(x.left) + ' left' : 'done'} <small class="ml-soft">of ${mobNum(x.qty)}</small></b></div>`).join('') : '<div class="ml-empty">No open order wants it.</div>')
     + (mobMay('fgi') ? `<button type="button" class="ml-primary" style="margin-top:12px" data-sku-fgi="${mobEsc(sku)}">Every movement in Finished Goods</button>` : '')
-    + (typeof fmToTable === 'function' && mobMay('pmdb') ? `<button type="button" class="ml-more" style="margin-top:8px" data-sku-mdb="${mobEsc(sku)}">Open in the Master database</button>` : ''));
+    + (typeof fmToTable === 'function' && mobMay('pmdb') && !(typeof erp2On === 'function' && erp2On() && !erp2MayOpen('sku')) ? `<button type="button" class="ml-more" style="margin-top:8px" data-sku-mdb="${mobEsc(sku)}">Open in the Master database</button>` : ''));
 }
 
 /* ---- HOME ---- */
@@ -109034,6 +109120,25 @@ const SELLORA_RIGHTS = ['approve', 'accessView'];
 const SIDE_RIGHT = k => SIDE === 'sellora' ? SELLORA_RIGHTS.includes(k) : (k !== 'approve');
 const SIDE_NAME = SIDE === 'erp' ? 'the ERP' : 'Sellora';
 const ROLE_TAG = SIDE === 'erp' ? 'accessRole' : 'selloraRole';
+/* ONE TICK PER SETUP SCREEN while the new pages are switched on (Ravi, 30 Dec; masters/erp2-pages.js has the rules). The stored
+ * record keeps the two keys and gains setupScreens; with the switch off this page is as before and carries setupScreens along. */
+const SCREEN_TICKS = SIDE === 'erp' && typeof erp2On === 'function' && erp2On();
+if (SCREEN_TICKS) ERP_GROUPS.find(g => g.name === 'Setup').items = erp2AccessTicks();
+const ticksOf = (boxes, setupScreens) => (SCREEN_TICKS ? erp2TicksOf(boxes, setupScreens) : boxes);
+/** A role's boxes as saved (config/accessRoles), as this page ticks them. */
+function ticksOfRole(saved) {
+  const access = JSON.parse(JSON.stringify(saved));
+  if (!SCREEN_TICKS) return access;
+  access.erp = ticksOf(access.erp || [], access.setupScreens);
+  delete access.setupScreens;
+  return access;
+}
+/** …and back to how they are saved. */
+function savedRole(access) {
+  if (!SCREEN_TICKS) return access;
+  const { boxes, setupScreens } = erp2BoxesOf(access.erp || []);
+  return Object.assign({}, access, { erp: boxes }, setupScreens ? { setupScreens } : {});
+}
 const ALL_SELLORA = SELLORA_GROUPS.flatMap(g => g.items.map(i => i[0]));
 const ALL_ERP = ERP_GROUPS.flatMap(g => g.items.map(i => i[0]));
 
@@ -109044,11 +109149,11 @@ const DEPARTMENTS = ACX_DEPTS;
 /* What a role grants, as plain lists. */
 function roleAccess(role) {
   const sv = ACX_ROLES_DOC && ACX_ROLES_DOC.roles && ACX_ROLES_DOC.roles[role.key];
-  if (sv && sv.access) return JSON.parse(JSON.stringify(sv.access));
-  if (role.access) return JSON.parse(JSON.stringify(role.access));
+  if (sv && sv.access) return ticksOfRole(sv.access);
+  if (role.access) return ticksOfRole(role.access);
   if (role.admin) return { admin: true, sellora: ALL_SELLORA.slice(), erp: ALL_ERP.slice(), rights: RIGHTS.map(r => r[0]) };
   const sellora = role.sellora === 'all' ? ALL_SELLORA.slice() : (role.sellora || []).slice();
-  const erp = role.erp === 'director' ? ALL_ERP.filter(k => !['shopprod', 'shopret', 'vend', 'gdappr', 'gdcut', 'gdpoappr'].includes(k)) : (role.erp || []).slice();
+  const erp = role.erp === 'director' ? ALL_ERP.filter(k => !['shopprod', 'shopret', 'vend', 'gdappr', 'gdcut', 'gdpoappr'].includes(k)) : ticksOf((role.erp || []).slice());
   return { admin: false, sellora, erp, rights: (role.rights || []).slice() };
 }
 
@@ -109057,7 +109162,7 @@ function roleAccess(role) {
 function personAccess(p) {
   if (p.admin || (p.email || '').toLowerCase() === OWNER_EMAIL) return { admin: true, sellora: ALL_SELLORA.slice(), erp: ALL_ERP.slice(), rights: RIGHTS.map(r => r[0]) };
   const sellora = (Array.isArray(p.tabs) ? p.tabs : []).filter(t => !SELLORA_HIDDEN.includes(t) && ALL_SELLORA.includes(t));
-  let erp = (Array.isArray(p.replTabs) ? p.replTabs : []).filter(t => ALL_ERP.includes(t));
+  let erp = ticksOf(Array.isArray(p.replTabs) ? p.replTabs : [], p.setupScreens).filter(t => ALL_ERP.includes(t));
   if (!erp.length && p.repl === true) erp = ALL_ERP.filter(k => !['shopprod', 'shopret'].includes(k));
   const rights = RIGHTS.map(r => r[0]).filter(k => p[k] === true);
   return { admin: false, sellora, erp, rights };
@@ -109066,8 +109171,10 @@ function personAccess(p) {
 const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
 const sideOf = a => ({ admin: !!a.admin, sellora: SIDE === 'sellora' ? a.sellora : [], erp: SIDE === 'erp' ? a.erp : [], rights: a.rights.filter(SIDE_RIGHT) });
 /** These boxes on this side, the other side's from base — what a role keeps when one page edits its half. */
-const withOther = (next, base) => ({ admin: !!next.admin, sellora: SIDE === 'sellora' ? next.sellora : (base ? base.sellora : []), erp: SIDE === 'erp' ? next.erp : (base ? base.erp : []),
-  rights: next.rights.filter(SIDE_RIGHT).concat(base ? base.rights.filter(k => !SIDE_RIGHT(k)) : []) });
+const withOther = (next, base) => Object.assign({ admin: !!next.admin, sellora: SIDE === 'sellora' ? next.sellora : (base ? base.sellora : []), erp: SIDE === 'erp' ? next.erp : (base ? base.erp : []),
+  rights: next.rights.filter(SIDE_RIGHT).concat(base ? base.rights.filter(k => !SIDE_RIGHT(k)) : []) },
+  /* boxes read off the page do not name screens it has no ticks for: the role keeps the ones it had */
+  base && base.setupScreens ? { setupScreens: base.setupScreens } : {});
 function sameAccess(a, b) {
   if (a.admin || b.admin) return !!a.admin === !!b.admin;
   a = sideOf(a); b = sideOf(b);
@@ -109177,7 +109284,7 @@ function load() {
   S = { customRoles: custom };
   const st = freshState();
   st.customRoles = custom;
-  ROLES.forEach(r => { const v = saved[r.key]; if (v && v.access) st.roles[r.key] = v.access; });
+  ROLES.forEach(r => { const v = saved[r.key]; if (v && v.access) st.roles[r.key] = ticksOfRole(v.access); });
   return st;
 }
 function save() { /* nothing is kept in the browser: every change is written (acxDo) */ }
@@ -109189,6 +109296,9 @@ const acxOld = email => DATA.people.find(p => p.email === email) || null;
 function acxRecord(old, a, roleKey) {
   old = old || {};
   const keepS = (old.tabs || []).filter(t => !ALL_SELLORA.includes(t)), keepE = (old.replTabs || []).filter(t => !ALL_ERP.includes(t));
+  /* which Setup screens: the record's own, unless this save ticks them or gives a role */
+  const givesRole = !!roleKey && roleKey !== '__special';
+  let setupScreens = old.setupScreens;
   /* admin is the ERP side's to give or take */
   const rec = { admin: SIDE === 'erp' ? !!a.admin : old.admin === true, brands: old.brands || [], prod: !!old.prod };
   if (rec.admin) { rec.tabs = old.tabs || []; rec.replTabs = old.replTabs || []; rec.repl = !!old.repl; RIGHTS.forEach(([k]) => { rec[k] = old[k] === true; }); }
@@ -109197,6 +109307,9 @@ function acxRecord(old, a, roleKey) {
     rec.tabs = SIDE === 'sellora' ? [...new Set(a.sellora.concat(keepS))] : (old.tabs || []);
     if (SIDE === 'erp') {
       rec.replTabs = [...new Set(a.erp.concat(keepE))];
+      if (SCREEN_TICKS) ({ boxes: rec.replTabs, setupScreens } = erp2BoxesOf(rec.replTabs));
+      /* no screen ticks on this device: a role still brings its own list, or nobody's if it has none */
+      else if (givesRole) setupScreens = a.setupScreens;
       /* only a section that reads Firestore turns repl on (Save access's rule); the old "whole app" flag stays only while no section is ticked */
       rec.repl = (old.repl === true && !(old.replTabs || []).length && !a.erp.length) || rec.replTabs.some(t => !FACTORY_SECTIONS.includes(t));
     } else { rec.replTabs = old.replTabs || []; rec.repl = old.repl === true; }
@@ -109204,6 +109317,7 @@ function acxRecord(old, a, roleKey) {
   }
   rec.accessRole = SIDE === 'erp' ? (roleKey || '') : String(old.accessRole || '');
   rec.selloraRole = SIDE === 'sellora' ? (roleKey || '') : String(old.selloraRole || '');
+  if (setupScreens) rec.setupScreens = setupScreens;
   return rec;
 }
 /** Nothing left anywhere: no screen in either app, no right, not admin. */
@@ -109237,7 +109351,7 @@ async function acxDel(email) {
 async function acxSaveRoles() {
   if (!acxCanEdit()) throw new Error('view only — only an admin can change access');
   const out = {};
-  ROLES.forEach(r => { out[r.key] = { access: S.roles[r.key] }; });
+  ROLES.forEach(r => { out[r.key] = { access: savedRole(S.roles[r.key]) }; });
   (S.customRoles || []).forEach(r => { out[r.key] = Object.assign({}, out[r.key], { custom: { name: r.name, dept: r.dept, group: r.group, limit: r.limit || '', cannot: r.cannot || '' } }); });
   await fsSetDoc(doc(db, 'config', 'accessRoles'), { roles: out, at: serverTimestamp(), by: ME.email });
 }
@@ -109622,7 +109736,9 @@ function openAddRole(deptKey, w) {
     const a = { admin: false, sellora: [], erp: [], rights: [] };
     $('arBoxes').querySelectorAll('input[data-kind]:checked').forEach(c => a[c.dataset.kind].push(c.value));
     return { ...w, name: $('arName').value, group: $('arGroup').value, newGroup: $('arNewGroup') ? $('arNewGroup').value : w.newGroup,
-      limit: $('arLimit').value, cannot: $('arCannot').value, copy: $('arCopy').value, access: a };
+      limit: $('arLimit').value, cannot: $('arCannot').value, copy: $('arCopy').value,
+      /* the boxes do not name screens with the switch off: a copied role keeps its list */
+      access: w.access.setupScreens ? { ...a, setupScreens: w.access.setupScreens } : a };
   };
   const count = () => { const a = read().access; $('arCount').textContent = isEmptyAccess(a) ? 'Nothing ticked yet' : summaryText(a) + ' ticked'; $('arErr').textContent = ''; };
   count();

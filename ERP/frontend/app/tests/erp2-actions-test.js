@@ -99,7 +99,7 @@ const sheet = (from, to) => [['Old SKU', 'New SKU'], [from, to]];
   ok('only the SKUs on screen are on the sheet', a.table.rows.length === 1 && a.table.rows[0][0] === 'RPC1-1818');
   await a.go.run();
   ok('only the consumption is written', JSON.stringify(Object.keys(p.writes[0])) === '["pt_masterDB/m1/consumption"]' && p.writes[0]['pt_masterDB/m1/consumption'] === 0.17, JSON.stringify(p.writes[0]));
-  a = await page({ mdbEdit: true }).ask('consumption', { skus: [] });
+  a = await page({ mdbEdit: true }).ask('consumption');
   ok('the Master Database right alone does not write consumption', !a.go && a.table.rows.length === 2);
 
   console.log('== custom SKUs ==');
@@ -128,6 +128,50 @@ const sheet = (from, to) => [['Old SKU', 'New SKU'], [from, to]];
   a = await bom({ mdbEdit: true }, 'Not saved: refused').ask('fromBom');
   ok('a refused write is said, not reported as done', /refused/.test(await rejects(a.go.run)));
   ok('no button without the right', !(await bom().ask('fromBom')).go);
+
+  console.log('== only the ticked SKUs ==');
+  p = page({ mdbEdit: true });
+  a = await p.ask('asin', { fix: true, skus: ['rpc2-1818'] });
+  ok('ASIN keeps to the ticked SKU, and says how many', a.table.rows.length === 1 && a.table.rows[0][0] === 'RPC2-1818' && /^1 SKU\(s\) looked at/.test(a.notes[0]) && /correct 1 /.test(a.tick), JSON.stringify([a.table.rows, a.notes]));
+  ok('ASIN with nothing ticked takes every SKU handed over', (await p.ask('asin', { fix: true, skus: ['RPC1-1818', 'RPC2-1818'] })).table.rows.length === 2);
+  for (const id of ['asin', 'fromBom', 'consumption']) {
+    const q = page({ mdbEdit: true, prodEdit: true });
+    q.c.recipeApplyPlan = rows => ({ fill: rows.map(r => ({ sku: r.sku, field: 'fabric', label: 'Fabric', from: '', to: 'x' })), change: [] });
+    const none = await q.ask(id, { fix: true, skus: [] });
+    ok(`${id} with no SKU on the list looks at none and offers no button`, !none.go && none.table.rows.length === 0, JSON.stringify(none.table.rows));
+  }
+  {
+    const q = page({ mdbEdit: true }); let planned = null;
+    q.c.recipeApplyPlan = rows => { planned = rows.map(r => r.sku).join(); return { fill: [], change: [] }; };
+    const said = await q.ask('fromBom', { skus: ['RPC2-1818'] });
+    ok('Fill from BOM keeps to the ticked SKU, and says how many', planned === 'RPC2-1818' && /^1 SKU\(s\) looked at/.test(said.notes[0]), planned);
+  }
+
+  console.log('== deleted or typed since the preview ==');
+  p = page({ mdbEdit: true });
+  a = await p.ask('asin', { fix: true });
+  delete p.tree.pt_masterDB.m1; p.tree.pt_masterDB.m2.asin = 'B00TYPED00';
+  let done = await a.go.run();
+  ok('ASIN does not make a deleted SKU again, nor write over a typed one', p.writes.length === 0 && /^0 SKU\(s\) written.*2 SKU\(s\) left alone/.test(done.said), JSON.stringify([p.writes, done.said]));
+  p = page({ mdbEdit: true });
+  a = await p.ask('asin', { fix: true });
+  p.tree.pt_masterDB.m2.parentAsin = 'B00TYPED00';
+  done = await a.go.run();
+  ok('ASIN still writes the SKU nobody touched', JSON.stringify(Object.keys(p.writes[0])) === '["pt_masterDB/m1/asin","pt_masterDB/m1/parentAsin"]' && /1 SKU\(s\) left alone/.test(done.said), JSON.stringify(p.writes[0]));
+  p = page({ prodEdit: true });
+  a = await p.ask('consumption');
+  p.tree.pt_masterDB.m1.consumption = 0.9; delete p.tree.pt_masterDB.m2;
+  done = await a.go.run();
+  ok('consumption leaves a typed figure and a deleted SKU alone', p.writes.length === 0 && /^0 SKU\(s\) updated.*2 SKU\(s\) left alone/.test(done.said), JSON.stringify([p.writes, done.said]));
+  for (const [name, change] of [['typed', t => { t.m1.fabric = 'Typed'; }], ['deleted', t => { delete t.m1; }], ['renamed', t => { t.m1.sku = 'RPC1-NEW'; }]]) {
+    const q = page({ mdbEdit: true }); let ran = 0;
+    q.c.recipeApplyPlan = () => ({ fill: [{ sku: 'RPC1-1818', field: 'fabric', label: 'Fabric', from: '', to: 'Sheeting' }], change: [] });
+    q.c.recipeApplyRun = async () => { ran++; return ''; };
+    const shown = await q.ask('fromBom');
+    change(q.tree.pt_masterDB);
+    done = await shown.go.run();
+    ok(`Fill from BOM leaves a SKU ${name} since the preview alone`, ran === 0 && /1 SKU\(s\) left alone/.test(done.said), done.said);
+  }
 
   console.log('== pictures and fabric for printing ==');
   p = page(); const links = { 'RPC1-1818': 'https://example.com/1.jpg' }; let asked = [];

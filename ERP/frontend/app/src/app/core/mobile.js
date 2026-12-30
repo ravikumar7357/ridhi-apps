@@ -871,7 +871,7 @@ function mobSkuSheet(sku) {
     + `<div class="ml-figs">${seeStock ? `<div><small>India store</small><b>${store == null ? '—' : mobNum(store)}</b></div>` : ''}${seeOrders ? `<div><small>Orders want</small><b>${mobNum(left)}</b></div>` : ''}${seeStock && seeOrders ? `<div><small>Short</small><b class="${store != null && left > store ? 'ml-bad' : ''}">${store == null ? '—' : mobNum(Math.max(0, left - store))}</b></div>` : ''}</div>`
     + (!seeOrders ? '' : rows.length ? `<div class="ml-sec">Who wants it</div>` + rows.map(x => `<div class="ml-kv"><span>${mobEsc(x.no)} · ${mobEsc(x.what)}</span><b>${x.left ? mobNum(x.left) + ' left' : 'done'} <small class="ml-soft">of ${mobNum(x.qty)}</small></b></div>`).join('') : '<div class="ml-empty">No open order wants it.</div>')
     + (mobMay('fgi') ? `<button type="button" class="ml-primary" style="margin-top:12px" data-sku-fgi="${mobEsc(sku)}">Every movement in Finished Goods</button>` : '')
-    + (typeof fmToTable === 'function' && mobMay('pmdb') ? `<button type="button" class="ml-more" style="margin-top:8px" data-sku-mdb="${mobEsc(sku)}">Open in the Master database</button>` : ''));
+    + (typeof fmToTable === 'function' && mobMay('pmdb') && !(typeof erp2On === 'function' && erp2On() && !erp2MayOpen('sku')) ? `<button type="button" class="ml-more" style="margin-top:8px" data-sku-mdb="${mobEsc(sku)}">Open in the Master database</button>` : ''));
 }
 
 /* ---- HOME ---- */

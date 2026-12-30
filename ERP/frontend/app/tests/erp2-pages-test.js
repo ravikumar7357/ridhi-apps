@@ -92,10 +92,13 @@ const rejects = async f => { try { await f(); return ''; } catch (e) { return e.
   frameOf(p).contentWindow = {}; frameOf(p).listeners.load();
   ok('files that did not load are said in words, and the next opening tries again', /could not be loaded/.test(p.els.paneErp2.textContent) && p.c.ERP2_STATE.frame === null);
 
+  p = page({ mine: '1', me: { tabs: ['pmdb'], setupScreens: ['vendors'] } }); p.c.erp2Instead();
+  ok('without the SKU tick the old SKU buttons still ask for the SKU page, so the page can say why not', frameOf(p).src === 'erp2/erp2.html#masters/sku', frameOf(p).src);
+
   console.log('== who may ==');
   p = page({ mine: '1', me: { mdbEdit: true, tabs: ['pmdb'] } });
   let h = p.c.erp2Host();
-  ok('rights and page keys are the signed-in person\'s', JSON.stringify(h.user) === JSON.stringify({ email: 'demo@example.com', pages: ['pmdb'], rights: { admin: false, mdbEdit: true, accEdit: false, prodEdit: false } }), JSON.stringify(h.user));
+  ok('rights and page keys are the signed-in person\'s', JSON.stringify(h.user) === JSON.stringify({ email: 'demo@example.com', pages: ['pmdb'], screens: ['sku', 'recipe', 'greige-rfd', 'vendors'], rights: { admin: false, mdbEdit: true, accEdit: false, prodEdit: false } }), JSON.stringify(h.user));
   h = page({ vendor: true, me: { admin: true, mdbEdit: true, accEdit: true, prodEdit: true } }).c.erp2Host();
   ok('a vendor login holds no right', Object.values(h.user.rights).every(v => v === false));
 
@@ -156,6 +159,25 @@ const rejects = async f => { try { await f(); return ''; } catch (e) { return e.
   const went = []; frameOf(m).contentWindow = { ridhiErpPages: { show: s => went.push(s) } };
   m.press('BOM'); m.press('Open Masters page');
   ok('already on the new pages: they move to the screen picked, then to the front page', went.join('|') === 'recipe|' && went.length === 2 && m.els.paneErp2.kids.length === 1, went.join('|'));
+
+  console.log('== one tick per screen ==');
+  const SIX = ['sku', 'recipe', 'greige-rfd', 'vendors', 'accessories', 'company'];
+  const held = me => page({ mine: '1', me }).c.erp2Host().user.screens.join();
+  ok('a record with no list of screens opens all its keys opened before', held({}) === SIX.join() && held({ tabs: ['pmdb'] }) === SIX.slice(0, 4).join() && held({ tabs: ['mst'] }) === 'accessories,company');
+  ok('only the ticked screens open', held({ setupScreens: ['recipe', 'company'] }) === 'recipe,company', held({ setupScreens: ['recipe', 'company'] }));
+  ok('a ticked screen without its key stays shut', held({ tabs: ['mst'], setupScreens: ['sku', 'accessories'] }) === 'accessories');
+  ok('a key given later by a screen that knows only keys opens all of it', held({ setupScreens: ['company'] }) === 'sku,recipe,greige-rfd,vendors,company', held({ setupScreens: ['company'] }));
+  ok('admins open everything whatever the list says', held({ admin: true, setupScreens: ['company'] }) === SIX.join());
+  ok('no list of tabs means everything whatever the list says', held({ tabs: [], setupScreens: ['company'] }) === SIX.join());
+  ok('a person with no key holds no screen', held({ tabs: ['ord'] }) === '');
+  m = setupMenu({ mine: '1', me: { setupScreens: ['recipe', 'accessories'] } }); m.c.erp2SetupMenu(m.menu);
+  ok('the Setup panel offers only the ticked screens', m.groups().join('|') === '1 Products BOM|2 Accessories Accessories', m.groups().join('|'));
+  p = page({ mine: '1', me: { setupScreens: ['vendors', 'company'] } }); p.c.erp2Show('pmdb');
+  ok('Master Database opens at a screen the person holds', frameOf(p).src === 'erp2/erp2.html#masters/vendors', frameOf(p).src);
+  p = page({ mine: '1', me: { setupScreens: ['sku', 'company'] } }); p.c.erp2Show('mst');
+  ok('Masters still opens its front page', frameOf(p).src === 'erp2/erp2.html#masters');
+  p = page({ mine: '1', me: { setupScreens: ['recipe', 'company'] } });
+  ok('the word lists go by the Masters key, the six by their tick', p.c.erp2MayOpen('colour') === true && p.c.erp2MayOpen('sku') === false && p.c.erp2MayOpen('recipe') === true);
 
   console.log('== reading and writing ==');
   p = page({ me: { admin: true }, tree: { pt_masterDB: { a: { sku: 'DEMO-1', color: 'Red', keep: 'x' } } } });
@@ -231,7 +253,32 @@ const rejects = async f => { try { await f(); return ''; } catch (e) { return e.
   ok('PO settings gives way to Company details', has('app/vendors/greige/greige-po.js', /function gpoSettingsOpen\(\) \{\s*if \(typeof erp2OpenCompany === 'function' && erp2OpenCompany\(\)\) return;/));
   ok('the flag is read with the other switches', has('app/core/auth.js', /erp2SaveFlag\(!!d && \(d\.erp2Setup === true/));
   ok('the old edit window keeps the new boxes', has('app/masters/master-database-edit.js', /const rec = [^\n]*erp2KeepNewBoxes\('pt_masterDB\/' \+ r\._key, made, r\)[^\n]*\n\s*await ptPut\('pt_masterDB\/' \+ r\._key, rec\)/));
-  ok('the old import keeps them on the rows it updates', has('app/masters/asin-from-amazon.js', /const rec = [^\n]*erp2KeepNewBoxes\('pt_masterDB\/' \+ existing\._key, made, existing\)[^\n]*\n\s*await ptPut\('pt_masterDB\/' \+ existing\._key, rec\)/));
+  {
+    /* the old import's own button, run on made-up rows: somebody saves a new box while it is running */
+    const src = read('app/masters/asin-from-amazon.js'), from = src.indexOf("$('ptmImpGo').onclick = async");
+    const button = src.slice(from, src.indexOf('\n};', from) + 3);
+    const tree = { a: { sku: 'A', color: 'Red', label: 'CPC', addedAt: 'then' }, b: { sku: 'B', color: 'Red' } };
+    const rows = [{ _key: 'a', sku: 'A' }, { _key: 'b', sku: 'B', label: 'on screen' }], el = {}, calls = [];
+    const env = { $: id => (el[id] = el[id] || { classList: { add() {} } }), nf: String, obUC: v => String(v || '').toUpperCase(), renderPmdb() {}, PT: {}, PTG: { mdb: rows },
+      MDB_IMP: { add: [], upd: rows.map(r => ({ v: { sku: r.sku, color: 'Blue' }, existing: r })) }, mdbRecord: v => ({ sku: v.sku, color: v.color, isZip: false }),
+      recipeFill: rec => ({ rec }), ptGetFresh: async () => { calls.push('read'); return tree; }, ptGet: async () => { calls.push('read'); return tree; },
+      ptPut: async (at, v) => { calls.push('put'); tree[at.split('/')[1]] = v; },
+      ptPatch: async u => { calls.push('patch'); Object.keys(u).forEach(k => { const [, key, field] = k.split('/'); tree[key][field] = u[k]; }); tree.b.bucket = 'typed meanwhile'; } };
+    new Function(...Object.keys(env), button)(...Object.values(env));
+    await env.$('ptmImpGo').onclick();
+    ok('the old import writes each row without reading it', calls.join() === 'patch,patch', calls.join() + ' ' + env.$('ptmImpMsg').textContent);
+    ok('it changes its own fields and leaves the new boxes, those saved meanwhile too', tree.a.color === 'Blue' && tree.a.label === 'CPC' && tree.a.addedAt === 'then'
+      && tree.b.color === 'Blue' && tree.b.bucket === 'typed meanwhile', JSON.stringify(tree));
+    ok('the screen\'s own copy keeps them too', env.PTG.mdb[1].label === 'on screen' && env.PTG.mdb[1].color === 'Blue');
+  }
+  {
+    const q = page();
+    const sibling = { sku: 'A', color: 'Blue', label: 'CPC', bucket: 'x', 'shop-1': 'Yes', zipThere: 'No', accessoryLines: [], printer: 'P' };
+    q.c.erp2DropNewBoxes(sibling);
+    ok('a sibling hands a new SKU none of the new boxes', JSON.stringify(sibling) === '{"sku":"A","color":"Blue"}', JSON.stringify(sibling));
+  }
+  ok('SKU codes drops them from the sibling', has('app/masters/sku-codes.js', /delete base\.pictures;[^\n]*\n\s*if \(typeof erp2DropNewBoxes === 'function'\) erp2DropNewBoxes\(base\);/));
+  ok('so does a custom SKU made a new master SKU', has('app/orders/custom-order-skus.js', /delete rec\.pictures;\n\s*if \(typeof erp2DropNewBoxes === 'function'\) erp2DropNewBoxes\(rec\);/));
   ok('a SKU made from another does not take its pictures', has('app/masters/sku-codes.js', /delete base\.pictures/) && has('app/orders/custom-order-skus.js', /delete rec\.pictures/));
   ok('Setup makes its panel as it opens', has('app/core/nav.js', /if \(open && g\.key === 'setup' && typeof erp2SetupMenu === 'function'\) erp2SetupMenu\(g\.sec\);/));
   ok('the wide panel hangs from the bar', has('app/core/nav.js', /classList\.contains\('erp2-menu'\)\) && g\.head\.getBoundingClientRect/));

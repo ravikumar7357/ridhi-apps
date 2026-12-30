@@ -24,6 +24,25 @@ function erp2Preview(refusal, { notes, table, go, tick, also }) {
 /** The master database and the masters lists, read afresh. */
 const erp2FreshSkus = () => erp2Reach(() => Promise.all([erp2ReadMasters(), erp2ReadSkus()]));
 
+/** Fill from BOM, ASIN and consumption work on the ticked SKUs, or on those on the list when none is ticked (30 Dec).
+ *  An empty list means no SKU is on it (a search that found nothing), so none is looked at; only no list at all means every one. */
+function erp2Asked(skus) {
+  if (!skus) return () => true;
+  const want = new Set(skus.map(obUC));
+  return r => want.has(obUC(r.sku));
+}
+const erp2AskedNote = n => `${nf(n)} SKU(s) looked at: those ticked, or those on the list when none is ticked.`;
+
+/** Asked again at the press: of these SKUs, the ones still there whose `fields` say what they said when the list was made. A
+ *  deleted SKU is not made again, and what somebody typed since the preview stays (30 Dec). */
+async function erp2Unmoved(rows, fields) {
+  await erp2Reach(erp2ReadSkus);
+  const now = new Map((PTG.mdb || []).map(r => [r._key, r]));
+  const says = r => JSON.stringify(['sku'].concat(fields).map(f => r[f] ?? ''));
+  return new Set(rows.filter(r => now.has(r._key) && says(now.get(r._key)) === says(r)).map(r => r._key));
+}
+const erp2LeftNote = n => (n ? ` ${nf(n)} SKU(s) left alone: deleted or changed since this list was made. Open it again to see them.` : '');
+
 /* ---- Change SKU ---- */
 
 /** Every register a code can stand in, read afresh: a rename moves only what it can see. */
@@ -79,13 +98,14 @@ async function erp2RenameRun(sheet) {
 
 /* ---- ASIN and Parent ASIN from Amazon ---- */
 
-async function erp2Asin({ fix }) {
+async function erp2Asin({ fix, skus }) {
   await erp2FreshSkus();
   await mdbAsinPlan(() => {});
-  const P = MDB_ASIN, writes = mdbAsinWrites(!!fix);
-  const differ = P.plan.filter(x => x.amz && x.cur && x.cur !== x.amz).length;
-  const notOn = P.plan.filter(x => !x.amz && !x.cur).map(x => x.r);
-  const notes = [`${nf(writes.filter(w => 'asin' in w.o).length)} ASIN(s) and ${nf(writes.filter(w => 'parentAsin' in w.o).length)} Parent ASIN(s) to write.`,
+  const P = MDB_ASIN, asked = erp2Asked(skus), plan = P.plan.filter(x => asked(x.r));
+  const writes = mdbAsinWrites(!!fix).filter(w => asked(w.r));
+  const differ = plan.filter(x => x.amz && x.cur && x.cur !== x.amz).length;
+  const notOn = plan.filter(x => !x.amz && !x.cur).map(x => x.r);
+  const notes = [erp2AskedNote(plan.length), `${nf(writes.filter(w => 'asin' in w.o).length)} ASIN(s) and ${nf(writes.filter(w => 'parentAsin' in w.o).length)} Parent ASIN(s) to write.`,
     `${nf(notOn.length)} SKU(s) have no listing on Amazon in either brand.`];
   if (P.A.err) notes.push(`Amazon's catalogue did not answer: ${P.A.err}. Some parents stay blank; run this again later.`);
   const now = (w, f) => (f in w.o ? w.o[f] || '(cleared)' : '');
@@ -101,9 +121,11 @@ async function erp2Asin({ fix }) {
 /** Writes what was shown, in one step. */
 async function erp2AsinRun(writes) {
   if (!mdbCanEdit()) throw new Error(MDB_NO_EDIT);
-  const patch = mdbAsinPatch(writes);
-  await erp2Write(Object.keys(patch), () => ptPatch(patch, { timeoutMs: ERP2_SAVE_LIMIT_MS }));
-  return { said: `${nf(writes.length)} SKU(s) written from Amazon.` };
+  const unmoved = await erp2Unmoved(writes.map(w => w.r), ['asin', 'parentAsin']);
+  const still = writes.filter(w => unmoved.has(w.r._key));
+  const patch = mdbAsinPatch(still);
+  if (still.length) await erp2Write(Object.keys(patch), () => ptPatch(patch, { timeoutMs: ERP2_SAVE_LIMIT_MS }));
+  return { said: `${nf(still.length)} SKU(s) written from Amazon.` + erp2LeftNote(writes.length - still.length) };
 }
 
 /* ---- pictures ---- */
@@ -127,15 +149,16 @@ async function erp2Pictures({ skus }) {
 
 /* ---- fill from the BOM (the old "Apply recipes") ---- */
 
-async function erp2FromBom() {
+async function erp2FromBom({ skus }) {
   await erp2FreshSkus();
-  const plan = recipeApplyPlan();
+  const rows = (PTG.mdb || []).filter(erp2Asked(skus));
+  const plan = recipeApplyPlan(rows);
   const all = plan.fill.concat(plan.change);
   return erp2Preview(erp2SkuRefusal(), {
-    notes: all.length ? [`${nf(plan.fill.length)} blank(s) to fill and ${nf(plan.change.length)} value(s) to change.`,
-      'A changed value overwrites what somebody typed on that SKU: read those first.'] : ['Every SKU already matches its BOM.'],
+    notes: [erp2AskedNote(rows.length)].concat(all.length ? [`${nf(plan.fill.length)} blank(s) to fill and ${nf(plan.change.length)} value(s) to change.`,
+      'A changed value overwrites what somebody typed on that SKU: read those first.'] : ['Each of them already matches its BOM.']),
     table: erp2Said(['SKU', 'Field', 'Now', 'From the BOM'], all.map(x => [x.sku, x.label, x.from === '' ? '(blank)' : x.from, x.to])),
-    go: all.length ? { label: 'Write them', run: () => erp2FromBomRun(plan) } : undefined });
+    go: all.length ? { label: 'Write them', run: () => erp2FromBomRun(plan, rows) } : undefined });
 }
 
 /** The plan says 'yes' or 'no' for a Yes/No box, to be read by people. Written as words, the old writer takes Zip as
@@ -146,11 +169,20 @@ function erp2YesNoAsStored(changes) {
 }
 
 /** The old screen's own write: it answers with words when it did not happen. */
-async function erp2FromBomRun(plan) {
-  const err = await recipeApplyRun({ fill: plan.fill, change: erp2YesNoAsStored(plan.change) });
-  await erp2Refresh(['pt_masterDB']);
-  if (err) throw new Error(err);
-  return { said: `${nf(plan.fill.length)} blank(s) filled and ${nf(plan.change.length)} value(s) changed.` };
+async function erp2FromBomRun(plan, rows) {
+  const all = plan.fill.concat(plan.change);
+  const planned = new Set(all.map(x => x.sku)), shown = rows.filter(r => planned.has(r.sku));
+  const unmoved = await erp2Unmoved(shown, [...new Set(all.map(x => x.field))]);
+  /* the old writer goes by SKU code, so one record of a code that moved holds back that code */
+  const moved = new Set(shown.filter(r => !unmoved.has(r._key)).map(r => r.sku));
+  const still = list => list.filter(x => !moved.has(x.sku));
+  const fill = still(plan.fill), change = still(plan.change);
+  if (fill.length + change.length) {
+    const err = await recipeApplyRun({ fill, change: erp2YesNoAsStored(change) });
+    await erp2Refresh(['pt_masterDB']);
+    if (err) throw new Error(err);
+  }
+  return { said: `${nf(fill.length)} blank(s) filled and ${nf(change.length)} value(s) changed.` + erp2LeftNote(moved.size) };
 }
 
 /* ---- cloth per piece, and writing it as consumption ---- */
@@ -169,8 +201,7 @@ function erp2ConsLine({ row: r, stored, plan: p }) {
 /** The worksheet of the SKUs on screen; the button writes the worked-out figure where it differs. */
 async function erp2Consumption({ skus }) {
   await erp2FreshSkus();
-  const want = new Set((skus || []).map(obUC));
-  const rows = (PTG.mdb || []).filter(r => !want.size || want.has(obUC(r.sku)))
+  const rows = (PTG.mdb || []).filter(erp2Asked(skus))
     .map(r => ({ row: r, stored: parseFloat(r.consumption) || 0, plan: ptConsPlan(r) }))
     .sort((a, b) => String(a.row.sku || '').localeCompare(String(b.row.sku || '')));
   const done = rows.filter(x => !x.plan.why);
@@ -186,10 +217,11 @@ async function erp2Consumption({ skus }) {
 
 async function erp2ConsRun(change) {
   if (!ptCanEdit()) throw new Error(PT_NO_EDIT);
-  const patch = {};
-  change.forEach(x => { patch[`pt_masterDB/${x.row._key}/consumption`] = mdbM2(x.plan.metres); });
-  await erp2Write(Object.keys(patch), () => ptPatch(patch, { timeoutMs: ERP2_SAVE_LIMIT_MS }));
-  return { said: `${nf(change.length)} SKU(s) updated.` };
+  const unmoved = await erp2Unmoved(change.map(x => x.row), ['consumption']);
+  const still = change.filter(x => unmoved.has(x.row._key)), patch = {};
+  still.forEach(x => { patch[`pt_masterDB/${x.row._key}/consumption`] = mdbM2(x.plan.metres); });
+  if (still.length) await erp2Write(Object.keys(patch), () => ptPatch(patch, { timeoutMs: ERP2_SAVE_LIMIT_MS }));
+  return { said: `${nf(still.length)} SKU(s) updated.` + erp2LeftNote(change.length - still.length) };
 }
 
 /* ---- the two lists that are only read here ---- */
