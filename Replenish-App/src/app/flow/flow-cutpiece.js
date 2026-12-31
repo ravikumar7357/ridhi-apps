@@ -158,11 +158,12 @@ function flowCpCardRows(S) {
 }
 
 /* ---- allotting from the card ---- */
-/** The no-printing lines of a fabric that cloth off the shelf may go for, shaped like the card's own lines. */
+/** The no-printing lines of a fabric (none given = all) that cloth off the shelf may go for, shaped like the card's own lines. */
 function flowCpNoPrintLines(fabric) {
+  const rows = new Map(flowRows().map(y => [y.s.key, y]));
   return flowCutLines(fabric).map(c => {
-    const x = flowRows().find(y => y.s.key === c.key);
-    return { x, key: c.key, pcs: c.pcs, perPc: c.pcs ? flowR2(c.metres / c.pcs) : 0, metres: c.metres, printer: '', printerName: '',
+    const x = rows.get(c.key);
+    return { x, key: c.key, fabric: c.fabric, pcs: c.pcs, perPc: c.pcs ? flowR2(c.metres / c.pcs) : 0, metres: c.metres, printer: '', printerName: '',
       print: null, printKey: '', priority: flowPri(c.orderNo, c.sku), noPrint: true, ready: c.ready, was: c.was };
   }).filter(l => l.x && l.pcs > 0);
 }
@@ -415,12 +416,15 @@ function flowCpTick(box) {
 }
 /** Make challan for the ticked pieces: asks first, then one challan per printer, each opened to print. null when the person said no. */
 async function flowCpPressMany(wrap) {
-  const keys = wrap ? [...wrap.querySelectorAll('[data-cptick]:checked')].map(b => b.getAttribute('data-cptick')) : [];
+  return flowCpMakeMany(wrap ? [...wrap.querySelectorAll('[data-cptick]:checked')].map(b => b.getAttribute('data-cptick')) : []);
+}
+/** The same for a list of lines, so Cut to size and the Greige Desk's To printer list ask and send one way. `also` is one more sentence for the question. */
+async function flowCpMakeMany(keys, also) {
   const rows = keys.map(k => flowCpActive(k)).filter(r => r && r.status === 'cut');
   if (!rows.length) return { ok: false, text: 'Tick the cut pieces to send first.' };
   const by = new Map(); rows.forEach(r => { const n = (r.printer || {}).name || '—'; by.set(n, (by.get(n) || []).concat(r)); });
   const lines = [...by].map(([n, rs]) => `• ${n}: ${nf(rs.length)} product(s) · ${nf(rs.reduce((a, r) => a + r.pcs, 0))} pcs · ${nf(flowR2(rs.reduce((a, r) => a + r.metres, 0)))} m`);
-  if (!(await flowAskBox(`Make ${by.size > 1 ? by.size + ' challans, one to each printer' : 'the challan'}?\n\n${lines.join('\n')}\n\nThe pieces go to the printer and show as in transit until it presses "Cloth received".`, { yes: 'Yes, make the challan', no: 'Cancel' }))) return null;
+  if (!(await flowAskBox(`Make ${by.size > 1 ? by.size + ' challans, one to each printer' : 'the challan'}?\n\n${lines.join('\n')}\n\nThe pieces go to the printer and show as in transit until it presses "Cloth received".${also ? ' ' + also : ''}`, { yes: 'Yes, make the challan', no: 'Cancel' }))) return null;
   const sent = await flowCpSendMany(keys);
   const made = sent.made.map(m => { const pe = flowChallanPrint(m.no); return `Challan ${m.no} made: ${nf(m.pieces.length)} piece(s) in transit to ${m.printer}. ${pe}`.trim(); });
   return { ok: !sent.errs.length, text: made.concat(sent.errs).join(' ') };

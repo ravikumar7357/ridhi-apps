@@ -184,16 +184,18 @@ function flowRfdCover() {
 /* ---- SEND TO CUTTING FROM THE GREIGE DESK, LINKED TO THE LINES (Ravi, 21 Nov: "Link it to the lines") ----
  * The no-printing lines of one RFD fabric that cloth off the shelf may go for: still waiting on Demand → RFD, or marked
  * ready by hand and not cut yet (their cloth is held on the shelf). Printed lines go by printer challan, never here.
- * metres = what a waiting line still needs, or what was made ready for a held one. Shopify board orders first, then oldest. */
+ * metres = what a waiting line still needs, or what was made ready for a held one. Shopify board orders first, then oldest.
+ * No fabric given = every fabric (the Greige Desk's To cutting list); each line says its own. */
 function flowCutLines(fabric) {
-  const k = flowFabKey(fabric), cover = flowRfdCover().line;
+  const k = fabric === undefined ? null : flowFabKey(fabric), cover = flowRfdCover().line;
   return flowRows().map(({ r, s }) => {
     const p = s.plan, fr = s.demand && s.demand.fabricReady;
     if (!p || s.route !== 'stitch' || s.bucket === 'done') return null;
-    if (flowFabKey((fr && fr.what) || (p.fabric && p.fabric.name)) !== k) return null;
+    const what = (fr && fr.what) || (p.fabric && p.fabric.name) || '';
+    if (k !== null && flowFabKey(what) !== k) return null;
     const waiting = flowInView('drfd', s), held = !!fr && !fr.challan && !fr.cutEntry && !s.cut && !s.issued;
     if (!waiting && !held) return null;
-    return { key: s.key, orderNo: r.orderNo, orderDate: r.orderDate || '', sku: obUC(r.sku), pcs: +r.qty || 0,
+    return { key: s.key, fabric: String(what), orderNo: r.orderNo, orderDate: r.orderDate || '', sku: obUC(r.sku), pcs: +r.qty || 0,
       metres: flowR2(waiting ? ((cover[s.key] || {}).need || 0) : (+fr.metres || 0)), ready: !waiting, was: fr || null };
   }).filter(Boolean).sort(flowClothOrder);
 }
