@@ -198,4 +198,44 @@ t(vm.runInContext("UI.invBoard + UI.cuFrom + UI.cuTo", c) === 'all', 'no board o
   set('cuSel', { k2: true }); click('data-cuxlsx', '1'); t(sheet.length === 2 && sheet[1][0].v === 'AMZ-2', 'Excel: the ticked lines only');
   set('cuSel', {}); click('data-cuxlsx', '1'); t(sheet.length === 4, 'Excel: nothing ticked, every line shown');
   vm.runInContext("cuOpen('cut')", q); t(q.UI.cuQ === '' && q.UI.cuOnly === '', 'opening a list clears search and box'); }
-console.log(ok + ' passed, 0 failed'); })().catch(e => { console.error(e); process.exit(1); });
+// a test order and a real one never share a challan
+{ const q = mk([R('SHP-1', 'k1', 4), R('SHP-2', 'k2', 1)], true); q.flowRows()[1].r.__t = 1; q.UI.cuSel = { k1: true, k2: true }; vm.runInContext('cuMake()', q);
+  t(q.calls.review === 0 && /test order and a real one/.test(q.calls.alerts.join()), 'mixed test and real: refused'); }
+// CUT LINES ON TO PRINTER (31 Dec): cut done, not yet sent
+(async () => {
+  const q = mk([R('SHP-1', 'k1', 4)], true);
+  const rec = (no, o) => Object.assign({ status: 'cut', orderNo: no, sku: 'CUT-' + no, size: '20x20', orderDate: '2026-11-01', pcs: 30, perPc: 1, metres: 30, fabric: 'Sheeting 62', printer: { code: 'p9', name: 'Cutter Prints' } }, o || {});
+  q.FLOW = { dem: { c1: rec('SHP-90'), c2: rec('SHP-91', { status: 'wait' }), c3: rec('SHP-92', { noPrint: true }), c4: rec('SHP-93', { status: 'sending' }), c5: rec('SHP-94', { printer: { code: 'gone', name: 'Old' } }) } };
+  q.flowCpActive = k => q.FLOW.dem[k] || null; q.flowShVen = c => (c === 'p9' ? { code: c } : null);
+  q.flowRows = () => [R('SHP-1', 'k1', 4)].concat(['c1'].map(key => ({ r: { orderNo: 'SHP-90', sku: 'CUT-SHP-90', orderDate: '2026-11-01' }, s: { key, plan: {} } })));
+  let h = vm.runInContext('cuHtml()', q);
+  t(/data-cusel="c1"/.test(h) && /Cut pieces<\/span>/.test(h) && /cloth already out/.test(h), 'a cut line is on To printer, marked, with a tick');
+  t(!/CUT-SHP-91|CUT-SHP-92|CUT-SHP-93/.test(h), 'waiting to be cut, no printing and going-now lines stay out');
+  t(/CUT-SHP-94/.test(h) && !/data-cusel="c5"/.test(h) && /order line is no longer open/.test(h), 'a closed order line shows, untickable, and says why');
+  t(!/slot SHP-90/.test(h), 'no printer-stock hint on cut pieces');
+  const pick = v => q.listeners.click({ target: { closest: s => (s.indexOf('[data-cutype]') >= 0 ? { getAttribute: k => (k === 'data-cutype' ? v : null) } : null) } });
+  const ticks = () => (vm.runInContext('cuHtml()', q).match(/data-cusel="[^"]+"/g) || []).map(x => x.slice(12, -1)).sort().join();
+  t(/Running fabric <span class="n">1</.test(h) && /Cut pieces <span class="n">2</.test(h) && /pill">Running fabric<\/span>/.test(h), 'each line says which it is, and the filter counts both');
+  pick('cut'); t(ticks() === 'c1', 'Cut pieces only'); pick('run'); t(ticks() === 'k1', 'Running fabric only'); pick(''); t(ticks() === 'c1,k1', 'Both');
+  pick('cut'); vm.runInContext("cuOpen('cut')", q); t(q.UI.cuType === '' && !/data-cutype/.test(vm.runInContext('cuHtml()', q)), 'To cutting has no such filter, and opening clears it');
+  vm.runInContext("cuOpen('cut')", q); t(!/CUT-SHP-90/.test(vm.runInContext('cuHtml()', q)), 'not on To cutting'); vm.runInContext("cuOpen('run')", q);
+  const asked = []; let answer = { ok: true, text: 'Challan 7 made' };
+  q.flowCpMakeMany = async (keys, also) => { asked.push([keys.join(), also]); return answer; };
+  const make = async sel => { q.UI.cuSel = sel; q.calls.review = 0; vm.runInContext('cuMake()', q); await new Promise(setImmediate); };
+  await make({ c1: true }); t(asked[0][0] === 'c1' && asked[0][1] === '' && q.calls.review === 0 && !q.UI.cuSel.c1, 'cut only: its own challan, no cloth review; the tick is cleared');
+  await make({ c1: true, k1: true }); t(asked[1][0] === 'c1' && /own challan next/.test(asked[1][1]) && q.calls.review === 1 && vm.runInContext('FLOW_SH.lines.map(l => l.key).join()', q) === 'k1', 'both: cut pieces first, then the review holds the uncut line only');
+  answer = null; await make({ c1: true, k1: true }); t(q.calls.review === 0 && q.UI.cuSel.c1 && q.UI.cuSel.k1, 'saying no sends nothing and keeps the ticks');
+  answer = { ok: false, text: 'Refused: cloth limit' }; q.calls.alerts.length = 0; await make({ c1: true }); t(/cloth limit/.test(q.calls.alerts.join()), 'a refusal is shown');
+  answer = { ok: true, text: 'made' }; asked.length = 0; q.calls.review = 0;
+  let finish; q.flowCpMakeMany = () => new Promise(res => { asked.push(1); finish = res; });
+  q.UI.cuSel = { c1: true, k1: true }; vm.runInContext('cuMake(); cuMake()', q); await new Promise(setImmediate);
+  t(asked.length === 1 && q.calls.review === 0, 'a second press while the challan is saving does nothing');
+  q.FLOW.dem.k1 = rec('SHP-1', { status: 'sent' }); finish({ ok: true, text: 'made' }); await new Promise(setImmediate);
+  t(q.calls.review === 0 && /changed meanwhile/.test(q.calls.alerts.join()), 'an uncut line that moved on meanwhile is not offered again');
+  delete q.FLOW.dem.k1; q.flowCpMakeMany = async (keys) => { asked.push(keys.join()); return answer; };
+  h = vm.runInContext("UI.cuSel={c1:true,k1:true}; cuHtml()", q); t(/2 selected · 34 pcs · 8\.0 m/.test(h), 'cut pieces add pieces but no metres from the shelf');
+  let msg = ''; q.window = { open: u => { msg = decodeURIComponent(u); } }; q.flowRemPhone = () => '919999999999'; q.UI.cuSel = {};
+  vm.runInContext("cuWhatsApp('gone')", q); t(msg === '' && /None of the ticked lines/.test(q.calls.alerts.join()), 'a closed order line is never sent to a printer');
+  asked.length = 0; q.flowRfdStock = () => 0; answer = { ok: true, text: 'made' }; asked.length = 0; await make({ c1: true }); t(asked.length === 1, 'an empty RFD shelf does not stop cut pieces');
+  console.log(ok + ' passed, 0 failed');
+})().catch(e => { console.error(e); process.exit(1); }); })().catch(e => { console.error(e); process.exit(1); });
