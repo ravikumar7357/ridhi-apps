@@ -299,6 +299,8 @@ ERP_MEERA.data = {
     /* ONE CLOTH ON THE MASTER DATABASE (Ravi, 10 Nov): the fabric page, that fabric's row opened with its products, searched to the
      * colour when one was named. Only what the screen itself does when somebody types in its search and opens the row. */
     if (kind === 'pmdbfab' && mdMay('pmdb')) {
+      /* something typed on another Setup page: asked once, and staying opens nothing (31 Dec) */
+      if (typeof erp2MayGoTo === 'function' && !erp2MayGoTo('pmdb')) return true;
       /* with the new Masters pages on, the old screen still shows a cloth with its products (30 Dec) */
       if (!(typeof erp2OldScreen === 'function' && erp2OldScreen())) showTab('pmdb');
       if (typeof FM !== 'undefined' && typeof fmRender === 'function' && typeof fmProducts === 'function') {

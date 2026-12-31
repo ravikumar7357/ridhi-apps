@@ -32,6 +32,7 @@ $('resetLink').onclick = async () => {
 };
 /* Sign out wipes this device's copy of the Shopify orders first (shopify/shopify-copy.js) — customer details included. */
 $('logoutBtn').onclick = async () => {
+  if (typeof erp2MaySignOut === 'function' && !(await erp2MaySignOut())) return;   // a save of the Setup pages first (masters/erp2-pages.js)
   try { await soCopyWipe(); } catch (e) { /* nothing kept */ }
   /* On a shared computer, the downloaded factory data goes too (core/delta-sync.js deltaWipe). */
   try { if (authSharedOn() && typeof deltaWipe === 'function') await deltaWipe('shared sign-out'); } catch (e) { /* nothing kept */ }

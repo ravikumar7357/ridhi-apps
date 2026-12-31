@@ -12,6 +12,7 @@
   <button id="tabPmdb">Master Database</button><button id="tabMst">Masters</button><button id="poSet">PO settings</button><button id="tabOrd">Another ERP tab</button>
   <label><input type="checkbox" id="sw"> new pages switched on</label>
   <button id="refuse">Refuse the next save</button>
+  <button type="button" id="logoutBtn">Sign out</button>
   <span id="said"></span>
 </header>
 <div id="paneOrd" class="pane">
@@ -31,6 +32,7 @@
 <script src="erp2-actions.js"></script>
 <script>
   function showTab(which) {
+    if (!erp2MayGoTo(which)) which = erp2Stay();   /* as core/nav.js does */
     for (const [k, id] of [['ord', 'paneOrd'], ['pmdb', 'panePmdb'], ['mst', 'paneMst']]) $(id).classList.toggle('hide', which !== k);
     erp2Show(which);
   }
@@ -39,6 +41,7 @@
   function fmSetView(view) { oldOpens(view === 'fabric' ? 'the old fabric view' : 'the old Master Database table'); }
   $('ptmView').addEventListener('change', () => oldOpens('the old table, "' + $('ptmView').value + '" view,'));
   function vmOpen() { $('said').textContent = 'The real ERP opens Printers & logins here.'; }
+  $('logoutBtn').onclick = async () => { if (await erp2MaySignOut()) $('said').textContent = 'The real ERP signs out here.'; };
   $('tabPmdb').onclick = () => showTab('pmdb');
   $('tabMst').onclick = () => showTab('mst');
   $('tabOrd').onclick = () => showTab('ord');

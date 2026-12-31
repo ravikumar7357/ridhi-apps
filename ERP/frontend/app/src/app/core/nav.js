@@ -212,6 +212,8 @@ const TAB_NAV_IDS = ["repl","article","target","follow","top","india","shopify",
 document.querySelector('.side') && document.querySelector('.side').addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('a.nav');
   if (a && (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0)) e.stopPropagation();
+  /* something typed on a Setup page: asked here, before the link changes the address as well (masters/erp2-pages.js, 31 Dec) */
+  else if (a && /^#/.test(a.getAttribute('href') || '') && typeof erp2MayGoTo === 'function' && !erp2MayGoTo(a.getAttribute('href').slice(1))) { e.preventDefault(); e.stopPropagation(); }
 }, true);
 /* The address changed by hand, or by Back: follow it, once. NAV_FROM_HISTORY tells showTab not to add a step of its own. */
 let NAV_FROM_HISTORY = false;
@@ -469,6 +471,8 @@ function showTab(which) {
   if (which === 'shopprod') which = 'ord';
   const panes = { access: 'paneAccess', dash: 'paneDash', repl: 'paneRepl', article: 'paneArticle', ctrend: 'paneCtrend', target: 'paneTarget', follow: 'paneFollow', top: 'paneTop', india: 'paneIndia', shopify: 'paneShopify', prod: 'paneProd', pack: 'panePack', att: 'paneAtt', pmdb: 'panePmdb', mst: 'paneMst', pbase: 'panePbase', pcut: 'panePcut', ppress: 'panePpress', qc: 'paneQc', ord: 'paneOrd', so: 'paneSo', vord: 'paneVord', vreq: 'paneVreq', rfd: 'paneRfd', vend: 'paneVend', vlog: 'paneVlog', cx: 'paneCx', palloc: 'panePalloc', fgi: 'paneFgi', fba: 'paneFba', fab: 'paneFab', acc: 'paneAcc', rep: 'paneRep', pa: 'panePa', ka: 'paneKa', hr: 'paneHr', shop: 'paneShop', adj: 'paneAdj', flow: 'paneFlow', gdesk: 'paneGdesk', pled: 'panePled' };
   const navs = { access: 'tabAccess', dash: 'tabDash', repl: 'tabRepl', article: 'tabArticle', target: 'tabTarget', follow: 'tabFollow', top: 'tabTop', india: 'tabIndia', shopify: 'tabShopify', prod: 'tabProd', pack: 'tabPack', att: 'tabAtt', pmdb: 'tabPmdb', mst: 'tabMst', pbase: 'tabPbase', pcut: 'tabPcut', ppress: 'tabPpress', qc: 'tabQc', ord: 'tabOrd', so: 'tabSo', vord: 'tabVord', vreq: 'tabVreq', rfd: 'tabRfd', vend: 'tabVend', vlog: 'tabVlog', cx: 'tabCx', palloc: 'tabPalloc', fgi: 'tabFgi', fba: 'tabFba', fab: 'tabFab', acc: 'tabAcc', rep: 'tabRep', pa: 'tabPa', ka: 'tabKa', hr: 'tabHr', shop: 'tabShop', adj: 'tabAdj', flow: 'tabFlow', gdesk: 'tabGdesk', pled: 'tabPled' };
+  /* Something typed on a Setup page and the person chose to stay: that page is shown again instead (masters/erp2-pages.js, 31 Dec). */
+  if (typeof erp2MayGoTo === 'function' && !erp2MayGoTo(which)) which = erp2Stay();
   /* Before anything is shown: hand back what the screen being left was holding. */
   if (TAB_NOW && TAB_NOW !== which) tabShed(TAB_NOW);
   Object.entries(panes).forEach(([k, id]) => $(id).classList.toggle('hide', which !== k));

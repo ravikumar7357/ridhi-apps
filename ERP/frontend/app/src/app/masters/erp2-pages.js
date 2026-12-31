@@ -14,6 +14,8 @@
  * ERRORS: a write that did not happen rejects with a sentence, and the new page says it. A read that decides a delete (where a
  * SKU is used) fails rather than guess. Refreshing the old screens' copies after a save is quiet: the save stands. An old screen
  * that cannot read a record afresh before writing it whole keeps the new boxes from its own copy, and says so in the console.
+ * Leaving with something typed, or signing out during a save, is never silent: the person is asked first. A question that cannot
+ * be worked out lets the person go, as before it was there, and says so in the console: nobody is held on a page by a fault.
  */
 const ERP2_PAGE = 'erp2/erp2.html';
 /* what each of the two page keys opens first */
@@ -22,6 +24,9 @@ const ERP2_FIRST_SCREEN = { pmdb: 'sku', mst: '' };
 const ERP2_DATABASE_SCREENS = ['sku', 'recipe', 'greige-rfd', 'vendors'];
 const ERP2_SAVE_LIMIT_MS = 45000;
 const ERP2_MIN_HEIGHT = 420;
+/* sign-out goes on once the pages have asked the ERP for nothing for this long: a save is a read, then a write, then a redraw */
+const ERP2_QUIET_MS = 300;
+const ERP2_ASK_LEAVE = 'Close without saving?\n\nSomething on the Setup page is not saved yet. OK throws it away. Cancel goes back to it.';
 /* an import asks for the recipes once for every new SKU: one read serves all asked within this long */
 const ERP2_RECIPE_FRESH_MS = 30000;
 let ERP2_RECIPES_AT = 0;
@@ -30,8 +35,9 @@ let ERP2_RECIPES_AT = 0;
 const ERP2_NEW_BOXES = ['hasLabel', 'label', 'others', 'tag1', 'tag2', 'tag3', 'fabricDyeing', 'fabric2Dyeing', 'fabric3Dyeing',
   'bucket', 'bucketSince', 'skuKind', 'baseCode', 'printed', 'cutSize', 'readyProduct', 'exportDesign', 'printer',
   'box', 'boxSize', 'polybagType', 'polybagSize', 'accessoryLines', 'pictures'];
-/* `old`: the person is on the old Master Database for a tool; `stale`: the new pages are to be read again on the way back */
-const ERP2 = { key: '', next: null, find: '', frame: null, old: false, stale: false };
+/* `old`: the person is on the old Master Database for a tool; `stale`: the new pages are to be read again on the way back;
+ * `busy`: how many reads and saves the new pages are waiting for */
+const ERP2 = { key: '', next: null, find: '', frame: null, old: false, stale: false, busy: 0 };
 
 function erp2On() {
   try {
@@ -120,13 +126,16 @@ function erp2OpenCompany() { return erp2OpenAt('company'); }
 
 /* ---- what the new pages have not rebuilt: the old screen, as it was ---- */
 
+/** The old Master Database shows SKUs, recipes, fabrics and vendors together and knows nothing of the ticks, so it opens only for
+ *  a person who holds all of those screens (31 Dec). */
+const erp2MayOpenOld = () => ERP2_DATABASE_SCREENS.every(erp2MayOpen);
 /** The old Master Database in place of the new pages, until another tab or the Back button. True when it was opened. */
 function erp2OldScreen() {
-  if (!erp2On()) return false;
+  if (!erp2On() || !erp2MayOpenOld()) return false;
   ERP2.old = true;
   ERP2.stale = true;   /* what is changed there must show when they come back */
   showTab('pmdb');
-  return true;
+  return ERP2.old;     /* false when they stayed with what they had typed */
 }
 /** The old table at one of its views, as picking it in the old screen's own list does. */
 function erp2OldTable(view) {
@@ -147,9 +156,78 @@ const ERP2_OLD_TOOLS = {
 /** The new pages' way to them. */
 async function erp2OpenOld(tool) {
   if (spIsVendor() || !Object.prototype.hasOwnProperty.call(ERP2_OLD_TOOLS, tool)) throw new Error('This is not available on this sign-in.');
+  if (tool !== 'printers' && !erp2MayOpenOld())
+    throw new Error('The old screen also shows lists you have not been given. Ask an admin to tick SKU master, BOM, Greige and RFD fabric, and Vendors for you.');
   await ERP2_OLD_TOOLS[tool]();
 }
 if ($('erp2Back')) $('erp2Back').onclick = () => { ERP2.old = false; showTab('pmdb'); };
+
+/* ---- leaving with something not saved (review, 31 Dec: a card or a whole bulk sheet went without a question) ---- */
+
+/** Is something typed or being saved there? The pages' own warning for closing the tab answers, so there is one rule for both. */
+function erp2HasUnsaved() {
+  const pages = ERP2.frame && ERP2.frame.contentWindow;
+  return !!(pages && pages.ridhiErpPages) && !pages.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+}
+/** Asks when something would be lost. On a yes the pages are closed, so nothing asks a second time. */
+function erp2AgreeToLose(isUnsaved) {
+  if (!isUnsaved) return true;
+  if (!confirm(ERP2_ASK_LEAVE)) return false;
+  $('paneErp2').textContent = '';
+  Object.assign(ERP2, { frame: null, key: '' });
+  return true;
+}
+/** May the person go to this tab? A redraw of the tab they are on moves nothing, so it asks nothing. */
+function erp2MayGoTo(which) {
+  try {
+    const isMoving = which !== ERP2.key || ERP2.next !== null || ERP2.old;
+    return !ERP2.key || !isMoving || erp2AgreeToLose(erp2HasUnsaved());
+  } catch (e) { return erp2LetGo(e); }
+}
+function erp2LetGo(e) {
+  console.warn('[setup pages] could not tell whether something is not saved, so the person was let go:', e && e.message);
+  return true;
+}
+/** They stay: what was asked for is forgotten. Answers the tab to show again. */
+function erp2Stay() {
+  Object.assign(ERP2, { next: null, find: '', old: false, stale: false });
+  return ERP2.key;
+}
+
+/** Sign out waits for a save that is under way, then asks if something is still not saved. */
+async function erp2MaySignOut() {
+  try {
+    if (!ERP2.frame) return true;
+    if (ERP2.busy) await erp2WaitWithButton($('logoutBtn'));
+    return erp2AgreeToLose(ERP2.busy > 0 || erp2HasUnsaved());
+  } catch (e) { return erp2LetGo(e); }
+}
+async function erp2WaitWithButton(button) {
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Finishing the save…';
+  try { await erp2Quiet(); }
+  finally { button.disabled = false; button.textContent = label; }
+}
+/** Until the pages wait for nothing, or a save has had all the time it may take. */
+async function erp2Quiet() {
+  const step = ERP2_QUIET_MS / 3;
+  for (let waited = 0, quiet = 0; quiet < ERP2_QUIET_MS && waited < ERP2_SAVE_LIMIT_MS; waited += step) {
+    await new Promise(done => setTimeout(done, step));
+    quiet = ERP2.busy ? 0 : quiet + step;
+  }
+}
+/** The same work, counted while it runs. */
+const erp2Counted = work => async (...args) => {
+  ERP2.busy++;
+  try { return await work(...args); }
+  finally { ERP2.busy--; }
+};
+/** A SKU action writes only at its button's press: that is counted too. */
+async function erp2CountedAction(id, ask) {
+  const answer = await erp2SkuAction(id, ask);
+  return answer && answer.go ? Object.assign({}, answer, { go: Object.assign({}, answer.go, { run: erp2Counted(answer.go.run) }) }) : answer;
+}
 
 /* ---- the old screens' whole-record saves ---- */
 
@@ -260,20 +338,21 @@ function erp2Fit() {
 function erp2Host() {
   const vendor = spIsVendor();
   const right = name => !vendor && !!ME[name];
-  return {
-    user: { email: ME.email, pages: erp2HeldPages(), screens: erp2HeldScreens(),
-      rights: { admin: right('admin'), mdbEdit: right('mdbEdit'), accEdit: right('accEdit'), prodEdit: right('prodEdit') } },
+  const user = { email: ME.email, pages: erp2HeldPages(), screens: erp2HeldScreens(),
+    rights: { admin: right('admin'), mdbEdit: right('mdbEdit'), accEdit: right('accEdit'), prodEdit: right('prodEdit') } };
+  const calls = {
     get: async path => { const v = await erp2Reach(() => ptGet(path)); return v === undefined ? null : v; },
     patch: updates => erp2Write(Object.keys(updates), () => ptPatch(updates, { timeoutMs: ERP2_SAVE_LIMIT_MS })),
     put: (path, value) => erp2Write([path], () => ptPut(path, value)),
     remove: path => erp2Write([path], () => ptDelete(path)),
     cas: (path, expect, next) => erp2Write([path], () => ptCas(path, expect, next)),
     skuUsage: erp2SkuUsage,
-    skuAction: erp2SkuAction,
+    skuAction: erp2CountedAction,
     openOld: erp2OpenOld,
     fillFromRecipe: erp2FillFromRecipe,
     fillSkusFromRecipes: erp2FillSkusFromRecipes,
   };
+  return Object.assign({ user }, Object.fromEntries(Object.entries(calls).map(([name, work]) => [name, erp2Counted(work)])));
 }
 
 /** A lost connection comes out of the browser as "Failed to fetch": put it in words. Every other error is already a sentence. */

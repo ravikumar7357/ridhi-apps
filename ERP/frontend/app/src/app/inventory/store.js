@@ -1253,6 +1253,20 @@ function recipeValue(m, field) {
   return spec && spec[2] === 'num' ? (MDB_M2.indexOf(field) >= 0 ? mdbM2(r[field]) : mdbNum(r[field])) : String(r[field]).trim();
 }
 
+/* A SIZE GOES WITH ITS PACKING, AND A ZIP SIZE WITH ITS ZIP (review, 31 Dec: a SKU packed in Polythene was given the BOM's box
+ * size, and a SKU with no zip was counted as filled with a zip size it cannot keep). */
+const RECIPE_DETAIL_OF = { zipQty: 'isZip', chainLength: 'isZip', ruffleMeters: 'isRuffle', ruffleFabric: 'isRuffle',
+  pipingMeters: 'isPiping', standardFillingQty: 'fillerFabricRequired' };
+/** Is the SKU packed in something other than what its recipe says? No packing on either side is not a difference. */
+const recipePacksOther = (m, r) => recSaid(m.packType) && recSaid(r.packType) && mdbPackType(m.packType) !== mdbPackType(r.packType);
+/** Where a SKU's blank box goes: 'fill', or 'change' when it is right only once the SKU's packing or Yes/No is changed too,
+ *  or '' when the SKU would not keep it. */
+function recipeBlankGoesTo(m, r, field) {
+  const answer = RECIPE_DETAIL_OF[field];
+  if (answer && m[answer] !== true) return recNorm(r[answer]) === 'yes' ? 'change' : '';
+  return field === 'packMaterial' && recipePacksOther(m, r) ? 'change' : 'fill';
+}
+
 /**
  * A brand-new SKU, filled in from its recipe.
  *
@@ -1276,6 +1290,7 @@ function recipeFill(rec) {
       return;
     }
     if (recSaid(out[f])) return;                  // the row said something; leave it alone
+    if (f === 'packMaterial' && recipePacksOther(out, r)) return;   // a box size is not a polybag's
     out[f] = kind === 'num' ? mdbNum(r[f]) : kind === 'pack' ? mdbPackType(r[f]) : String(r[f]).trim();
     from.push(f);
   });
@@ -1482,13 +1497,18 @@ function recipeApplyPlan(rows) {
       if (!recSaid(r[f])) return;
       const want = kind === 'yn' ? (recNorm(r[f]) === 'yes')
         : kind === 'num' ? mdbNum(r[f]) : String(r[f]).trim();
+      if (want === null) return;                  // not a figure: nothing to write
       const had = m[f];
       if (kind === 'yn') {
         if (had === want) return;
         change.push({ sku: m.sku, field: f, label, from: had === true ? 'yes' : 'no', to: want ? 'yes' : 'no' });
         return;
       }
-      if (!recSaid(had)) { fill.push({ sku: m.sku, field: f, label, from: '', to: want }); return; }
+      if (!recSaid(had)) {
+        const list = { fill, change }[recipeBlankGoesTo(m, r, f)];
+        if (list) list.push({ sku: m.sku, field: f, label, from: '', to: want });
+        return;
+      }
       if (String(had).trim() === String(want).trim()) return;
       change.push({ sku: m.sku, field: f, label, from: had, to: want });
     });

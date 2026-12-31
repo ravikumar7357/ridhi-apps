@@ -80,7 +80,17 @@ async function accessFromSupabase(user) {
     if (r.item_key.startsWith('erp:')) rec.replTabs.push(r.item_key.slice(4));
     else if (r.item_key.startsWith('right:')) rec[r.item_key.slice(6)] = true;
   });
+  if (!rec.admin && rec.replTabs.some(t => t === 'pmdb' || t === 'mst')) rec.setupScreens = await ashSetupScreens(user);
   return rec;
+}
+
+/** The Setup screens ticked one by one: only the Firebase record has them, so it is asked for a person who holds a Setup key
+ *  (31 Dec). Not read: every screen of the key opens, as before, and the console says so. */
+async function ashSetupScreens(user) {
+  try {
+    const s = await getDoc(doc(db, 'perms', String(user.email || '').toLowerCase()));
+    return s.exists() ? s.data().setupScreens : undefined;
+  } catch (e) { console.warn('[access] the ticked Setup screens could not be read, so all of them open:', e && e.message); return undefined; }
 }
 
 /** Called once after sign-in by core/auth.js with the perms record Firebase gave and how long that took. Never throws. */
