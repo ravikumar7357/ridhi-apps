@@ -2745,3 +2745,58 @@ html.mob .fgt-p-acts button,html.mob .fgt-views button{flex:1 1 calc(50% - 8px);
 .rg-t tr.rg-form td{background:var(--hover,#f1f5f9)}
 .rg-t tr.rg-form textarea{width:100%;min-height:54px;font:inherit}
 .rg-t tr.rg-form button{width:auto;padding:6px 14px}
+/* SALES ORDERS, by delivery date (31 Dec 2026): the head line, the channel tabs, one line of filters, the grouped table */
+.sx-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.sx-head #sxKpis{flex:1 1 420px;min-width:0}
+.sx-sum{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;font-size:12.5px}
+.sx-sum .kpiname{font-size:17px;font-weight:700;color:var(--ink)}
+.sx-sum .metric{display:inline-flex;align-items:baseline;gap:5px}
+.sx-sum .metric .v{font-size:13px;font-weight:700}
+.sx-sum .metric .l{margin:0;font-size:12.5px}
+.sx-tools{display:flex;gap:8px;align-items:center}
+.sx-tools>button,.sx-dd>summary{height:var(--ctl);padding:0 14px;display:inline-flex;align-items:center;line-height:1;width:auto;white-space:nowrap}
+.sx-dd{position:relative}
+.sx-dd>summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card);font-size:13.5px;font-weight:600;color:var(--ink)}
+.sx-dd>summary::-webkit-details-marker{display:none}
+.sx-dd>summary::after{content:"";margin-left:8px;border:4px solid transparent;border-top-color:currentColor;transform:translateY(2px);opacity:.6}
+.sx-dd>div{position:absolute;left:0;top:calc(100% + 6px);z-index:40;display:flex;flex-direction:column;gap:6px;min-width:180px;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.14)}
+.sx-dd.sx-r>div{left:auto;right:0}
+.sx-dd>div button{width:100%;text-align:left;justify-content:flex-start}
+.sx-card{padding:0!important}
+.sx-tabs{display:flex;gap:22px;padding:0 18px;border-bottom:1px solid var(--line);overflow-x:auto}
+.sx-tabs button{background:none;box-shadow:none;border:0;border-bottom:2px solid transparent;border-radius:0;width:auto;padding:14px 0 12px;color:var(--muted);font-size:14px;font-weight:500;white-space:nowrap}
+.sx-tabs button:hover{background:none;color:var(--ink)}
+.sx-tabs button.on{color:var(--ink);font-weight:700;border-bottom-color:var(--brand)}
+.sx-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 18px 0}
+.sx-filters>input,.sx-filters>select,.sx-filters>button{height:var(--ctl);padding-top:0;padding-bottom:0;width:auto}
+.sx-filters>#sxQ{flex:1 1 240px;min-width:0}
+.sx-chips{display:flex;gap:6px;flex-wrap:wrap}
+.sx-chips button{width:auto;height:30px;padding:0 13px;border-radius:999px;background:var(--chip);color:var(--muted);box-shadow:none;border:0;font-size:13px;font-weight:600;white-space:nowrap}
+.sx-chips button.bad{color:var(--bad)}.sx-chips button.warn{color:var(--warn-ink)}
+.sx-chips button.on{background:var(--ink);color:#fff}
+.sx-msg{padding:8px 18px 10px;font-size:12.5px}
+.sx-card .xlwrap{border-top:1px solid var(--line);border-radius:0 0 var(--r-card) var(--r-card)}
+table.xl.sx-t td,table.xl.sx-t thead th{text-align:left;cursor:default;padding-left:9px;padding-right:9px}
+table.xl.sx-t thead th{font-size:12.5px;color:var(--muted)}
+table.xl.sx-t td:first-child,table.xl.sx-t th:first-child{padding-left:18px;font-weight:600}
+table.xl.sx-t td.num,table.xl.sx-t thead th.num{text-align:right}
+table.xl.sx-t tbody tr:nth-child(even) td{background:var(--card)}
+table.xl.sx-t tbody tr:hover td{background:var(--soft)}
+table.xl.sx-t tbody tr.sx-g td{background:var(--soft);font-weight:400;font-size:13px;color:var(--muted);padding-top:8px;padding-bottom:8px;text-align:left}
+.sx-g b{margin-right:4px;color:var(--ink)}.sx-g.late b{color:var(--bad)}.sx-g.soon b{color:var(--warn-ink)}.sx-g.made b{color:var(--accent)}
+.sx-t .pill[data-ship]{font-size:11px;background:var(--brand-bg);color:var(--brand-ink)}
+.sx-t .pill[data-ship=AIR]{background:var(--warn-bg);color:var(--warn-ink)}
+.sx-due{display:grid;grid-template-columns:104px auto;gap:10px;align-items:center}
+.sx-due b{font-weight:500;color:var(--muted)}.sx-due.late b{color:var(--bad);font-weight:700}.sx-due.soon b{color:var(--warn-ink);font-weight:700}
+.sx-due.two{display:block}.sx-due.two b{display:block;font-size:12px}   /* All channels has two columns more: the days go under the date */
+.sx-due small{display:block;font-size:11px}
+.sx-made{display:flex;align-items:center;gap:8px}
+.sx-m{display:inline-flex;align-items:center;gap:9px}.sx-m b{min-width:38px}
+.sx-bar{display:inline-block;width:72px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.sx-bar i{display:block;height:100%;background:var(--accent)}
+table.xl.sx-t td.sx-act{text-align:right}
+.sx-act .sx-b{width:auto;padding:5px 11px;font-size:12.5px;margin-left:4px}
+html.mob .sx-tools{width:100%;flex-wrap:wrap}
+html.mob .sx-filters>#sxQ{flex-basis:100%}
+html.mob .sx-chips{flex-wrap:nowrap;overflow-x:auto;width:100%}
+html.mob .sx-due{grid-template-columns:auto auto;justify-content:start}
