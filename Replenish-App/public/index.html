@@ -51251,7 +51251,7 @@ function cuRepHtml(rows) {
  * HOW MUCH THERE IS, HOW MUCH CAN GO (Umesh, 31 Dec): the strip under the printers puts every line of the printer in one place only (stPlan), and a press on it acts.
  * EVERY PRINTER (Umesh, 31 Dec: "show all of the printers and their orders"): the vendor master's printers all have a card, also with nothing waiting ("0 to send", after the others); such a one says what it was sent.
  * Errors: it only reads until the review's Yes. Lines that changed since they were picked are dropped and said, never sent. */
-var ST_ROW = 84, ST_ROW_PHONE = 132, ST_LINE = 36, ST_TILE = 58, ST_HEAD = 32, ST_TOUCH = 56;   // px; ST_ROW: an order (ST_ROW_PHONE on a phone), ST_LINE: a challan on Sent. ST_TOUCH: no row lower than this on a phone
+var ST_ROW = 76, ST_ROW_PHONE = 132, ST_LINE = 36, ST_TILE = 58, ST_HEAD = 32, ST_TOUCH = 56;   // px; ST_ROW: an order (ST_ROW_PHONE on a phone), ST_LINE: a challan on Sent. ST_TOUCH: no row lower than this on a phone
 var ST_PIC = 42, ST_PIC_ROW = 68;
 var ST_MANY = 10;               // more printers than this get one-line cards, so that all of them show
 var ST_TYPING = 150;            // ms after the last letter before a search draws
@@ -51264,15 +51264,16 @@ var ST_MIN_H = 430, ST_GAP = 10, ST_SMALL_ROWS = 6, ST_SMALL_CARDS = 4;
 var ST_PRN_COLOUR = { artextileprinter: '#8474B0', choudharyhandblock: '#B5708F', rbpbagru: '#6A9468', sshandblock: '#5592AE' };   // purple, pink, green, blue
 var ST_HUES = ['#5B7DB1', '#4F8F8A', '#8474B0', '#B5708F', '#6A9468', '#5592AE', '#A07A5F', '#8B8C55', '#9A6A9C', '#56638C'], ST_HUES_MORE = ['#7E5A6E', '#547565', '#4F7480', '#6E5F96'];   // the second four are near some of the first ten: only when those are used up
 /* only: the orders "not shown" was pressed for; day: '' / 'today' / 'yday' on Sent; look: the printer tapped though it had no lines */
-function stFresh(kind, prn) { return { kind: kind, tab: 'send', prn: prn, look: '', sku: {}, board: '', type: '', q: '', hp: '', day: '', only: null }; }
-UI.st = stFresh('run', '');  // kind: 'run' = To printer, 'cut' = To cutting
+function stFresh(kind, prn, by) { return { kind: kind, tab: 'send', prn: prn, look: '', by: by || 'no', tile: {}, board: '', type: '', q: '', hp: '', day: '', only: null }; }
+UI.st = stFresh('run', '');  // kind: 'run' = To printer, 'cut' = To cutting; by: what step 2 lists and the search looks in, 'no' = order IDs, 'sku' = SKUs (both are fields of a line); tile: those tapped there
 UI.stSel = {};               // picked lines of the page that is open, by line key, over all printers
 var ST_WORDS = { run: { can: 'Can send now', todo: 'to send', send: 'To send', done: 'Sent', icon: 'sent' }, cut: { can: 'Can cut now', todo: 'to cut', send: 'To cut', done: 'In cutting', icon: 'cut' } };
 var ST_NOONE = '-', ST_NOONE_COLOUR = '#A8946B';   // the lines PPC has given no printer yet: a card of their own, nothing in it can go
 var ST_NOPRN = '*', ST_NOPRN_COLOUR = '#7A8794';   // the lines with no printing (only cut): a card of their own on To cutting
 function stW() { return ST_WORDS[UI.st.kind]; }
+var ST_BY = { no: { name: 'Order ID', find: 'Find order ID', rows: 'Items', hint: 'Tap an order ID, or tick items' }, sku: { name: 'SKU', find: 'Find SKU', rows: 'Orders', hint: 'Tap a SKU, or tick orders' } };
 /* data: stRead's; list: the order rows on screen; last: the row picked last (for shift); reset: lists to start at the top; show: bring the chosen printer into view */
-var ST = { data: null, list: [], last: null, reset: {}, show: false, goal: null, from: null, lost: { hold: 0, gone: 0 }, out: {}, act: '', typed: '', row: '', drawn: null, keep: null, kept: false, loaded: false, pulse: false, park: {}, plan: { can: [], wait: [], hold: [], ok: {} } };
+var ST = { data: null, list: [], last: null, reset: {}, show: false, goal: null, from: null, lost: { hold: 0, gone: 0 }, out: {}, act: '', typed: '', row: '', drawn: null, keep: null, kept: false, loaded: false, pulse: false, rose: 0, park: {}, plan: { can: [], wait: [], hold: [], ok: {} } };
 /* lost: picks that could no longer go, until the note is pressed; out: rows Take out has just let go; act: the button being answered; typed: the search box as typed;
  * row: the row the Tab key comes to; drawn / keep / kept: the order table on screen, used again when its rows are the same; loaded: this PC's picks have been read back; pulse: a search moved to another printer */
 /* goal: where the arrows are scrolling to; from: where Send stood when it was pressed */
@@ -51284,7 +51285,7 @@ function stSelOf(kind) { return kind === UI.st.kind ? UI.stSel : (ST.park[kind] 
 /** Opens To printer ('run') or To cutting ('cut'): same printer, no filter, that page's own picks. The caller draws. */
 function stSetKind(kind) {
   if (UI.st.kind === kind) return;
-  var other = stSelOf(kind); ST.park[UI.st.kind] = UI.stSel; UI.stSel = other; UI.st = stFresh(kind, UI.st.prn);
+  var other = stSelOf(kind); ST.park[UI.st.kind] = UI.stSel; UI.stSel = other; UI.st = stFresh(kind, UI.st.prn, UI.st.by);
   clearTimeout(ST.qt); ST.typed = ''; ST.data = null; ST.list = []; ST.last = null; ST.goal = null; ST.from = null; ST.row = ''; ST.drawn = null; ST.keep = null; ST.kept = false; ST.out = {}; ST.lost = { hold: 0, gone: 0 }; ST.reset = {}; ST.show = true;
 }
 /** The reasons of cuWhyNot in a word or two; the full words are the cell's title. */
@@ -51369,11 +51370,11 @@ function stSentState(c) { return c.closed ? 'Closed' : c.all ? 'Back' : c.back >
 
 /* ---- what is shown and what is picked ---- */
 function stHit(text) { return !UI.st.q || UI.st.q.split(/\s+/).every(function (w) { return text.toLowerCase().indexOf(w) >= 0; }); }
-/** Board, cloth and search. The printer and the SKU are the steps themselves. */
+/** Board, cloth and search. The printer and the order or SKU are the steps themselves. */
 function stMatch(c) {
   if (UI.st.board && c.board !== UI.st.board) return false;
   if (UI.st.type && c.type !== UI.st.type) return false;
-  return stHit(c.no + ' ' + c.sku + ' ' + c.fabric);
+  return stHit(UI.st.by === 'no' ? c.no : c.sku + ' ' + c.fabric);
 }
 function stBy(list, k) { var m = {}; list.forEach(function (c) { (m[c[k]] = m[c[k]] || []).push(c); }); return m; }
 function stName(code, list) {
@@ -51399,7 +51400,7 @@ function stKeepPrinter(list, follow) {
 }
 /** Has the chosen printer no line at all? */
 function stIdle() { return !!UI.st.prn && !ST.data.all.some(function (c) { return c.prn === UI.st.prn; }); }
-function stSetPrinter(code) { UI.st.prn = code; UI.st.look = ''; UI.st.sku = {}; UI.st.only = null; ST.last = null; ST.reset = { stS: 1, stO: 1 }; ST.show = true; }
+function stSetPrinter(code) { UI.st.prn = code; UI.st.look = ''; UI.st.tile = {}; UI.st.only = null; ST.last = null; ST.reset = { stS: 1, stO: 1 }; ST.show = true; }
 /** Scrolls the printer list just enough to show the chosen printer, when a search or a send has moved to another one. */
 function stShowPrinter() {
   var b = ST.show ? $('stP') : null, on = b && b.querySelector('.st-prn.on'); ST.show = false; if (!on) return;
@@ -51410,18 +51411,20 @@ function stShowPrinter() {
 function stLines() { return ST.data.all.filter(function (c) { return c.prn === UI.st.prn && stMatch(c); }); }
 function stOrders() {
   if (UI.st.only) return ST.data.all.filter(function (c) { return c.prn === UI.st.prn && UI.st.only[c.key]; });
-  var any = Object.keys(UI.st.sku).length; return stLines().filter(function (c) { return !any || UI.st.sku[c.sku]; });
+  var any = Object.keys(UI.st.tile).length; return stLines().filter(function (c) { return !any || UI.st.tile[c[UI.st.by]]; });
 }
 function stDay(back) { return new Date(Date.parse(lmToday()) - back * 864e5).toISOString().slice(0, 10); }
 function stSentList() {
   var day = UI.st.day ? stDay(UI.st.day === 'today' ? 0 : 1) : '';
-  return ST.data.sent.filter(function (c) { return (!day || c.date === day) && (!UI.st.hp || c.prn === UI.st.hp) && (!UI.st.board || c.boards[UI.st.board]) && stHit(c.no + ' ' + c.name + ' ' + Object.keys(c.orders).join(' ') + c.words); });
+  return ST.data.sent.filter(function (c) { return (!day || c.date === day) && (!UI.st.hp || c.prn === UI.st.hp) && (!UI.st.board || c.boards[UI.st.board]) && stHit(UI.st.by === 'no' ? c.no + ' ' + c.name + ' ' + Object.keys(c.orders).join(' ') : c.words); });
 }
 /** [key, words, lines] of the two tabs; while a search is on, only what it finds (also what cannot go: it is in the list too). */
 function stTabs() {
   var D = ST.data, q = !!UI.st.q;
   return [['send', stW().send, q ? D.all.filter(stMatch).length : D.ready.length, 'send'], ['sent', stW().done, q ? stSentList().length : D.sent.length, stW().icon]];
 }
+/** What f gives while the search looks the other way (order IDs ↔ SKUs). */
+function stOtherWay(f) { var by = UI.st.by; UI.st.by = by === 'no' ? 'sku' : 'no'; try { return f(UI.st.by); } finally { UI.st.by = by; } }
 /** What Send sends: this printer's picks, also those a filter hides. */
 function stPicks() { return ST.data.ready.filter(function (c) { return c.prn === UI.st.prn && UI.stSel[c.key]; }); }
 /** Of those that can be picked: '' none is, 'some', or 'on' all of them. */
@@ -51504,10 +51507,14 @@ function stProduct(c) {
   var r = c.ln.x.r, what = (typeof flowChItem === 'function' ? flowChItem(r) : '') || (c.size === 'size not known' ? '' : c.size), print = c.ln.print && typeof flowPrintTxt === 'function' ? 'Print: ' + flowPrintTxt(c.ln.print) : '';
   return stCell(stL('<b class="st-sku">' + esc(c.sku) + '</b>' + (c.ln.priority ? '<i class="st-tag st-amber">' + esc(c.ln.priority) + '</i>' : '') + (c.type === 'cut' && UI.st.kind === 'run' ? '<i class="st-tag st-cutp">Cut</i>' : ''), '', c.sku) + stL(esc(what), 'st-mut', what) + stL(print, 'st-print', print.replace(/<[^>]*>/g, '')));
 }
+/** How long an order has waited, and since when. */
+function stWaited(c) {
+  var late = c.days > ST_LATE_DAYS ? ' st-late' : c.days > ST_WARN_DAYS ? ' st-soon' : '', day = c.ln.x.r.orderDate ? String(c.ln.x.r.orderDate).slice(0, 10) : '';
+  return '<span class="st-days' + late + '">' + (c.days > 0 ? plural(c.days, 'day') : 'Today') + '</span>' + (day ? '<span class="st-date"> · ' + esc(fmtD(day)) + '</span>' : '');
+}
 /** Its order: number, how long it has waited, how many items the order has. */
 function stOrderCell(c) {
-  var late = c.days > ST_LATE_DAYS ? ' st-late' : c.days > ST_WARN_DAYS ? ' st-soon' : '', day = c.ln.x.r.orderDate ? String(c.ln.x.r.orderDate).slice(0, 10) : '';
-  return stCell(stL(stOrderNo(c), 'st-ono') + stL('<span class="st-days' + late + '">' + (c.days > 0 ? plural(c.days, 'day') : 'Today') + '</span>' + (day ? '<span class="st-date"> · ' + esc(fmtD(day)) + '</span>' : ''), 'st-mut') + (c.parts > 1 ? stL(c.parts + ' items in this order', 'st-mut st-parts') : ''));
+  return stCell(stL(stOrderNo(c), 'st-ono') + stL(stWaited(c), 'st-mut') + (c.parts > 1 ? stL(c.parts + ' items in ' + (UI.st.by === 'no' ? 'the full' : 'this') + ' order', 'st-mut st-parts') : ''));
 }
 /** Its cloth: the fabric, what it needs against the shelf, how much of that the shelf covers, and what the printers already hold (orders/printer-stock-lines.js). */
 function stClothCell(c) {
@@ -51546,10 +51553,11 @@ var ST_COLS = {
 function stNone(jump) {
   if (jump && UI.st.tab === 'send' && !UI.st.q && stIdle()) return '<div class="st-none">Nothing ' + stW().todo + ' now</div>';
   var tabs = stTabs(), here = tabs.filter(function (t) { return t[0] === UI.st.tab; })[0][2], go = jump && UI.st.q && !here ? tabs.filter(function (t) { return t[2]; }) : [];
-  return '<div class="st-none">' + (go.map(function (t) { return '<button type="button" class="st-btn" data-st="tab" data-v="' + t[0] + '" data-key="stgo' + t[0] + '">In ' + t[1] + ': ' + nf(t[2]) + '</button>'; }).join('') || (UI.st.q && !here ? 'Not found' : jump && stFiltered() ? '<button type="button" class="st-btn" data-st="clear" data-key="stclear2">Clear filters</button>Nothing under these filters' : 'Nothing here')) + '</div>';
+  var way = jump && UI.st.q && !here ? stOtherWay(function (by) { var n = stTabs().filter(function (t) { return t[0] === UI.st.tab; })[0][2]; return n ? '<button type="button" class="st-btn" data-st="by" data-v="' + by + '" data-key="stgo' + by + '">In ' + ST_BY[by].name + ': ' + nf(n) + '</button>' : ''; }) : '';   // a SKU typed while the search looks in order IDs, or the other way round
+  return '<div class="st-none">' + (way + go.map(function (t) { return '<button type="button" class="st-btn" data-st="tab" data-v="' + t[0] + '" data-key="stgo' + t[0] + '">In ' + t[1] + ': ' + nf(t[2]) + '</button>'; }).join('') || (UI.st.q && !here ? 'Not found' : jump && stFiltered() ? '<button type="button" class="st-btn" data-st="clear" data-key="stclear2">Clear filters</button>Nothing under these filters' : 'Nothing here')) + '</div>';
 }
 function stAria(st) { return st === 'on' ? 'true' : st ? 'mixed' : 'false'; }
-function stRowClass(c) { return (UI.stSel[c.key] ? 'on' : '') + (c.hold ? ' st-off' : '') + (ST.out[c.key] ? ' out' : ''); }
+function stRowClass(c, i) { return (UI.stSel[c.key] ? 'on' : '') + (c.hold ? ' st-off' : '') + (ST.out[c.key] ? ' out' : '') + (UI.st.by === 'no' && i && ST.list[i - 1].no === c.no ? ' st-same' : ''); }   // st-same: the order of the row above
 /** The one row the Tab key stops at; the arrow keys go on from there. */
 function stTabRow(rows) { return (rows.filter(function (c) { return c.key === ST.row; })[0] || rows[0] || {}).key; }
 /** A picking table is a list of ticks to a screen reader: each row says all it holds. */
@@ -51560,7 +51568,7 @@ function stTable(rows, cols, cls) {
   return '<table class="st-g' + (cls ? ' ' + cls : '') + '"' + (pick ? ' role="presentation"' : '') + '><colgroup>' + cols.map(function (k) { return '<col style="width:' + (ST_COLS[k][1] / total * 100).toFixed(3) + '%">'; }).join('') + '</colgroup><thead><tr>'
     + cols.map(function (k) { return '<th class="' + ST_COLS[k][2] + '">' + (k === 'tick' ? '<button type="button" class="st-tick ' + all + '" data-st="all" data-key="stall" role="checkbox" aria-checked="' + stAria(all) + '" aria-label="Pick all shown"></button>' : ST_COLS[k][0]) + '</th>'; }).join('')
     + '</tr></thead><tbody>' + rows.map(function (c, i) {
-      return '<tr' + (pick ? ' data-st="pick" data-i="' + i + '" data-key="o' + esc(c.key) + '" tabindex="' + (c.key === tab ? 0 : -1) + '" role="checkbox" aria-checked="' + !!UI.stSel[c.key] + '"' + (c.hold ? ' aria-disabled="true"' : '') + ' aria-label="' + esc(stRowWords(c)) + '" class="' + stRowClass(c) + '"' : '') + '>'
+      return '<tr' + (pick ? ' data-st="pick" data-i="' + i + '" data-key="o' + esc(c.key) + '" tabindex="' + (c.key === tab ? 0 : -1) + '" role="checkbox" aria-checked="' + !!UI.stSel[c.key] + '"' + (c.hold ? ' aria-disabled="true"' : '') + ' aria-label="' + esc(stRowWords(c)) + '" class="' + stRowClass(c, i) + '"' : '') + '>'
         + cols.map(function (k) { return '<td class="' + ST_COLS[k][2] + '">' + ST_COLS[k][3](c) + '</td>'; }).join('') + '</tr>';
     }).join('') + '</tbody></table>';
 }
@@ -51568,7 +51576,7 @@ function stTable(rows, cols, cls) {
 function stSyncRows(table) {
   var rows = table.tBodies[0].rows, tab = stTabRow(ST.list), head = table.querySelector('thead .st-tick'), all = stState(ST.list);
   ST.list.forEach(function (c, i) {
-    var on = !!UI.stSel[c.key]; rows[i].className = stRowClass(c); rows[i].setAttribute('aria-checked', on); rows[i].setAttribute('tabindex', c.key === tab ? 0 : -1);
+    var on = !!UI.stSel[c.key]; rows[i].className = stRowClass(c, i); rows[i].setAttribute('aria-checked', on); rows[i].setAttribute('tabindex', c.key === tab ? 0 : -1);
     rows[i].querySelector('.st-tick').className = 'st-tick' + (c.hold ? ' st-notick' : on ? ' on' : '');
   });
   head.className = 'st-tick ' + all; head.setAttribute('aria-checked', stAria(all));
@@ -51585,6 +51593,8 @@ function stSegHtml(act, list, now) {
 function stTabsHtml() { return stSegHtml('tab', stTabs(), UI.st.tab); }
 /** To printer | To cutting: the two pages. */
 function stKindHtml() { return stSegHtml('kind', [['run', 'To printer', undefined, 'send'], ['cut', 'To cutting', undefined, 'cut']], UI.st.kind); }
+/** Order ID | SKU: what step 2 lists and the search beside it looks in. */
+function stByHtml() { return stSegHtml('by', [['no', ST_BY.no.name], ['sku', ST_BY.sku.name]], UI.st.by); }
 /** Everything on To cutting is still to be cut: no Running / Cut there. */
 function stTypesOff() { return UI.st.kind === 'cut' && UI.st.tab !== 'sent'; }
 /** All / Running / Cut; on Sent the same place holds the days. */
@@ -51595,13 +51605,13 @@ function stHpHtml() {
   if (UI.st.hp && !names[UI.st.hp]) UI.st.hp = '';
   return '<option value="">All printers</option>' + Object.keys(names).sort(function (a, b) { return names[a].localeCompare(names[b]); }).map(function (k) { return '<option value="' + esc(k) + '"' + (UI.st.hp === k ? ' selected' : '') + '>' + esc(names[k]) + '</option>'; }).join('');
 }
-function stFiltered() { var s = UI.st; return !!(s.board || s.q || (s.tab !== 'sent' && s.type) || (s.tab === 'send' ? s.only || Object.keys(s.sku).length : s.hp || (s.tab === 'sent' && s.day))); }
+function stFiltered() { var s = UI.st; return !!(s.board || s.q || (s.tab !== 'sent' && s.type) || (s.tab === 'send' ? s.only || Object.keys(s.tile).length : s.hp || (s.tab === 'sent' && s.day))); }
 function stToolsHtml() {
   var used = {}; ST.data.lines.forEach(function (c) { used[c.board] = 1; }); ST.data.sent.forEach(function (c) { Object.keys(c.boards).forEach(function (b) { used[b] = 1; }); });
   return '<div class="st-tools"><div class="st-seg st-kind" id="stKind" role="group" aria-label="Page">' + stKindHtml() + '</div><div class="st-seg" id="stTabs">' + stTabsHtml() + '</div><div class="st-seg" id="stTypes"' + (stTypesOff() ? ' hidden' : '') + '>' + stTypesHtml() + '</div>'
     + '<select class="st-in" data-stin="hp" id="stHp" aria-label="Printer"' + (UI.st.tab === 'send' ? ' hidden' : '') + '>' + stHpHtml() + '</select>'
     + '<select class="st-in" data-stin="board" id="stBoard" data-key="stboard" aria-label="Board"><option value="">All boards</option>' + Object.keys(CU_BOARDS).filter(function (b) { return used[b]; }).map(function (b) { return '<option value="' + b + '"' + (UI.st.board === b ? ' selected' : '') + '>' + CU_BOARDS[b] + '</option>'; }).join('') + '</select>'
-    + '<input class="st-in" type="search" data-stin="q" id="stQ" data-key="stq" value="' + esc(ST.typed) + '" placeholder="Find order or SKU" aria-label="Find order or SKU">'
+    + '<div class="st-find"><div class="st-seg" id="stBy" role="group" aria-label="List and find by">' + stByHtml() + '</div><input class="st-in" type="search" data-stin="q" id="stQ" data-key="stq" value="' + esc(ST.typed) + '" placeholder="' + ST_BY[UI.st.by].find + '" aria-label="' + ST_BY[UI.st.by].find + '"></div>'
     + '<button type="button" class="st-btn" data-st="clear" id="stClear" data-key="stclear"' + (stFiltered() ? '' : ' hidden') + '>Clear filters</button>'
     + '<span class="st-push"></span>'
     + '<select class="st-in" data-stin="more" aria-label="More"><option value="">More</option><option value="list">Full list</option>' + (typeof flowRfdCover === 'function' ? '<option value="drfd">Demand → RFD</option>' : '') + '</select></div>';
@@ -51625,25 +51635,29 @@ function stSkuCan(list) {
   var n = list.filter(function (c) { return ST.plan.ok[c.key]; }).length;
   return n === list.length ? '<small>' + nf(list.reduce(function (a, c) { return a + c.ln.pcs; }, 0)) + ' pcs</small>' : '<small class="st-few">' + (n ? nf(n) + ' can go' : list.some(function (c) { return !c.hold || c.hold === 'No cloth'; }) ? 'No cloth' : 'Cannot go') + '</small>';
 }
+/** One tile of step 2: an order (number, how long it waits, how many items) or a SKU (photo, size and cloth, how many orders). */
+function stTileHtml(key, rows) {
+  var c = rows[0], byNo = UI.st.by === 'no', st = stState(rows), can = rows.some(function (x) { return !x.hold; }), n = rows.filter(function (x) { return UI.stSel[x.key]; }).length, tip = byNo ? plural(c.days, 'day') + ' · ' + plural(rows.length, 'item') : stSkuWords(c);
+  return '<button type="button" class="st-tile' + (st || UI.st.tile[key] ? ' on' : '') + (can ? '' : ' st-off') + '" data-st="tile" data-v="' + esc(key) + '" data-key="s' + esc(key) + '" role="checkbox" aria-checked="' + stAria(st) + '" title="' + esc(key + ' · ' + tip) + '">' + stTick(can ? st : 'st-notick')
+    + (byNo ? '<span class="st-t"><b class="st-oid">' + stOrderNo(c) + '</b><span>' + stWaited(c) + '</span></span>' : stPic(key, ST_PIC) + '<span class="st-t"><b>' + esc(key) + '</b><span>' + esc(tip) + '</span></span>')
+    + '<span class="st-r"><span class="st-k">' + (byNo && !n ? plural(rows.length, 'item') : stOf(n, rows.length)) + '</span>' + stSkuCan(rows) + '</span></button>';
+}
 function stSendHtml() {
-  var printers = stPrinters(), sel = stPicks(), lines = stLines(), by = stBy(lines, 'sku'), all = stState(lines), can = function (list) { return list.filter(function (c) { return !c.hold; }).length; };
+  var printers = stPrinters(), sel = stPicks(), lines = stLines(), byNo = UI.st.by === 'no', by = stBy(lines, UI.st.by), all = stState(lines), can = function (list) { return list.filter(function (c) { return !c.hold; }).length; };
   ST.plan = stPlan(); ST.list = stOrders();
   var past = !UI.st.q && stIdle() ? ST.data.sent.filter(function (c) { return c.prn === UI.st.prn; }) : [];   // nothing waiting for this printer: what it was sent stands there instead
-  var drawn = { data: ST.data, keys: ST.list.map(function (c) { return c.key + (ST.plan.ok[c.key] ? '' : ' short ' + (ST.plan.left[c.fabric] || 0)); }).join('\n') };
+  var drawn = { data: ST.data, keys: UI.st.by + '\n' + ST.list.map(function (c) { return c.key + (ST.plan.ok[c.key] ? '' : ' short ' + (ST.plan.left[c.fabric] || 0)); }).join('\n') };
   ST.kept = !!(ST.keep && ST.list.length && ST.keep.data === drawn.data && ST.keep.keys === drawn.keys); ST.drawn = drawn;
   var cards = printers.map(function (p) {
     var on = p.code === UI.st.prn;
     return '<button type="button" class="st-prn' + (on ? ' on' : '') + (p.rows.length ? '' : ' nil') + '" data-st="printer" data-v="' + esc(p.code) + '" data-key="p' + esc(p.code) + '" aria-pressed="' + on + '" title="' + esc(p.name) + '" style="' + stColour(p.code) + '"><i class="st-av">' + esc(stIni(p.name)) + '</i><span class="st-t"><b>' + esc(p.name) + '</b><small><span class="st-k">' + stOf(p.picked, p.picked ? p.total : p.code === ST_NOONE ? p.rows.length : p.go) + '</span>' + (p.picked ? ' picked' : p.code === ST_NOONE ? ' · ask PPC' : ' ' + stW().todo) + '</small></span></button>';
   }).join('');
   var names = Object.keys(by);
-  var skus = names.sort(function (a, b) { return !!can(by[b]) - !!can(by[a]) || by[b].length - by[a].length || a.localeCompare(b, undefined, { numeric: true }); }).map(function (s) {
-    var st = stState(by[s]), show = !!UI.st.sku[s], n = by[s].filter(function (c) { return UI.stSel[c.key]; }).length;
-    return '<button type="button" class="st-tile' + (st || show ? ' on' : '') + (can(by[s]) ? '' : ' st-off') + '" data-st="sku" data-v="' + esc(s) + '" data-key="s' + esc(s) + '" role="checkbox" aria-checked="' + stAria(st) + '" title="' + esc(s + ' · ' + stSkuWords(by[s][0])) + '">' + stTick(can(by[s]) ? st : 'st-notick')
-      + stPic(s, ST_PIC) + '<span class="st-t"><b>' + esc(s) + '</b><span>' + esc(stSkuWords(by[s][0])) + '</span></span><span class="st-r"><span class="st-k">' + stOf(n, by[s].length) + '</span>' + stSkuCan(by[s]) + '</span></button>';
-  }).join('');
+  /* those that can go first; then the order waiting longest, or the SKU with most orders */
+  var tiles = names.sort(function (a, b) { return !!can(by[b]) - !!can(by[a]) || (byNo ? by[b][0].days - by[a][0].days : by[b].length - by[a].length) || a.localeCompare(b, undefined, { numeric: true }); }).map(function (k) { return stTileHtml(k, by[k]); }).join('');
   return '<div class="st-panel"><div class="st-prow"><div class="st-step">' + stNo(1, UI.st.prn) + 'Printer</div><div class="st-rail' + (printers.length > ST_MANY ? ' many' : '') + '" id="stP" data-keep="1" role="group" aria-label="Printer" style="--n:' + printers.length + '">' + (cards || stNone(false)) + '</div></div>' + (UI.st.prn ? stSumHtml() : '')
-    + '<div class="st-split"><div class="st-col"><div class="st-step">' + stNo(2, sel.length) + 'SKU' + (names.length ? '<small>' + nf(names.length) + '</small>' : '') + stPager('stS', true) + '<button type="button" class="st-btn" data-st="skuall" data-key="stskuall"' + (can(lines) ? '' : ' disabled') + '>' + (all === 'on' ? 'Unpick all' : 'Pick all') + '</button></div><div class="st-box" id="stS" data-box="1" data-min="' + ST_TILE + '">' + (skus || stNone(false)) + '</div></div>'
-    + '<div class="st-col"><div class="st-step">' + stNo(3, sel.length) + 'Orders' + (past.length ? '<small>Nothing ' + stW().todo + ' now · ' + stW().done + (UI.st.kind === 'cut' ? ': ' : ' before: ') + nf(past.length) + '</small>' : '') + stLostHtml() + stPager('stO') + '</div><div class="st-box" id="stO" data-box="1" ' + (past.length ? stSentRowSize() : 'data-min="' + ST_ROW + '" data-small="' + ST_ROW_PHONE + '"') + '>' + (past.length ? stSentTable(past) : ST.kept ? '' : stTable(ST.list, ['tick', 'photo', 'product', 'order', 'cloth', 'pcs', 'status'], 'st-card')) + '</div></div></div>' + stBarHtml() + '</div>';
+    + '<div class="st-split"><div class="st-col"><div class="st-step">' + stNo(2, sel.length) + ST_BY[UI.st.by].name + (names.length ? '<small>' + nf(names.length) + '</small>' : '') + stPager('stS', true) + '<button type="button" class="st-btn" data-st="tileall" data-key="sttileall"' + (can(lines) ? '' : ' disabled') + '>' + (all === 'on' ? 'Unpick all' : 'Pick all') + '</button></div><div class="st-box" id="stS" data-box="1" data-min="' + ST_TILE + '">' + (tiles || stNone(false)) + '</div></div>'
+    + '<div class="st-col"><div class="st-step">' + stNo(3, sel.length) + (past.length ? 'Orders' : ST_BY[UI.st.by].rows) + (past.length ? '<small>Nothing ' + stW().todo + ' now · ' + stW().done + (UI.st.kind === 'cut' ? ': ' : ' before: ') + nf(past.length) + '</small>' : '') + stLostHtml() + stPager('stO') + '</div><div class="st-box" id="stO" data-box="1" ' + (past.length ? stSentRowSize() : 'data-min="' + ST_ROW + '" data-small="' + (ST_ROW_PHONE + (byNo ? 16 : 0)) + '"') + '>' + (past.length ? stSentTable(past) : ST.kept ? '' : byNo ? stTable(ST.list, ['tick', 'order', 'photo', 'product', 'cloth', 'pcs', 'status'], 'st-card st-byno') : stTable(ST.list, ['tick', 'photo', 'product', 'order', 'cloth', 'pcs', 'status'], 'st-card')) + '</div></div></div>' + stBarHtml() + '</div>';
 }
 /** Picks that can no longer go (their cloth went to another printer, or somebody sent them): said here until pressed. */
 function stLostHtml() {
@@ -51657,7 +51671,7 @@ function stBarHtml() {
     return '<span class="st-cl' + (c.over ? ' bad' : c.need > c.have * .9 ? ' near' : '') + '" title="Needed ' + m1(c.need) + ' m, on the shelf ' + m1(c.have) + ' m">' + esc(c.fabric) + (c.over ? ' short ' + m1(c.need - c.have) + ' m' : ': ' + m1(c.need) + ' of ' + m1(c.have) + ' m')
       + '<i data-cloth="' + esc(c.fabric) + '" style="width:' + (c.have > 0 ? Math.min(100, Math.round(c.need / c.have * 100)) : 100) + '%"></i></span>';
   }), short = k.cloth.filter(function (c) { return c.over; }).length;
-  return '<div class="st-bar' + (sel.length ? ' live' : '') + '">' + stNo(4, sel.length && !k.over) + '<div class="st-big">' + plural(k.orders, 'order') + (sel.length ? '<small>' + nf(k.pcs) + ' pcs · ' + m1(k.m) + ' m</small>' : '') + '</div><div class="st-cloth">' + (sel.length || !UI.st.prn || stIdle() ? '' : '<span class="st-hint">Tap a SKU, or tick orders</span>') + cloth.slice(0, short).join('')
+  return '<div class="st-bar' + (sel.length ? ' live' : '') + '">' + stNo(4, sel.length && !k.over) + '<div class="st-big">' + plural(k.orders, 'order') + (sel.length ? '<small>' + nf(k.pcs) + ' pcs · ' + m1(k.m) + ' m</small>' : '') + '</div><div class="st-cloth">' + (sel.length || !UI.st.prn || stIdle() ? '' : '<span class="st-hint">' + ST_BY[UI.st.by].hint + '</span>') + cloth.slice(0, short).join('')
     + (hidden ? '<button type="button" class="st-note" data-st="hidden" data-key="sthidden" title="Show every order picked for this printer">+' + nf(hidden) + ' not shown</button>' : '')
     + (cut && run ? '<span class="st-note st-two" title="Cut pieces go first, on their own challan">2 challans: Cut ' + nf(cut) + ' · Running ' + nf(run) + '</span>' : '') + cloth.slice(short).join('') + '</div>'
     + (k.over ? '<button type="button" class="st-btn st-warn" data-st="fit" data-key="stfit" title="Takes out what the shelf cannot give: Shopify orders keep their cloth first, then the oldest">Take out ' + nf(out) + '</button>' : '')
@@ -51690,7 +51704,7 @@ function renderPrn() {
   if (!ST.data) return '<div class="stp" id="stPage"><div class="st-none">Loading the orders…</div><div class="st-wait" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>';
   stKeepPrinter(stPrinters(), false);
   /* a SKU whose orders have all gone is let go, or the list would stay empty after a send */
-  Object.keys(UI.st.sku).forEach(function (s) { var why = UI.st.sku[s] === 'why'; if (!ST.data.all.some(function (c) { return c.prn === UI.st.prn && c.sku === s && (why || !c.hold); })) delete UI.st.sku[s]; });
+  Object.keys(UI.st.tile).forEach(function (s) { var why = UI.st.tile[s] === 'why'; if (!ST.data.all.some(function (c) { return c.prn === UI.st.prn && c[UI.st.by] === s && (why || !c.hold); })) delete UI.st.tile[s]; });
   if (UI.st.only && !stOrders().length) UI.st.only = null;
   stDisarm(); stSavePicks(); ST.keep = null;
   return '<div class="stp" id="stPage" style="' + stPageColour() + '">' + stToolsHtml() + '<div class="st-col" id="stBody">' + stBodyHtml() + '</div><div class="st-sr" role="status" id="stSay">' + esc(stSayPicks()) + '</div></div>';
@@ -51705,7 +51719,8 @@ function stPaint() {
   var was = stSnap(), place = gdPlace(), other = UI.st.tab !== 'send', table = $('stO') && $('stO').querySelector('table'), pics = {}; ST.goal = null; stDisarm(); stSavePicks();
   $('stTabs').innerHTML = stTabsHtml(); $('stTypes').innerHTML = stTypesHtml(); $('stTypes').hidden = stTypesOff();
   $('stHp').hidden = !other; if (other) $('stHp').innerHTML = stHpHtml();
-  $('stClear').hidden = !stFiltered(); $('stPage').setAttribute('style', stPageColour());
+  $('stBy').innerHTML = stByHtml(); $('stQ').placeholder = ST_BY[UI.st.by].find; $('stQ').setAttribute('aria-label', ST_BY[UI.st.by].find);
+  $('stClear').hidden = !stFiltered(); var high = $('stPage').style.height; $('stPage').setAttribute('style', stPageColour()); $('stPage').style.height = high;   // without its height the browser would scroll back to the top
   stEach('.st-pic', function (e) { var k = e.getAttribute('data-pic'); (pics[k] = pics[k] || []).push(e); });
   ST.keep = table ? ST.drawn : null; ST.kept = false;
   $('stBody').innerHTML = stBodyHtml();
@@ -51734,8 +51749,8 @@ function stSnap() {
 }
 /** Shows what changed since stSnap. Decoration only: whatever goes wrong here, the page is already drawn and works. */
 function stPlay(was) {
-  var tapped = { sku: 1, skuall: 1, all: 1, pick: 1, can: 1 }[ST.act];
-  ST.view = [UI.st.kind, UI.st.tab, UI.st.prn, UI.st.type, UI.st.board, UI.st.day, UI.st.q, !!UI.st.only, Object.keys(UI.st.sku).join()].join('|'); ST.viewPrn = UI.st.kind + UI.st.tab + UI.st.prn;
+  var tapped = { tile: 1, tileall: 1, all: 1, pick: 1, can: 1 }[ST.act];
+  ST.view = [UI.st.kind, UI.st.tab, UI.st.prn, UI.st.type, UI.st.board, UI.st.day, UI.st.q, UI.st.by, !!UI.st.only, Object.keys(UI.st.tile).join()].join('|'); ST.viewPrn = UI.st.kind + UI.st.tab + UI.st.prn;
   var pulse = ST.pulse; ST.pulse = false;
   if (!was || !stMoves()) return;
   try {
@@ -51752,7 +51767,7 @@ function stPlay(was) {
     if (tapped) stEach('[aria-checked="true"]', function (e) {
       if (was.on[e.getAttribute('data-key')] || !seen(e)) return;
       var t = e.querySelector('.st-tick'); if (t) t.animate([{ transform: 'scale(.7)' }, { transform: 'scale(1.1)', offset: .6 }, { transform: 'scale(1)' }], { duration: 160, easing: 'ease-out' });
-      if (!fly && (/^sku/.test(ST.act) ? e.classList.contains('st-tile') : ST.act === 'pick' && e.tagName === 'TR')) fly = e.querySelector('.st-pic');
+      if (!fly && (/^tile/.test(ST.act) ? e.classList.contains('st-tile') : ST.act === 'pick' && e.tagName === 'TR')) fly = e.querySelector('.st-pic') || e.querySelector('.st-oid');
     });
     if (fly && !(fly.querySelector('[data-img]') && !fly.querySelector('img'))) stFly(fly, fly.getBoundingClientRect(), $('stPage').querySelector('.st-big'), 320, 20);   // a SKU with no photo has nothing to fly
     if (ST.act === 'fit') stEach('tr.out', function (e) { if (seen(e)) [].forEach.call(e.cells, function (td) { td.animate([{ backgroundColor: '#FBE3E3' }, { backgroundColor: 'transparent' }], { duration: 700 }); }); });
@@ -51826,10 +51841,27 @@ function stNope(el) { if (stMoves()) el.animate([0, -5, 5, -3, 3, 0].map(functio
 
 /* ---- the lists fit the screen, in whole rows ---- */
 function stTop(el) { return Math.max(0, el.getBoundingClientRect().top + (window.scrollY || 0)); }
+/** The height of the app's own menu bar, which stays at the top of the screen. */
+function stMenuH() {
+  var m = window.document && window.document.querySelector ? window.document.querySelector('.side') : null; if (!m || !/sticky|fixed/.test(window.getComputedStyle(m).position)) return 0;
+  var r = m.getBoundingClientRect(); return r.width > window.innerWidth / 2 ? r.height : 0;
+}
+/** Slides the page up under the menu bar, so that all of it is on screen. false: it is there already, or can go no further. */
+function stRise() {
+  var page = $('stPage'), root = window.document && window.document.documentElement; if (!page || !root || window.innerWidth < ST_NARROW) return false;
+  var by = Math.min(page.getBoundingClientRect().top - stMenuH() - ST_GAP, root.scrollHeight - window.innerHeight - (window.scrollY || 0)); if (!(by > 2)) return false;
+  if (Date.now() - ST.rose > 350) { ST.rose = Date.now(); window.scrollBy({ top: by, behavior: stMoves() ? 'smooth' : 'auto' }); }   // else it is still sliding
+  return true;
+}
 function stDraw() {
   var page = $('stPage'); if (!page || typeof page.getBoundingClientRect !== 'function') return;
   var small = window.innerWidth < ST_NARROW;
-  page.style.height = small ? 'auto' : Math.max(ST_MIN_H, window.innerHeight - stTop(page) - ST_GAP) + 'px';
+  if (small) page.style.height = 'auto';
+  else {
+    var full = window.innerHeight - stMenuH() - ST_GAP; page.style.height = full + 'px';
+    var below = window.document.documentElement.scrollHeight - stTop(page) - full;   // the app's own space under the page
+    page.style.height = Math.max(ST_MIN_H, full - Math.max(ST_GAP, Math.min(60, below))) + 'px';
+  }
   /* measured with the lists shut: a long one would bring up the browser's own scrollbar, and the narrower page would wrap the printers onto another row */
   [].forEach.call(page.querySelectorAll('[data-box]'), function (b) { b.style.height = '0px'; });
   [].forEach.call(page.querySelectorAll('[data-box]'), function (b) {
@@ -51869,7 +51901,7 @@ function gdInvFit() {
 }
 /** Where each list was and what had the focus, read before a draw and put back after it. */
 function gdPlace() {
-  var a = document.activeElement, p = { top: {}, key: a && a.getAttribute ? a.getAttribute('data-key') || '' : '', caret: null };
+  var a = document.activeElement, p = { top: {}, key: a && a.getAttribute ? a.getAttribute('data-key') || '' : '', caret: null, win: stOn() && $('stPage') ? window.scrollY || 0 : 0 };
   try { p.caret = p.key ? a.selectionStart : null; } catch (e) { p.caret = null; }   // a tick or a button has no caret
   [].forEach.call(document.querySelectorAll('[data-box],[data-keep]'), function (b) { p.top[b.id] = b.scrollTop; });
   return p;
@@ -51877,10 +51909,11 @@ function gdPlace() {
 function gdPlaceBack(p) {
   Object.keys(p.top).forEach(function (id) { var b = $(id); if (!b) return; b.scrollTop = ST.reset[id] ? 0 : p.top[id]; if (b.getAttribute('data-row')) stPos(b); });
   ST.reset = {}; stShowPrinter();
+  if (p.win && stOn() && Math.abs((window.scrollY || 0) - p.win) > 1) window.scrollTo(0, p.win);   // the page itself stays where it was scrolled to
   if (!p.key) return;
   var el = [].filter.call(document.querySelectorAll('[data-key]'), function (x) { return x.getAttribute('data-key') === p.key; })[0];
   /* the button pressed is gone or off now: on to Send, or to Pick all while Send is off */
-  if (stOn() && (!el || el.disabled || el.hidden)) el = [].filter.call(document.querySelectorAll('.st-go,[data-st="skuall"],#stQ'), function (x) { return !x.disabled; }).sort(function (a, b) { return b.classList.contains('st-go') - a.classList.contains('st-go'); })[0];
+  if (stOn() && (!el || el.disabled || el.hidden)) el = [].filter.call(document.querySelectorAll('.st-go,[data-st="tileall"],#stQ'), function (x) { return !x.disabled; }).sort(function (a, b) { return b.classList.contains('st-go') - a.classList.contains('st-go'); })[0];
   if (!el || el === document.activeElement || !el.focus) return;
   el.focus({ preventScroll: true });
   if (p.caret !== null && p.caret !== undefined && el.setSelectionRange) { try { el.setSelectionRange(p.caret, p.caret); } catch (e) { /* the caret goes to the end: nothing is lost */ } }
@@ -51920,14 +51953,16 @@ var ST_ACTS = {
   /* every order picked for this printer, whatever the filters hide, and nothing else */
   hidden: function () { UI.st.only = {}; stPicks().forEach(function (c) { UI.st.only[c.key] = 1; }); ST.last = null; ST.reset = { stO: 1 }; },
   /* the strip: pick all that can go (again: let them go) · show those that cannot (again: show all) */
-  can: function () { var p = stPlan(), on = stState(p.can) !== 'on' || !!stState(p.wait); stPick(p.wait, false); stPick(p.can, on); UI.st.sku = {}; UI.st.only = null; ST.last = null; ST.reset = { stO: 1 }; },
-  wait: function () { var p = stPlan(), w = p.wait.concat(p.hold), on = !stOnlyIs(w); UI.st.sku = {}; UI.st.only = null; if (on && w.length) { UI.st.only = {}; w.forEach(function (c) { UI.st.only[c.key] = 1; }); } ST.last = null; ST.reset = { stO: 1 }; },
+  can: function () { var p = stPlan(), on = stState(p.can) !== 'on' || !!stState(p.wait); stPick(p.wait, false); stPick(p.can, on); UI.st.tile = {}; UI.st.only = null; ST.last = null; ST.reset = { stO: 1 }; },
+  wait: function () { var p = stPlan(), w = p.wait.concat(p.hold), on = !stOnlyIs(w); UI.st.tile = {}; UI.st.only = null; if (on && w.length) { UI.st.only = {}; w.forEach(function (c) { UI.st.only[c.key] = 1; }); } ST.last = null; ST.reset = { stO: 1 }; },
   kind: function (v) { stSetKind(v); render(); return false; },   // the other page: read afresh
   type: function (v) { UI.st.type = v; stFilterChanged(); },
+  /* order IDs or SKUs in step 2; the picks stay */
+  by: function (v) { if (!ST_BY[v] || v === UI.st.by) return false; UI.st.by = v; UI.st.tile = {}; if (UI.st.q) stFilterChanged(); else { UI.st.only = null; ST.last = null; ST.reset = { stS: 1, stO: 1 }; } },
   printer: function (v) { if (v !== UI.st.prn) stSetPrinter(v); UI.st.look = stIdle() ? v : ''; },   // one with nothing waiting stays open when it was tapped, not when a send emptied it
-  /* a tap picks all of a SKU's orders and shows only them; a second tap lets them go, also when some were unticked since: it must not put those back unasked */
-  sku: function (v) { var rows = stLines().filter(function (c) { return c.sku === v; }), now = stState(rows), can = rows.some(function (c) { return !c.hold; }), on = can ? now !== 'on' && !(now === 'some' && UI.st.sku[v]) : !UI.st.sku[v]; UI.st.only = null; stPick(rows, on); if (on) UI.st.sku[v] = can ? 1 : 'why'; else delete UI.st.sku[v]; ST.last = null; ST.reset = { stO: 1 }; },
-  skuall: function () { var rows = stLines(); stPick(rows, stState(rows) !== 'on'); UI.st.sku = {}; UI.st.only = null; ST.last = null; ST.reset = { stO: 1 }; },
+  /* a tap picks all of a SKU's or an order's lines and shows only them; a second tap lets them go, also when some were unticked since: it must not put those back unasked */
+  tile: function (v) { var rows = stLines().filter(function (c) { return c[UI.st.by] === v; }), now = stState(rows), can = rows.some(function (c) { return !c.hold; }), on = can ? now !== 'on' && !(now === 'some' && UI.st.tile[v]) : !UI.st.tile[v]; UI.st.only = null; stPick(rows, on); if (on) UI.st.tile[v] = can ? 1 : 'why'; else delete UI.st.tile[v]; ST.last = null; ST.reset = { stO: 1 }; },
+  tileall: function () { var rows = stLines(); stPick(rows, stState(rows) !== 'on'); UI.st.tile = {}; UI.st.only = null; ST.last = null; ST.reset = { stO: 1 }; },
   all: function () { stPick(ST.list, stState(ST.list) !== 'on'); },
   pick: function (v, el, ev) {
     var i = +el.getAttribute('data-i'), c = ST.list[i]; if (!c) return; ST.row = c.key;
@@ -51940,12 +51975,12 @@ var ST_ACTS = {
     if (typeof ptImgOf === 'function' && ptImgOf(v) && typeof flowShZoom === 'function') { flowShZoom(v); return false; }
     var tr = el.closest('tr[data-st]'); return tr ? ST_ACTS.pick('', tr, ev) : false;
   },
-  none: function (v, el) { var rows = stPicks(); if (stOrdersN(rows) > 1 && !armed(el, 'Sure?')) return false; stPick(rows, false); UI.st.sku = {}; UI.st.only = null; },
+  none: function (v, el) { var rows = stPicks(); if (stOrdersN(rows) > 1 && !armed(el, 'Sure?')) return false; stPick(rows, false); UI.st.tile = {}; UI.st.only = null; },
   fit: function () { var out = stOver(); stPick(out, false); out.forEach(function (c) { ST.out[c.key] = 1; }); lmSay('ok', plural(stOrdersN(out), 'order') + ' taken out'); },
-  clear: function () { UI.st.board = ''; UI.st.type = ''; UI.st.q = ''; UI.st.hp = ''; UI.st.day = ''; UI.st.sku = {}; ST.typed = ''; clearTimeout(ST.qt); $('stBoard').value = ''; $('stQ').value = ''; stFilterChanged(); },
+  clear: function () { UI.st.board = ''; UI.st.type = ''; UI.st.q = ''; UI.st.hp = ''; UI.st.day = ''; UI.st.tile = {}; ST.typed = ''; clearTimeout(ST.qt); $('stBoard').value = ''; $('stQ').value = ''; stFilterChanged(); },
   /* these draw for themselves, or change nothing on screen */
   page: function (v, el) {
-    var b = $(v); if (!b) return false;
+    var b = $(v); if (!b || (+el.getAttribute('data-d') > 0 && stRise())) return false;   // the rows still under the edge of the screen come first
     var to = (ST.goal && ST.goal.id === v ? ST.goal.top : b.scrollTop) + +el.getAttribute('data-d') * +b.getAttribute('data-rows') * +b.getAttribute('data-row');   // a second press adds to the first, though that is still scrolling
     to = Math.max(0, Math.min(to, b.scrollHeight - b.clientHeight)); if (!ST.goal && Math.abs(to - b.scrollTop) < 1) return false;
     if (stMoves()) stScroll(b, to); else { b.scrollTop = to; stPos(b); }
@@ -51973,7 +52008,7 @@ function wireSteps() {
     if (!stOn() || !ev.target.matches || !ev.target.matches('tr[data-st]')) return;
     if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); ev.target.click(); return; }
     var to = ev.key === 'ArrowDown' ? ev.target.nextElementSibling : ev.key === 'ArrowUp' ? ev.target.previousElementSibling : null; if (!to) return;
-    ev.preventDefault(); ev.target.setAttribute('tabindex', '-1'); to.setAttribute('tabindex', '0'); ST.row = (ST.list[+to.getAttribute('data-i')] || {}).key; to.focus();
+    ev.preventDefault(); ev.target.setAttribute('tabindex', '-1'); to.setAttribute('tabindex', '0'); ST.row = (ST.list[+to.getAttribute('data-i')] || {}).key; stRise(); to.focus();
   });
   ['input', 'change'].forEach(function (kind) {
     document.addEventListener(kind, function (ev) {
@@ -51990,6 +52025,7 @@ function wireSteps() {
     stPos(b); clearTimeout(ST.t); ST.t = setTimeout(function () { stSettle(b); }, 140);
   }, true);
   ['wheel', 'touchstart'].forEach(function (k) { document.addEventListener(k, function () { ST.goal = null; }, { passive: true }); });   // the hand wins over the arrows' scroll
+  document.addEventListener('wheel', function (ev) { if (ev.deltaY > 0 && !ev.ctrlKey && !ev.shiftKey && stOn() && ev.target && ev.target.closest && ev.target.closest('[data-box]') && stRise()) ev.preventDefault(); }, { passive: false });
   window.addEventListener('resize', function () { if (stOn()) stDraw(); else gdInvFit(); });
 }
 /* Every class starts with st- so nothing here touches the desk's other screens; the desk's own button and box look (padding, shadow, lift) is taken off first. */
@@ -52016,16 +52052,16 @@ var GD_FRAME_CSS = '.gd-wide .main{max-width:none;padding-inline:10px;padding-bl
   + '.stp .st-btn.st-go,.stp .st-btn.st-go:hover{max-width:min(360px,100%);height:42px;padding:0 20px;font-size:14.5px;font-weight:700;background:var(--brand);box-shadow:none;color:#fff}.st-go span{overflow:hidden;text-overflow:ellipsis}.st-go svg{transition:transform .25s}'
   + '.stp .st-btn.st-go:hover:not(:disabled){background:var(--brand-ink)}.stp .st-go:hover:not(:disabled) svg{transform:translate(2px,-2px)}'
   + '.stp .st-btn:disabled,.stp .st-btn.st-go:disabled{background:var(--chip);color:#5A6472;box-shadow:none;cursor:not-allowed;opacity:1}'
-  + '.st-panel{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--rule);border-radius:16px;box-shadow:var(--sh-1);overflow:clip}.st-prow{flex:none;display:flex;align-items:center;gap:16px;padding:10px 14px;background:var(--pc-bg);border-bottom:2px solid var(--pc);transition:background .25s,border-color .25s}.st-rail{flex:1;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(196px,1fr));max-width:calc(var(--n)*290px);grid-auto-rows:54px;gap:8px;max-height:116px;overflow:auto;overscroll-behavior:contain;scroll-snap-type:y proximity;isolation:isolate;scrollbar-width:thin}'
-  + '.stp .st-prn,.stp .st-prn:hover,.stp .st-prn:active{position:relative;display:flex;align-items:center;gap:10px;min-width:0;height:54px;padding:0 12px 0 10px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--rule);text-align:left;white-space:nowrap;scroll-snap-align:start;transition:box-shadow .16s}'
+  + '.st-panel{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--rule);border-radius:16px;box-shadow:var(--sh-1);overflow:clip}.st-prow{flex:none;display:flex;align-items:center;gap:16px;padding:10px 14px;background:var(--pc-bg);border-bottom:2px solid var(--pc);transition:background .25s,border-color .25s}.st-rail{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:8px;max-height:116px;overflow:auto;overscroll-behavior:contain;scroll-snap-type:y proximity;isolation:isolate;scrollbar-width:thin}'
+  + '.stp .st-prn,.stp .st-prn:hover,.stp .st-prn:active{position:relative;display:flex;flex:1 1 auto;max-width:290px;align-items:center;gap:10px;min-width:0;height:54px;padding:0 12px 0 10px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--rule);text-align:left;white-space:nowrap;scroll-snap-align:start;transition:box-shadow .16s}'
   + '.stp .st-prn:hover{box-shadow:inset 0 0 0 1.5px var(--pc)}'
   + '.st-prn.on::before{content:"";position:absolute;inset:0;border-radius:12px;z-index:-1;background:var(--pc-soft);box-shadow:inset 0 0 0 2px var(--pc);transform-origin:0 0;pointer-events:none}'
   + '.stp .st-prn.on,.stp .st-prn.on:hover{background:none;box-shadow:none;color:var(--ink)}.stp .st-prn.nil:not(.on){background:#F7F9FB;color:#5A6472}.st-av{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;font-style:normal;font-size:13px;font-weight:700;background:var(--pc-soft);color:var(--pc-ink);transition:background .2s,color .2s}.st-prn.on .st-av{background:var(--pc-ink);color:#fff}.st-prn .st-t b{font-size:14.5px;font-weight:700}.st-prn .st-t small{display:block;font-size:12.5px;color:var(--muted)}.stp .st-prn .st-k{display:inline;font-size:inherit;font-weight:700;color:var(--pc-ink)}.st-prn.on .st-t small{color:var(--pc-ink)}'
-  + '.st-rail.many{grid-auto-rows:36px;gap:6px;max-height:120px}.stp .many .st-prn{height:36px}.many .st-av{display:none}.many .st-t{display:flex;align-items:center;gap:8px}.stp .many .st-t b{flex:1;font-size:13px}'
+  + '.st-rail.many{display:grid;grid-template-columns:repeat(auto-fit,minmax(196px,1fr));grid-auto-rows:36px;gap:6px;max-height:120px}.stp .many .st-prn{height:36px}.many .st-av{display:none}.many .st-t{display:flex;align-items:center;gap:8px}.stp .many .st-t b{flex:1;font-size:13px}'
   + '.st-split{flex:1;min-height:0;display:grid;grid-template-columns:clamp(308px,20vw,360px) minmax(0,1fr)}.st-col{min-width:0;min-height:0;display:flex;flex-direction:column;flex:1}.st-split>.st-col:first-child{border-right:1px solid var(--rule)}'
   + '.st-step{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:700;height:46px;padding:0 10px 0 14px;flex:none}.st-prow>.st-step{height:auto;padding:0}.st-step small{font-size:13px;font-weight:600;color:var(--muted)}.stp .st-step>.st-btn,.st-step>.st-pager{margin-left:auto}.stp .st-step>.st-pager:not([hidden])+.st-btn{margin-left:0}.stp .st-step .st-btn{height:32px;border-radius:9px;font-size:13px}.st-no{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;font-style:normal;font-size:13px;font-weight:700;background:#E1E7EE;color:var(--muted);transition:background .2s}.st-no.st-done{background:var(--brand);color:#fff}'
   + '.st-pager{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;font-weight:500}.stp .st-pager .st-btn{width:34px;padding:0}'
-  + '.st-box{border-top:1px solid var(--rule);overflow:auto;overscroll-behavior:contain;flex:none;scrollbar-width:thin}.st-none{padding:16px;color:var(--muted);font-weight:600;animation:stFade .12s ease-out}.st-none .st-btn{margin-right:8px}@keyframes stFade{from{opacity:0}}#stO{scroll-padding-top:32px}.gd-steps .toast{bottom:80px;animation:stToast .16s ease-out}@keyframes stToast{from{opacity:0;transform:translate(-50%,8px)}}'
+  + '.st-box{border-top:1px solid var(--rule);overflow:auto;flex:none;scrollbar-width:thin}.st-none{padding:16px;color:var(--muted);font-weight:600;animation:stFade .12s ease-out}.st-none .st-btn{margin-right:8px}@keyframes stFade{from{opacity:0}}#stO{scroll-padding-top:32px}.gd-steps .toast{bottom:80px;animation:stToast .16s ease-out}@keyframes stToast{from{opacity:0;transform:translate(-50%,8px)}}'
   + '.stp .st-tile,.stp .st-tile:active,.stp .st-tile:hover{display:flex;align-items:center;gap:10px;width:100%;height:var(--row,50px);border-bottom:1px solid var(--line);padding:0 14px;text-align:left;white-space:nowrap;font-weight:400;transition:background .15s}'
   + '.stp .st-tile:hover{background:var(--soft)}.stp .st-tile.on{background:var(--on);box-shadow:inset 3px 0 0 var(--brand)}'
   + '.st-t{flex:1;min-width:0;line-height:1.3}.st-t b,.st-t span{display:block;overflow:hidden;text-overflow:ellipsis}.st-t b{font-size:13.5px;font-weight:600}.st-t span{color:var(--muted);font-size:12px}'
@@ -52040,6 +52076,7 @@ var GD_FRAME_CSS = '.gd-wide .main{max-width:none;padding-inline:10px;padding-bl
   + '.st-zoom{display:inline-block;cursor:zoom-in}.st-zoom .st-pic{border-radius:11px;box-shadow:0 0 0 1px var(--rule);transition:transform .2s cubic-bezier(.2,.8,.2,1),box-shadow .2s}.st-card tbody tr:hover .st-zoom .st-pic{transform:scale(1.07);box-shadow:0 5px 14px rgba(20,24,31,.16)}'
   + '.st-mini{display:block;height:5px;margin:4px 0 2px;border-radius:3px;background:#E6EBF1;overflow:hidden;max-width:210px}.st-mini i{display:block;height:100%;border-radius:3px;background:#86BB9B;transform-origin:0 0}.st-mini.st-low i{background:#D99A9A}.st-why{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;margin-top:3px;font-size:12.5px;line-height:1.3;color:var(--muted)}'
   + '.st-card .st-pill{font-size:12.5px;padding:2px 10px}.st-card .st-yes{font-size:13.5px;font-weight:600}.st-cc [data-psl-sku],.st-cc [data-psl-note]{max-width:100%!important;margin:0!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap!important;font-size:12px!important}.st-cc [data-psl-sku]:empty,.st-cc [data-psl-note]:empty{display:none!important}'
+  + '.st-find{display:flex;align-items:center;gap:6px}.st-oid,.st-t .st-oid{font-size:15px;font-weight:700}.st-t .st-oid span{color:inherit;font-size:inherit}.st-tile .st-days{display:inline}.st-tile .st-date{display:inline}.st-byno .st-ono{font-size:16.5px}.st-byno .st-ono .st-bd{font-size:12px;line-height:19px}.st-byno .st-sku{font-size:14px}.st-byno .st-same .st-ono{font-weight:500;color:var(--muted)}.st-byno .st-same .st-parts{display:none}@media (min-width:641px){.st-byno tbody tr:not(.st-same):not(:first-child) td{border-top:2px solid #CFDAE6}}@media (max-width:1400px){.st-byno .st-ono{font-size:14px}.st-byno .st-ono .st-bd{margin-right:4px}}@media (min-width:901px){.st-bar{position:sticky;bottom:0;z-index:5;padding-right:66px!important}}'   // the last: Send stays on screen, clear of the round Meera button
   + '.st-tick.st-notick{border:1.5px dashed #C3CBD5;background:transparent}.st-card tr.st-off[data-st]{cursor:default}.st-card tr.st-off td{background:#FBFBFC}.st-off .st-pic{opacity:.6;filter:saturate(.6)}.st-card tr:not(.st-off)+tr.st-off td{box-shadow:inset 0 2px 0 #E3D5B4}.st-off .st-sku,.st-off .st-ono,.st-off .st-num,.st-off .st-fab{color:#4C5663}.st-tag.st-cutp{background:#F0EEF7;color:#5D5088}'
   + '.st-g th{position:sticky;top:0;z-index:3;height:32px;background:#F7F9FB;border:0;border-bottom:1px solid var(--rule);font-size:11px;font-weight:700;color:var(--muted);text-align:left;text-transform:uppercase;letter-spacing:.04em;padding:0 10px;white-space:nowrap}'
   + '.st-g td{height:var(--row,36px);border:0;border-bottom:1px solid var(--line);padding:0 10px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .15s}'
@@ -52058,15 +52095,15 @@ var GD_FRAME_CSS = '.gd-wide .main{max-width:none;padding-inline:10px;padding-bl
   + '.st-ghost{position:fixed;z-index:60;pointer-events:none;margin:0}.st-plane{display:grid;place-items:center;border-radius:50%;background:var(--brand);color:#fff;box-shadow:0 6px 16px rgba(20,24,31,.14)}'
   + '.st-wait{display:grid;gap:8px}.st-wait i{height:32px;border-radius:8px;background:linear-gradient(90deg,#E9EEF4 25%,#F7F9FB 50%,#E9EEF4 75%) 0 0/300% 100%;animation:stWait 1.3s linear infinite}@keyframes stWait{from{background-position:100% 0}to{background-position:-50% 0}}'
   + '@media (prefers-reduced-motion:reduce){.stp *,.stp *::before,.gd-steps .toast{animation:none!important;transition:none!important}}'
-  + '@media (max-width:1400px){.st-tools{gap:7px}.stp #stTabs svg{display:none}.stp #stHp{max-width:118px}.stp #stHp:not([hidden])~input.st-in{width:145px}.stp .st-sum,.stp .st-sum:hover,.stp .st-sum:active{padding:0 10px;gap:6px;font-size:13px;height:42px}.stp .st-sum .st-k{font-size:18px}.st-sum small{font-size:12px}.st-prow{gap:12px;padding:8px 12px}.st-rail{grid-template-columns:repeat(auto-fit,minmax(184px,1fr))}.stp input.st-in{width:180px}.stp .st-seg button{padding:0 10px;font-size:13px;gap:6px}.stp .st-in,.stp .st-btn{font-size:13px}.stp .st-in{padding:0 9px}.stp .st-tools .st-btn{padding:0 11px}.st-g{font-size:13px!important}.st-g td,.st-g th{padding:0 7px}.st-tag{margin-left:4px}.st-ask{margin-left:5px}.st-g td.s .st-pic{margin-right:6px}}.st-card td{padding:0 8px}.st-sku{font-size:14px}.st-ono{font-size:13.5px}.st-ono .st-bd{margin-right:5px}.st-num{font-size:19px}.st-cc .st-mut{font-size:12px}.stp .st-prn,.stp .st-prn:hover,.stp .st-prn:active{gap:8px;padding:0 8px}.st-prn .st-t b{font-size:13.5px}'
-  + '@media (max-width:900px){.st-sums{grid-template-columns:repeat(2,minmax(0,1fr))}.stp .st-sum:first-child{grid-column:1/-1;height:40px!important}.stp .st-sum:nth-child(2){border-left:0}.stp .st-sum:nth-child(n+2){border-top:1px solid var(--rule)}.stp .st-sum,.stp .st-sum:hover,.stp .st-sum:active{height:52px;flex-wrap:wrap;align-content:center;gap:0 6px}.st-sum:not(:first-child) small{flex:1 1 100%;margin:0}.st-split{grid-template-columns:minmax(0,1fr)}.st-split>.st-col:first-child{border-right:0;border-bottom:1px solid var(--rule)}.st-prow{flex-direction:column;align-items:stretch;gap:8px;padding:10px}.st-rail,.st-rail.many{flex:none;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:58px;max-width:none;max-height:190px}.stp .st-prn,.stp .st-prn:hover,.stp .st-prn:active,.stp .many .st-prn{height:58px;gap:8px;padding:0 8px}.st-prn .st-t b{font-size:13px;white-space:normal;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.st-box,.st-rail{overscroll-behavior:auto}.st-bar{flex-wrap:wrap;position:sticky;bottom:0;z-index:5}.stp .st-btn.st-go{flex:1 1 100%;max-width:100%;height:46px}.stp .st-btn,.stp .st-btn:hover{height:40px}.stp .st-seg button{height:36px}.stp .st-in{height:40px}.stp .st-step .st-btn{height:36px}.gd-steps .toast{bottom:150px}}'
+  + '@media (max-width:1400px){.st-tools{gap:7px}.stp #stTabs svg{display:none}.stp #stHp{max-width:118px}.stp #stHp:not([hidden])~input.st-in{width:145px}.stp .st-sum,.stp .st-sum:hover,.stp .st-sum:active{padding:0 10px;gap:6px;font-size:13px;height:42px}.stp .st-sum .st-k{font-size:18px}.st-sum small{font-size:12px}.st-prow{gap:12px;padding:8px 12px}.stp input.st-in{width:160px}.stp .st-seg button{padding:0 10px;font-size:13px;gap:6px}.stp .st-in,.stp .st-btn{font-size:13px}.stp .st-in{padding:0 9px}.stp .st-tools .st-btn{padding:0 11px}.st-g{font-size:13px!important}.st-g td,.st-g th{padding:0 7px}.st-tag{margin-left:4px}.st-ask{margin-left:5px}.st-g td.s .st-pic{margin-right:6px}}.st-card td{padding:0 8px}.st-sku{font-size:14px}.st-ono{font-size:13.5px}.st-ono .st-bd{margin-right:5px}.st-num{font-size:19px}.st-cc .st-mut{font-size:12px}.stp .st-prn,.stp .st-prn:hover,.stp .st-prn:active{gap:8px;padding:0 8px}.st-prn .st-t b{font-size:13.5px}'
+  + '@media (max-width:900px){.st-sums{grid-template-columns:repeat(2,minmax(0,1fr))}.stp .st-sum:first-child{grid-column:1/-1;height:40px!important}.stp .st-sum:nth-child(2){border-left:0}.stp .st-sum:nth-child(n+2){border-top:1px solid var(--rule)}.stp .st-sum,.stp .st-sum:hover,.stp .st-sum:active{height:52px;flex-wrap:wrap;align-content:center;gap:0 6px}.st-sum:not(:first-child) small{flex:1 1 100%;margin:0}.st-split{grid-template-columns:minmax(0,1fr)}.st-split>.st-col:first-child{border-right:0;border-bottom:1px solid var(--rule)}.st-prow{flex-direction:column;align-items:stretch;gap:8px;padding:10px}.st-rail,.st-rail.many{flex:none;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:58px;max-width:none;max-height:190px;display:grid}.stp .st-prn,.stp .st-prn:hover,.stp .st-prn:active,.stp .many .st-prn{height:58px;max-width:none;gap:8px;padding:0 8px}.st-prn .st-t b{font-size:13px;white-space:normal;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.st-rail{overscroll-behavior:auto}.st-bar{flex-wrap:wrap;position:sticky;bottom:0;z-index:5}.stp .st-btn.st-go{flex:1 1 100%;max-width:100%;height:46px}.stp .st-btn,.stp .st-btn:hover{height:40px}.stp .st-seg button{height:36px}.stp .st-in{height:40px}.stp .st-step .st-btn{height:36px}.gd-steps .toast{bottom:150px}}'
   /* a phone: each order is a card (photo, product and pieces / order and days / cloth / can it go), and the bar keeps the cloth in sight */
   + '@media (max-width:640px){.st-push,.stp #stHp:not([hidden])~[data-stin="more"]{display:none}.stp #stKind{flex:1 1 100%}.stp #stKind button{flex:1;justify-content:center}.stp #stHp,.stp #stBoard{flex:1 1 100px;min-width:0;max-width:none}.stp #stTabs{flex:1 1 100%}.stp #stTabs button{flex:1;justify-content:center}.stp input.st-in{flex:1 1 120px;width:auto;max-width:none}'
   + '.st-g,.st-g tbody{display:block}.st-g colgroup,.st-g th:nth-child(n+3),.st-g.sent thead{display:none}.st-g thead{display:block;position:sticky;top:0;z-index:3}'
   + '.st-g tr{display:grid;grid-template-columns:34px minmax(0,1fr) 66px 40px 56px;column-gap:6px;padding-right:10px}.st-g thead tr{height:32px;background:#F7F9FB;align-items:center}.st-g th{position:static;border:0;height:auto;padding:0;background:none}.st-g thead{border-bottom:1px solid var(--rule)}'
   + '.st-g tbody tr{height:var(--row);grid-template-rows:1fr 1fr;align-items:center;border-bottom:1px solid var(--line)}.st-g tbody tr.on{background:var(--on)}.st-g td,.st-g td.c,.st-g td.o,.st-g td.s,.st-g td.n{height:auto;padding:0;border:0;grid-row:1;font-size:13px}'
-  + '.st-card th:nth-child(2){display:none}.st-card th:nth-child(3){display:block}.st-card.st-plain thead{display:none}.st-card tbody tr{grid-template-columns:34px 68px minmax(0,1fr) 66px;grid-template-rows:auto auto auto auto;align-content:center;column-gap:8px;row-gap:3px}.st-card.st-plain tbody tr{grid-template-columns:0 68px minmax(0,1fr) 66px}'
-  + '.stp .st-card td.st-ct{grid-area:1/1/5/2;align-self:stretch;display:grid;place-items:center}.stp .st-card td.st-cf{grid-area:1/2/4/3;align-self:start}.stp .st-card td.st-cp{grid-area:1/3/2/4}.stp .st-card td.st-cn{grid-area:1/4/2/5}.stp .st-card td.st-co{grid-area:2/3/3/5}.stp .st-card td.st-cc{grid-area:3/3/4/5}.stp .st-card td.st-cs{grid-area:4/2/5/5}.stp .st-card.st-plain td.st-cs{grid-area:4/2/5/4}.stp .st-card.st-plain td.st-cr{grid-area:4/3/5/5;text-align:right}'
+  + '.st-card th:nth-child(2),.st-card.st-byno th:nth-child(3){display:none}.st-card th:nth-child(3),.st-card.st-byno th:nth-child(2){display:block}.stp .st-find{flex:1 1 100%}.stp #stBy{flex:none}.st-card.st-plain thead{display:none}.st-card tbody tr{grid-template-columns:34px 68px minmax(0,1fr) 66px;grid-template-rows:auto auto auto auto;align-content:center;column-gap:8px;row-gap:3px}.st-card.st-plain tbody tr{grid-template-columns:0 68px minmax(0,1fr) 66px}'
+  + '.stp .st-card td.st-ct{grid-area:1/1/5/2;align-self:stretch;display:grid;place-items:center}.stp .st-card td.st-cf{grid-area:1/2/4/3;align-self:start}.stp .st-card td.st-cp{grid-area:1/3/2/4}.stp .st-card td.st-cn{grid-area:1/4/2/5}.stp .st-card td.st-co{grid-area:2/3/3/5}.stp .st-card td.st-cc{grid-area:3/3/4/5}.stp .st-card td.st-cs{grid-area:4/2/5/5}.stp .st-card.st-byno td.st-co{grid-area:1/3/2/4}.stp .st-card.st-byno td.st-cp{grid-area:2/3/3/5}.st-byno .st-co .st-cell{flex-wrap:wrap;gap:0 8px}.stp .st-card.st-plain td.st-cs{grid-area:4/2/5/4}.stp .st-card.st-plain td.st-cr{grid-area:4/3/5/5;text-align:right}'
   + '.st-card td .st-cell{max-height:none}.st-card .st-print,.st-card .st-parts,.st-card .st-mini,.st-cc [data-psl-sku],.st-cc [data-psl-note]{display:none!important}.st-co .st-cell,.st-cc .st-cell,.st-cs .st-cell{display:flex;align-items:center;gap:8px;white-space:nowrap}.st-cs .st-pill,.st-cs .st-yes{flex:none}.st-co .st-ono{flex:none}.st-date,.st-plain .st-cs .st-mut{display:none}.st-cc .st-fab{flex:0 1 auto}.st-cc .st-mut{flex:none;font-size:12px}.st-why{display:block;white-space:nowrap;text-overflow:ellipsis;margin:0;min-width:0}.st-num{font-size:18px}'
   + '.st-g.sent tr{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:0;padding:0 10px}.st-g.sent td{display:none}'
   + '.st-g.sent td:nth-child(1){display:block;grid-area:1/1/2/8;align-self:center}.st-g.sent td:nth-child(7){display:block;grid-area:1/8/2/13;text-align:right}.st-g.sent td:nth-child(2){display:block;grid-area:2/1/3/4}.st-g.sent td:nth-child(3){display:block;grid-area:2/4/3/11}.st-g.sent td:nth-child(6){display:block;grid-area:2/11/3/13}'
