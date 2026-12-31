@@ -51140,7 +51140,7 @@ function cuRepHtml(rows) {
     var z = cuSizeOf(c.ln.x.r); by[z] = (by[z] || 0) + c.ln.pcs; total += c.ln.pcs;
   });
   var sizes = Object.keys(by).sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
-  return head + '<div class="muted" style="font-size:12px">' + esc(name || UI.cuPrn) + ' · ' + esc(range) + (UI.invBoard !== 'all' ? ' · ' + esc(CU_BOARDS[UI.invBoard]) : '') + ' · view only</div></div>'
+  return head + '<div class="muted" style="font-size:12px">' + esc(name || UI.cuPrn) + ' · ' + esc(range) + (UI.invBoard !== 'all' ? ' · ' + esc(CU_BOARDS[UI.invBoard]) : '') + (UI.cuType ? ' · ' + CU_TYPES[UI.cuType] : '') + ' · view only</div></div>'
     + '<table class="xl" style="width:auto;min-width:280px"><thead><tr><th class="tl">Size</th><th>Pcs</th></tr></thead><tbody>'
     + (sizes.map(function (z) { return '<tr><td class="tl">' + esc(z) + '</td><td class="num">' + nf(by[z]) + '</td></tr>'; }).join('') || emptyRow(2, 'Nothing to send under these filters.'))
     + (sizes.length ? '<tr style="font-weight:700"><td class="tl">Total</td><td class="num" style="font-size:15px">' + nf(total) + '</td></tr>' : '')

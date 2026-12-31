@@ -217,6 +217,7 @@ t(vm.runInContext("UI.invBoard + UI.cuFrom + UI.cuTo", c) === 'all', 'no board o
   const ticks = () => (vm.runInContext('cuHtml()', q).match(/data-cusel="[^"]+"/g) || []).map(x => x.slice(12, -1)).sort().join();
   t(/Running fabric <span class="n">1</.test(h) && /Cut pieces <span class="n">2</.test(h) && /pill">Running fabric<\/span>/.test(h), 'each line says which it is, and the filter counts both');
   pick('cut'); t(ticks() === 'c1', 'Cut pieces only'); pick('run'); t(ticks() === 'k1', 'Running fabric only'); pick(''); t(ticks() === 'c1,k1', 'Both');
+  vm.runInContext("UI.cuRep=true; UI.cuPrn='p9'", q); pick('cut'); t(/· Cut pieces · view only/.test(vm.runInContext('cuHtml()', q)), 'the printer total says it holds cut pieces only'); vm.runInContext("UI.cuRep=false; UI.cuPrn=''", q);
   pick('cut'); vm.runInContext("cuOpen('cut')", q); t(q.UI.cuType === '' && !/data-cutype/.test(vm.runInContext('cuHtml()', q)), 'To cutting has no such filter, and opening clears it');
   vm.runInContext("cuOpen('cut')", q); t(!/CUT-SHP-90/.test(vm.runInContext('cuHtml()', q)), 'not on To cutting'); vm.runInContext("cuOpen('run')", q);
   const asked = []; let answer = { ok: true, text: 'Challan 7 made' };
