@@ -285,7 +285,7 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
         tiles: { pieces: rows.reduce((n, x) => n + x.s.qty, 0), missing: rows.reduce((n, x) => n + (x.o.status === 'approved' ? x.s.missing : 0), 0) } }; };
     const page = mode => { const w = world([cut('orders/sales-orders.js', 'const soLines = o =>', '/* ---- B2B: SIZE, COLOUR')], mode, {
         SOX: { rows: copy(orders), err: '', busy: false, at: '10:00' }, PT: { cut: copy(cutRows), base: [] }, PTG: { ob: copy(ob), press: [], qc: [], err: '', busy: false, at: '10:00' }, HAS: true, ordLines: () => copy(lines), soBackCardPart: () => '',
-        ptEmpty() {}, soChannels: () => [{ code: 'AMZ', name: 'Amazon' }], soFilterVal: (k, v) => v, apxOn: () => true, ptRangeOf: () => ['', ''], ptInRange: () => true, soPart: () => '', soColPart: () => '', soMonthTxt: s => s, soCanEdit: () => false,
+        ptEmpty() {}, dToday: () => '2026-12-10', SO_MADE_PARTS: [], soChannels: () => [{ code: 'AMZ', name: 'Amazon' }], soFilterVal: (k, v) => v, apxOn: () => true, ptRangeOf: () => ['', ''], ptInRange: () => true, soPart: () => '', soColPart: () => '', soMonthTxt: s => s, soCanEdit: () => false,
         soModeOf: id => (/-SEA$/.test(id) ? 'SEA' : ''), SO_STATUS: { draft: { cls: '', label: 'Draft' }, submitted: { cls: '', label: 'Waiting' }, approved: { cls: '', label: 'Approved' } } }, {}, S.so ? answer : async () => ({ ok: true, total: 0, all: 0, rows: [] }));
       w.ctx.ptHas = () => w.ctx.HAS; w.draw = async () => { w.run('renderSox()'); await wait(110); return w; }; w.html = () => w.E.sxTable.innerHTML + w.E.sxKpis.innerHTML + w.E.sxMsg.textContent; return w; };
     const none = await page('none').draw(), off = await page('off').draw(), on = await page('server').draw();

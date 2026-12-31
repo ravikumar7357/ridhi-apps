@@ -55,11 +55,13 @@ function load(hidden) {
 const ORDER = { _id: 'AMZ-1', orderDate: '2026-11-01', channel: 'AMZ', buyerName: 'Asha', status: 'approved', saleMonth: '2026-12',
   lines: [{ sku: 'AB-1', qty: 10, deliveryDate: '2026-12-01', priority: 'P1' }, { sku: 'CD-2', qty: 5, deliveryDate: '2026-12-02' }] };
 const OTHER = { _id: 'AMZ-2', orderDate: '2026-11-02', channel: 'AMZ', buyerName: 'Raj', status: 'draft', lines: [{ sku: 'EF-3', qty: 1 }] };
-const cells = (html, tag) => (html.match(new RegExp('<' + tag + '[ >]', 'g')) || []).length;
+/* rows: a group's heading line (class sx-g) is not an order */
+const cells = (html, tag) => (tag === 'tr' ? (html.match(/<tr[ >]/g) || []).length - (html.match(/<tr class="sx-g/g) || []).length : cellsOf(html, tag));
+const cellsOf = (html, tag) => (html.match(new RegExp('<' + tag + '[ >]', 'g')) || []).length;
 const markedCount = (html, tag, key) => (html.match(new RegExp('<' + tag + '[^>]*data-part="' + key.replace(/\./g, '\\.') + '"', 'g')) || []).length;
 const listHtml = app => app.els.sxTable.innerHTML;
 function draw(app, rows) { app.SOX.rows = rows; app.SOX.busy = false; app.renderSox(); return listHtml(app); }
-const firstRow = html => html.split('<tbody>')[1].split('</tr>')[0];
+const firstRow = html => html.split('<tbody>')[1].split('<tr>')[1].split('</tr>')[0];
 
 /* ---- nothing hidden: as today ---- */
 const plain = load([]);
@@ -78,14 +80,23 @@ const b2bHtml = listHtml(noRaised);
 ok('B2B list: Raised by is marked on the header', markedCount(b2bHtml, 'th', 'so.col.raisedBy') === 1);
 ok('B2B list: Raised by is marked on every row cell', markedCount(b2bHtml, 'td', 'so.col.raisedBy') === 1);
 ok('B2B list: cells per row match the header', cells(b2bHtml.split('<tbody>')[0], 'th') === cells(firstRow(b2bHtml), 'td'));
-const COLS = { Date: 'so.col.date', Channel: 'so.col.channel', Buyer: 'so.col.buyer', Status: 'so.col.status', SKUs: 'so.col.skus', Pieces: 'so.col.pieces', Cut: 'so.col.cut', Made: 'so.col.made', 'In order book': 'so.col.inBook', Delivery: 'so.col.delivery' };
+const COLS = { Channel: 'so.col.channel', Buyer: 'so.col.buyer', SKUs: 'so.col.skus', Pieces: 'so.col.pieces', Delivery: 'so.col.delivery' };
 Object.values(COLS).forEach(key => {
   const html = draw(load([key]), [ORDER, OTHER]);
   ok(key + ': header cell and each of 2 rows are marked', markedCount(html, 'th', key) === 1 && markedCount(html, 'td', key) === 2,
     'th ' + markedCount(html, 'th', key) + ' td ' + markedCount(html, 'td', key));
 });
+{ const html = draw(load(['so.col.date']), [ORDER, OTHER]);
+  ok('so.col.date: Ordered and Sale month leave together', markedCount(html, 'th', 'so.col.date') === 2 && markedCount(html, 'td', 'so.col.date') === 4); }
+/* Status, Cut, Made and In order book share one cell (31 Dec): each is marked inside it, and the cell goes when all four are off. */
+{ const has = (h, k) => h.includes('data-part="' + k + '"');
+  ok('an approved order: Made, Cut and the missing count are each marked in the shared cell', ['so.col.made', 'so.col.cut', 'so.col.inBook'].every(k => has(draw(load([]), [ORDER]), k)));
+  ok('a draft: its status is marked there', has(draw(load([]), [OTHER]), 'so.col.status'));
+  ok('Made off: the column is headed Status', /<th>Status<\/th>/.test(draw(load(['so.col.made']), [ORDER, OTHER])));
+  const gone = draw(load(['so.col.made', 'so.col.status', 'so.col.cut', 'so.col.inBook']), [ORDER, OTHER]);
+  ok('all four off: no such column, and the rows still match the header', !/<th>(Made|Status)<\/th>/.test(gone) && cells(gone.split('<tbody>')[0], 'th') === cells(firstRow(gone), 'td')); }
 ok('the Order column is never marked', !/<th class="frz"[^>]*data-part/.test(plainHtml) && !/<td class="frz"[^>]*data-part/.test(plainHtml));
-ok('with nothing hidden the marks are still on the page (the style sheet does the hiding)', markedCount(plainHtml, 'th', 'so.col.status') === 1);
+ok('with nothing hidden the marks are still on the page (the style sheet does the hiding)', markedCount(plainHtml, 'th', 'so.col.delivery') === 1);
 
 /* ---- tiles, row buttons, the PPC card ---- */
 ['so.tile.orders', 'so.tile.awaiting', 'so.tile.approved', 'so.tile.pieces', 'so.tile.missing'].forEach(key =>
@@ -106,6 +117,7 @@ const BAR_PARTS = { sxStatus: 'so.flt.status', sxChan: 'so.flt.channel', sxMode:
   sxD1: 'so.flt.dates', sxD2: 'so.flt.dates', sxClear: 'so.btn.clear', sxNew: 'so.btn.new', sxDelReqs: 'so.btn.delReqs', sxExport: 'so.btn.export',
   sxQtyTpl: 'so.btn.qtySheet', sxQtyImp: 'so.btn.qtyImport', sxGo: 'so.btn.refresh' };
 Object.keys(BAR_PARTS).forEach(id => ok('toolbar: #' + id + ' carries ' + BAR_PARTS[id], new RegExp('<(?:select|input|button)[^>]*id="' + id + '"[^>]*data-part="' + BAR_PARTS[id].replace(/\./g, '\\.') + '"').test(BAR)));
+ok('toolbar: the channel tabs go with the channel filter', /id="sxTabs"[^>]*data-part="so\.flt\.channel"/.test(BAR));
 ok('toolbar: the "Ordered" label goes with the dates', /<span[^>]*data-part="so\.flt\.dates"[^>]*>Ordered<\/span>/.test(BAR));
 
 /* ---- a hidden filter never narrows the list ---- */

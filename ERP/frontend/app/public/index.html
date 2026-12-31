@@ -2800,6 +2800,61 @@ html.mob .fgt-p-acts button,html.mob .fgt-views button{flex:1 1 calc(50% - 8px);
 .rg-t tr.rg-form td{background:var(--hover,#f1f5f9)}
 .rg-t tr.rg-form textarea{width:100%;min-height:54px;font:inherit}
 .rg-t tr.rg-form button{width:auto;padding:6px 14px}
+/* SALES ORDERS, by delivery date (31 Dec 2026): the head line, the channel tabs, one line of filters, the grouped table */
+.sx-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.sx-head #sxKpis{flex:1 1 420px;min-width:0}
+.sx-sum{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;font-size:12.5px}
+.sx-sum .kpiname{font-size:17px;font-weight:700;color:var(--ink)}
+.sx-sum .metric{display:inline-flex;align-items:baseline;gap:5px}
+.sx-sum .metric .v{font-size:13px;font-weight:700}
+.sx-sum .metric .l{margin:0;font-size:12.5px}
+.sx-tools{display:flex;gap:8px;align-items:center}
+.sx-tools>button,.sx-dd>summary{height:var(--ctl);padding:0 14px;display:inline-flex;align-items:center;line-height:1;width:auto;white-space:nowrap}
+.sx-dd{position:relative}
+.sx-dd>summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card);font-size:13.5px;font-weight:600;color:var(--ink)}
+.sx-dd>summary::-webkit-details-marker{display:none}
+.sx-dd>summary::after{content:"";margin-left:8px;border:4px solid transparent;border-top-color:currentColor;transform:translateY(2px);opacity:.6}
+.sx-dd>div{position:absolute;left:0;top:calc(100% + 6px);z-index:40;display:flex;flex-direction:column;gap:6px;min-width:180px;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.14)}
+.sx-dd.sx-r>div{left:auto;right:0}
+.sx-dd>div button{width:100%;text-align:left;justify-content:flex-start}
+.sx-card{padding:0!important}
+.sx-tabs{display:flex;gap:22px;padding:0 18px;border-bottom:1px solid var(--line);overflow-x:auto}
+.sx-tabs button{background:none;box-shadow:none;border:0;border-bottom:2px solid transparent;border-radius:0;width:auto;padding:14px 0 12px;color:var(--muted);font-size:14px;font-weight:500;white-space:nowrap}
+.sx-tabs button:hover{background:none;color:var(--ink)}
+.sx-tabs button.on{color:var(--ink);font-weight:700;border-bottom-color:var(--brand)}
+.sx-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 18px 0}
+.sx-filters>input,.sx-filters>select,.sx-filters>button{height:var(--ctl);padding-top:0;padding-bottom:0;width:auto}
+.sx-filters>#sxQ{flex:1 1 240px;min-width:0}
+.sx-chips{display:flex;gap:6px;flex-wrap:wrap}
+.sx-chips button{width:auto;height:30px;padding:0 13px;border-radius:999px;background:var(--chip);color:var(--muted);box-shadow:none;border:0;font-size:13px;font-weight:600;white-space:nowrap}
+.sx-chips button.bad{color:var(--bad)}.sx-chips button.warn{color:var(--warn-ink)}
+.sx-chips button.on{background:var(--ink);color:#fff}
+.sx-msg{padding:8px 18px 10px;font-size:12.5px}
+.sx-card .xlwrap{border-top:1px solid var(--line);border-radius:0 0 var(--r-card) var(--r-card)}
+table.xl.sx-t td,table.xl.sx-t thead th{text-align:left;cursor:default;padding-left:9px;padding-right:9px}
+table.xl.sx-t thead th{font-size:12.5px;color:var(--muted)}
+table.xl.sx-t td:first-child,table.xl.sx-t th:first-child{padding-left:18px;font-weight:600}
+table.xl.sx-t td.num,table.xl.sx-t thead th.num{text-align:right}
+table.xl.sx-t tbody tr:nth-child(even) td{background:var(--card)}
+table.xl.sx-t tbody tr:hover td{background:var(--soft)}
+table.xl.sx-t tbody tr.sx-g td{background:var(--soft);font-weight:400;font-size:13px;color:var(--muted);padding-top:8px;padding-bottom:8px;text-align:left}
+.sx-g b{margin-right:4px;color:var(--ink)}.sx-g.late b{color:var(--bad)}.sx-g.soon b{color:var(--warn-ink)}.sx-g.made b{color:var(--accent)}
+.sx-t .pill[data-ship]{font-size:11px;background:var(--brand-bg);color:var(--brand-ink)}
+.sx-t .pill[data-ship=AIR]{background:var(--warn-bg);color:var(--warn-ink)}
+.sx-due{display:grid;grid-template-columns:104px auto;gap:10px;align-items:center}
+.sx-due b{font-weight:500;color:var(--muted)}.sx-due.late b{color:var(--bad);font-weight:700}.sx-due.soon b{color:var(--warn-ink);font-weight:700}
+.sx-due.two{display:block}.sx-due.two b{display:block;font-size:12px}   /* All channels has two columns more: the days go under the date */
+.sx-due small{display:block;font-size:11px}
+.sx-made{display:flex;align-items:center;gap:8px}
+.sx-m{display:inline-flex;align-items:center;gap:9px}.sx-m b{min-width:38px}
+.sx-bar{display:inline-block;width:72px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.sx-bar i{display:block;height:100%;background:var(--accent)}
+table.xl.sx-t td.sx-act{text-align:right}
+.sx-act .sx-b{width:auto;padding:5px 11px;font-size:12.5px;margin-left:4px}
+html.mob .sx-tools{width:100%;flex-wrap:wrap}
+html.mob .sx-filters>#sxQ{flex-basis:100%}
+html.mob .sx-chips{flex-wrap:nowrap;overflow-x:auto;width:100%}
+html.mob .sx-due{grid-template-columns:auto auto;justify-content:start}
 /* ================= THE GUIDE CHARACTER (guide.js, 2026-10-21) =================
    Above everything, the scanner included (9999): the dim, the lit box, the arrow, Master ji and his bubble. */
 #gdRoot{position:fixed;inset:0;z-index:10050;pointer-events:none}
@@ -3703,36 +3758,48 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
 
     <!-- ============ SALES ORDERS ============ -->
     <div id="paneSo" class="hide">
-      <div class="card" style="padding:12px 14px">
-        <div class="toolbar">
-          <select id="sxStatus" data-part="so.flt.status" style="flex:0 0 175px">
+      <div class="sx-head">
+        <div id="sxKpis"></div>
+        <div class="sx-tools">
+          <button id="sxGo" data-part="so.btn.refresh" class="ghost">Refresh</button>
+          <details class="sx-dd sx-r"><summary>More</summary><div>
+            <button id="sxExport" data-part="so.btn.export" class="ghost">Export</button>
+            <button id="sxQtyTpl" data-part="so.btn.qtySheet" class="ghost hide" title="Every approved line on the screen, with what has been made against it, ready to edit.">Qty sheet</button>
+            <button id="sxQtyImp" data-part="so.btn.qtyImport" class="ghost hide" title="Read a filled quantity sheet back. You are shown what it would do before anything is written.">Qty import</button>
+            <button id="sxDelReqs" data-part="so.btn.delReqs" class="ghost hide">Deletion requests</button>
+          </div></details>
+          <input id="sxQtyFile" type="file" accept=".xlsx,.csv,text/csv" style="display:none">
+          <button id="sxNew" data-part="so.btn.new">+ New sales order</button>
+        </div>
+      </div>
+      <div id="sxBack"></div>
+      <div class="card sx-card">
+        <div id="sxTabs" class="sx-tabs" data-part="so.flt.channel"></div>
+        <select id="sxChan" data-part="so.flt.channel" class="hide" title="Which sales channel the order came from"><option value="">All channels</option></select>
+        <div class="toolbar sx-filters">
+          <input id="sxQ" data-part="so.flt.search" placeholder="Search order, SKU or buyer">
+          <div id="sxChips" class="sx-chips"></div>
+          <select id="sxStatus" data-part="so.flt.status">
             <option value="">Any status</option>
             <option value="draft">Draft</option>
             <option value="submitted">Awaiting approval</option>
             <option value="returned">Returned to buyer</option>
             <option value="approved">Approved</option>
           </select>
-          <select id="sxChan" data-part="so.flt.channel" style="flex:0 0 175px" title="Which sales channel the order came from"><option value="">All channels</option></select>
-          <select id="sxMode" data-part="so.flt.shipMode" style="flex:0 0 140px" title="How an Amazon order ships — AIR or SEA (the end of its number)"><option value="">AIR or SEA</option><option value="AIR">AIR</option><option value="SEA">SEA</option></select>
-          <input id="sxSMonth" data-part="so.flt.saleMonth" type="month" style="flex:0 0 160px" title="Sale month — the month the order is meant to sell in">
-          <input id="sxQ" data-part="so.flt.search" placeholder="Search order / buyer / channel / SKU" style="flex:1 1 220px;min-width:0">
-          <span class="muted" data-part="so.flt.dates" style="font-size:12.5px;flex:0 0 auto">Ordered</span>
-          <input id="sxD1" data-part="so.flt.dates" type="date" style="flex:0 0 150px" title="Order date from">
-          <input id="sxD2" data-part="so.flt.dates" type="date" style="flex:0 0 150px" title="Order date to">
+          <select id="sxMode" data-part="so.flt.shipMode" title="How an Amazon order ships — AIR or SEA (the end of its number)"><option value="">AIR + SEA</option><option value="AIR">AIR</option><option value="SEA">SEA</option></select>
+          <details class="sx-dd sx-r" data-part="so.flt.saleMonth"><summary id="sxMonthT">Sale month</summary><div>
+            <input id="sxSMonth" data-part="so.flt.saleMonth" type="month" title="Sale month — the month the order is meant to sell in">
+          </div></details>
+          <details class="sx-dd sx-r" data-part="so.flt.dates"><summary id="sxDatesT">Order dates</summary><div>
+            <span class="muted" data-part="so.flt.dates" style="font-size:12.5px">Ordered</span>
+            <input id="sxD1" data-part="so.flt.dates" type="date" title="Order date from">
+            <input id="sxD2" data-part="so.flt.dates" type="date" title="Order date to">
+          </div></details>
           <button id="sxClear" data-part="so.btn.clear" class="ghost">Clear</button>
-          <button id="sxNew" data-part="so.btn.new">+ New sales order</button>
-          <button id="sxDelReqs" data-part="so.btn.delReqs" class="ghost hide">Deletion requests</button>
-          <button id="sxExport" data-part="so.btn.export" class="ghost">Export</button>
-          <button id="sxQtyTpl" data-part="so.btn.qtySheet" class="ghost hide" title="Every approved line on the screen, with what has been made against it, ready to edit.">Qty sheet</button>
-          <button id="sxQtyImp" data-part="so.btn.qtyImport" class="ghost hide" title="Read a filled quantity sheet back. You are shown what it would do before anything is written.">Qty import</button>
-          <input id="sxQtyFile" type="file" accept=".xlsx,.csv,text/csv" style="display:none">
-          <button id="sxGo" data-part="so.btn.refresh">Refresh</button>
         </div>
-        <div id="sxMsg" class="muted" style="margin-top:8px;font-size:12.5px"></div>
-        <div id="sxBack"></div>
-        <div id="sxKpis" class="kpis" style="margin-top:10px"></div>
+        <div id="sxMsg" class="muted sx-msg"></div>
+        <div class="xlwrap"><table class="xl sx-t" id="sxTable"></table></div>
       </div>
-      <div class="card xlwrap" style="margin-top:12px"><table class="xl" id="sxTable"></table></div>
     </div>
 
     <!-- ============ VENDOR PORTAL ============ -->
@@ -58947,10 +59014,11 @@ function soPopupAllowed(key) {
 /** Takes one of the shared pop-up buttons (Save, second button, Delete) off for this opening; ptOpenDialog sets them again on the next open. */
 function soDlgButtonOff(id, key) { if (!apxOn(key)) $(id).classList.add('hide'); }
 
-/* The list's columns: the heading each shows and the part that switches it. Order has none: it is always there. */
-const SO_COL_PART = { 'Date': 'so.col.date', 'Channel': 'so.col.channel', 'Buyer': 'so.col.buyer', 'Raised by': 'so.col.raisedBy',
-  'Status': 'so.col.status', 'SKUs': 'so.col.skus', 'Pieces': 'so.col.pieces', 'Cut': 'so.col.cut', 'Made': 'so.col.made',
-  'In order book': 'so.col.inBook', 'Delivery': 'so.col.delivery' };
+/* The list's columns: the heading each shows and the part that switches it. Order has none: it is always there. Status, Cut,
+ * Made and In order book share one cell (soMadeCell), each marked on its own. */
+const SO_COL_PART = { 'Channel': 'so.col.channel', 'Buyer': 'so.col.buyer', 'Raised by': 'so.col.raisedBy', 'Delivery': 'so.col.delivery',
+  'Sale month': 'so.col.date', 'SKUs': 'so.col.skus', 'Pieces': 'so.col.pieces', 'Ordered': 'so.col.date' };
+const SO_MADE_PARTS = ['so.col.made', 'so.col.status', 'so.col.cut', 'so.col.inBook'];
 const soColPart = h => (SO_COL_PART[h] ? soPart(SO_COL_PART[h]) : '');
 /** The "Sent back by PPC" card inside its part mark; nothing at all when no line is sent back. */
 const soBackCardPart = html => (html ? `<div${soPart('so.sec.backByPpc')}>${html}</div>` : '');
@@ -59009,7 +59077,9 @@ function soWork() {
     cut.set(k, (cut.get(k) || 0) + net);
   });
   (ordLines() || []).forEach(l => press.set(obUC(l.orderNo) + '|' + obUC(l.sku), +l.pressed || 0));
-  return { cut, press };
+  const book = new Map();   // order → its SKUs on the order book
+  (PTG.ob || []).forEach(r => { if (!r) return; const id = obUC(r.orderNo); if (!book.has(id)) book.set(id, new Set()); book.get(id).add(obUC(r.sku)); });
+  return { cut, press, book };
 }
 
 /** The order collapsed to one row per SKU — the shape the order book keeps it in. */
@@ -59024,7 +59094,7 @@ function soSkus(o, w) {
     by.set(k, cur);
   });
   const id = obUC(o._id);
-  const inBook = new Set((PTG.ob || []).filter(r => r && obUC(r.orderNo) === id).map(r => obUC(r.sku)));
+  const inBook = w.book ? (w.book.get(id) || new Set()) : new Set((PTG.ob || []).filter(r => r && obUC(r.orderNo) === id).map(r => obUC(r.sku)));
   return [...by.values()].map(g => {
     const key = id + '|' + g.sku;
     g.cut = Math.min(g.qty, Math.max(0, w.cut.get(key) || 0));
@@ -59041,6 +59111,47 @@ function soSummary(o, w) {
   const missing = gs.filter(g => !g.inBook).length;
   return { groups: gs, skus: gs.length, lines: soLines(o).length, qty, cut, press, missing,
     cutPct: qty ? Math.round(cut / qty * 100) : 0, mfgPct: qty ? Math.round(press / qty * 100) : 0 };
+}
+
+/* ---- BY DELIVERY DATE (Ravi, 31 Dec 2026: "jo list me sirf 'per line' dikhta hai — asli date"; his pick of four designs) ----
+ * The list is in groups, the most urgent first, and every order shows its real date. An order whose lines carry different
+ * dates goes by the earliest and names the last beside it. */
+const SO_SOON_DAYS = 15;
+const SO_DUE_GROUPS = [['late', 'Late'], ['soon', `Due in ${SO_SOON_DAYS} days`], ['later', 'Later'], ['none', 'No delivery date'], ['made', 'All made']];
+/** The first and last delivery date on an order's lines (a line with none takes the order's own): { from, to }, '' for none. */
+function soDates(o) {
+  const head = o.deliveryDate || '', d = soLines(o).map(l => l.deliveryDate || head).filter(Boolean).sort();
+  return { from: d[0] || head, to: d[d.length - 1] || head };
+}
+/** Whole days from today to a date (minus = past); null for no date. */
+function soDaysTo(iso) {
+  const day = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : null; };
+  const a = day(iso), b = day(dToday());
+  return a === null || b === null ? null : a - b;
+}
+/** Which group an order falls in, with its dates and the days left. */
+function soDue(o, s) {
+  const { from, to } = soDates(o), days = soDaysTo(from);
+  const made = soStatus(o) === 'approved' && s.qty > 0 && s.press >= s.qty;
+  return { from, to, days, group: made ? 'made' : days === null ? 'none' : days < 0 ? 'late' : days <= SO_SOON_DAYS ? 'soon' : 'later' };
+}
+/** 2027-02-20 → "20 Feb 2027"; anything that is not such a date as it is. */
+function soDayTxt(iso, noYear) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? +m[3] + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] + (noYear ? '' : ' ' + m[1]) : String(iso || '');
+}
+const soDaysTxt = d => (d.group === 'made' ? 'made' : d.days === null ? '' : d.days === 0 ? 'today'
+  : `${nf(Math.abs(d.days))} day${Math.abs(d.days) === 1 ? '' : 's'} ${d.days < 0 ? 'late' : 'left'}`);
+const SO_DASH = '<span class="muted">—</span>';
+/** Made, with the cut beside it; before approval, where the order stands instead. SKUs missing from the order book are named. */
+function soMadeCell(o, s) {
+  const st = soStatus(o), sd = SO_STATUS[st] || SO_STATUS.draft;
+  if (st !== 'approved') return `<span class="pill ${sd.cls}"${soPart('so.col.status')}>${esc(sd.label)}</span>`;
+  return '<div class="sx-made">'
+    + `<span class="sx-m"${soPart('so.col.made')}><span class="sx-bar"><i style="width:${Math.min(100, s.mfgPct)}%"></i></span><b>${s.mfgPct}%</b></span>`
+    + `<span class="muted"${soPart('so.col.cut')}>cut ${s.cutPct}%</span>`
+    /* An approved SKU that never reached the order book is work production was never told about. */
+    + (s.missing ? `<span class="pill pill-out"${soPart('so.col.inBook')} title="Approved SKUs that are not in the order book">${nf(s.missing)} missing</span>` : '') + '</div>';
 }
 
 function renderSox() {
@@ -59074,7 +59185,7 @@ function renderSox() {
    * the new-order form and day-first from the vendor side, which is why this goes through ptInRange
    * and not through a string compare. */
   const [sxD1, sxD2] = apxOn('so.flt.dates') ? ptRangeOf('sxD1', 'sxD2') : ['', ''];
-  const rows = base
+  const found = base
     .filter(o => !st || soStatus(o) === st)
     .filter(o => !md || soShipMode(o) === md)
     .filter(o => !smo || o.saleMonth === smo)
@@ -59082,56 +59193,70 @@ function renderSox() {
     .map(o => ({ o, s: soSummary(o, w) }))
     .filter(({ o, s }) => !q || [o._id, o.buyerName, o.buyerEmail, o.channel, soStatus(o), soBrandOf(o)].join(' ').toLowerCase().includes(q)
       || s.groups.some(g => g.sku.toLowerCase().includes(q)))
-    .sort((a, b) => String(b.o.orderDate || '').localeCompare(String(a.o.orderDate || ''))
+    .map(x => Object.assign(x, { due: soDue(x.o, x.s) }));
+  /* LATE and DUE chips (the "All" chip lets go of both, and of the status). */
+  const n = k => found.filter(x => x.due.group === k).length;
+  const due = ['late', 'soon'].includes(SOX.due) ? SOX.due : '';
+  const order = SO_DUE_GROUPS.map(g => g[0]);
+  const rows = found.filter(x => !due || x.due.group === due)
+    .sort((a, b) => order.indexOf(a.due.group) - order.indexOf(b.due.group)
+      || (a.due.group === 'none' ? String(b.o.orderDate || '').localeCompare(String(a.o.orderDate || '')) : a.due.from.localeCompare(b.due.from))
       || String(b.o._id || '').localeCompare(String(a.o._id || '')));
   SOX.shown = rows;
 
   const c = s => base.filter(o => soStatus(o) === s).length;
   const missing = rows.reduce((n, x) => n + (soStatus(x.o) === 'approved' ? x.s.missing : 0), 0);
-  $('sxKpis').innerHTML = `<div class="kpi" style="flex-basis:100%">
-    <div class="kpihead"><span class="kpiname">Sales orders${ch ? ' · ' + esc(ch) + (names.get(ch) && names.get(ch).toUpperCase() !== ch ? ' — ' + esc(names.get(ch)) : '') : ''}</span>
-      <span class="kpiwhen">read live${SOX.at ? ' · ' + esc(SOX.at) : ''}</span></div>
-    <div class="metrics">
+  if ($('sxTabs')) $('sxTabs').innerHTML = [['', 'All', all.length]].concat(chans.map(k => [k, names.get(k) || k, all.filter(o => chOf(o) === k).length]))
+    .map(([k, label, count]) => `<button type="button" data-sx-chan="${esc(k)}" class="${k === ch ? 'on' : ''}">${esc(label)} <span>${nf(count)}</span></button>`).join('');
+  const chip = (k, label, count, cls, part) => `<button type="button" data-sx-chip="${k}"${part || ''} class="${cls}${(k === 'all' ? !due && !st : k === 'submitted' ? st === k : due === k) ? ' on' : ''}">${label} ${nf(count)}</button>`;
+  if ($('sxChips')) $('sxChips').innerHTML = chip('all', 'All', due || st ? base.length : found.length, '')
+    + chip('late', 'Late', n('late'), n('late') ? 'bad' : '') + chip('soon', `Due in ${SO_SOON_DAYS} days`, n('soon'), n('soon') ? 'warn' : '')
+    + chip('submitted', 'Awaiting approval', c('submitted'), c('submitted') ? 'warn' : '', soPart('so.flt.status'));
+  if ($('sxDatesT')) $('sxDatesT').textContent = sxD1 || sxD2 ? 'Ordered ' + (sxD1 ? soDayTxt(sxD1, true) : '…') + ' – ' + (sxD2 ? soDayTxt(sxD2, true) : '…') : 'Order dates';
+  if ($('sxMonthT')) $('sxMonthT').textContent = smo ? 'For ' + soMonthTxt(smo) : 'Sale month';
+  $('sxKpis').innerHTML = `<div class="sx-sum"><span class="kpiname">Sales orders${ch ? ' · ' + esc(ch) + (names.get(ch) && names.get(ch).toUpperCase() !== ch ? ' — ' + esc(names.get(ch)) : '') : ''}</span>
+      <span class="muted">read live${SOX.at ? ' · ' + esc(SOX.at) : ''}</span>
       <div class="metric"${soPart('so.tile.orders')}><div class="v">${nf(base.length)}</div><div class="l">Orders</div></div>
-      <div class="metric"${soPart('so.tile.awaiting')}><div class="v" style="color:#7f6000">${nf(c('submitted'))}</div><div class="l">Awaiting approval</div></div>
-      <div class="metric"${soPart('so.tile.approved')}><div class="v" style="color:var(--accent)">${nf(c('approved'))}</div><div class="l">Approved</div></div>
+      <div class="metric"${soPart('so.tile.awaiting')}><div class="v">${nf(c('submitted'))}</div><div class="l">Awaiting approval</div></div>
+      <div class="metric"${soPart('so.tile.approved')}><div class="v">${nf(c('approved'))}</div><div class="l">Approved</div></div>
       <div class="metric"${soPart('so.tile.pieces')}><div class="v">${nf(rows.reduce((s, x) => s + x.s.qty, 0))}</div><div class="l">Pieces ordered</div></div>
       <div class="metric"${soPart('so.tile.missing')}><div class="v"${missing ? ' style="color:var(--bad)"' : ''}>${nf(missing)}</div><div class="l">Approved SKUs missing from the order book</div></div>
-    </div></div>`;
+    </div>`;
 
-  /* WHO RAISED IT, IN A COLUMN OF ITS OWN on the B2B list (Ravi, 27 Oct) — the brand is the buyer, the person is beside it. */
-  const byCol = soIsB2B(ch);
-  const head = '<thead><tr>' + ['Order', 'Date', 'Channel', 'Buyer'].concat(byCol ? ['Raised by'] : [])
-    .concat(['Status', 'SKUs', 'Pieces', 'Cut', 'Made', 'In order book', 'Delivery', ''])
-    .map((h, i) => `<th${i === 0 ? ' class="frz"' : (['SKUs', 'Pieces', 'Cut', 'Made'].includes(h) ? ' class="num"' : '')}${soColPart(h)}>${h}</th>`).join('') + '</tr></thead>';
-  $('sxTable').innerHTML = head + '<tbody>' + rows.map(({ o, s }) => {
-    const sd = SO_STATUS[soStatus(o)] || SO_STATUS.draft;
-    const bar = (pct, col) => `<div style="font-weight:700;color:${col}">${pct}%</div>`
-      + `<div style="height:4px;background:var(--line);border-radius:3px;margin-top:3px">`
-      + `<div style="height:4px;width:${Math.min(100, pct)}%;background:${col};border-radius:3px"></div></div>`;
-    const done = soStatus(o) === 'approved';
+  /* WHO RAISED IT, IN A COLUMN OF ITS OWN on the B2B list (Ravi, 27 Oct) — the brand is the buyer, the person is beside it.
+   * On one channel's list the channel is the tab, so only AIR / SEA is left of it; the buyer is shown for All and B2B. */
+  const byCol = soIsB2B(ch), madeOn = SO_MADE_PARTS.some(apxOn);
+  const cols = ['Order'].concat(!ch || rows.some(x => soShipMode(x.o)) ? ['Channel'] : [], !ch || byCol ? ['Buyer'] : [], byCol ? ['Raised by'] : [],
+    ['Delivery', 'Sale month', 'SKUs', 'Pieces'], madeOn ? ['Made'] : [], ['Ordered', '']);
+  const has = h => cols.includes(h), numCol = { SKUs: 1, Pieces: 1 };
+  const headTxt = h => (h === 'Channel' && ch ? 'Ship' : h === 'Made' && !apxOn('so.col.made') ? 'Status' : h);
+  const head = '<thead><tr>' + cols.map((h, i) => `<th${i === 0 ? ' class="frz"' : numCol[h] ? ' class="num"' : ''}${soColPart(h)}>${headTxt(h)}</th>`).join('') + '</tr></thead>';
+  const small = ' class="ghost sx-b"', year = dToday().slice(0, 4);
+  const rowOf = ({ o, s, due: d }) => {
+    const mine = soCanEdit(o), id = esc(o._id), review = ME.admin && (soStatus(o) === 'submitted' || soStatus(o) === 'returned');
+    const brand = soIsB2B(o.channel) && soBrandOf(o), ship = soShipMode(o);
     return '<tr>'
-      + `<td class="frz" style="text-align:left;font-weight:600">${esc(o._id)}</td>`
-      + `<td${soColPart('Date')}>${esc(o.orderDate)}${o.saleMonth ? `<div class="muted" style="font-size:11px">for ${esc(soMonthTxt(o.saleMonth))}</div>` : ''}</td><td${soColPart('Channel')}>${esc(o.channel)}${soShipMode(o) ? ` <span class="pill" style="font-size:11px">${esc(soShipMode(o))}</span>` : ''}</td>`
-      + `<td${soColPart('Buyer')} style="text-align:left${soIsB2B(o.channel) && soBrandOf(o) ? ';font-weight:600' : ''}"${soIsB2B(o.channel) && soBrandOf(o) && o.buyerName ? ` title="Raised by ${esc(o.buyerName)}"` : ''}>${esc(soBuyerTxt(o)) || '<span class="muted">—</span>'}</td>`
-      + (byCol ? `<td${soColPart('Raised by')} style="text-align:left">${esc(o.buyerName) || '<span class="muted">—</span>'}</td>` : '')
-      + `<td${soColPart('Status')}><span class="pill ${sd.cls}">${esc(sd.label)}</span></td>`
-      + `<td class="num"${soColPart('SKUs')}>${nf(s.skus)}${s.skus !== s.lines ? ` <span class="muted" style="font-size:11px">of ${nf(s.lines)}</span>` : ''}</td>`
+      + `<td class="frz"${o.buyerName ? ` title="Raised by ${esc(o.buyerName)}"` : ''}>${id}</td>`
+      + (has('Channel') ? `<td${soColPart('Channel')}>${ch ? '' : esc(o.channel) + ' '}${ship ? `<span class="pill" data-ship="${esc(ship)}">${esc(ship)}</span>` : ''}</td>` : '')
+      + (has('Buyer') ? `<td${soColPart('Buyer')}${brand ? ' style="font-weight:600"' : ''}>${esc(soBuyerTxt(o)) || SO_DASH}</td>` : '')
+      + (byCol ? `<td${soColPart('Raised by')}>${esc(o.buyerName) || SO_DASH}</td>` : '')
+      + `<td${soColPart('Delivery')}><div class="sx-due ${d.group}${ch ? '' : ' two'}"><span>${esc(soDayTxt(d.from)) || SO_DASH}${d.to !== d.from ? `<small class="muted">to ${esc(soDayTxt(d.to))}</small>` : ''}</span><b>${soDaysTxt(d)}</b></div></td>`
+      + `<td class="muted"${soColPart('Sale month')}>${esc(soMonthTxt(o.saleMonth)) || '—'}</td>`
+      + `<td class="num"${soColPart('SKUs')}${s.skus !== s.lines ? ` title="${nf(s.lines)} lines"` : ''}>${nf(s.skus)}</td>`
       + `<td class="num"${soColPart('Pieces')} style="font-weight:700">${nf(s.qty)}</td>`
-      + `<td class="num"${soColPart('Cut')}>${done ? bar(s.cutPct, '#7f6000') : '<span class="muted">—</span>'}</td>`
-      + `<td class="num"${soColPart('Made')}>${done ? bar(s.mfgPct, '#166534') : '<span class="muted">—</span>'}</td>`
-      /* An approved SKU that never reached the order book is work production was never told about. */
-      + `<td${soColPart('In order book')}>${!done ? '<span class="muted">not yet</span>'
-        : (s.missing ? `<span class="pill pill-out">${nf(s.missing)} missing</span>`
-                     : `<span class="pill pill-ok">all ${nf(s.skus)}</span>`)}</td>`
-      + `<td${soColPart('Delivery')}>${o.deliveryMode === 'complete' ? (esc(o.deliveryDate) || 'one date') : 'per line'}</td>`
-      + `<td style="white-space:nowrap">`
-      + `<button class="ghost"${soPart('so.btn.open')} data-so-open="${esc(o._id)}" style="padding:3px 9px;font-size:12px">Open</button>`
-      + `${soCanEdit(o) ? ` <button class="ghost"${soPart('so.btn.edit')} data-so-edit="${esc(o._id)}" style="padding:3px 9px;font-size:12px">Edit</button>` : ''}`
-      + `${ME.admin && (soStatus(o) === 'submitted' || soStatus(o) === 'returned') ? ` <button${soPart('so.btn.review')} data-so-review="${esc(o._id)}" style="padding:3px 9px;font-size:12px">Review</button>` : ''}`
-      + `${ME.admin && done && s.missing ? ` <button${soPart('so.btn.addMissing')} data-so-review="${esc(o._id)}" style="padding:3px 9px;font-size:12px">Add the ${nf(s.missing)} missing</button>` : ''}`
-      + `</td></tr>`;
-  }).join('') + '</tbody>';
+      + (madeOn ? `<td>${soMadeCell(o, s)}</td>` : '')
+      + `<td class="muted"${soColPart('Ordered')}>${esc(soDayTxt(o.orderDate, String(o.orderDate || '').slice(0, 4) === year)) || '—'}</td>`
+      + '<td class="sx-act">'
+      + (review ? `<button class="sx-b"${soPart('so.btn.review')} data-so-review="${id}">Review</button>` : '')
+      + (ME.admin && soStatus(o) === 'approved' && s.missing ? `<button class="sx-b"${soPart('so.btn.addMissing')} data-so-review="${id}">Add the ${nf(s.missing)} missing</button>` : '')
+      + (mine ? `<button${small}${soPart('so.btn.edit')} data-so-edit="${id}">Edit</button>` : '')
+      + `<button${small}${soPart('so.btn.open')} data-so-open="${id}">Open</button></td></tr>`;
+  };
+  $('sxTable').innerHTML = head + '<tbody>' + (rows.length ? SO_DUE_GROUPS.map(([k, label]) => {
+    const g = rows.filter(x => x.due.group === k);
+    return g.length ? `<tr class="sx-g ${k}"><td colspan="${cols.length}"><b>${label}</b> ${nf(g.length)} order${g.length === 1 ? '' : 's'}<span${soPart('so.col.pieces')}> · ${nf(g.reduce((t, x) => t + x.s.qty, 0))} pcs</span></td></tr>`
+      + g.map(rowOf).join('') : '';
+  }).join('') : `<tr class="sx-g"><td colspan="${cols.length}" class="muted">No order matches these filters.</td></tr>`) + '</tbody>';
 
   $('sxMsg').className = missing ? 'err' : 'muted';
   $('sxMsg').textContent = `${nf(rows.length)} of ${nf(all.length)} order(s)`
@@ -59141,7 +59266,7 @@ function renderSox() {
 
   /* THE SERVER'S ROWS BESIDE THESE (core/erp-server.js): compared and logged, never drawn. Not while a register is missing or failed: the
    * figures above are then not the real ones. */
-  if (typeof srvOn === 'function' && srvOn('sales-orders') && ptHas(PTG_ALL) && !PTG.err && !PTG.busy) {
+  if (!due && typeof srvOn === 'function' && srvOn('sales-orders') && ptHas(PTG_ALL) && !PTG.err && !PTG.busy) {
     const count = all.length;   // as drawn now; the answer lands later
     srvRead('sales-orders', {
       key: [ch, st, q, md, smo, sxD1, sxD2, SOX.at, PTG.at].concat([SOX.rows, PTG.ob, PTG.press, PTG.qc, PT.cut, PT.base].map(soGenOf)),
@@ -59429,6 +59554,22 @@ $('sxTable').addEventListener('click', e => {
 if ($('sxBack')) $('sxBack').addEventListener('click', e => {
   const o = e.target.closest('[data-so-open]'); if (o) return soOpen(o.getAttribute('data-so-open'));
 });
+if ($('sxTabs')) $('sxTabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-sx-chan]'); if (!b) return;
+  $('sxChan').value = b.getAttribute('data-sx-chan'); renderSox();
+});
+if ($('sxChips')) $('sxChips').addEventListener('click', e => {
+  const b = e.target.closest('[data-sx-chip]'); if (!b) return;
+  const k = b.getAttribute('data-sx-chip'), st = $('sxStatus');
+  if (k === 'all') { SOX.due = ''; st.value = ''; }
+  else if (k === 'submitted') st.value = st.value === k ? '' : k;
+  else SOX.due = SOX.due === k ? '' : k;
+  renderSox();
+});
+/* A drop-down of the toolbar closes on a click outside it, and after one of its buttons is pressed. */
+document.addEventListener && document.addEventListener('click', e => {
+  document.querySelectorAll('#paneSo details[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('button')) d.open = false; });
+});
 $('sxStatus').addEventListener('change', renderSox);
 if ($('sxChan')) $('sxChan').addEventListener('change', renderSox);
 if ($('sxMode')) $('sxMode').addEventListener('change', renderSox);
@@ -59437,6 +59578,7 @@ if ($('sxSMonth')) $('sxSMonth').addEventListener('change', renderSox);
 $('sxClear').onclick = () => {
   ['sxQ', 'sxD1', 'sxD2'].forEach(id => $(id).value = '');
   $('sxStatus').value = '';
+  SOX.due = '';
   if ($('sxChan')) $('sxChan').value = '';
   if ($('sxMode')) $('sxMode').value = '';
   if ($('sxSMonth')) $('sxSMonth').value = '';
@@ -61625,10 +61767,12 @@ $('voExport').onclick = () => {
  * An admin here stands in for the Super Admin: review, approve, return, and edit or delete anything.
  * That is stated on the form rather than left to be discovered.
  *
- * THE ORDER NUMBER IS ONE SERIES: CHANNEL-DDMMYYYY-SEQ, e.g. AMZ-01092026-01. The sequence is taken
- * across sales orders AND the order book together, so it can never land on a number the book already
- * uses. A draft renumbers if its channel or date changes; once placed the number is frozen, because
- * by then it is written on cutting slips and press entries.
+ * THE ORDER NUMBER SAYS WHEN THE ORDER IS DUE (Ravi, 31 Dec 2026): CHANNEL-MMDDYYYY-SEQ, the DELIVERY date with the month
+ * first, e.g. AMZ-02202027-01-SEA for 20 Feb 2027. Only orders raised from that day on: one that already had a number
+ * (CHANNEL-DDMMYYYY-SEQ, its order date) keeps it. An order numbered the new way carries numBy: 'delivery'.
+ * The sequence is taken across sales orders AND the order book together, so it can never land on a number the book
+ * already uses. A draft renumbers if its channel or delivery date changes; once placed the number is frozen, because by
+ * then it is written on cutting slips and press entries.
  *
  * APPROVAL IS THE ONLY THING THAT WRITES THE ORDER BOOK, and it writes ONE ROW PER SKU with a
  * deterministic key — ob_so_{ORDER}_{SKU}. Two people approving at once, or a double-click, land on
@@ -61658,7 +61802,11 @@ function soChannels() {
   return list.filter(c => c.code && SO_RESERVED_PREFIXES.indexOf(c.code) < 0 && !seen.has(c.code) && seen.add(c.code));
 }
 
-const soDateTag = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + m[2] + m[1] : ''; };
+/** The date as an order number carries it, month first: 2027-02-20 → 02202027. */
+const soDateTag = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[2] + m[3] + m[1] : ''; };
+/** The delivery date a number is made from: the earliest on the lines (a line with none takes the order's), else the order's. */
+const soNumDate = (lines, delivery) => (lines || []).filter(l => l && (obUC(l.sku) || String(l.itemName || '').trim()))
+  .map(l => l.deliveryDate || delivery || '').filter(Boolean).sort()[0] || delivery || '';
 
 /* AIR OR SEA ON AN AMAZON ORDER (Ravi, 16 Oct: "order number me AIR / SEA bhi add krna h" → AMZ-16102026-01-AIR, Amazon
  * only). The mode rides at the END, so the channel stays the number's first part (every screen reads the platform from
@@ -61670,7 +61818,7 @@ const soNeedsMode = ch => String(ch || '').trim().toUpperCase() === 'AMZ';
 /** The mode a number carries ('AIR' / 'SEA'), '' for none. */
 const soModeOf = id => { const m = String(id || '').toUpperCase().match(/-(AIR|SEA)$/); return m ? m[1] : ''; };
 
-/** The next free number for this channel and date, checked against every order number in use. */
+/** The next free number for this channel and delivery date, checked against every order number in use. */
 function soGenId(channel, dateISO, ignoreId, mode) {
   const ch = String(channel || '').trim().toUpperCase(), tag = soDateTag(dateISO);
   if (!ch || !tag) return '';
@@ -61686,19 +61834,32 @@ function soGenId(channel, dateISO, ignoreId, mode) {
 }
 
 /**
+ * The number an order that may still change takes: the one it has, or the next free one; '' when there is no date to make it from.
+ * It keeps the one it has while its channel and AIR / SEA are the same and it (a) was numbered the old way, by order date,
+ * (b) is on the order book, or (c) still names the same delivery date.
+ */
+function soNumberFor(existing, channel, mode, day) {
+  const oldId = existing ? existing._id : '', ch = String(channel || '').trim().toUpperCase();
+  const same = oldId && obUC(oldId).split('-')[0] === ch && soModeOf(oldId) === (soNeedsMode(ch) ? mode : '');
+  if (same && (existing.numBy !== 'delivery' || (day && obUC(oldId).indexOf(ch + '-' + soDateTag(day) + '-') === 0)
+    || (PTG.ob || []).some(r => r && obUC(r.orderNo) === obUC(oldId)))) return oldId;
+  return soGenId(ch, day, oldId, mode);
+}
+
+/**
  * THE NUMBER, CHECKED AGAINST THE DATABASE AND NOT ONLY THIS SCREEN'S COPY (2026-10-01). soGenId counts the orders
  * this page read when it opened, so two people raising the same channel on the same day both got "-01", and the
  * second save replaced the first order without a word. One fresh read of that number moves to the next free one.
  * A failed read keeps the number, as before — it never blocks a save.
  */
-async function soFreeId(id, channel, orderDate, ignoreId, mode) {
+async function soFreeId(id, channel, day, ignoreId, mode) {
   for (let i = 0; i < 20 && id; i++) {
     let there = null;
     try { there = await ptGet('pt_salesOrders/' + id); } catch (e) { return id; }
     if (!there || typeof there !== 'object' || !Object.keys(there).length) return id;
     SOX.rows = SOX.rows || [];
     if (!SOX.rows.some(o => o && o._id === id)) SOX.rows.push(Object.assign({}, there, { _id: id }));
-    id = soGenId(channel, orderDate, ignoreId, mode);
+    id = soGenId(channel, day, ignoreId, mode);
   }
   return id;
 }
@@ -61990,14 +62151,14 @@ function soFormOpen(id) {
     <label id="sof_modeL"${soNeedsMode(o.channel) ? '' : ' style="display:none"'}${o._id && !['draft', 'returned'].includes(soStatus(o)) ? ' title="Placed: the number is fixed, and AIR / SEA with it"' : ''}>Shipping<select id="sof_mode"${o._id && !['draft', 'returned'].includes(soStatus(o)) ? ' disabled' : ro}>
       <option value="">— AIR or SEA —</option>${SO_MODES.map(m => `<option${(o.shipMode || soModeOf(o._id)) === m ? ' selected' : ''}>${m}</option>`).join('')}
     </select></label>
-    <label>Order date<input id="sof_date" type="date" value="${esc(o.orderDate || today)}"${ro}></label>
     <label data-part="so.dlg.form.fld.saleMonth" title="The month this order is meant to sell in — the sales projection it answers (e.g. January 2027)">Sale month<input id="sof_smonth" type="month" value="${esc(o.saleMonth || '')}"${ro}></label>
+    <label data-part="so.dlg.form.fld.delivery" title="A new order's number is made from this date: month, day, year">Delivery date<input id="sof_delivery" type="date" value="${esc(o.deliveryDate || '')}"${ro}></label>
+    <label>Order date<input id="sof_date" type="date" value="${esc(o.orderDate || today)}"${ro}></label>
     <div class="sof-f" data-part="so.dlg.form.fld.orderType">Order type<input id="sof_type" type="hidden" value="${nd ? 'newdev' : 'regular'}">
       <div class="sof-seg" role="group" aria-label="Order type">
         <button type="button" data-softype="regular" class="${nd ? '' : 'on'}"${ro}>Regular</button>
         <button type="button" data-softype="newdev" class="${nd ? 'on' : ''}"${ro}>New development</button>
       </div></div>
-    <label data-part="so.dlg.form.fld.delivery">Delivery<input id="sof_delivery" type="date" value="${esc(o.deliveryDate || '')}"${ro}></label>
     <label data-part="so.dlg.form.fld.reference">Reference<input id="sof_legacy" type="text" value="${esc(o.legacyOrderId || '')}" placeholder="optional"${ro}></label>
   </div>`;
 
@@ -62040,9 +62201,8 @@ function soFormOpen(id) {
   soDlgButtonOff('ptDlgSave', 'so.dlg.form.btn.saveDraft');
   soDlgButtonOff('ptDlgDelete', 'so.dlg.form.btn.delete');
   soFormLines();
-  soIdPreview();
   if (canEdit) {
-    ['sof_channel', 'sof_date', 'sof_mode'].forEach(i => { if ($(i)) $(i).addEventListener('change', soIdPreview); });
+    ['sof_channel', 'sof_delivery', 'sof_mode'].forEach(i => { if ($(i)) $(i).addEventListener('change', soIdPreview); });
     /* Shipping shows for an Amazon order only. */
     $('sof_channel').addEventListener('change', () => { if ($('sof_modeL') && $('sof_modeL').style) $('sof_modeL').style.display = soNeedsMode($('sof_channel').value) ? '' : 'none'; });
     /* B2B lines have their own columns: the table follows the channel. */
@@ -62064,13 +62224,13 @@ function soIdPreview() {
   const put = (txt, tip, none) => { el.textContent = txt; el.title = tip; el.className = 'sof-no' + (none ? ' none' : ''); };
   if (o && soStatus(o) !== 'draft' && soStatus(o) !== 'returned')
     return put(o._id, 'Fixed now that the order has been placed.');
-  const ch = ($('sof_channel') || {}).value || '', dt = ($('sof_date') || {}).value || '', mode = ($('sof_mode') || {}).value || '';
-  if (!ch || !dt) return put('Order no. —', 'Pick a channel and an order date.', true);
+  const ch = ($('sof_channel') || {}).value || '', mode = ($('sof_mode') || {}).value || '';
+  if (!ch) return put('Order no. —', 'Pick a channel and a delivery date.', true);
   if (soNeedsMode(ch) && !mode) return put('Order no. — pick AIR or SEA', 'An Amazon order says how it ships: AIR or SEA. It goes at the end of the number.', true);
-  const cur = o ? o._id : '';
-  const pfx = ch.toUpperCase() + '-' + soDateTag(dt) + '-';
-  if (cur && obUC(cur).indexOf(pfx) === 0 && soModeOf(cur) === (soNeedsMode(ch) ? mode : '')) return put(cur, 'This order\'s number.');
-  put(soGenId(ch, dt, cur, mode), 'Claimed when you save.');
+  const id = soNumberFor(o, ch, mode, soNumDate(SOF.lines, ($('sof_delivery') || {}).value || ''));
+  if (!id) return put('Order no. — pick the delivery date', 'The number is made from the delivery date: month, day, year.', true);
+  if (o && id === o._id) return put(id, 'This order\'s number.');
+  put(id, 'The delivery date (month, day, year), then the count. Claimed when you save.');
 }
 
 /* AUTO DELIVERY DATE FOR AN AMAZON ORDER (Ravi, 1 Dec: "amazon ke liye sales month march 27 select karu and sea select
@@ -62091,7 +62251,7 @@ function soAutoDelivery() {
   const el = $('sof_delivery'); if (!el) return;
   if (!soNeedsMode(($('sof_channel') || {}).value)) return;
   const want = soAutoDeliveryDate(($('sof_smonth') || {}).value, ($('sof_mode') || {}).value);
-  if (want && (!el.value || el.value === SOF.deliveryAuto)) { el.value = want; SOF.deliveryAuto = want; }
+  if (want && (!el.value || el.value === SOF.deliveryAuto)) { el.value = want; SOF.deliveryAuto = want; soIdPreview(); }
 }
 
 function soFormLines() {
@@ -62105,6 +62265,7 @@ function soFormLines() {
     ? 'B2B: Template gives the buyer columns (Excel). No image link? Paste the picture into its row in the .xlsx — it is read and kept. A SKU not in the Master Database, or a blank one, goes on the Custom SKUs list with its brand. Any extra column in the file is kept on the line.'
     : 'A file replaces or adds to the lines below. A row with a problem (an unknown SKU included) is left out and named in a downloaded error file; the rest still load. A negative quantity subtracts from what is already on order.';
   soFormTotals();
+  soIdPreview();   // the earliest line date is in the number
   if (soIsB2B(($('sof_channel') || {}).value)) {
     const inp = (i, f, l, w, ph) => `<input data-sof="${f}" data-i="${i}" value="${esc(l[f] == null ? '' : l[f])}" placeholder="${ph || ''}"${d} style="width:${w}px">`;
     $('sof_table').innerHTML = '<thead><tr>'
@@ -62200,6 +62361,7 @@ $('ptDlgBody').addEventListener('input', e => {
 $('ptDlgBody').addEventListener('change', e => {
   const el = e.target.closest('[data-sof]'); if (!el) return;
   SOF.lines[+el.getAttribute('data-i')][el.getAttribute('data-sof')] = el.value;
+  if (['deliveryDate', 'sku', 'itemName'].includes(el.getAttribute('data-sof'))) soIdPreview();
 });
 $('ptDlgBody').addEventListener('click', e => {
   /* Order type is two buttons; the value the save reads is kept in sof_type. */
@@ -62589,16 +62751,16 @@ async function soFormSave(place) {
   const mode = !soNeedsMode(channel) ? '' : !mayRenumber ? (soModeOf(oldId) || String(existing.shipMode || '').toUpperCase())
     : String(($('sof_mode') || {}).value || '').toUpperCase();
   if (soNeedsMode(channel) && !SO_MODES.includes(mode) && mayRenumber) return 'Pick how this Amazon order ships — AIR or SEA. It goes at the end of the order number.';
-  const wantPfx = channel + '-' + soDateTag(orderDate) + '-';
-  if (!existing) rec._id = soGenId(channel, orderDate, '', mode);
-  else if (mayRenumber && (obUC(oldId).indexOf(wantPfx) !== 0 || soModeOf(oldId) !== mode)) rec._id = soGenId(channel, orderDate, oldId, mode);
-  if (!rec._id) return 'Could not work out the order number — check the channel and the order date.';
+  const day = soNumDate(lines, $('sof_delivery').value || '');
+  if (mayRenumber) rec._id = soNumberFor(existing, channel, mode, day);
+  if (!rec._id) return day ? 'Could not work out the order number — check the channel and the delivery date.'
+    : 'Pick the delivery date — the order number is made from it.';
   /* ON THE ORDER BOOK, THE NUMBER STAYS (17 Oct: AMZ-17102026-02-AIR became -SEA while its 12 PPC plans, 3 print orders and
    * 3 vendor orders kept -AIR — every one of them is keyed by the order number). Once any line is on the order book, PPC,
    * printers and the floor may be working to it; a new number would leave their papers behind. */
   if (existing && rec._id !== oldId && (PTG.ob || []).some(r => r && obUC(r.orderNo) === obUC(oldId)))
-    return `${oldId} is already on the order book — PPC, the printers and the floor work to that number, so it cannot change now (AIR / SEA, channel and date stay as they are). Ask an admin to move the order and its plans together.`;
-  if (rec._id !== oldId) rec._id = await soFreeId(rec._id, channel, orderDate, oldId, mode);
+    return `${oldId} is already on the order book — PPC, the printers and the floor work to that number, so it cannot change now (AIR / SEA and channel stay as they are). Ask an admin to move the order and its plans together.`;
+  if (rec._id !== oldId) { rec._id = await soFreeId(rec._id, channel, day, oldId, mode); rec.numBy = 'delivery'; }
   if (mode) rec.shipMode = mode; else if (mayRenumber) delete rec.shipMode;
 
   rec.channel = channel;
