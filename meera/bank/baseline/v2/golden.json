@@ -4516,7 +4516,7 @@
   "off": false
  },
  "parts|so|what happens if i press Order date": {
-  "text": "Order date — box on Sales Orders: The order date; required, and part of the order number (CHANNEL-DDMMYYYY-NN). What it's for The date the order was raised on; it also forms part of the order number so two orders on different days never clash. How it works Required; defaults to today. The number is CHANNEL-DDMMYYYY-NN, shown as a chip beside the title. On a draft, changing the date or channel gives it a new number when you save. Once the order is placed the number stays fixed. When to use it When you raise an order, especially one dated a day other than today.",
+  "text": "Order date — box on Sales Orders: The order date; required. The order number is made from the delivery date, not from this. What it's for The date the order was raised on. The list shows it under Ordered. How it works Required; defaults to today. The number comes from the delivery date: CHANNEL-MMDDYYYY-NN, shown as a chip beside the title. On a draft with such a number, changing the delivery date or channel gives it a new number when you save. Once the order is placed the number stays fixed. When to use it When you raise an order, especially one dated a day other than today.",
   "acts": [
    "tour:so"
   ],
