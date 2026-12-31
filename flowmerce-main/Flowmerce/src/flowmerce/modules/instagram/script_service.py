@@ -1,5 +1,5 @@
 """The script and shot plan on a post's panel, and what a person does with it (owner, 22 Dec 2026:
-"Build part B"; docs/plans/instagram-content-engine.md, section 4). script.py writes the plan.
+"Build part B"; docs/plans/instagram/content-engine.md, section 4). script.py writes the plan.
 
 While a plan counts, the post's older boxes (Script, Shot list, Voiceover ...) are filled from it
 and read-only. If somebody changed them while the engine was off, the boxes count until a person

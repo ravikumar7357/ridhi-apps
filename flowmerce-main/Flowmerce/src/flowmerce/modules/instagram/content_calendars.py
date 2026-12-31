@@ -1,5 +1,5 @@
 """The brands' monthly content calendars as posts on Instagram > Calendar (owner, 18 Dec 2026:
-"build it including into our previous plans"; plan: docs/plans/instagram-calendar.md, section 9).
+"build it including into our previous plans"; plan: docs/plans/instagram/calendar.md, section 9).
 
 Three calendars are read: Cotton Print Club's December 2026 and January 2027 "Content Studio" pages
 (HTML files that hold the month as data) and Ridhi's December 2026 Notion table (saved as JSON).
@@ -20,7 +20,7 @@ Each planned day becomes one post on its brand's calendar, with its six steps:
   * Ids are made from the brand, date and title, so the same calendar imported twice adds nothing.
 Only days from the given first day on are read: earlier days are past.
 
-Moving Notes into the new boxes (owner, 18 Dec 2026; docs/plans/instagram-calendar-sheet-gaps.md):
+Moving Notes into the new boxes (owner, 18 Dec 2026; docs/plans/instagram/calendar-sheet-gaps.md):
 notes_moves finds, on the posts the import made, the Props, Pinned comment and Story frames lines
 still exactly as the import wrote them, and gives the boxes to fill and the Notes left. The frames
 come from the calendar file, read from the import's first day (IMPORT_FIRST_DAY): their stickers can

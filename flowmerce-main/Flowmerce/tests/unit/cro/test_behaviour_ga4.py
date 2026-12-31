@@ -1,4 +1,4 @@
-"""The daily GA4 page report (cro/behaviour.py, phase 2 of docs/plans/cro-drop-points.md): how
+"""The daily GA4 page report (cro/behaviour.py, phase 2 of docs/plans/cro/drop-points.md): how
 GA4's rows become one stored row per GA4 day and page, when the read is due, how GA4 is asked
 (retries, paging) and that it never breaks the CRO round. No network: GA4 and Supabase are
 MockTransports, and Google sign-in is faked.

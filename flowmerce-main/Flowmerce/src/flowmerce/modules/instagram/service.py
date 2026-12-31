@@ -1,4 +1,4 @@
-"""The Instagram pages' answers and saves (plan: docs/plans/instagram-calendar.md, section 2).
+"""The Instagram pages' answers and saves (plan: docs/plans/instagram/calendar.md, section 2).
 
 Each page opening is one request, so each answer carries what the page needs: its rows plus the
 team's lists, lead times, days off, the Team list and today's date in team time ("the frame").
@@ -134,7 +134,7 @@ def _step_dots_read() -> str:
 def _creator_reminders(
     stores: list[dict[str, Any]], owner: str | None, today: date, frame: Mapping[str, Any]
 ) -> dict[str, list[dict[str, Any]]] | None:
-    """Part 2's Creators group (docs/plans/instagram-creators.md, 2.5), read apart from the steps
+    """Part 2's Creators group (docs/plans/instagram/creators.md, 2.5), read apart from the steps
     so it never pushes them off the page; None while INSTAGRAM_CREATOR_WORK is off. The settings
     already read for the page carry the team's timings, so they are not read twice."""
     if not creator_work_on():
@@ -184,7 +184,7 @@ def ideas_page(brand: str, archived: bool, page: int, now: datetime) -> dict[str
 
 
 def content_page(brand: str, now: datetime) -> dict[str, Any]:
-    """Content (owner, 21 Dec 2026; docs/plans/instagram-content-board.md): the first page of the
+    """Content (owner, 21 Dec 2026; docs/plans/instagram/content-board.md): the first page of the
     idea bank and of each work list, as one answer. The frame is read once; each column comes back
     shaped exactly as its own address answers it, so the page files it there and pages it alone."""
     stores = _stores(brand)
@@ -548,7 +548,7 @@ def save_step(
 def send_back(post_id: str, body: dict[str, Any], by: str, now: datetime) -> dict[str, Any]:
     """Verification sends a post back to Script or Editing with a note; skipped steps stay so.
     With the calmer panel on, the note is required (owner, 18 Dec 2026; decision 5 of
-    docs/plans/instagram-post-panel.md), so whoever gets it back knows what to change."""
+    docs/plans/instagram/post-panel.md), so whoever gets it back knows what to change."""
     post = _post_for_change(post_id)
     store = _store_by_id(post["store_id"])
     to_step = str(body.get("to") or "")
@@ -835,7 +835,7 @@ def _step_item(row: dict[str, Any], today: date, confirmed: frozenset[str]) -> d
     post = row["post"]
     steps = {"steps": _in_order(post["steps"])} if "steps" in post else {}
     if steps and len(steps["steps"]) < len(workflow.STEPS):
-        # Quiet fallback (docs/plans/instagram-look.md, 5): the dots show the steps there are.
+        # Quiet fallback (docs/plans/instagram/look.md, 5): the dots show the steps there are.
         log.warning(
             "Instagram post %s has %d of its %d steps; its step dots show only those.",
             row["post_id"],

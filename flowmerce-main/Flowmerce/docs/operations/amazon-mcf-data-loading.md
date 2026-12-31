@@ -52,21 +52,21 @@ the row is matched by its tracking number only, and the name is never copied.
 
 ### Setup (once)
 
-1. Supabase SQL editor: run `supabase/111_amazon_mcf_sheet.sql` (after 109). It adds `ops.amazon_mcf_sheet` and adds
+1. Supabase SQL editor: run `db/central/111_amazon_mcf_sheet.sql` (after 109). It adds `ops.amazon_mcf_sheet` and adds
    the sheet's rows to the view `ops.amazon_mcf_packages`. Safe to run again; 109 and 111 may be re-run in any order.
 2. Google Cloud, the project of Flowmerce's service account: **enable the Google Sheets API**
    (APIs & Services > Library > Google Sheets API > Enable).
 3. The sheet: **Share** > add the service account e-mail (in `GOOGLE_SERVICE_ACCOUNT_FILE`'s `client_email`, and shown
    on the Data source card when a copy fails) as **Viewer**. Flowmerce only reads the sheet.
 4. Restart Flowmerce, then press **Sync MCF sheet now** once (or wait for 09:00 IST).
-5. For the `AFTN` column: run `supabase/119_amazon_mcf_aftn.sql` once. Until then the copy skips AFTN numbers (and says
+5. For the `AFTN` column: run `db/central/119_amazon_mcf_aftn.sql` once. Until then the copy skips AFTN numbers (and says
    so in the server log); everything else works.
 
 ## Amazon API intake (not in use)
 
 ### One-time setup
 
-Run `supabase/109_amazon_mcf_intake.sql` in the Supabase SQL editor. It creates two tables and one view in `ops`
+Run `db/central/109_amazon_mcf_intake.sql` in the Supabase SQL editor. It creates two tables and one view in `ops`
 and changes nothing else. It is safe to run again.
 
 ### What to load

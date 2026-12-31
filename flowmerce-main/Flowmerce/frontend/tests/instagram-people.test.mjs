@@ -1,5 +1,5 @@
 // Run with: node --test tests/instagram-people.test.mjs   (from the frontend folder; no packages needed)
-// Who usually does each step (owner, 22 Dec 2026, phase B of docs/plans/instagram-content-planner-fixes.md): the words and
+// Who usually does each step (owner, 22 Dec 2026, phase B of docs/plans/instagram/content-planner-fixes.md): the words and
 // choices of the Lists card. Who gets which step is the server's rule (backend tests/unit/instagram/test_people.py).
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

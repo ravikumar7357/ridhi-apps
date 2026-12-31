@@ -1,4 +1,4 @@
-"""Gifts as Shipping shows them (owner, 22 Dec 2026; plan: docs/plans/instagram-gift-go-live.md,
+"""Gifts as Shipping shows them (owner, 22 Dec 2026; plan: docs/plans/instagram/gift-go-live.md,
 2.4 and 4.3): the Gift items list under Shipping > Shipments, and the gifts the order search finds.
 Read only. Shipping calls this file; the gifts and their tracking stay Instagram's records, read
 from the same view as Instagram > Gift orders, so the two never disagree. Customers' orders never

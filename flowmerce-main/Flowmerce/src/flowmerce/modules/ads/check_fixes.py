@@ -1,5 +1,5 @@
 """Ads > Checks: "Mark fixed" and "Read again now" (owner, 17 Dec 2026: "Both"; behind
-ADS_CHECK_FIX; docs/plans/ads-check-fixed.md). Pure rules: no database, no network, no clock.
+ADS_CHECK_FIX; docs/plans/ads/check-fixed.md). Pure rules: no database, no network, no clock.
 
 A problem marked fixed moves off To fix at once and waits under Clear until Meta is read again.
 If a Meta read that started after the mark still finds it, it comes back to To fix with who marked

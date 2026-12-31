@@ -1,15 +1,11 @@
 'use client';
 /* Building blocks for the CRO page (views/Cro.jsx). */
-import Link from 'next/link';
 import { Icon } from './Icon';
-import { LineChart } from './charts';
 import { CountUp } from './motion';
-import { BRAND_COLOR } from './metrics';
 import { ComparePicker, DateRangePicker } from './croDates';
-import { Button, Card, Empty, ErrorState, LoadingBlock } from './ui';
-import { explainError, money, pct, signedPct } from '../lib/cro';
-import { useApi, qs } from '../lib/api';
-import { fmtDate, fmtInt, timeAgo } from '../lib/format';
+import { Button, Empty, ErrorState, LoadingBlock } from './ui';
+import { explainError, signedPct } from '../lib/cro';
+import { fmtDate, timeAgo } from '../lib/format';
 
 /** Loading, explained errors, then `children(data)` with the order-data note on top when the copy is incomplete. */
 export function CroGate({ query, children, rows = 5 }) {
@@ -99,56 +95,3 @@ export function RangeBar({ value, onChange, today, tab }) {
 }
 
 /* ------------------------------------------------------------------ Home */
-/** Sales at the top of Home: yesterday and today so far per store (orders and net sales against their
- *  comparison), yesterday's conversion rate, and the last 14 days. Loads on its own, so a CRO problem never
- *  breaks Home. `brand` undefined = both stores, kept separate. */
-export function SalesDashboard({ brand, brands }) {
-    const q = useApi(`/cro/home${qs({ brand })}`);
-    const name = (id) => brands?.find((b) => b.id === id)?.short ?? id;
-    const color = (id) => BRAND_COLOR?.[id] ?? 'var(--accent)';
-    let body;
-    if (q.error) body = <ExplainedError error={q.error} onRetry={q.reload}/>;
-    else if (!q.data) body = <LoadingBlock rows={4}/>;
-    else {
-        const ok = q.data.stores.filter((s) => s.state === 'ok');
-        const several = q.data.stores.length > 1;
-        body = (<div className="col" style={{ gap: 14 }}>
-          {q.data.stores.map((s) => (s.state === 'ok' ? <StoreSales key={s.brand} s={s} label={several ? name(s.brand) : null}/>
-              : <div key={s.brand} className="callout warn"><Icon name="alert"/><div><b>{name(s.brand)}: sales are unavailable.</b> {s.reason}</div></div>))}
-          {ok.length ? (<div className="grid cols-2">
-            <div><div className="muted xs">Net sales, last 14 days</div>
-              <LineChart ariaLabel="Net sales by day" height={150} yFormat={(v) => money(v, 'USD', 0)}
-                series={ok.map((s) => ({ key: s.brand, label: name(s.brand), color: color(s.brand), points: s.trend.map((d) => ({ x: d.date, y: d.net })) }))}/></div>
-            <div><div className="muted xs">Orders, last 14 days</div>
-              <LineChart ariaLabel="Orders by day" height={150} yFormat={fmtInt}
-                series={ok.map((s) => ({ key: s.brand, label: name(s.brand), color: color(s.brand), points: s.trend.map((d) => ({ x: d.date, y: d.orders })) }))}/></div>
-          </div>) : null}
-        </div>);
-    }
-    return (<Card title="Sales" sub="Daily orders and net sales (after discounts and refunds), in store time."
-      actions={<Link className="btn ghost sm" href="/cro">Open Conversion (CRO)</Link>}>{body}</Card>);
-}
-
-function Change({ b }) {
-    if (b.too_early) return <span className="muted">too early to compare</span>;
-    const tone = b.change_pct > 0 ? 'up' : b.change_pct < 0 ? 'down' : 'flat';
-    return <><span className={`delta ${tone}`}>{signedPct(b.change_pct)}</span> <span className="muted">{b.baseline_label}</span></>;
-}
-
-function StoreSales({ s, label }) {
-    const y = s.yesterday;
-    const t = s.today;
-    return (<div>
-      {label ? (<div className="row" style={{ marginBottom: 6 }}><span className={`brand-dot ${s.brand}`}/><b>{label}</b>
-        {s.order_data && !s.order_data.first_load_complete ? <span className="muted xs">· first order load still running</span> : null}</div>) : null}
-      <div className="kpis" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))' }}>
-        <div className="kpi"><div className="kpi-label">Orders yesterday</div><div className="kpi-value">{fmtInt(y.orders.value)}</div><div className="kpi-foot"><Change b={y.orders}/></div></div>
-        <div className="kpi"><div className="kpi-label">Net sales yesterday</div><div className="kpi-value">{money(y.net_sales.value, 'USD', 0)}</div><div className="kpi-foot"><Change b={y.net_sales}/></div></div>
-        <div className="kpi"><div className="kpi-label">Today so far</div>
-          <div className="kpi-value">{fmtInt(t.orders.value)} <span className="muted small">orders · {money(t.net_sales.value, 'USD', 0)}</span></div>
-          <div className="kpi-foot"><Change b={t.net_sales}/></div></div>
-        <div className="kpi"><div className="kpi-label">Conversion yesterday</div><div className="kpi-value">{s.conversion ? pct(s.conversion.value) : '—'}</div>
-          <div className="kpi-foot muted">{s.conversion ? `Day before: ${pct(s.conversion.previous)}` : s.conversion_state === 'reports_access_missing' ? 'Shopify analytics access missing' : 'Not available'}</div></div>
-      </div>
-    </div>);
-}

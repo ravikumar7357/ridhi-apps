@@ -1,5 +1,5 @@
 """Instagram > Gift orders: the social media team makes a gift order for a creator's gift round,
-as Amazon MCF will take it (owner, 21 Dec 2026; plan: docs/plans/instagram-gift-orders.md, approved
+as Amazon MCF will take it (owner, 21 Dec 2026; plan: docs/plans/instagram/gift-orders.md, approved
 "as recommended"). This file holds the list, the form's choices and TEST orders: there is no Amazon
 call here; a test order is saved as a test and the round's Gift sent stays empty (decision M1).
 Real gifts are sent by gift_send.py, which uses the round, number and history helpers here.

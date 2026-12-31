@@ -1,6 +1,6 @@
 /*
  * Instagram > Gift orders: the totals, the results by creator and Amazon's Attribution report (owner, 22 Dec 2026, "build
- * part 4"; docs/plans/instagram-gift-go-live.md, 2.5 and 2.6): the pure parts of the screens. Every amount comes from the
+ * part 4"; docs/plans/instagram/gift-go-live.md, 2.5 and 2.6): the pure parts of the screens. Every amount comes from the
  * server in US cents (gift_money.py); nothing is added up here.
  */
 import { fmtDay, fmtInt } from './format.js';

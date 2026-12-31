@@ -1,5 +1,5 @@
 """CRO > Action plan > "What to do now", the gaps found by looking at other stores (owner, 18 Dec
-2026; docs/plans/cro-decisions.md, section 3). Nine gaps of our stores against 11 others:
+2026; docs/plans/cro/decisions.md, section 3). Nine gaps of our stores against 11 others:
 
 * Flowmerce checks two itself, from what it already stores: two chat tools (tap_checks.py's facts)
   and product pages Google's daily phone test cannot finish (speed_tests.py's rows). Their cards

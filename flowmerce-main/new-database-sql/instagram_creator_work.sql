@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Instagram, part 2: creator research and barter gift rounds
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 17 Dec 2026 (plan approved "as recommended": Flowmerce/docs/plans/instagram-creators.md). Needs
+-- Owner, 17 Dec 2026 (plan approved "as recommended": Flowmerce/docs/plans/instagram/creators.md). Needs
 -- instagram_calendar.sql first. Adds TWO NEW tables and changes no existing row:
 --   ig_creator   one row per Instagram account the team researches: fit, typed numbers, four gates (pass, fail or
 --                not known), ratings 0-5 per criterion, the decision and the re-check date. Shared by both brands.

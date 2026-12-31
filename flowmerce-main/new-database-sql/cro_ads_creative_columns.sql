@@ -2,7 +2,7 @@
 -- Flowmerce · new database · columns and tables CRO, Ads and Creative need
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Adds only what the new tables have no equivalent for (see NEW_DATABASE_COLUMNS_NEEDED.md, sections C-E).
+-- Adds only what the new tables have no equivalent for (see Flowmerce/docs/database/NEW_DATABASE_COLUMNS_NEEDED.md, sections C-E).
 -- Columns the new design already has under another name are NOT added twice.
 --
 -- On its own this does not make CRO, Ads or Creative work: the Flowmerce code still asks for the old tables

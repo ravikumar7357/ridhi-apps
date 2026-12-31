@@ -1,6 +1,6 @@
 'use client';
 /*
- * Shipping > Shipments > Gift items (owner, 22 Dec 2026; docs/plans/instagram-gift-go-live.md, 2.4): the gifts to
+ * Shipping > Shipments > Gift items (owner, 22 Dec 2026; docs/plans/instagram/gift-go-live.md, 2.4): the gifts to
  * creators Amazon is sending, from Instagram > Gift orders. A list of its own, one request (GET /api/shipping/gifts),
  * so a gift never sits among customers' orders or in their figures. Problems first, then the gift sent longest ago.
  * Read only, and without any money. A read that fails says so, with Try again; it never shows an empty list instead.

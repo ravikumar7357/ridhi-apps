@@ -1,5 +1,5 @@
 /**
- * Instagram > Sales and the tracked links (owner, 18 Dec 2026; docs/plans/instagram-sales-and-creator-finder.md, phase
+ * Instagram > Sales and the tracked links (owner, 18 Dec 2026; docs/plans/instagram/sales-and-creator-finder.md, phase
  * A): the plain helpers behind the page, kept out of the JSX so node tests can check them. Which orders count as
  * Instagram is the server's rule (backend modules/instagram/sales.py); these only shape what it sends for the screen.
  * Money comes as whole cents in the shop's currency, or null when the person may not see money or when two
@@ -73,7 +73,7 @@ export function trackedLink(shop, { campaign, content = '', page = '' }) {
 const sameShop = (host, shop) => host.replace(/^www\./, '') === shop.replace(/^www\./, '');
 
 /*
- * Sales from our own links (owner, 21 Dec 2026; docs/plans/instagram-look.md, phase D): names for the tags the server
+ * Sales from our own links (owner, 21 Dec 2026; docs/plans/instagram/look.md, phase D): names for the tags the server
  * sends, already cleaned to small letters, digits and dashes (backend sales_links.tag).
  */
 export const LINK_NAME = { bio: 'Bio link', story: 'Story link' };

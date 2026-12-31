@@ -1,5 +1,5 @@
 // Run with: node --test tests/instagram-content.test.mjs   (from the frontend folder; no packages needed)
-// Instagram > Content (owner, 21 Dec 2026; docs/plans/instagram-content-board.md): one board for Ideas, Script,
+// Instagram > Content (owner, 21 Dec 2026; docs/plans/instagram/content-board.md): one board for Ideas, Script,
 // Shoot & edit and Verification, and 15 rows a page on every long Instagram list. The server's paging and the combined
 // read are pinned in the backend tests (tests/unit/instagram/test_service.py); these pin how the screens use them.
 import assert from 'node:assert/strict';
@@ -114,7 +114,7 @@ test('the long lists read whole show 15 rows a page', () => {
     assert.equal(paged('Post'), 1, "a post's history");
 });
 
-// This week's ideas (owner, 22 Dec 2026; docs/plans/instagram-content-engine.md, part A).
+// This week's ideas (owner, 22 Dec 2026; docs/plans/instagram/content-engine.md, part A).
 const engine = read('../src/components/instagramEngine.jsx');
 const week = (over) => ({ running: false, ready: true, error: null, left_out: 0, finished_at: '2026-12-21T03:00:00Z', ideas: [], ...over });
 
@@ -161,7 +161,7 @@ test('a source is only ever a link to an https page, opened without handing over
     assert.doesNotMatch(engine, /dangerouslySetInnerHTML/);
 });
 
-// The month's focus and balanced days (owner, 22 Dec 2026; docs/plans/instagram-content-planner-fixes.md, phase A).
+// The month's focus and balanced days (owner, 22 Dec 2026; docs/plans/instagram/content-planner-fixes.md, phase A).
 const focusBox = read('../src/components/instagramFocus.jsx');
 const focusOf = (over) => ({ month: '2027-02', coming: '', products: [], posts_a_week: null, version: 0, ...over });
 

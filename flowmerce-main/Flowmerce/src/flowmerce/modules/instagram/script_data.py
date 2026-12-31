@@ -1,6 +1,6 @@
 """Reads and writes of a post's script and shot plan (new-database-sql/instagram_script.sql:
 ig_script, at most one row a post; owner, 22 Dec 2026, part B of
-docs/plans/instagram-content-engine.md).
+docs/plans/instagram/content-engine.md).
 
 How the row is claimed and changed safely is written_row.py, shared with the final pack.
 Until the SQL is run every function raises SupabaseError (engine_data.not_set_up tells that case).

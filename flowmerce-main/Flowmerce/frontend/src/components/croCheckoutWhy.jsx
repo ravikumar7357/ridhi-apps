@@ -1,6 +1,6 @@
 'use client';
 /* CRO > Cart & checkout > "Why checkouts are left" (owner, 17 Dec 2026; behind CRO_CHECKOUT_WHY;
- * docs/plans/cro-checkout-why.md). Every figure comes from /api/cro/checkout-why (modules/cro/checkout_why.py); this
+ * docs/plans/cro/checkout-why.md). Every figure comes from /api/cro/checkout-why (modules/cro/checkout_why.py); this
  * file only lays it out, and lib/cro.js (checkoutReasons, shippingLine) holds the words.
  * Light page: nothing is asked until "Show" is pressed (1 request). Big, plain words (owner): text 15 px or more, the
  * likely reasons first, each with what to do; the full figures behind "All figures".

@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram > Lists, the creators' part (owner, 17 Dec 2026; docs/plans/instagram-creators.md): niches, where creators
+ * Instagram > Lists, the creators' part (owner, 17 Dec 2026; docs/plans/instagram/creators.md): niches, where creators
  * are found and how they are contacted; the score weights (they must add up to 100); the red-flag cut-offs; the
  * timings of reminders, re-checks and code windows; and the five message templates with their warnings (claims not
  * confirmed, parts of the agreement and brief still missing). Shown on Lists while INSTAGRAM_CREATOR_WORK is on, and

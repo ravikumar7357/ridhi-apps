@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Instagram, part 3 phase A: Instagram > Sales
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 18 Dec 2026 (plan approved "as recommended": Flowmerce/docs/plans/instagram-sales-and-creator-finder.md,
+-- Owner, 18 Dec 2026 (plan approved "as recommended": Flowmerce/docs/plans/instagram/sales-and-creator-finder.md,
 -- decision 1 = option A). Adds TWO READ-ONLY VIEWS over the Sync job's orders and changes no table and no row:
 --   ig_visit_daily   orders COUNTED, never listed: per store, the store's day and how the buyer's first visit came
 --                    (referrer host, utm_source, utm_medium in small letters, the sales channel), plus one 'all' row

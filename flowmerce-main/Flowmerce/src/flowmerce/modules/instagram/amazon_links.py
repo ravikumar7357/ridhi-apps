@@ -1,5 +1,5 @@
 """The Amazon links of a post (owner, 22 Dec 2026, decision E6;
-docs/plans/instagram-content-engine.md, section 6): each product's own listing, built from the
+docs/plans/instagram/content-engine.md, section 6): each product's own listing, built from the
 product number (ASIN) Amazon reports beside our sizes, and the store's Amazon page for everything
 else.
 

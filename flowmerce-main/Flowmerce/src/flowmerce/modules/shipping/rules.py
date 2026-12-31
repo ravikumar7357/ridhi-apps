@@ -36,8 +36,6 @@ SOURCE_LABELS = {
     "carrier_api": "Carrier",
     "manual": "Entered by hand",
 }
-# Sources that can confirm a delivery. Shopify alone cannot.
-CONFIRMING_SOURCES = {"amazon", "aggregator", "carrier_api"}
 
 ALLOWED_SORTS = {
     "days": "days_since_dispatch",

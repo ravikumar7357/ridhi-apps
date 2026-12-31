@@ -1,5 +1,5 @@
 """Instagram: the content calendar, its six work steps, the idea bank and the team's own lists
-(owner, 17 Dec 2026; plan: docs/plans/instagram-calendar.md, approved "as recommended").
+(owner, 17 Dec 2026; plan: docs/plans/instagram/calendar.md, approved "as recommended").
 
 Every post goes Idea → Script → Shoot → Editing → Verification → Post. Each step has an owner from
 Settings → Team and a due date counted back from the post date; the team may skip any step. The

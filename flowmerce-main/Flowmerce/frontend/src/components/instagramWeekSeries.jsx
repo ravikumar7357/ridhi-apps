@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram: each brand's weekly series (owner, 18 Dec 2026: "Build both"; docs/plans/instagram-calendar.md, section
+ * Instagram: each brand's weekly series (owner, 18 Dec 2026: "Build both"; docs/plans/instagram/calendar.md, section
  * 9.3 item 1). CPC's sheets plan a fixed week (Monday The Cotton Edit, Friday The Friday Deal Drop, weekend Stories).
  *
  *   WeekSeries      on Lists: the top bar's brand's week (both brands on All), one row per series: day, name, format,

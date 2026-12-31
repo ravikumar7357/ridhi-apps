@@ -1,6 +1,6 @@
 'use client';
 /*
- * The Flowmerce look for Instagram (owner, 21 Dec 2026; docs/plans/instagram-look.md), shown while INSTAGRAM_NEW_LOOK
+ * The Flowmerce look for Instagram (owner, 21 Dec 2026; docs/plans/instagram/look.md), shown while INSTAGRAM_NEW_LOOK
  * is on. The small pieces every Instagram page shares:
  *
  *   useNewLook   whether the switch is on (the server lists it in pagesOff while it is off).

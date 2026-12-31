@@ -2,7 +2,7 @@
 /* CRO > Products: what people buy together, and bundle ideas (managers' request, 10 Dec 2026; behind CRO_BUNDLES).
  * Every figure comes from the Products tab's own answer (`baskets`, modules/cro/baskets.py); this file only lays it
  * out. No stock wording: every print is made to order.
- * With CRO_BASKET_RULES on (owner, 14 Dec 2026; docs/plans/cro-basket-analysis.md phase 1) the answer also has `trust`:
+ * With CRO_BASKET_RULES on (owner, 14 Dec 2026; docs/plans/cro/basket-analysis.md phase 1) the answer also has `trust`:
  * each pair then shows its trust label and extra orders beyond chance, and ideas need a real link; and `designs`
  * (phase 2, owner 16 Dec 2026; modules/cro/designs.py): the orders with two products of one design, read from titles;
  * and `sets` (phase 3, same day): sets of three, each as "the first two, then also the third".

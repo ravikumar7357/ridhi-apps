@@ -1,6 +1,6 @@
 """Which days of a store's coming weeks need an idea, each with the format and purpose its weekly
 series gives that day (owner, 22 Dec 2026: "Approve as recommended, build phase A";
-docs/plans/instagram-content-planner-fixes.md, section 3.2).
+docs/plans/instagram/content-planner-fixes.md, section 3.2).
 
 Rules (pure: no clock, no database; today and the store's calendar are passed in):
   * the first week looked at starts FIRST_WEEK weeks after this Monday; a week that needs nothing,

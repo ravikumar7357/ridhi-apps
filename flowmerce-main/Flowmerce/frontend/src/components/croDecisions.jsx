@@ -1,5 +1,5 @@
 'use client';
-/* CRO > Action plan > "What to do now" (owner, 18 Dec 2026; docs/plans/cro-decisions.md): the decisions Flowmerce makes
+/* CRO > Action plan > "What to do now" (owner, 18 Dec 2026; docs/plans/cro/decisions.md): the decisions Flowmerce makes
  * from the store's own figures, the gaps found by looking at other stores, and the payment alerts (red, first), each with why, who does it and a message
  * ready to send. The server writes every word (GET /api/cro/decisions, modules/cro/decisions.py, store_gaps.py and payment_alert.py) and
  * the answer comes with the Action plan's own request. The first few stand open, the rest behind "Show more". Nothing

@@ -2,7 +2,7 @@
 -- Flowmerce · new database · CRO "Where visitors drop": Google search figures for every page
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner approved 2026-12-08 (docs/plans/cro-drop-points.md): Drop points' "Seen" step used Google search figures
+-- Owner approved 2026-12-08 (docs/plans/cro/drop-points.md): Drop points' "Seen" step used Google search figures
 -- for blog pages only (6-10% of the times Google shows our stores). Once a day the CRO job now reads Search
 -- Console for EVERY page of each store and keeps one row per Search Console day and page in the existing table
 -- flowmerce.cro_behaviour_daily, with source = 'gsc' and metrics = {"Search": {"clicks": n, "impressions": n}}.

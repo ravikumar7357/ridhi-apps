@@ -3,7 +3,7 @@
 -- team's own lists
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 17 Dec 2026 (plan approved "as recommended": Flowmerce/docs/plans/instagram-calendar.md). Adds SIX NEW
+-- Owner, 17 Dec 2026 (plan approved "as recommended": Flowmerce/docs/plans/instagram/calendar.md). Adds SIX NEW
 -- tables and changes no existing data:
 --   ig_idea        the idea bank: ideas the team writes, edits and archives (store_id empty = for both brands)
 --   ig_post        one row per planned post: brand, title, format, purpose, post moment and its words
@@ -162,7 +162,7 @@ grant select, insert, update, delete on flowmerce.ig_idea, flowmerce.ig_post, fl
   flowmerce.ig_list_item, flowmerce.ig_setting, flowmerce.ig_history to service_role;
 
 -- The Instagram playbook's 22 starting ideas (12 Reels, 10 carousels; deep-research report of 17 Dec 2026, see
--- Flowmerce/docs/plans/instagram-calendar.md), for both brands, all editable.
+-- Flowmerce/docs/plans/instagram/calendar.md), for both brands, all editable.
 insert into flowmerce.ig_idea (workspace_id, title, format, pillar, purpose, hooks, source, created_by, updated_by)
 select w.id, v.title, v.format, v.pillar, v.purpose, v.hooks::jsonb, 'playbook', 'playbook', 'playbook'
 from flowmerce.workspace w

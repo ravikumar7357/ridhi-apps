@@ -1,6 +1,6 @@
 """Reads and writes of Instagram's edit briefs (new-database-sql/instagram_edit_brief.sql):
 ig_edit_brief, one row a version of a post's brief, and ig_clip_log, what is known about a clip
-(owner, 22 Dec 2026; docs/plans/instagram-edit-brief.md, section 7).
+(owner, 22 Dec 2026; docs/plans/instagram/edit-brief.md, section 7).
 
 Safe to repeat and safe with two people at once; the database decides, not this code:
   * the page makes a brief's id, and a post has at most one brief waiting or running, so a double

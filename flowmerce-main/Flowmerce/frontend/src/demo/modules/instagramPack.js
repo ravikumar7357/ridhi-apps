@@ -1,5 +1,5 @@
 /**
- * Demo answers for a post's final pack and its Amazon links (owner, 22 Dec 2026; docs/plans/instagram-content-engine.md,
+ * Demo answers for a post's final pack and its Amazon links (owner, 22 Dec 2026; docs/plans/instagram/content-engine.md,
  * part C), in the shapes the server sends (backend instagram/pack_service.py). Made-up words, products and addresses. The
  * demo "writes" for a few seconds and always answers the same pack; the real checks, limits and rules (and their tests)
  * are the server's. Kept on the demo's Instagram collection, one entry a post.

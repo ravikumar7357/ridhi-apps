@@ -1,5 +1,5 @@
 """CRO > Action plan > "What to do now", the two payment alerts (owner, 18 Dec 2026, "payment fail
-alert"; docs/plans/cro-decisions.md, section 4). Read only; nothing is stored and nothing is sent.
+alert"; docs/plans/cro/decisions.md, section 4). Read only; nothing is stored and nothing is sent.
 
 1. No orders: so many orders usually come in the time since the last one that the checkout may be
    broken. From our own order copy, so it is known within about 15 minutes of a sync.

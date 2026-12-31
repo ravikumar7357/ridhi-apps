@@ -1,4 +1,4 @@
-"""CRO Homepage ideas, "They do it, we don't" (owner, 12 Dec 2026; docs/plans/cro-homepage-ideas.md
+"""CRO Homepage ideas, "They do it, we don't" (owner, 12 Dec 2026; docs/plans/cro/homepage-ideas.md
 section 14): ten things a homepage can do to sell, found in the sections the weekly homepage read
 already stores, for our homepage and each watched brand.
 

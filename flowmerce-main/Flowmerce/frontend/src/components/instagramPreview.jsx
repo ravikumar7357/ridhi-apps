@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram: how a post will look to a follower (owner, 21 Dec 2026; docs/plans/instagram-look.md, phase C). Shown
+ * Instagram: how a post will look to a follower (owner, 21 Dec 2026; docs/plans/instagram/look.md, phase C). Shown
  * beside the fields on the full post while INSTAGRAM_NEW_LOOK is on, and under them on a phone.
  *
  *   PostPreview  a phone-shaped card drawn from the words on screen, typed or saved, so it changes as the team types.

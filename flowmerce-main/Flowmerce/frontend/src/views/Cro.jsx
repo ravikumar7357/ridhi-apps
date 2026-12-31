@@ -10,12 +10,12 @@ import { useQueryChoice, useSearchParams } from '../lib/nav';
 import { tabLabel } from '../lib/routes.mjs';
 import { fmtDate, fmtDateTime, fmtDay, fmtInt, isoDay, timeAgo } from '../lib/format';
 import {
-    ADVICE_AREA, AREAS, EFFORT_TONE, afterFirst, firstSentence, IMPACT_TONE, PRIORITY_TONE, RULE_KIND, TABS, storeTimezone,
-    TAB_DATES, VITALS, areaLabel, conversionScale, datesOf, fmtSpan, plainVital, heatLevel, money, pct, rangeDays, readable, seenGaps, seriesOf, shiftDay, signedPct,
+    ADVICE_AREA, AREAS, EFFORT_TONE, afterFirst, firstSentence, IMPACT_TONE, RULE_KIND, TABS, storeTimezone,
+    TAB_DATES, VITALS, areaLabel, conversionScale, datesOf, fmtSpan, plainVital, money, pct, rangeDays, readable, seenGaps, seriesOf, shiftDay, signedPct,
     presetRange, signedPts, stripFrom, stripUnit, tabRange, todayIn, historyRows, planGroups, placeBuckets, firstPlace, bucketLine, storeRead, PLACES, PROOF, openAgain, putAside,
 } from '../lib/cro';
 import { LineChart } from '../components/charts';
-import { CroEmpty, CroGate, ExplainedError, KpiTile, RangeBar, Seg } from '../components/cro';
+import { CroEmpty, CroGate, ExplainedError, RangeBar, Seg } from '../components/cro';
 import { RingBody } from '../components/dash';
 import { Gauge } from '../components/motion';
 import { DayStrip, GaugeCard, HealthTile, HoursCard, InfoMark, JourneyCard, OrdersCard, SalesTile, TopPagesCard, TrendsRow, VisitsCard } from '../components/croOverview';
@@ -652,7 +652,7 @@ const pctChange = (a, b) => (a === null || a === undefined || !b ? null : ((a - 
 
 /* ------------------------------------------------------------------ Drop points */
 /**
- * Drop points (owner, 7-8 Dec 2026; docs/plans/cro-drop-points.md): the funnel from Seen to Bought for the whole store
+ * Drop points (owner, 7-8 Dec 2026; docs/plans/cro/drop-points.md): the funnel from Seen to Bought for the whole store
  * or one picked page, against our usual (the 28 days before) and the same days last year, with the landing pages
  * worst first. One request when the tab opens (/api/cro/drop-points); the device switch and Next ask again. "Compare
  * to" (owner, 25 Dec 2026) puts other days in the place of our usual; the words then say "before", not "normal"
@@ -1806,7 +1806,6 @@ const ACTION_META = {
 const EFFORT_LANE = { Low: 'lane-live', Medium: 'lane-event', High: 'lane-due' };
 const REC_STATUS = [{ key: 'open', label: 'Open' }, { key: 'in_progress', label: 'In progress' }];   // Fixed and Ignore have their own buttons
 const PLAN_VIEWS = (n) => [{ key: 'todo', label: 'To do' }, { key: 'history', label: `History (${n})` }];
-const EXP_METRIC = { conversion_rate: 'conversion_rate', added_to_cart_rate: 'added_to_cart_rate', bounce_rate: 'bounce_rate' };
 
 /**
  * Recommendations (approved design 2026-11-21, under Advanced): what is urgent, then "Do these first", the five checks that would

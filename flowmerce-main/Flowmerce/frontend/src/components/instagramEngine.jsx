@@ -1,7 +1,7 @@
 'use client';
 /*
  * This week's ideas, on top of Instagram > Content while INSTAGRAM_CONTENT_ENGINE is on (owner, 22 Dec 2026;
- * docs/plans/instagram-content-engine.md, part A). Flowmerce studies US trends once a week and writes the ideas; a
+ * docs/plans/instagram/content-engine.md, part A). Flowmerce studies US trends once a week and writes the ideas; a
  * person decides on each with one press:
  *   Approve           the idea becomes a post on the day shown, its Idea step done, its reasons in the post's notes,
  *                     and Flowmerce starts writing its script (part B); the scripts waiting for somebody are listed
@@ -14,7 +14,7 @@
  * The dialogs belong to the list, not to a card: when new ideas take a card away, what is being typed stays, and
  * saving it brings that idea back.
  * An idea keeps its day while its script can be on time, then moves to the next open day of its format; without one its
- * card says "Too late for this day" and Change takes the place of Approve (instagram-content-planner-fixes.md, 3.2).
+ * card says "Too late for this day" and Change takes the place of Approve (instagram/content-planner-fixes.md, 3.2).
  * A read that cannot start, a failed read, a missing SQL file, missing sources and days without an idea are listed under
  * Updates (Notice); a save that failed is a toast naming the idea.
  */

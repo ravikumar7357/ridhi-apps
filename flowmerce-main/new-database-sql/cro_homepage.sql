@@ -2,7 +2,7 @@
 -- Flowmerce · new database · CRO Homepage ideas (phase 1: read and compare)
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Adds TWO tables (Flowmerce/docs/plans/cro-homepage-ideas.md, owner approved phase 1 on 11 Dec 2026):
+-- Adds TWO tables (Flowmerce/docs/plans/cro/homepage-ideas.md, owner approved phase 1 on 11 Dec 2026):
 --   * flowmerce.cro_homepage_read: one row per store, week and website: our own homepage and each brand we watch,
 --     read once a week from the public page. `sections` holds the page's sections top to bottom (name, headings,
 --     buttons, prices). Saving the same store, week and site again overwrites the row.

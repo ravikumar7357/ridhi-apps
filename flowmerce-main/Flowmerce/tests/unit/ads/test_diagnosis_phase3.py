@@ -1,4 +1,4 @@
-"""Diagnosis phase 3 (docs/plans/ads-root-cause.md): the daily 7-day snapshot from Meta (reach,
+"""Diagnosis phase 3 (docs/plans/ads/root-cause.md): the daily 7-day snapshot from Meta (reach,
 frequency, ThruPlays, rankings, learning status), how the sync saves it, the rules that use it (B2,
 B3, C2, fuller C4) and the page's answer. No network: Meta is an httpx.MockTransport and the data
 is the in-memory fake of test_sync_service.py."""

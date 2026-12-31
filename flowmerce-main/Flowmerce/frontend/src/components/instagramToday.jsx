@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram > Today (owner, 17 Dec 2026; docs/plans/instagram-calendar.md): what is late, due today and due in the
+ * Instagram > Today (owner, 17 Dec 2026; docs/plans/instagram/calendar.md): what is late, due today and due in the
  * next 7 days, for one person or everyone, so nobody has to open the calendar to know what to work on. India's date
  * decides "today" and "late" (the team works there). One request on open (GET /api/instagram/today); the person chosen
  * is kept in this browser. Each row opens its post; the step's own page is one click from the post's step list.
@@ -9,7 +9,7 @@
  * Also the organic-first check: this month's share of posts with AI-made media per brand (owner: none, or 5-10% at most).
  * While INSTAGRAM_CREATOR_WORK is on, a Creators card (same request) lists gift-round reminders and creator re-checks,
  * late first; each opens its round or creator over Collaborations or Creators.
- * While INSTAGRAM_NEW_LOOK is on (owner, 21 Dec 2026; docs/plans/instagram-look.md, 2.2) the page opens with Today's
+ * While INSTAGRAM_NEW_LOOK is on (owner, 21 Dec 2026; docs/plans/instagram/look.md, 2.2) the page opens with Today's
  * plan card (three figures counted from this same answer), and Late shows its 5 most recent until "Show all late".
  * Every list here shows 15 rows a page, with Previous / Next (owner, 21 Dec 2026).
  */

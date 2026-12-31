@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Ads > Today: a reason for a Dismiss, a day for a Look again
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Why (owner, 11 Dec 2026, docs/plans/ads-today.md): Ads > Today is the media buyer's one list a
+-- Why (owner, 11 Dec 2026, docs/plans/ads/today.md): Ads > Today is the media buyer's one list a
 -- day. Each card can be marked Done, Dismissed with a reason, or set to come back on a day ("Look
 -- again"). The marks already live in ads_action_status (shared with Actions and Diagnosis); they
 -- had no room for the reason or the day.

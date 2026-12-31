@@ -1,4 +1,4 @@
-/* CRO > Customer interest (owner, 14 Dec 2026; docs/plans/cro-customer-interest.md): the words the page uses, from the
+/* CRO > Customer interest (owner, 14 Dec 2026; docs/plans/cro/customer-interest.md): the words the page uses, from the
  * /api/cro/interest answer (modules/cro/interest.py). Pure functions only, so tests can check them without a browser.
  * The page compares shares (a group's part of all views, and of all pieces sold), so every line says the share now
  * and before, and the group's sales per 1,000 views against the whole store's. */

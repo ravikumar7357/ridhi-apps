@@ -1,4 +1,4 @@
-"""The offer and claims guard (owner, 17 Dec 2026; docs/plans/ads-claims-guard.md): one list of
+"""The offer and claims guard (owner, 17 Dec 2026; docs/plans/ads/claims-guard.md): one list of
 claims, confirmed per brand on Ads > Rules, used by the briefs, the Creative agent, Today, Checks
 and CRO's homepage ideas."""
 

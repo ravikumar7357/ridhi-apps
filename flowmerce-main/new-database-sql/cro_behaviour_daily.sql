@@ -2,7 +2,7 @@
 -- Flowmerce · new database · CRO "Where visitors drop", phase 1: Clarity behaviour figures per page
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Adds TWO tables (docs/plans/cro-drop-points.md, owner approved phase 1 on 2026-12-07):
+-- Adds TWO tables (docs/plans/cro/drop-points.md, owner approved phase 1 on 2026-12-07):
 --   * flowmerce.cro_behaviour_daily: once a day the CRO job reads each store's last 24 hours from Microsoft
 --     Clarity (rage clicks, dead clicks, quick backs, scroll depth, engagement time, script errors, traffic)
 --     per page, per page x device and per page x channel. Each read is one 24-hour window with its real

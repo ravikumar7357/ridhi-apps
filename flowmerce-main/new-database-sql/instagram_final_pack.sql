@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Instagram content engine, part C: a post's final pack and its Amazon links
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 22 Dec 2026 ("Build part C"; Flowmerce/docs/plans/instagram-content-engine.md). Needs instagram_calendar.sql and
+-- Owner, 22 Dec 2026 ("Build part C"; Flowmerce/docs/plans/instagram/content-engine.md). Needs instagram_calendar.sql and
 -- instagram_script.sql first, and reads the product, variant and fba_stock tables the Sync job fills. Adds TWO NEW tables
 -- and ONE view, and changes nothing that is there:
 --   ig_pack            at most one row a post: the caption, hashtags, alt text, music mood and ready reply Flowmerce wrote

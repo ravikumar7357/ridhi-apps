@@ -1,7 +1,7 @@
 """What the Monday ideas are written from, besides the web: each store's voice and claims guide, its
 real products with their photos, its own figures, what was already used, and what the team has
-planned (owner, 22 Dec 2026; docs/plans/instagram-content-engine.md, sections 2, 3 and 11, and
-instagram-content-planner-fixes.md, section 3).
+planned (owner, 22 Dec 2026; docs/plans/instagram/content-engine.md, sections 2, 3 and 11, and
+instagram/content-planner-fixes.md, section 3).
 
 Figures: best-sellers of the last 90 days, and the Google searches that showed the store to people
 in the US over the last 28 days (one Search Console query, US only; today's saved searches are

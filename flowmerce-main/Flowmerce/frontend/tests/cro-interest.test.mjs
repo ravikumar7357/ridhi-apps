@@ -1,5 +1,5 @@
 // Run with: node --test tests/cro-interest.test.mjs   (from the frontend folder; no packages needed)
-// CRO > Customer interest (owner, 14 Dec 2026; docs/plans/cro-customer-interest.md): the sidebar page, the words the
+// CRO > Customer interest (owner, 14 Dec 2026; docs/plans/cro/customer-interest.md): the sidebar page, the words the
 // page uses (lib/croInterest.js) and the demo answer in the same shape as /api/cro/interest.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -1,7 +1,7 @@
 'use client';
 /*
  * Instagram: the Edit brief box on a Reel (owner, 22 Dec 2026: "a in detailed frame by frame description for editing the
- * reels"; docs/plans/instagram-edit-brief.md). Shown while INSTAGRAM_EDIT_BRIEF is on, at Shoot and Editing and in the
+ * reels"; docs/plans/instagram/edit-brief.md). Shown while INSTAGRAM_EDIT_BRIEF is on, at Shoot and Editing and in the
  * full post.
  *   EditBrief   the closed line (whether a brief exists, from the post's own answer) and, once opened, the box.
  *   AskForm     which Dropbox folder, a tick per clip, the length and beat, a note, and the confirmation without which

@@ -1,5 +1,5 @@
-"""Creative Strategist > Competitor ads (owner, 10 Dec 2026; docs/plans/competitors.md): the team
-logs competitors' ads by hand (no scraping) and sees them beside our own ad tags.
+"""Creative Strategist > Competitor ads (owner, 10 Dec 2026; docs/plans/general/competitors.md): the
+team logs competitors' ads by hand (no scraping) and sees them beside our own ad tags.
 
 * One row per ad and brand of ours (flowmerce.creative_competitor_ad), with the competitor
   playbook's handoff fields: reference link, screenshot, 3-second hook (type and words), angle,

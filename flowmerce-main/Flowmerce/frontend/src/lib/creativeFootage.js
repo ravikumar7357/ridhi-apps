@@ -1,5 +1,5 @@
 /* Creative > To make: words and small rules of a brief's footage and product box (step 4, part B, owner 22 Dec 2026;
- * docs/plans/creative-material.md). No packages, so the tests run it as it is. */
+ * docs/plans/creative/material.md). No packages, so the tests run it as it is. */
 
 /** Whole cents as a price: 12900, 'USD' -> $129; 4950 -> $49.50. */
 export function price(cents, currency) {

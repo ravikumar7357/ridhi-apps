@@ -1,5 +1,5 @@
 /**
- * Instagram (owner, 17 Dec 2026; docs/plans/instagram-calendar.md): the plain helpers behind the Instagram pages, kept
+ * Instagram (owner, 17 Dec 2026; docs/plans/instagram/calendar.md): the plain helpers behind the Instagram pages, kept
  * out of the JSX so node tests can check them. The rules themselves (due dates, late, send back) are the server's
  * (backend modules/instagram/workflow.py); these only shape what it sends for the screen.
  */
@@ -11,11 +11,11 @@ export const STEP_LABEL = { idea: 'Idea', script: 'Script', shoot: 'Shoot', edit
 export const STATE_LABEL = { todo: 'To do', done: 'Done', skipped: 'Skipped' };
 export const FLAG_TONE = { late: 'crit', soon: 'warn' };
 export const FLAG_LABEL = { late: 'Late', soon: 'Due soon' };
-/** The icon each format shows wherever a post is listed (owner, 21 Dec 2026; docs/plans/instagram-look.md). A format
+/** The icon each format shows wherever a post is listed (owner, 21 Dec 2026; docs/plans/instagram/look.md). A format
  * the team added itself shows the plain picture. */
 export const FORMAT_ICON = { reel: 'video', carousel: 'copy', image: 'image', story: 'story' };
 export const PAGE_TABS = ['today', 'calendar', 'content', 'ideas', 'scripting', 'shoot', 'shoot-days', 'verification', 'sales', 'creators', 'collabs', 'gifts', 'lists'];
-// Content (owner, 21 Dec 2026; docs/plans/instagram-content-board.md): with INSTAGRAM_CONTENT_PAGE on, the four work
+// Content (owner, 21 Dec 2026; docs/plans/instagram/content-board.md): with INSTAGRAM_CONTENT_PAGE on, the four work
 // pages are the columns of one board, in the order the work goes.
 export const CONTENT_COLUMNS = ['ideas', 'scripting', 'shoot', 'verification'];
 // Every long Instagram list shows 15 rows a page (owner, 21 Dec 2026); the server's pages say their own size.
@@ -38,7 +38,7 @@ export function engineStatus(engine) {
     return `${waiting} to decide \u00b7 read ${fmtDay(engine.finished_at)}${left}`;
 }
 
-/** The month's focus (owner, 22 Dec 2026; docs/plans/instagram-content-planner-fixes.md, 3.1): what is filled in, each
+/** The month's focus (owner, 22 Dec 2026; docs/plans/instagram/content-planner-fixes.md, 3.1): what is filled in, each
  * [label, words]; nothing for a month nobody has set. */
 export function focusFacts(focus) {
     const perWeek = focus.posts_a_week;
@@ -263,7 +263,7 @@ export function monthName(month) {
     return new Date(`${month}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
-// Who usually does each step, on Lists (owner, 22 Dec 2026; docs/plans/instagram-content-planner-fixes.md, 3.3).
+// Who usually does each step, on Lists (owner, 22 Dec 2026; docs/plans/instagram/content-planner-fixes.md, 3.3).
 /** Who can be chosen for a step on Lists: the people on the team now, and the one chosen before who has left it. */
 export function peopleChoices(people, chosen) {
     const now = people.filter((p) => p.active).map((p) => ({ id: p.id, label: p.name }));
@@ -293,7 +293,7 @@ export function withoutPeople(page) {
 }
 
 /*
- * The calmer post panel (owner, 18 Dec 2026; docs/plans/instagram-post-panel.md, phase A; behind INSTAGRAM_STAGE_PANEL).
+ * The calmer post panel (owner, 18 Dec 2026; docs/plans/instagram/post-panel.md, phase A; behind INSTAGRAM_STAGE_PANEL).
  * A post opens on its current stage: the panel asks only for what that stage needs, and "Open full post" shows every
  * stage. These tables are the plan's sections 3.2 to 3.4 as plain data. The field lists come from the post as stored,
  * plus every field typed into since the panel opened, so a field never leaves the screen while someone types. Nothing
@@ -353,7 +353,7 @@ export function postedUnchecked(post) {
 }
 
 /** The six dots of the stage line: each step 'done', 'skipped', 'current' or 'later'. Given `today` (India's date,
- * YYYY-MM-DD), the current step is 'late' once its due day has passed (docs/plans/instagram-look.md, 2.1); without it
+ * YYYY-MM-DD), the current step is 'late' once its due day has passed (docs/plans/instagram/look.md, 2.1); without it
  * there is no late mark, as on the post panel. A post with no steps has no dots. */
 export function stageDots(post, today = '') {
     if (!post.steps?.length) return [];
@@ -426,7 +426,7 @@ function fitsEditing(stage, field, post) {
 }
 
 /*
- * The calmer calendar (owner, 18 Dec 2026; docs/plans/instagram-post-panel.md, phase B; behind INSTAGRAM_STAGE_PANEL):
+ * The calmer calendar (owner, 18 Dec 2026; docs/plans/instagram/post-panel.md, phase B; behind INSTAGRAM_STAGE_PANEL):
  * a card carries three facts (format, short title, stage with the initials of who has it) and a red mark only when
  * late; colour means the stage, always beside its word. A day shows at most three cards, then "+N more".
  */

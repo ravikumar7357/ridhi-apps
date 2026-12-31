@@ -1,5 +1,5 @@
 """Screenshots of competitor ads in Supabase Storage (owner, 10 Dec 2026;
-docs/plans/competitors.md).
+docs/plans/general/competitors.md).
 
 The bucket `competitor-ads` is private (new-database-sql/competitors.sql): only the server reads and
 writes it with the service-role key, and the page shows a picture through Flowmerce's own route.

@@ -1,5 +1,5 @@
 """One store's idea list: what Claude is given and the form it answers in (owner, 22 Dec 2026;
-docs/plans/instagram-content-engine.md, sections 3 and 11). engine_checks.py decides which of the
+docs/plans/instagram/content-engine.md, sections 3 and 11). engine_checks.py decides which of the
 answers the team sees; nothing here is trusted.
 
 Claude never writes a link, a figure of ours or a brand's pattern: it names their codes, and

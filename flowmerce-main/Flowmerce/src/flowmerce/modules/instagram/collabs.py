@@ -1,4 +1,4 @@
-"""The rules for one barter gift round (owner, 17 Dec 2026; docs/plans/instagram-creators.md, 2.3).
+"""The rules for one barter gift round (owner, 17 Dec 2026; docs/plans/instagram/creators.md, 2.3).
 
 Pure: no database, no clock. Today, the team's timings and days off are passed in.
 

@@ -19,7 +19,7 @@ same ideas: by lift (the strongest link; on 10 Dec 2026 these were matching sets
 and its pillow cover) and by revenue (the pairs that bring in the most), each top IDEA_LIMIT.
 Nothing here looks at stock: every print is made to order (owner, 9 Dec 2026).
 
-Trust check (owner, 14 Dec 2026; docs/plans/cro-basket-analysis.md phase 1; `trusted_analysis`,
+Trust check (owner, 14 Dec 2026; docs/plans/cro/basket-analysis.md phase 1; `trusted_analysis`,
 used only with CRO_BASKET_RULES on): every pair bought together at least once gets the one-sided
 chance of being together that often if buyers picked independently (basket_stats; a pair together
 no more often than chance is not tested and gets chance 1). The correction (Bonferroni: each chance

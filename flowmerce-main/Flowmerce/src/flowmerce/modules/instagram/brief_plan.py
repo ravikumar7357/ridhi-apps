@@ -1,5 +1,5 @@
 """What Claude is asked for an edit brief, and the form it answers in (owner, 22 Dec 2026;
-docs/plans/instagram-edit-brief.md, section 5, step 4).
+docs/plans/instagram/edit-brief.md, section 5, step 4).
 
 Claude chooses and describes; it never writes a frame number. brief_rules.py turns the choices into
 frames and decides whether the plan may be shown. The post's words, the clip log, the team's note

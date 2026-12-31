@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram: one post (owner, 17 Dec 2026; docs/plans/instagram-calendar.md).
+ * Instagram: one post (owner, 17 Dec 2026; docs/plans/instagram/calendar.md).
  *
  *   PostDrawer     opens over any Instagram page while the address has ?post=<id>: the post's words, products,
  *                  footage and edit links, AI flags and Instagram link, its six steps (owner, date, To do / Done /
@@ -282,7 +282,7 @@ export function Footage({ value, readOnly, onChange }) {
     </Field>);
 }
 
-/** The Story frames that go with a post (owner, 18 Dec 2026; docs/plans/instagram-calendar-sheet-gaps.md): each frame's
+/** The Story frames that go with a post (owner, 18 Dec 2026; docs/plans/instagram/calendar-sheet-gaps.md): each frame's
  * words, its sticker (poll, question box, link) and its picture or footage, at most 10. For a Story post they are the
  * Story; for a feed post, the Stories that send people to it. */
 export function StoryFrames({ value, readOnly, onChange }) {

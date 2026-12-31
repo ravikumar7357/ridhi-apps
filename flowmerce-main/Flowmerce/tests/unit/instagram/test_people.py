@@ -1,5 +1,5 @@
 """Who usually does each step (modules/instagram/people.py; owner, 22 Dec 2026, phase B of
-docs/plans/instagram-content-planner-fixes.md): new posts start with the store's usual people, the
+docs/plans/instagram/content-planner-fixes.md): new posts start with the store's usual people, the
 team changes them on Lists, and "Give open steps" fills only open steps that have nobody. Against
 the in-memory database of test_service.py, with made-up people."""
 

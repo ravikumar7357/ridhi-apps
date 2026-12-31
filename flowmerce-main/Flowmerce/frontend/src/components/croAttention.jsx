@@ -1,8 +1,8 @@
 'use client';
-/* CRO Page attention (owner, managers' meeting of 10 Dec 2026; docs/plans/cro-journey.md parts 1 and 2): how visitors
+/* CRO Page attention (owner, managers' meeting of 10 Dec 2026; docs/plans/cro/journey.md parts 1 and 2): how visitors
  * behave on each page in Microsoft Clarity's figures. Every figure comes from /api/cro/page-attention
  * (modules/cro/attention.py), built from the Clarity rows already stored each day: no call to Clarity.
- * Made for someone who knows nothing about these figures (owner, 25 Dec 2026; docs/plans/cro-attention-simple.md): the
+ * Made for someone who knows nothing about these figures (owner, 25 Dec 2026; docs/plans/cro/attention-simple.md): the
  * answer in one sentence, three plain questions, the pages to check with what to do, then all pages in four columns. A
  * page's other figures (scroll, time, code errors, the days before, the team's changes) open under its name. A page is
  * put on the list by the server: clearly worse than the pages like it, or than before. The words come from lib/cro.js.

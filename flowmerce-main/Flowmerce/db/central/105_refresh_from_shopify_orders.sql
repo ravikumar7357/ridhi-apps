@@ -25,7 +25,7 @@
 --     parcel stays "pending"; it is never shown as delivered without a time.
 --   * A fulfillment stored with only "createdAt" (no carrier, number or status: 5,051 such rows on
 --     2026-11-17) is NOT turned into a shipment. It is counted as "incomplete" in the run result
---     until the hub re-fetches it from Shopify (see docs/shipping-schema-needs.md, G1).
+--     until the hub re-fetches it from Shopify (see docs/database/shipping-schema-needs.md, G1).
 --   * Unknown carrier names map to carrier "unknown", never guessed.
 -- Safe to run more than once.
 -- =====================================================================================

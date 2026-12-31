@@ -1,5 +1,5 @@
 /*
- * The rules behind a post's script and shot plan on screen (owner, 22 Dec 2026; docs/plans/instagram-content-engine.md,
+ * The rules behind a post's script and shot plan on screen (owner, 22 Dec 2026; docs/plans/instagram/content-engine.md,
  * section 4). The server writes, checks and stores the plan (instagram/script_service.py); here are only the words the
  * panel shows and the plan as a person changed it, sent back whole. Nothing here changes the object it is given.
  */
@@ -24,7 +24,7 @@ export function withAngles(fields, stage, script) {
 /** Boxes Flowmerce does not write for every format: optional once a post has a plan. */
 const MORE_WORDS = ['cta', 'pinned_comment', 'story_frames'];
 /**
- * The Script stage's boxes while the post has a plan (owner, 22 Dec 2026; instagram-content-planner-fixes.md, 3.5):
+ * The Script stage's boxes while the post has a plan (owner, 22 Dec 2026; instagram/content-planner-fixes.md, 3.5):
  * `open` stay on screen, `more` fold under "More words (optional)", `later` wait for the final pack, which writes them. A
  * box with stored words is open. One somebody typed in (`touched`: where it stood then, placeOf) stays there whatever is
  * saved or written meanwhile, so nobody loses it, or the cursor, while typing. Other stages keep all boxes open.

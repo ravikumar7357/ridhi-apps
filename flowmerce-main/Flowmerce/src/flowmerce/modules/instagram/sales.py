@@ -1,5 +1,5 @@
 """Instagram > Sales: which orders Instagram brought, and the page's figures (owner, 18 Dec 2026;
-plan: docs/plans/instagram-sales-and-creator-finder.md, phase A, decision 1 = option A).
+plan: docs/plans/instagram/sales-and-creator-finder.md, phase A, decision 1 = option A).
 
 The database only counts (views ig_visit_daily and ig_visit_pages, new-database-sql/
 instagram_sales.sql: orders grouped by store, the store's day and how the first visit came). Every

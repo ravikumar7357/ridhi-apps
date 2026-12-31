@@ -8,7 +8,7 @@ nothing counts as confirmed: the check then warns more, never "all clear".
 
 Customer quotes and reviews (owner's decision 10): a gentle warning a "Read" tick clears.
 
-Part 2 (docs/plans/instagram-creators.md, 2.4): the same claim check runs on the team's message
+Part 2 (docs/plans/instagram/creators.md, 2.4): the same claim check runs on the team's message
 templates (text_warnings), and the agreement and the brief are checked for the parts a barter
 agreement needs (brief_gaps).
 """
@@ -24,7 +24,7 @@ from ..ads import claims_guard
 WORD_FIELDS: Final = ("hook", "script", "voiceover", "on_screen_text", "caption", "pinned_comment")
 # Each Story frame's public words (owner, 18 Dec 2026; sheet-gaps plan); its picture note is not.
 FRAME_WORDS: Final = ("text", "sticker")
-MAX_HASHTAGS: Final = 5  # Instagram's cap (the playbook, see docs/plans/instagram-calendar.md)
+MAX_HASHTAGS: Final = 5  # Instagram's cap (the playbook, see docs/plans/instagram/calendar.md)
 HASHTAG: Final = re.compile(r"#\w+")
 QUOTE_TEXT: Final = "Customer quote or review: make sure it is real and you have their permission."
 

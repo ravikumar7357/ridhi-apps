@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Access: a section of its own for Instagram
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 17 Dec 2026 (Flowmerce/docs/plans/instagram-calendar.md): the Instagram team gets Hidden / View only /
+-- Owner, 17 Dec 2026 (Flowmerce/docs/plans/instagram/calendar.md): the Instagram team gets Hidden / View only /
 -- Full on the new Instagram module in Settings → Team, like the other sections.
 --
 -- Changes one thing: flowmerce.access_sections() lists 'instagram' after 'creators'. No row is changed; until a

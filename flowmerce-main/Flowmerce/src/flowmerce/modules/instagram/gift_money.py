@@ -1,5 +1,5 @@
 """How many gifts went out, what they were worth, and what came back (owner, 22 Dec 2026;
-docs/plans/instagram-gift-go-live.md, 2.5, 2.6 and 4.6): plain rules on plain records, no database.
+docs/plans/instagram/gift-go-live.md, 2.5, 2.6 and 4.6): plain rules on plain records, no database.
 
 A gift counts on the day it was sent, on its store's own calendar. One that never shipped
 (cancelled, refused, or not filled by Amazon) counts as nothing; a lost or returned one still

@@ -2210,7 +2210,7 @@ def _offer(row: dict[str, Any]) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ the claims guard
-# The claims each brand's ads may make (owner, 17 Dec 2026; docs/plans/ads-claims-guard.md), ticked
+# The claims each brand's ads may make (owner, 17 Dec 2026; docs/plans/ads/claims-guard.md), ticked
 # on Ads > Rules. Errors: reading falls back quietly to "nothing confirmed" (logged), which is the
 # strictest answer, so a read that fails never lets a claim through; a save fails loudly, and a
 # missing column names the file to run. Each save leaves a line in the audit log (api.py).
@@ -2311,7 +2311,7 @@ def _checked_claims(changes: Any) -> dict[str, bool]:
 
 
 # ------------------------------------------------------------------ rules for specific ads
-# Owner, 17 Dec 2026 (docs/plans/ads-ad-rules.md), behind ADS_AD_RULES. The rules themselves are in
+# Owner, 17 Dec 2026 (docs/plans/ads/ad-rules.md), behind ADS_AD_RULES. The rules themselves are in
 # ad_rules.py. Errors: a save or a delete that fails says why on the page (before ads_ad_rules.sql
 # is run it names the file); the rules that cannot be read fall back quietly to none, so every ad
 # is judged by the brand rules as before, and the log says why.
@@ -3206,7 +3206,7 @@ def company(
     }
 
 
-# ------------------------------------------------------------------ diagnosis (ads-root-cause.md)
+# ------------------------------------------------------------------ diagnosis (ads/root-cause.md)
 DX_BASELINE_DAYS = 28  # the normal each window is judged against: the 28 days before it
 DX_SETTLE_DAYS = dx.SETTLE_DAYS  # Meta's 7-day click window: the last days are still filling
 DX_SHOWN = 80  # findings sent to the page (act first, then the largest money)

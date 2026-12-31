@@ -1,5 +1,5 @@
 """CRO "Why payments fail" (owner, 17 Dec 2026: "batao kyu ho rahe hai payments failed"; part of
-docs/plans/cro-checkout-why.md, read only).
+docs/plans/cro/checkout-why.md, read only).
 
 Shopify's payment report counts failed attempts but gives no reason (21 column names tried on
 17 Dec 2026, all refused). The only reasons Shopify keeps are the error codes on an order's failed

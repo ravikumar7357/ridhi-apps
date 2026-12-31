@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram: a brand's best-sellers on a post (owner, 18 Dec 2026: "Build both"; docs/plans/instagram-calendar.md,
+ * Instagram: a brand's best-sellers on a post (owner, 18 Dec 2026: "Build both"; docs/plans/instagram/calendar.md,
  * section 9.3 item 6; first for Ridhi's 30 Dec "best-sellers of 2026" story).
  *
  * "Best-sellers" beside "Add product" opens the brand's products by units sold (this year, the last 90 or 30 days,

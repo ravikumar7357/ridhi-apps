@@ -1,5 +1,5 @@
 """The shot plan of an Instagram post, as plain rules (owner, 22 Dec 2026: "Build part B";
-docs/plans/instagram-content-engine.md, section 4). No Claude, no database, no clock.
+docs/plans/instagram/content-engine.md, section 4). No Claude, no database, no clock.
 
 The plan is the one master copy of a post's script. It holds the Big Idea, the theme, what to have
 ready before the shoot, the draft caption and one row per shot (a Reel's shots with their seconds, a

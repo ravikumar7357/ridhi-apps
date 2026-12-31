@@ -109,26 +109,26 @@ def cro_config() -> CroConfig:
         # once; the hosted copy runs 3 queries at a time per report instead of 8 to keep its memory
         # and threads down (see the Dockerfile).
         read_workers=_int_env("CRO_READ_WORKERS", 8, 1, 16),
-        # Owner, 7 Dec 2026 (docs/plans/cro-drop-points.md): off until switched on, Render first.
+        # Owner, 7 Dec 2026 (docs/plans/cro/drop-points.md): off until switched on, Render first.
         clarity_read=switch_on("CRO_CLARITY_READ"),
         # Owner, 8 Dec 2026 (phase 2 of the same plan): off until switched on.
         ga4_page_read=switch_on("CRO_GA4_PAGE_READ"),
         # Owner, 8 Dec 2026: Search Console for every page, off until switched on (local first).
         gsc_page_read=switch_on("CRO_GSC_PAGE_READ"),
-        # Owner, 10 Dec 2026 (docs/plans/cro-site-health.md): Google's lab tests and visitor
+        # Owner, 10 Dec 2026 (docs/plans/cro/site-health.md): Google's lab tests and visitor
         # report, each off until switched on (local first, then the Droplet). Both need
         # GOOGLE_SPEED_API_KEY.
         lab_test_read=switch_on("CRO_LAB_TEST_READ"),
         crux_read=switch_on("CRO_CRUX_READ"),
         lab_pages=_int_env("CRO_LAB_TEST_PAGES", 10, 1, 25),
-        # Owner, 11 Dec 2026 (docs/plans/cro-journey.md): GA4's product step and Shopify's
+        # Owner, 11 Dec 2026 (docs/plans/cro/journey.md): GA4's product step and Shopify's
         # journey once a day, off until switched on (local first, then the Droplet).
         journey_read=switch_on("CRO_JOURNEY_READ"),
         # Managers, 10 Dec 2026: revenue, trend and unused codes per promo code; off until on.
         code_health=switch_on("CRO_CODE_HEALTH"),
         # Managers, 10 Dec 2026: support, confidence, lift and bundle ideas; off until on.
         bundles=switch_on("CRO_BUNDLES"),
-        # Owner, 14 Dec 2026 (docs/plans/cro-basket-analysis.md): the Bundles card is live, so its
+        # Owner, 14 Dec 2026 (docs/plans/cro/basket-analysis.md): the Bundles card is live, so its
         # trust check stays off until switched on (local first, then the Droplet).
         basket_rules=switch_on("CRO_BASKET_RULES"),
         # Managers, 10 Dec 2026: the monthly goal split by week with a usual-sales pattern.
@@ -155,7 +155,7 @@ def free_shipping_threshold(store: str) -> float | None:
 
 def team_tasks_on() -> bool:
     """Team tasks from the Action plan (managers' request, 10 Dec 2026; see
-    docs/plans/cro-team-tasks.md): the Assign button, the Team tasks page and Done writing the
+    docs/plans/cro/team-tasks.md): the Assign button, the Team tasks page and Done writing the
     Change log. Off until CRO_TEAM_TASKS=on, switched on locally first, then on the live server.
     To undo, remove the setting: the Action plan works as before and tasks already saved stay in
     the database."""
@@ -164,15 +164,15 @@ def team_tasks_on() -> bool:
 
 def competitors_on() -> bool:
     """CRO > Competitors and its weekly Chrome UX Report read (owner, 10 Dec 2026; see
-    docs/plans/competitors.md). Off until CRO_COMPETITORS=on: switch it on locally first, then on
-    the Droplet, after new-database-sql/competitors.sql has run. To undo, remove the setting: the
-    tab leaves the sidebar, the weekly read stops, stored figures stay."""
+    docs/plans/general/competitors.md). Off until CRO_COMPETITORS=on: switch it on locally first,
+    then on the Droplet, after new-database-sql/competitors.sql has run. To undo, remove the
+    setting: the tab leaves the sidebar, the weekly read stops, stored figures stay."""
     return switch_on("CRO_COMPETITORS")
 
 
 def checkout_why_on() -> bool:
     """CRO > Cart & checkout > "Why checkouts are left" (owner, 17 Dec 2026; see
-    docs/plans/cro-checkout-why.md). Off until CRO_CHECKOUT_WHY=on: switch it on locally first,
+    docs/plans/cro/checkout-why.md). Off until CRO_CHECKOUT_WHY=on: switch it on locally first,
     then on the Droplet. Read only, nothing stored: to undo, remove the setting and the card and
     its route go away."""
     return switch_on("CRO_CHECKOUT_WHY")
@@ -180,14 +180,14 @@ def checkout_why_on() -> bool:
 
 def tap_checks_on() -> bool:
     """CRO > Site health's "Why taps are slow on phones" (owner, 16 Dec 2026; see
-    docs/plans/cro-tap-checks.md). Off until CRO_TAP_CHECKS=on: switch it on locally first, then on
+    docs/plans/cro/tap-checks.md). Off until CRO_TAP_CHECKS=on: switch it on locally first, then on
     the Droplet, after new-database-sql/cro_site_check.sql has run. To undo, remove the setting:
     the section and its Action plan cards disappear and nothing new is saved; stored rows stay."""
     return switch_on("CRO_TAP_CHECKS")
 
 
 def decisions_on() -> bool:
-    """CRO > Action plan > Decisions (owner, 18 Dec 2026; see docs/plans/cro-decisions.md). Off
+    """CRO > Action plan > Decisions (owner, 18 Dec 2026; see docs/plans/cro/decisions.md). Off
     until CRO_DECISIONS=on: switch it on locally first, then on the Droplet. Read only, nothing
     stored: to undo, remove the setting and the part goes away."""
     return switch_on("CRO_DECISIONS")

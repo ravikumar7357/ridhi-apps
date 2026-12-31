@@ -39,7 +39,7 @@ def calendar_on() -> bool:
 
 def creator_work_on() -> bool:
     """Instagram > Creators and Collaborations (owner, 17 Dec 2026; plan:
-    docs/plans/instagram-creators.md). Off until INSTAGRAM_CREATOR_WORK=on, and only while
+    docs/plans/instagram/creators.md). Off until INSTAGRAM_CREATOR_WORK=on, and only while
     INSTAGRAM_CALENDAR is on too (they live in the Instagram module). Run
     new-database-sql/instagram_creator_work.sql first. Switching it off hides both pages and Today's
     Creators group; everything the team wrote stays stored."""
@@ -49,7 +49,7 @@ def creator_work_on() -> bool:
 
 def sales_on() -> bool:
     """Instagram > Sales and the tracked links (owner, 18 Dec 2026; plan:
-    docs/plans/instagram-sales-and-creator-finder.md, phase A). Off until INSTAGRAM_SALES=on, and
+    docs/plans/instagram/sales-and-creator-finder.md, phase A). Off until INSTAGRAM_SALES=on, and
     only while INSTAGRAM_CALENDAR is on too. Run new-database-sql/instagram_sales.sql first.
     Switching it off hides the page, the Tracked links card and the post's link button; it stores
     nothing, so there is nothing to undo."""
@@ -58,7 +58,7 @@ def sales_on() -> bool:
 
 
 def stage_panel_on() -> bool:
-    """The calmer post panel (owner, 18 Dec 2026; plan: docs/plans/instagram-post-panel.md): a post
+    """The calmer post panel (owner, 18 Dec 2026; plan: docs/plans/instagram/post-panel.md): a post
     opens on its current stage, the calendar shows stage cards, a new Story starts with Script
     Skipped and Send back needs a note. Off until INSTAGRAM_STAGE_PANEL=on, and only while
     INSTAGRAM_CALENDAR is on too. Switched off, the old panel, chips and rules are back; Stories
@@ -68,7 +68,7 @@ def stage_panel_on() -> bool:
 
 
 def new_look_on() -> bool:
-    """The Flowmerce look for Instagram (owner, 21 Dec 2026; plan: docs/plans/instagram-look.md):
+    """The Flowmerce look for Instagram (owner, 21 Dec 2026; plan: docs/plans/instagram/look.md):
     Today's plan card and figures, format icons and step dots on the work rows. Off until
     INSTAGRAM_NEW_LOOK=on, and only while INSTAGRAM_CALENDAR is on too. Switched off, the pages look
     as before and the work lists stop reading each post's steps; it stores nothing."""
@@ -77,7 +77,7 @@ def new_look_on() -> bool:
 
 
 def content_page_on() -> bool:
-    """Instagram > Content (owner, 21 Dec 2026; plan: docs/plans/instagram-content-board.md): one
+    """Instagram > Content (owner, 21 Dec 2026; plan: docs/plans/instagram/content-board.md): one
     board with Ideas, Script, Shoot & edit and Verification in place of the four pages. Off until
     INSTAGRAM_CONTENT_PAGE=on, and only while INSTAGRAM_CALENDAR is on too. Switched off, the four
     pages are back exactly as before; it stores nothing."""
@@ -87,7 +87,7 @@ def content_page_on() -> bool:
 
 def content_engine_on() -> bool:
     """This week's ideas on Instagram > Content (owner, 22 Dec 2026; plan:
-    docs/plans/instagram-content-engine.md, part A): once a week Flowmerce reads what is current in
+    docs/plans/instagram/content-engine.md, part A): once a week Flowmerce reads what is current in
     the United States with Claude and proposes ideas, which a person approves. It spends money (at
     most $10 a week) and sends the brand guides to Claude. Off until INSTAGRAM_CONTENT_ENGINE=on,
     and only while the Content page and the calmer post panel are on. Run
@@ -100,7 +100,7 @@ def content_engine_on() -> bool:
 def gemini_script_on() -> bool:
     """Google Gemini writes a post's script and camera angles, shot by shot, as text in the post's
     own boxes, which the team edits like any other words (owner, 24 Dec 2026;
-    docs/plans/instagram-gemini-script.md). It spends money (at most $10 a week) and sends the brand
+    docs/plans/instagram/gemini-script.md). It spends money (at most $10 a week) and sends the brand
     guide and product photos to Google. Off until INSTAGRAM_GEMINI_SCRIPT=on, and only while the
     calmer post panel is on. It does not need INSTAGRAM_CONTENT_ENGINE, and never starts the weekly
     ideas. Needs instagram_script.sql and instagram_month_plan.sql (both run 22 Dec 2026). Switched
@@ -125,7 +125,7 @@ def scripts_on() -> bool:
 
 
 def edit_brief_on() -> bool:
-    """Write edit brief on a Reel (owner, 22 Dec 2026; plan: docs/plans/instagram-edit-brief.md):
+    """Write edit brief on a Reel (owner, 22 Dec 2026; plan: docs/plans/instagram/edit-brief.md):
     a frame-by-frame plan for an editor, written from the raw clips with Google Gemini and Claude.
     It spends money (at most $6 a week on each) and sends the clips a person confirmed to Google,
     with their sound. Off until INSTAGRAM_EDIT_BRIEF=on, and only while the Content page and the
@@ -137,7 +137,7 @@ def edit_brief_on() -> bool:
 
 def gift_orders_on() -> bool:
     """Instagram > Gift orders, TEST ONLY (owner, 21 Dec 2026; plan:
-    docs/plans/instagram-gift-orders.md): the social media team makes a gift order for a round, as
+    docs/plans/instagram/gift-orders.md): the social media team makes a gift order for a round, as
     Amazon MCF will take it, but nothing is sent to Amazon. Off until INSTAGRAM_GIFT_ORDERS=on, and
     only while INSTAGRAM_CREATOR_WORK is on (gifts belong to rounds). Run
     new-database-sql/instagram_gift_orders.sql first. Switched off, the page and the round's Send a
@@ -148,7 +148,7 @@ def gift_orders_on() -> bool:
 
 def gift_amazon_on() -> bool:
     """Amazon's stock now, prices and fee quotes on Gift orders (owner, 22 Dec 2026; plan:
-    docs/plans/instagram-gift-go-live.md). Off until INSTAGRAM_GIFT_AMAZON=on, and only while
+    docs/plans/instagram/gift-go-live.md). Off until INSTAGRAM_GIFT_AMAZON=on, and only while
     INSTAGRAM_GIFT_ORDERS is on. Run new-database-sql/instagram_gift_go_live.sql first. It only
     reads and asks; keep it on once a real gift was sent, because the list reads those gifts'
     states with it. Switched off, the page is the plain test page again."""
@@ -168,7 +168,7 @@ def gift_send_on() -> bool:
 
 def gift_results_on() -> bool:
     """Gift totals, each gift's Amazon Attribution link, the weekly report and the results by
-    creator (owner, 22 Dec 2026, part 4 of docs/plans/instagram-gift-go-live.md). Off until
+    creator (owner, 22 Dec 2026, part 4 of docs/plans/instagram/gift-go-live.md). Off until
     INSTAGRAM_GIFT_RESULTS=on, and only while INSTAGRAM_GIFT_AMAZON is on. Run
     new-database-sql/instagram_gift_results.sql first. Switched off, the figures and the question
     about a typed gift cost disappear; saved links and reports stay stored."""
@@ -178,7 +178,7 @@ def gift_results_on() -> bool:
 
 def gift_address_link_on() -> bool:
     """A creator's private address link: the public page /gift-address and its two calls (owner,
-    22 Dec 2026, part 2 of docs/plans/instagram-gift-go-live.md). Off until
+    22 Dec 2026, part 2 of docs/plans/instagram/gift-go-live.md). Off until
     INSTAGRAM_GIFT_ADDRESS_LINK=on, and only while INSTAGRAM_GIFT_ORDERS is on; it also needs
     GIFT_ADDRESS_KEY. Run new-database-sql/instagram_gift_address.sql first. Switched off, every
     link stops working; addresses already received are still deleted on time."""

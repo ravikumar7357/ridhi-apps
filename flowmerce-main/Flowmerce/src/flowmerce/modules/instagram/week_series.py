@@ -1,5 +1,5 @@
 """Each brand's weekly series and filling a month from it (owner, 18 Dec 2026: "Build both";
-docs/plans/instagram-calendar.md, section 9.3 item 1).
+docs/plans/instagram/calendar.md, section 9.3 item 1).
 
 CPC's sheets plan a fixed week (Monday The Cotton Edit, Tuesday Nobody Told Me This, ... weekend
 Stories). The team keeps each brand's week on Instagram > Lists: a series is a weekday, a name, a
@@ -48,7 +48,7 @@ Series = dict[str, Any]  # weekday, name, format, purpose, pillar (or None), tim
 Week = dict[str, list[Series]]  # by brand
 
 # A week to start from, for a store that has saved none (owner, 22 Dec 2026; decision P2 of
-# docs/plans/instagram-content-planner-fixes.md). Stored only when the team presses Save lists;
+# docs/plans/instagram/content-planner-fixes.md). Stored only when the team presses Save lists;
 # until then the content engine plans its days by it.
 SUGGESTED: Final[list[Series]] = [
     {

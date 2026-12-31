@@ -1,5 +1,5 @@
 """A creator's private address link (owner, 22 Dec 2026, L2; plan:
-docs/plans/instagram-gift-go-live.md 2.2 and 4.4, part 2). The team makes a link for a gift round;
+docs/plans/instagram/gift-go-live.md 2.2 and 4.4, part 2). The team makes a link for a gift round;
 the creator fills in their own address once, without signing in, and it fills the gift form.
 
 A round has at most one link: a new one replaces it, and any address already received (the page asks

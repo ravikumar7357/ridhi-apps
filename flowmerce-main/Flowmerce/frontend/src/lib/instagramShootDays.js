@@ -1,5 +1,5 @@
 /**
- * Instagram > Shoot days (owner, 22 Dec 2026; docs/plans/instagram-content-planner-fixes.md, 3.4): the words and small
+ * Instagram > Shoot days (owner, 22 Dec 2026; docs/plans/instagram/content-planner-fixes.md, 3.4): the words and small
  * choices of the page, kept out of the JSX so node tests can check them. Which posts stand on which day, what to have
  * ready and what could be filmed together are the server's rules (backend modules/instagram/shoot_days.py).
  */

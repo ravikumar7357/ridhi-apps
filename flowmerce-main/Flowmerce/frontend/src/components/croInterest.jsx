@@ -1,5 +1,5 @@
 'use client';
-/* CRO > Customer interest (owner, 14 Dec 2026: "pata lage customer ka interest kisme hai"; docs/plans/cro-customer-interest.md):
+/* CRO > Customer interest (owner, 14 Dec 2026: "pata lage customer ka interest kisme hai"; docs/plans/cro/customer-interest.md):
  * what shoppers look at, want, buy and search for, the last four whole weeks against the four before. First what to do
  * (four cards: push these, few see them but they sell, looked at but not bought, searched for but we don't sell), then
  * the figures by category, tablecloth shape, edge, colour and print. One request when the page opens:

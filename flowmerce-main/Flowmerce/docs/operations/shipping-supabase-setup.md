@@ -65,7 +65,7 @@ numbers in under a second; later ones only apply changes and add new status rows
 **Known gap:** 5,051 of the 6,741 Shopify fulfillments in `public.orders.raw` (mostly September–October) were
 stored with only `createdAt`: no carrier, number or status. They are skipped and counted as
 `fulfillments_incomplete` in each refresh result until the hub re-fetches them from Shopify. See
-[`docs/shipping-schema-needs.md`](../../../docs/shipping-schema-needs.md) (gap G1).
+[`docs/database/shipping-schema-needs.md`](../database/shipping-schema-needs.md) (gap G1).
 
 ## Checks
 

@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Instagram, gift totals and Amazon Attribution (part 4 of the gift go-live)
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 22 Dec 2026 (plan approved: Flowmerce/docs/plans/instagram-gift-go-live.md, 2.5, 2.6, 4.5 and 4.6; "build part 4,
+-- Owner, 22 Dec 2026 (plan approved: Flowmerce/docs/plans/instagram/gift-go-live.md, 2.5, 2.6, 4.5 and 4.6; "build part 4,
 -- the totals and Attribution"). Needs instagram_gift_go_live.sql and instagram_series_best_sellers.sql first.
 --   ig_collab.gift_cost_same   ONE NEW optional column: whether the gift cost typed by hand is the same gift as the round's
 --                              real order. Empty = nobody has answered.

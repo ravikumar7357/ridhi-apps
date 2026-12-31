@@ -1,5 +1,5 @@
 """What a final pack is made of and the plain checks on its words (owner, 22 Dec 2026;
-docs/plans/instagram-content-engine.md, section 6). No Claude, no database, no clock: everything a
+docs/plans/instagram/content-engine.md, section 6). No Claude, no database, no clock: everything a
 check needs is passed in.
 
 They run on what Claude wrote (a failed check goes back to it once) and on the post's own words each

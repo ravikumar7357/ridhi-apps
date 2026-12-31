@@ -1,6 +1,6 @@
 """A post's row that Flowmerce writes in the background: its script (script_data.py) or its final
 pack (pack_data.py). At most one row a post in each table (owner, 22 Dec 2026;
-docs/plans/instagram-content-engine.md, parts B and C).
+docs/plans/instagram/content-engine.md, parts B and C).
 
 Safe to repeat and safe with two people or two copies of Flowmerce at once:
   * every change names the version it was read at and raises it, in one database step;

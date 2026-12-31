@@ -1,6 +1,6 @@
 """Creative Strategist > To make: the clips and pictures of a brief, found in the company's Dropbox
 (Creative redesign step 4, part B, owner 22 Dec 2026; behind CREATIVE_FOOTAGE;
-docs/plans/creative-material.md).
+docs/plans/creative/material.md).
 
 A card keeps only where a file is and its name (creative_card.footage); the file stays in Dropbox,
 which is only read, and only inside the folder the blog's picker may read (DROPBOX_PICKER_ROOT).

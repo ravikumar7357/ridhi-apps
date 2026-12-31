@@ -192,7 +192,7 @@ def tag_details_on() -> bool:
 
 def video_details_on() -> bool:
     """What happens in an ad's video (step 4 of the Creative redesign, part A, owner 22 Dec 2026;
-    video_details.py, docs/plans/creative-material.md): on Winners, on a brief and in Claude's
+    video_details.py, docs/plans/creative/material.md): on Winners, on a brief and in Claude's
     ideas. Off until CREATIVE_VIDEO_DETAILS=on: run new-database-sql/creative_video_details.sql
     first, then switch it on locally, then on the Droplet. A video is read only when a person
     presses Read, and that costs money. Removing it undoes it: the pages are as before, saved notes
@@ -222,7 +222,7 @@ def reviews_on() -> bool:
 
 def winners_on() -> bool:
     """Creative Strategist > Winners (step 3 of the Creative redesign, owner 22 Dec 2026;
-    winners.py, docs/plans/creative-winners-and-to-make.md): a picture card per creative with what
+    winners.py, docs/plans/creative/winners-and-to-make.md): a picture card per creative with what
     sold, why, and where viewers left. Off until CREATIVE_WINNERS=on: switch it on locally first,
     then on the Droplet. Removing it undoes it: the page leaves the sidebar, nothing is stored."""
     flag = (os.environ.get("CREATIVE_WINNERS") or "").strip().lower()
@@ -239,9 +239,10 @@ def faded_on() -> bool:
 
 
 def competitor_ads_on() -> bool:
-    """Creative Strategist > Competitor ads (owner, 10 Dec 2026; docs/plans/competitors.md): the
-    team logs competitors' ads by hand, tagged like our own. Off until CREATIVE_COMPETITOR_ADS=on:
-    switch it on locally first, then on the Droplet, after new-database-sql/competitors.sql has run.
-    Removing it undoes it: the tab leaves the sidebar, logged ads and screenshots stay stored."""
+    """Creative Strategist > Competitor ads (owner, 10 Dec 2026; docs/plans/general/competitors.md):
+    the team logs competitors' ads by hand, tagged like our own. Off until
+    CREATIVE_COMPETITOR_ADS=on: switch it on locally first, then on the Droplet, after
+    new-database-sql/competitors.sql has run. Removing it undoes it: the tab leaves the sidebar,
+    logged ads and screenshots stay stored."""
     flag = (os.environ.get("CREATIVE_COMPETITOR_ADS") or "").strip().lower()
     return flag in ("on", "1", "true", "yes")

@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram > Collaborations (owner, 17 Dec 2026; docs/plans/instagram-creators.md): barter gift rounds, never paid.
+ * Instagram > Collaborations (owner, 17 Dec 2026; docs/plans/instagram/creators.md): barter gift rounds, never paid.
  * One round is one creator and one brand, from Shortlisted through reaching out, the gift, the post, rights and Closed.
  * The team presses what happened and Flowmerce fills in the dates (owner, 24 Dec 2026; instagramRound.jsx); every stage
  * can still be dated or skipped by hand under "Fix a date". Gift sent and the gift's arrival come from the real gift order.
@@ -14,7 +14,7 @@
  * Code sales come from the Sync job's stored sales, never from Shopify; when they cannot be read the figures say "not
  * available" and the rest shows. Money is never added across currencies. Saves fail loudly (toast naming the creator).
  * With INSTAGRAM_NEW_LOOK on, the results show as figure tiles with two rates under them, and engagement is coloured
- * against the owner's cut-offs (docs/plans/instagram-look.md, 2.5).
+ * against the owner's cut-offs (docs/plans/instagram/look.md, 2.5).
  */
 import { useState } from 'react';
 import { qs, useApi } from '../lib/api';
@@ -114,7 +114,7 @@ function Results({ results: r, period, setPeriod, open }) {
 
 const costedNote = (f) => (f.costed_rounds < f.gifts ? ` (${f.costed_rounds} of ${f.gifts} gifts have a cost typed)` : '');
 
-/** The new look (INSTAGRAM_NEW_LOOK; docs/plans/instagram-look.md, 2.5): the four figures as tiles, as on Sales, then
+/** The new look (INSTAGRAM_NEW_LOOK; docs/plans/instagram/look.md, 2.5): the four figures as tiles, as on Sales, then
  * posts per gift, code orders per post and the gift cost per post. Code orders are not a share of posts, so no funnel. */
 function LookFigures({ f, salesOn }) {
     const rates = collabRates(f, salesOn);
@@ -311,7 +311,7 @@ function CodeResults({ code, hasCode }) {
     return (<section aria-label="Code results"><h3 className="card-title">Code results</h3><p className="small" style={{ margin: 0 }}>{body}</p></section>);
 }
 
-/** Send a gift (owner, 21 Dec 2026; docs/plans/instagram-gift-orders.md): opens Gift orders with this round's form,
+/** Send a gift (owner, 21 Dec 2026; docs/plans/instagram/gift-orders.md): opens Gift orders with this round's form,
  * while INSTAGRAM_GIFT_ORDERS is on and the round is open. */
 function SendGift({ round }) {
     const { me } = useApp();

@@ -1,5 +1,5 @@
 """The rules of Instagram > Gift orders, a gift to a creator through Amazon MCF (owner, 21 Dec 2026;
-plans: docs/plans/instagram-gift-orders.md, instagram-gift-go-live.md).
+plans: docs/plans/instagram/gift-orders.md, instagram/gift-go-live.md).
 
 Pure functions, no reads and no Amazon: the order number, which rounds may get a gift, the items
 and what they are worth, the shipping speed, the packing-slip note, the delivery address, and the

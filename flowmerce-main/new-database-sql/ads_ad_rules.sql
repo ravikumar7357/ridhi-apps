@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Ads > Rules: rules for specific ads
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Why (owner, 17 Dec 2026, docs/plans/ads-ad-rules.md): besides the brand's rules, the team keeps
+-- Why (owner, 17 Dec 2026, docs/plans/ads/ad-rules.md): besides the brand's rules, the team keeps
 -- rules for one ad, an ad set, a campaign or a product line: their own numbers (test spend, stop
 -- and scale ROAS, budget steps and so on) and/or their own conditions ("spend over the last 3 days
 -- above $50 and no purchase: stop"). Flowmerce only suggests; it never changes anything in Meta.

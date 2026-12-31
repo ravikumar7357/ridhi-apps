@@ -1,6 +1,6 @@
 """Creative Strategist > Customer words: the stores' reviews, read from Judge.me and kept without
 any person in them (Creative redesign step 4, part C, owner 22 Dec 2026; behind CREATIVE_REVIEWS;
-docs/plans/creative-material.md). review_themes.py sorts them.
+docs/plans/creative/material.md). review_themes.py sorts them.
 
 Kept in flowmerce.creative_review: stars, text, product and date. The customer's name, email and
 phone are never stored, and are taken out of the text where the customer wrote them. Only reviews

@@ -1,6 +1,6 @@
 """Creators and gift rounds from the team's outreach sheets (owner, 18 Dec 2026: "here is each and
 every detail we have in our Instagram outreach program for both brands"; plan:
-docs/plans/instagram-creator-suggestions.md, 4a).
+docs/plans/instagram/creator-suggestions.md, 4a).
 
 Pure: the sheets' rows go in already read, creator and gift-round records come out; no database,
 no clock (today is passed in). Only the columns named in SHEETS are read, so the sheets' phone

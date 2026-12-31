@@ -1,6 +1,6 @@
-"""Speed comparison for CRO > Competitors (owner, 10 Dec 2026; docs/plans/competitors.md): once a
-week, Google's Chrome UX Report (CrUX) History API for our two stores and every competitor ticked
-"compare speed".
+"""Speed comparison for CRO > Competitors (owner, 10 Dec 2026; docs/plans/general/competitors.md):
+once a week, Google's Chrome UX Report (CrUX) History API for our two stores and every competitor
+ticked "compare speed".
 
 * What: per website (origin) and device (phone, desktop), the 75th percentile of LCP, INP and CLS of
   real Chrome visits, one 28-day window per week (Google returns about 25 weeks per call). Rows in

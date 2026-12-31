@@ -1,5 +1,5 @@
 """Ads > Checks: "Mark fixed", "Not fixed" and "Read again now" (owner, 17 Dec 2026; behind
-ADS_CHECK_FIX; the rules are in check_fixes.py, the plan in docs/plans/ads-check-fixed.md).
+ADS_CHECK_FIX; the rules are in check_fixes.py, the plan in docs/plans/ads/check-fixed.md).
 Flowmerce only: nothing is changed in Meta.
 
 Errors:

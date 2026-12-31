@@ -1,4 +1,4 @@
-"""CRO "Drop points" funnel (docs/plans/cro-drop-points.md section 5; built 8 Dec 2026 at the
+"""CRO "Drop points" funnel (docs/plans/cro/drop-points.md section 5; built 8 Dec 2026 at the
 owner's request, before the witness votes): where visitors drop between being seen and buying, for
 the store and for each landing page, against our own usual and the same days last year.
 

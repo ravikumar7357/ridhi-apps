@@ -3,7 +3,7 @@
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
 -- Adds three NEW tables and changes no existing data (owner, 10 Dec 2026, managers' request: "turn the Action plan
--- into work the team does"; plan in Flowmerce/docs/plans/cro-team-tasks.md):
+-- into work the team does"; plan in Flowmerce/docs/plans/cro/team-tasks.md):
 --   team_task          one row per card given to someone: a copy of the card as it was (page, evidence, suggested
 --                      fix, money at stake), role, person, due date, status (To do / Doing / Done), the Done day and
 --                      the Change log line and before/after check that Done started. The table is shared by name

@@ -1,5 +1,5 @@
 """scripts/move_calendar_notes.py: the Notes move's own steps (owner, 18 Dec 2026; plan
-docs/plans/instagram-calendar-sheet-gaps.md): the calendars are read from the import's first day,
+docs/plans/instagram/calendar-sheet-gaps.md): the calendars are read from the import's first day,
 and the backup lists only posts the move saved, with the version each save left, so --undo never
 touches a post the move did not change. No database: the save is passed in."""
 
