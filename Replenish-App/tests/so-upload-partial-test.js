@@ -32,7 +32,7 @@ console.log('== the auto delivery date (SEA 90 days back, AIR one month back) ==
 console.log('== wired on the form: Sale month and Shipping both refill the Delivery box ==');
 {
   ok('soAutoDelivery only acts on an Amazon-style channel (soNeedsMode)', /function soAutoDelivery\(\) \{\n  const el = \$\('sof_delivery'\); if \(!el\) return;\n  if \(!soNeedsMode\(\(\$\('sof_channel'\) \|\| \{\}\)\.value\)\) return;/.test(SO));
-  ok('an empty box, or one this rule filled before, is the only one replaced', /if \(want && \(!el\.value \|\| el\.value === SOF\.deliveryAuto\)\) \{ el\.value = want; SOF\.deliveryAuto = want; \}/.test(SO));
+  ok('an empty box, or one this rule filled before, is the only one replaced', /if \(want && \(!el\.value \|\| el\.value === SOF\.deliveryAuto\)\) \{ el\.value = want; SOF\.deliveryAuto = want; soIdPreview\(\); \}/.test(SO));
   ok('Shipping and Sale month changing both call it', /\['sof_mode', 'sof_smonth'\]\.forEach\(i => \{ if \(\$\(i\)\) \$\(i\)\.addEventListener\('change', soAutoDelivery\); \}\);/.test(SO));
   ok('SOF starts with no auto-filled value remembered', /SOF = \{ id: editing \? editing\._id : null, page: 0, deliveryAuto: null,/.test(SO));
 }
