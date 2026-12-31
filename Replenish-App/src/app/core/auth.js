@@ -177,6 +177,8 @@ onAuthStateChanged(auth, async user => {
    * does, and may receive there (vendors/portal/printer-receive.js). */
   ME.vpRecv = false;
   if (ME.tabs.includes('flchl') && !ME.admin) { ME.vpRecv = true; if (!ME.tabs.includes('vend')) ME.tabs = ME.tabs.concat('vend'); }
+  /* THE GATE PAGE (Ravi, 31 Dec): admins and "Printed fabric in", only while its switch is on (vendors/portal/gate-page.js). */
+  if (typeof gatMay === 'function' && gatMay()) ME.tabs = ME.tabs.concat('gate');
 
   /* THE SHOPIFY VIEW OF REPLENISHMENT (Ravi, 2026-10-14). An account that works the Shopify screens and holds no planning
    * screen — and is not an admin — gets Replenishment too, but only as the Shopify view: what a SKU is and what Amazon
@@ -281,7 +283,9 @@ onAuthStateChanged(auth, async user => {
     /* Approving a change of printer on an RFD challan is a factory right too (Vishesh, 23 Nov). */
     'flprn', 'flppccancel', 'flppcback',
     /* Asking for photoshoot pieces in Finished Goods (Ravi, 11 Dec) is a factory right too. */
-    'fgshootreq'];
+    'fgshootreq',
+    /* The Gate page (31 Dec) is a factory screen too. */
+    'gate'];
   const FACTORY_ONLY = ME.tabs.every(t => FACTORY_TABS.includes(t));
   /* DATA METER (Step 0): remember what kind of user this is, ask the Firestore flag config/flags.dataMeter in the
    * background and keep its answer for the NEXT page load. Never waits, never blocks sign-in; a missing document or a
@@ -330,6 +334,8 @@ onAuthStateChanged(auth, async user => {
         if (typeof psaSaveFlag === 'function') psaSaveFlag(!(d && d.printerStockAlloc === false));   // Inventory counts cloth at printers: on unless explicitly false (Ravi, 7 Dec)
         /* ...and the cloth switches, on unless config/flags says false (flow/flow-challan.js, Ravi 18 Dec), also from the next page load. */
         if (typeof flowClothSaveFlags === 'function') flowClothSaveFlags(d);
+        /* ...and the new printer, receiver and gate pages (vendors/portal/page-switches.js), off unless config/flags says true. */
+        if (typeof pswSaveFlags === 'function') pswSaveFlags(d);
       })
         .catch(() => { dmSaveFlag(false, dmKind); if (typeof flowHoldSaveFlag === 'function') flowHoldSaveFlag(true); if (typeof fgLiteSaveFlag === 'function') fgLiteSaveFlag(false); if (typeof pbSaveFlag === 'function') pbSaveFlag(false); if (typeof otkSaveFlag === 'function') otkSaveFlag(false); if (typeof prSaveFlag === 'function') prSaveFlag(false); if (typeof oalSaveFlag === 'function') oalSaveFlag(false); if (typeof otkListSaveFlag === 'function') otkListSaveFlag(false); if (typeof saSaveFlag === 'function') saSaveFlag(false); if (typeof deltaSaveFlag === 'function') deltaSaveFlag(false); if (typeof smmSaveFlag === 'function') smmSaveFlag(false); if (typeof smlSaveFlag === 'function') smlSaveFlag(false); if (typeof b2bpsSaveFlag === 'function') b2bpsSaveFlag(false); if (typeof pslSaveFlag === 'function') pslSaveFlag(false); });
     }

@@ -265,7 +265,7 @@ function flowRecvRows(q, testOnly) {
       let time = ''; try { time = rc.at ? new Date(rc.at).toTimeString().slice(0, 5) : ''; } catch (e) { time = ''; }
       const orderNo = l.orderNo || String(key).split('__')[0] || c.orderNo || '';
       out.push({ day, time, at: String(rc.at || ''), rid, no: c.no, printer: (c.vendor && c.vendor.name) || '', printerCode: String((c.vendor && c.vendor.code) || ''), orderNo, sku: obUC(l.sku), code, fabric: l.fabric || '',
-        l, unit: flowChUnit(l), qty: flowR2(qty), by: String(rc.by || '').split('@')[0], note: [rc.note, flowDateAskNote(rc)].filter(Boolean).join(' · '), test: flowIsTest(c.orderNo) });
+        l, unit: flowChUnit(l), qty: flowR2(qty), by: String(rc.by || '').split('@')[0], gie: rc.gie, challan: String(rc.challan || ''), olderKey: String(rc.olderKey || ''), note: [rc.note, flowDateAskNote(rc)].filter(Boolean).join(' · '), test: flowIsTest(c.orderNo) });
     }));
   });
   const hay = r => [r.no, r.printer, r.orderNo, r.sku, r.code, r.fabric, r.note].join(' ').toLowerCase();
@@ -611,6 +611,7 @@ async function flowDueRecvDo(key, got, o) {
   /* RECEIVED WITHOUT THE PRINTER'S ENTRY (24 Dec, orders/board-receive-bypass.js): with a reason, only the "printer said it sent" check is
    * skipped, and the receipt says who did it and why. Every other check below holds. */
   const why = String((o && o.bypass && o.bypass.why) || '').trim(), noEntry = why ? { noPrinterEntry: { at: now, by: ME.email || '', why } } : {};
+  const stamp = (o && o.stamp) || {};   // the new Receiver's page: { gie, challan, olderKey? } on every receipt this save writes
   const per = new Map(), extra = [], bad = [];
   rows.forEach(x => {
     const q = flowR2(+got[x.l.key] || 0); if (!(q > 0)) return;
@@ -645,7 +646,7 @@ async function flowDueRecvDo(key, got, o) {
   const patch = {}, made = [], chNew = {};   // chNew: only the challans this save changes
   per.forEach((items, no) => {
     const c = FLOW.ch[no], recv = flowChRecv(c), id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const rc = Object.assign({ date, items, note, at: now, by: ME.email || '', via: 'printed fabric in' }, noEntry);
+    const rc = Object.assign({ date, items, note, at: now, by: ME.email || '', via: 'printed fabric in' }, noEntry, stamp);
     if (dateAsk) rc.dateAsk = dateAsk;
     patch[`pt_flowChallans/${no}/receipts/${id}`] = rc;
     const allBack = (c.lines || []).every(l => flowChMoved(c, l) || (recv[l.key] || 0) + (items[l.key] || 0) >= flowChSent(l) - 0.01);
@@ -659,7 +660,7 @@ async function flowDueRecvDo(key, got, o) {
     let no = await flowServerNo(flowChallanNo(date, test));
     const ch = { no, date, orderNo: orders.join(', '), orders, vendor: { code: x0.code, name: x0.printer }, at: now, by: ME.email || '',
       recordOnly: true, noChallan: true, deduct, note: 'Printed goods received with no RFD challan — the cloth went without one' + (note ? ' · ' + note : ''),
-      lines, receipts: { r0: Object.assign({ date, at: now, by: ME.email || '', items: Object.fromEntries(extra.map(({ x, q }) => [x.l.key, q])), note, via: 'printed fabric in' }, dateAsk ? { dateAsk } : {}, noEntry) },
+      lines, receipts: { r0: Object.assign({ date, at: now, by: ME.email || '', items: Object.fromEntries(extra.map(({ x, q }) => [x.l.key, q])), note, via: 'printed fabric in' }, dateAsk ? { dateAsk } : {}, noEntry, stamp) },
       closed: { at: now, by: ME.email || '', why: 'received with no RFD challan — record' } };
     if (asking) { await flowDueTry(typed, note, per, patch, ch, test); const g = await afterAsk(); if (g) return g; }   // here the record is the first write
     for (let k = 0, taken = []; ; k++) {

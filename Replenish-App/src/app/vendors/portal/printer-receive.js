@@ -256,12 +256,12 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 /* ---- taking it in ---- */
 /** Take in q on one portal line, shared over its flow lines; '' when saved, else what is wrong (nothing is saved then). One save at a time:
  * a redraw during a save draws a fresh button, and a second press must not take the same goods in twice. */
-async function vprReceive(id, q, rows) {
+async function vprReceive(id, q, rows, stamp) {
   if (VPR.saving) return 'Still saving the last receive — wait a moment.';
   VPR.saving = id;
-  try { return await vprReceiveLine(id, q, rows); } finally { VPR.saving = ''; }
+  try { return await vprReceiveLine(id, q, rows, stamp); } finally { VPR.saving = ''; }
 }
-async function vprReceiveLine(id, q, rows) {
+async function vprReceiveLine(id, q, rows, stamp) {
   const [oid, i] = String(id).split('|'), o = (rows || VP.rows || []).find(r => r && r.id === oid), l = o && voLines(o)[+i];
   if (!l) return 'That line is not on screen any more — press Refresh.';
   const v = vprOffer(o, l), what = `${o.orderNo || o.id} ${l.sku || ''}`.trim();
@@ -270,7 +270,7 @@ async function vprReceiveLine(id, q, rows) {
   if (v.unit === 'pcs' && q !== Math.round(q)) return `${what}: pieces are whole.`;
   const got = q > v.most + 1e-9 ? null : vprSplit(q, v.t, v.unit === 'pcs');
   if (!got) return `${what}: ${flowQtyTxt(q, v.unit)} is more than the ${flowQtyTxt(v.most, v.unit)} still to come.`;
-  const er = await flowDueRecvSave(v.t[0].x.code || v.t[0].x.printer, got, { date: dToday(), note: '', deduct: true });
+  const er = await flowDueRecvSave(v.t[0].x.code || v.t[0].x.printer, got, { date: dToday(), note: '', deduct: true, stamp });
   if (er) return er;
   if (typeof flowVoProgSync === 'function') flowVoProgSync();   // the printer's copy of what came back (flowProg), so its portal shows it
   VPR.less = '';
@@ -298,12 +298,13 @@ function vprPendingAll() {
   } finally { VP.code = keep; }
   return out.sort((a, b) => a.at.localeCompare(b.at) || String(a.o.orderNo || '').localeCompare(String(b.o.orderNo || '')));
 }
-/** Take in q on one line of any printer's order (the Store's Receive button). */
-async function vprReceiveFor(id, q) {
+/** Take in q on one line of any printer's order (the Store's Receive button). stamp: { gie, challan } kept on the receipt (the new
+ * Receiver's page, 31 Dec). */
+async function vprReceiveFor(id, q, stamp) {
   const oid = String(id).split('|')[0], o = (VO.rows || []).find(r => r && r.id === oid);
   if (!o) return 'That order is not on the list any more — press Refresh.';
   const keep = VP.code; VP.code = o.vendorCode;
-  try { return await vprReceive(id, q, VO.rows); } finally { VP.code = keep; }
+  try { return await vprReceive(id, q, VO.rows, stamp); } finally { VP.code = keep; }
 }
 function vprSay(er) {
   const m = $('vpMsg'); if (!m) return;
@@ -448,6 +449,11 @@ function vprHistHtml() {
  * (the challan reopens if it had closed as all received) and becomes a reject like one made on receive: on the printer's order (it must
  * send it again) and on every admin's bell. The receipt keeps a note of it (rejectedLater). One save writes all of it, after the challan's
  * own two-people check (flowGuard). Errors: said in red inside the History window; nothing is changed then. */
+/** The delivery a receipt was taken in from, for the reject made of it later: without it the new pages count the reject
+ * against the printer's oldest delivery (31 Dec). */
+function vprDeliveryOf({ challan, olderKey }) {
+  return Object.assign({}, challan ? { challan } : {}, olderKey ? { olderKey } : {});
+}
 const vprHistId = r => [r.no, r.rid, r.l && r.l.key].join('|');
 const vprHistEditLink = r => (ME.admin && !r.rejected && !r.old && r.rid
   ? `<div><a href="#" data-vprhedit="${esc(vprHistId(r))}" style="font-size:11.5px">Edit</a></div>` : '');
@@ -479,7 +485,7 @@ async function vprRejectReceived(id, q, reason, note) {
   const g = await flowGuard('ch_' + no); if (g) return g;
   const at = new Date().toISOString(), rk = 'rj_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), left = flowR2(had - q);
   const later = { key, qty: q, reason, note, at, by: ME.email || '' };
-  const rec = { lineId: m.lineId || '', sku: m.sku || '', qty: q, unit, reason, note, at, by: ME.email || '', fromReceipt: no + '/' + rid };
+  const rec = { lineId: m.lineId || '', sku: m.sku || '', qty: q, unit, reason, note, at, by: ME.email || '', fromReceipt: no + '/' + rid, ...vprDeliveryOf(rc) };
   const notice = Object.assign({ status: 'pending', code: VP.code, printer: VP.name || VP.code, orderNo: o.orderNo || o.id, voId: o.id, fabric: l.fabric || '',
     item: l.item || '', later: true }, rec);
   const patch = { [`pt_flowChallans/${no}/receipts/${rid}/items/${key}`]: left > 0 ? left : null,
@@ -556,24 +562,33 @@ function vprRejectOpen(id) {
       + `<label for="vprRejNote" style="margin:0">Note</label><input id="vprRejNote" type="text" maxlength="200" placeholder="What is wrong (needed for Other)"></div>`,
     saveLabel: 'Reject', onSave: async () => vprReject(id, flowR2(+$('vprRejQ').value || 0), $('vprRejWhy').value, String($('vprRejNote').value || '').trim()) });
 }
-/** Reject q of one portal line: '' when saved, else what is wrong (nothing is written then). */
-async function vprReject(id, q, reason, note) {
-  const [oid, i] = String(id).split('|'), o = (VP.rows || []).find(r => r && r.id === oid), l = o && voLines(o)[+i];
+/** vprOffer for a line of the printer named: VP.code is that printer's for the moment only, with nothing awaited in between. */
+function vprOfferAs(code, o, l) {
+  const keep = VP.code;
+  VP.code = code;
+  try { return vprOffer(o, l); } finally { VP.code = keep; }
+}
+/** Reject q of one portal line: '' when saved, else what is wrong (nothing is written then). office: { code, name, rows, stamp } when
+ * the new Receiver's page rejects on any printer's order (31 Dec); without it, the printer on screen. */
+async function vprReject(id, q, reason, note, office) {
+  const who = office || { code: VP.code, name: VP.name, rows: VP.rows };
+  const [oid, i] = String(id).split('|'), o = (who.rows || []).find(r => r && r.id === oid), l = o && voLines(o)[+i];
   if (!l) return 'That line is not on screen any more — press Refresh.';
-  const v = vprOffer(o, l), what = `${o.orderNo || o.id} ${l.sku || ''}`.trim();
+  const v = office ? vprOfferAs(who.code, o, l) : vprOffer(o, l), what = `${o.orderNo || o.id} ${l.sku || ''}`.trim();
   if (!(q > 0)) return `Type how much of ${what} is rejected.`;
   if (v.unit === 'pcs' && q !== Math.round(q)) return `${what}: pieces are whole.`;
   if (q > v.pending + 1e-9) return `${what}: ${flowQtyTxt(q, v.unit)} is more than the ${flowQtyTxt(v.pending, v.unit)} the printer entered and we have not taken in.`;
   if (!VPR_REJ_REASONS.includes(reason)) return 'Pick a reason.';
   if (reason === 'Other' && !note) return 'Write what is wrong in the note.';
   const at = new Date().toISOString(), key = 'rj_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const rec = { lineId: l.lineId || '', sku: l.sku || '', qty: q, unit: v.unit, reason, note, at, by: ME.email || '' };
+  const rec = Object.assign({ lineId: l.lineId || '', sku: l.sku || '', qty: q, unit: v.unit, reason, note, at, by: ME.email || '' }, who.stamp);
   const fabric = (vprFabricOf(o, l) || {}).cloth || '';
-  const notice = Object.assign({ status: 'pending', code: VP.code, printer: VP.name || VP.code, orderNo: o.orderNo || o.id, voId: o.id, fabric,
+  const notice = Object.assign({ status: 'pending', code: who.code, printer: who.name || who.code, orderNo: o.orderNo || o.id, voId: o.id, fabric,
     item: o.orderType === 'running' ? [l.fabricType, l.printDirection].filter(Boolean).join(' · ') : (l.articleSubtype || l.articleType || '') }, rec);
-  try { await ptPatch({ [`pt_vendorOrders/${VP.code}/${o.id}/vRej/${key}`]: rec, [`pt_recvRejects/${key}`]: notice }); }
+  try { await ptPatch({ [`pt_vendorOrders/${who.code}/${o.id}/vRej/${key}`]: rec, [`pt_recvRejects/${key}`]: notice }); }
   catch (e) { return 'Could not save: ' + ((e && e.message) || e); }
-  VP.rows = VP.rows.map(r => (r === o ? Object.assign({}, o, { vRej: Object.assign({}, o.vRej, { [key]: rec }) }) : r));
+  const kept = r => (r === o ? Object.assign({}, o, { vRej: Object.assign({}, o.vRej, { [key]: rec }) }) : r);
+  if (office) VO.rows = VO.rows.map(kept); else VP.rows = VP.rows.map(kept);
   if (VPR_REJ.rows) VPR_REJ.rows = VPR_REJ.rows.concat(Object.assign({ id: key }, notice));
   VPR.said = `Rejected ${flowQtyTxt(q, v.unit)} of ${what} — ${reason}. The printer sees it on its portal; Ravi is told.`;
   return '';

@@ -15,7 +15,7 @@
  * Errors: reading is a view -- a failed read says so in the list's place and the orders below still show. Pressing "Cloth
  * received" is stock: a refusal is said on screen and nothing is marked; the button is off while it saves, and a copy already
  * received is never written again (safe to press twice). */
-const PCL = { code: null, rows: null, err: '', busy: '' };   // rows: this printer's copies, newest first; busy: the challan being saved
+const PCL = { code: null, rows: null, err: '', busy: '', read: '' };   // rows: this printer's copies, newest first; busy: the challan being saved; read: the printer whose copies have really arrived
 
 /* ON THE ORDER'S OWN ROW (Ravi, 24 Nov: "printer portal par jab fabric bhej de idhar se to order neeche … aise show hone chahiye as it
  * is, isme hi fabric / cut pcs receive ka option de do"): the separate "Cloth sent to you" list is gone. The copies are still read
@@ -120,12 +120,12 @@ const pclLineNote = (o, l) => (flowClothLinesOn() ? pclLineHtml(o, l) : '');
 const pclPrinterSent = (o, l) => flowClothLinesOn() && typeof vpVsOf === 'function' && typeof vpVsSum === 'function' && vpVsSum(vpVsOf(o, l)) > 0;
 /** The printer's own sign-in only — not an admin looking at the portal as that printer (8 Dec: only the printer knows whether the
  *  cloth has actually reached them). "Only the printer marks cloth received" below is said to anyone else, admin included. */
-const pclMayReceive = () => !!(typeof NAV_IS_VENDOR !== 'undefined' && NAV_IS_VENDOR);
+const pclMayReceive = () => !!(typeof NAV_IS_VENDOR !== 'undefined' && NAV_IS_VENDOR) || (typeof vpgActing === 'function' && vpgActing());   // vpgActing: UAT only
 
 /** Reads this printer's copies once, then draws the portal again. Never throws. */
 async function pclLoad(code) {
-  PCL.code = code; PCL.rows = []; PCL.err = '';
-  try { PCL.rows = pclCopies(await ptGet('pt_vendorChallans/' + code)); }
+  PCL.code = code; PCL.rows = []; PCL.err = ''; PCL.read = '';
+  try { PCL.rows = pclCopies(await ptGet('pt_vendorChallans/' + code)); PCL.read = code; }
   catch (e) { PCL.err = /permission|denied/i.test(String(e.message || e)) ? 'not readable from this sign-in yet.' : 'could not be read (' + (e.message || e) + ').'; console.warn(`Cloth sent to ${code}: ${PCL.err}`); }
   if (VP.code === code) renderVp();
 }

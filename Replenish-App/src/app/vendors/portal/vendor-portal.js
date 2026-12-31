@@ -209,7 +209,7 @@ function vpLiveWatch(code) {
 }
 function vpLiveDraw() {
   const a = typeof document !== 'undefined' ? document.activeElement : null;
-  if (a && a.closest && a.closest('#vpBody, #vpKpis') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) { VP_LIVE.wait = true; return; }
+  if (a && a.closest && a.closest('#vpBody, #vpKpis, #vpgPane, #rcvPane') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) { VP_LIVE.wait = true; return; }
   VP_LIVE.wait = false; renderVp();
 }
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('focusout', () => {
@@ -417,6 +417,7 @@ function vpOrderMatches(o, f) {
 }
 
 function renderVp() {
+  if (typeof pswShowVend === 'function' && pswShowVend()) return;   // the new printer / receiver page draws this tab (page-switches.js)
   const body = $('vpBody');
   $('vpPinBtn').classList.toggle('hide', !vpOnPin());
   if (VP.busy) { $('vpMsg').className = 'muted'; $('vpMsg').textContent = 'Reading your orders…'; body.innerHTML = ''; return; }
@@ -1772,6 +1773,13 @@ async function vpDeliver(id) {
   vpSay(id, err || VP.lastNote || 'Recorded.', !!err);
 }
 
+/** What a new date from the printer changes on a line. THE FIRST PROMISE IS KEPT: vendorDateFirst is written once, later moves are logged. */
+function vpPromiseOnto(l, want, now) {
+  const first = !l.vendorDateFirst ? { vendorDateFirst: want }
+    : { vendorDateLog: (Array.isArray(l.vendorDateLog) ? l.vendorDateLog : []).concat([{ from: voProm(l), to: want, at: now }]) };
+  return Object.assign({ vendorDate: want, vendorDateAt: now }, first);
+}
+
 /**
  * The vendor's own delivery dates.
  *
@@ -1799,12 +1807,7 @@ async function vpPromise(id, bulkIn, typedIn) {
     if (!want) return;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(want)) { bad++; return; }
     if (want === voProm(l)) return;                              // unchanged is not a promise moved
-    const was = voProm(l);
-    l.vendorDate = want;
-    if (!l.vendorDateFirst) l.vendorDateFirst = want;            // written once, never again
-    else l.vendorDateLog = (Array.isArray(l.vendorDateLog) ? l.vendorDateLog : [])
-      .concat([{ from: was, to: want, at: now }]);
-    l.vendorDateAt = now;
+    Object.assign(l, vpPromiseOnto(l, want, now));
     changed++;
   });
   if (bad) return `${nf(bad)} date(s) could not be read. Pick them from the calendar.`;
