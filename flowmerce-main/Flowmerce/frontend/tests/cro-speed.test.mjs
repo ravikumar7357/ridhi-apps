@@ -135,7 +135,7 @@ test('the speed tile and tables speak plain words: no LCP, INP or CLS on screen 
     assert.equal(plainVital('lcp', null, 'good'), '—');
 });
 
-// "Us against the benchmark" (owner, 18 Dec 2026; docs/plans/cro-speed-benchmark.md)
+// "Us against the benchmark" (owner, 18 Dec 2026; docs/plans/cro/speed-benchmark.md)
 const LIMITS = { lcp: { good: 2500, poor: 4000 }, inp: { good: 200, poor: 500 }, cls: { good: 0.1, poor: 0.25 }, fcp: { good: 1800, poor: 3000 }, ttfb: { good: 800, poor: 1800 } };
 const bench = (over) => ({ good: 5, of: 6, fix: { device: 'mobile', key: 'inp' }, rows: [{ device: 'desktop', key: 'inp', us: 131 }, { device: 'mobile', key: 'inp', us: 228 }], ...over });
 
@@ -200,7 +200,7 @@ test('the demo benchmark agrees with itself and with the demo Chrome report', as
     assert.match(benchAnswer(b, d.limits), /^5 of 6 .* on phones, the page reacts to a tap in 218 ms/);
 });
 
-// How fast phones react to a tap (owner, 16 and 25 Dec 2026; docs/plans/cro-tap-checks.md)
+// How fast phones react to a tap (owner, 16 and 25 Dec 2026; docs/plans/cro/tap-checks.md)
 const tap = (inp, competitors = { with_figure: 0, faster: 0 }) => ({ inp, goal: 200, competitors });
 
 test('the card heads with our figure, Google\'s limit and how many competitors beat us', () => {

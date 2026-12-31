@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram > Shoot days (owner, 22 Dec 2026: "Build phase C"; docs/plans/instagram-content-planner-fixes.md, 3.4), shown
+ * Instagram > Shoot days (owner, 22 Dec 2026: "Build phase C"; docs/plans/instagram/content-planner-fixes.md, 3.4), shown
  * while INSTAGRAM_CONTENT_ENGINE is on. The shoot day is the date of a post's Shoot step, so nothing new is kept up to date.
  *
  *   ShootDaysPage   late shoots first, then posts that could be filmed together, then one card a day for four weeks. One

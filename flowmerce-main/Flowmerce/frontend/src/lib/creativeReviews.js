@@ -1,5 +1,5 @@
 /* Creative > Customer words: its words and small rules (step 4, part C, owner 22 Dec 2026;
- * docs/plans/creative-material.md). No packages, so the tests run it as it is. */
+ * docs/plans/creative/material.md). No packages, so the tests run it as it is. */
 
 const reviews = (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'review' : 'reviews'}`;
 

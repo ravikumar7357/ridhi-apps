@@ -1,4 +1,4 @@
-"""Rules for specific ads (owner, 17 Dec 2026; docs/plans/ads-ad-rules.md): besides the brand's
+"""Rules for specific ads (owner, 17 Dec 2026; docs/plans/ads/ad-rules.md): besides the brand's
 rules on Ads > Rules, the team keeps rules for one ad, an ad set, a campaign or a product line.
 
 A rule holds its own numbers (the brand rules that judge an ad, with other values), its own

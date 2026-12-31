@@ -810,18 +810,3 @@ def insights(
         ),
         "bought_together": bought_together(snap, window),
     }
-
-
-def leaky_for(
-    store: str, tz: ZoneInfo, cur: Days, snap: Snapshot, post: Post | None = None
-) -> dict[str, Any]:
-    """The fix-first list for the recommendations, with the GA4 views state (an empty list when
-    GA4 has too few days of views or cannot be read)."""
-    got = insights(store, tz, cur, snap, post=post)
-    groups = got["groups"]
-    return {
-        "fix_first": groups["fix_first"] if groups else [],
-        "days": got["views"].get("days") or 0,
-        "state": got["views"]["state"],
-        "message": got["views"]["message"],
-    }

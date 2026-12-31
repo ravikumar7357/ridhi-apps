@@ -1,5 +1,5 @@
 """CRO > Customer interest (owner, 14 Dec 2026: "pata lage customer ka interest kisme hai";
-docs/plans/cro-customer-interest.md): what shoppers look at, want, buy and search for, grouped by
+docs/plans/cro/customer-interest.md): what shoppers look at, want, buy and search for, grouped by
 category, tablecloth shape, edge, colour and print, the last four whole weeks against the four
 before.
 

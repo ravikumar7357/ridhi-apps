@@ -1,4 +1,4 @@
-"""CRO tap checks, the facts (owner, 16 Dec 2026; see docs/plans/cro-tap-checks.md): what runs on
+"""CRO tap checks, the facts (owner, 16 Dec 2026; see docs/plans/cro/tap-checks.md): what runs on
 our own phone pages, named tool by tool, and saving it for tap_checks.py.
 
 * Google's daily lab test (speed_tests.read_lab, CRO_LAB_TEST_READ): from each phone test, the

@@ -1,5 +1,5 @@
 """Sending a gift to a creator through Amazon MCF, for real (owner, 22 Dec 2026; plan:
-docs/plans/instagram-gift-go-live.md, part 1): stock and speeds from Amazon, one send, cancelling,
+docs/plans/instagram/gift-go-live.md, part 1): stock and speeds from Amazon, one send, cancelling,
 and settling what Amazon left unclear. Behind INSTAGRAM_GIFT_AMAZON (asking) and
 INSTAGRAM_GIFT_SEND (placing).
 

@@ -10,7 +10,7 @@ This runs the **real** Flowmerce (live Shopify, Supabase and Google data) on the
 - **Keys stay out of GitHub.** You enter them in Render's dashboard. The image build ignores `.env`, `secrets/` and `data/` (`.dockerignore`).
 - **The SEO database survives restarts.** Render's free disk is wiped on every restart and deploy, so `scripts/run_hosted.py` restores `data/blog-ops.sqlite` from a private Supabase Storage bucket on start and Litestream copies every change back within seconds.
 
-Files: `Dockerfile`, `.dockerignore`, `deploy/litestream.yml`, `scripts/run_hosted.py`, `scripts/upload_seo_seed.py`, `scripts/hosted_probe.py`, and `render.yaml` at the repository root.
+Files: `Dockerfile`, `.dockerignore`, `deploy/litestream.yml`, `scripts/run_hosted.py`, `scripts/upload_seo_seed.py`, `scripts/hosted_probe.py`, and `render.yaml` (removed 2026-12-31, Render is no longer used; the file is in the Git history).
 
 ## Free-plan limits
 

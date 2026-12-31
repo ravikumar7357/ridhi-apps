@@ -65,7 +65,6 @@ SORTS = {  # the figure each sort orders by, highest first (newest: the day the 
     "reach": "impressions",
 }
 FORMATS = ("", "video", "image")
-HOOK_BANDS = ("", "strong", "usual", "weak")
 STATUSES = ("", "running", "stopped")
 ME, NOT_SET = "me", "none"
 

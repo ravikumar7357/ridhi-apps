@@ -2,7 +2,7 @@
 -- Flowmerce · new database · the claims each brand's ads may make (Ads > Rules, claims guard)
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Why (owner, 17 Dec 2026; docs/plans/ads-claims-guard.md): before an ad text or brief goes out,
+-- Why (owner, 17 Dec 2026; docs/plans/ads/claims-guard.md): before an ad text or brief goes out,
 -- Flowmerce checks it against the live offer and the claims the owner has confirmed. Which claims
 -- are confirmed is ticked on Ads > Rules, per brand, instead of being written into the code.
 --

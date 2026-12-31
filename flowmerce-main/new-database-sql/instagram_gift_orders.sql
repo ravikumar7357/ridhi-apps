@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Instagram, Send a gift (TEST ONLY): gift orders
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 21 Dec 2026 (plan approved "as recommended": Flowmerce/docs/plans/instagram-gift-orders.md). Needs
+-- Owner, 21 Dec 2026 (plan approved "as recommended": Flowmerce/docs/plans/instagram/gift-orders.md). Needs
 -- instagram_creator_work.sql first. Adds ONE NEW table and ONE NEW read-only view, and changes no existing row:
 --   ig_gift_order   one row per gift order the social media team makes for a gift round: its number
 --                   (e.g. RBP-GIFT-20261221-01, never a creator's name), the prints and sizes with Amazon's seller

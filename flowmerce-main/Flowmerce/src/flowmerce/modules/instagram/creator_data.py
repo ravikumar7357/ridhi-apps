@@ -1,6 +1,6 @@
 """Reads and writes of Instagram part 2 (new-database-sql/instagram_creator_work.sql):
 ig_creator and ig_collab, part 1's history and settings rows they share, and the discount-code
-sales the Sync job already stores (sq_discount_sales_daily). Plan: docs/plans/instagram-creators.md.
+sales the Sync job already stores (sq_discount_sales_daily). Plan: docs/plans/instagram/creators.md.
 
 Safe to repeat and safe with two people at once, as in part 1 (data.py): a new creator or round
 carries an id the page made, and every change first claims the record's version in one database
@@ -57,7 +57,7 @@ CREATOR_ON_COLLAB = (
     f"creator:{CREATOR}(handle,display_name,do_not_work,followers,median_likes,median_comments)"
 )
 # How many of a creator's rounds had their gift sent, read beside each creator of the list only for
-# the creator ring of the new look (docs/plans/instagram-look.md, 2.5; owner, 21 Dec 2026): a round
+# the creator ring of the new look (docs/plans/instagram/look.md, 2.5; owner, 21 Dec 2026): a round
 # still at Shortlisted or reaching out has no Gift sent date and does not count.
 GIFTED_ROUNDS = f"gifted:{COLLAB}(count)"
 GIFTED_ONLY = ("gifted.gift_sent_on", "not.is.null")

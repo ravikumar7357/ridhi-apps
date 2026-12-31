@@ -1,5 +1,5 @@
 // Run with: node --test tests/instagram-look.test.mjs   (from the frontend folder; no packages needed)
-// The Flowmerce look for Instagram (owner, 21 Dec 2026; docs/plans/instagram-look.md). Phase A: the step dots' late
+// The Flowmerce look for Instagram (owner, 21 Dec 2026; docs/plans/instagram/look.md). Phase A: the step dots' late
 // mark, Today's three figures and the plan card's stripe and line. Phase B: the Calendar's folded past weeks, the Feed
 // preview's tiles and pillar counts, the filter chips. Phase C: the post preview's caption cut, frame shape and story
 // pages. Phase D: engagement colours, the followers bar, initials and the Collaborations rates. And the pages wired to

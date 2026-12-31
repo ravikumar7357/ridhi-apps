@@ -2,10 +2,6 @@
 /**
  * AI image prompts for featured images (server: services/image_prompts.py). Owner request 2026-11-23.
  *
- * ImagePromptPanel sits in the article editor's Featured image card: it shows the one prompt Flowmerce wrote for this
- * article (paste it into Gemini, ChatGPT or any AI image tool), the product photos to attach as references, the exact
- * size for the store's Shopify theme and the suggested alt text. The finished picture is uploaded with ImageSource.
- *
  * ImagePromptBackfill sits on SEO & Blog: it queues prompts for past drafts and live blogs, shows the queue and the
  * store's visual style that Claude read from its own photos.
  */
@@ -15,72 +11,7 @@ import { Button, Card, Pill } from './ui';
 import { ConfirmDialog, useToast } from './overlays';
 import { Icon } from './Icon';
 
-const STATUS = {
-    none: { tone: 'neutral', label: 'Not written yet' },
-    queued: { tone: 'info', label: 'Waiting in line' },
-    working: { tone: 'info', label: 'Being written' },
-    ready: { tone: 'ok', label: 'Ready' },
-    failed: { tone: 'crit', label: 'Failed' },
-};
 const BRAND_NAME = { ridhi: 'Ridhi', cpc: 'CPC' };
-
-/* Owner 2026-12-01: pictures are made by the integrated image API (Gemini), never by pasting a prompt into an outside tool,
- * so the prompt text, copy buttons and tool instructions are no longer shown. The server still writes the prompt: it is
- * what the image API is sent. */
-export function ImagePromptPanel({ articleId, canWrite, onUseAlt, onUsePicture, currentImage }) {
-    const q = useApi(`/articles/${articleId}/image-prompt`, { remember: false });
-    const toast = useToast();
-    const [busy, setBusy] = useState(false);
-    const d = q.data;
-    const picturing = d && ['queued', 'working'].includes(d.image?.status);
-    const moving = d && (d.status === 'queued' || d.status === 'working' || picturing);
-    useEffect(() => {
-        if (!moving) return undefined;
-        const t = setInterval(() => q.reload(), 5000);
-        return () => clearInterval(t);
-    }, [moving]);   // eslint-disable-line react-hooks/exhaustive-deps
-    const ask = async () => {
-        setBusy(true);
-        try { await api.post(`/articles/${articleId}/image-prompt`); q.reload(); toast.ok('Claude will write the image prompt in a moment.'); }
-        catch (e) { toast.error(e); } finally { setBusy(false); }
-    };
-    if (q.error) return <div className="callout warn small"><Icon name="alert"/><div>The image prompt could not be loaded: {q.error.message}</div></div>;
-    if (!d) return null;
-    const st = STATUS[d.status] ?? STATUS.none;
-    const f = d.format;
-    return (<div className="imgprompt">
-      <div className="row-wrap">
-        <span className="row strong small"><Icon name="sparkle" size="sm"/>AI featured picture</span><span className="spacer"/>
-        <Pill tone={st.tone} dot>{d.status === 'queued' && d.position ? `${st.label} (${d.position})` : st.label}</Pill>
-      </div>
-      <div className="muted xs">Size for {BRAND_NAME[d.brand] ?? 'this store'}&rsquo;s blog: {f.shape} {f.ratio}, {f.width} × {f.height} px. {f.theme}</div>
-      {d.status === 'none' ? (<div className="col">
-          <div className="small">Claude plans a featured picture for this article, sized for this store&rsquo;s blog and different from every other article, and the picture is made from it.</div>
-          {canWrite ? <Button size="sm" icon="sparkle" loading={busy} disabled={!d.configured} onClick={ask}
-            title={d.configured ? '' : 'Claude is not connected on this server'}>Plan the picture (about ${d.estimateUsd.toFixed(2)})</Button> : null}
-        </div>) : null}
-      {moving && d.brandPaused ? <div className="callout info small"><Icon name="pause"/><div>Automation is paused for {BRAND_NAME[d.brand] ?? 'this store'}, so this prompt waits until it is resumed (Automation page).</div></div> : null}
-      {moving ? <div className="small muted row"><Icon name="loader" size="sm" className="spin"/>
-        {d.status === 'working' ? 'Claude is looking at the article and the store’s photos…' : d.reason === 'backfill' ? 'Queued with the past articles. New articles go first.' : 'Starting soon.'}
-        {d.error ? ` Last try: ${d.error}` : ''}</div> : null}
-      {d.status === 'failed' ? (<div className="callout warn small"><Icon name="alert"/><div>{d.error || 'Claude could not plan the picture.'}
-        {canWrite ? <div className="mt-8"><Button size="sm" loading={busy} onClick={ask} icon="refresh">Try again</Button></div> : null}</div></div>) : null}
-      {d.prompt ? (<>
-        {d.payoff ? <div className="xs"><span className="strong">The picture shows:</span> {d.payoff}</div> : null}
-        <Picture d={d} canWrite={canWrite} currentImage={currentImage} onUsePicture={onUsePicture} onChanged={q.reload}/>
-        {d.references?.length ? (<div className="col">
-            <span className="xs strong">Product{d.references.length === 1 ? '' : 's'} the picture copies exactly</span>
-            <div className="row-wrap">{d.references.map((r) => (<a key={r.url} className="imgprompt-ref" href={r.url} target="_blank" rel="noreferrer" title={r.title}>
-              <img src={r.url + (r.url.includes('?') ? '&' : '?') + 'width=160'} alt="" width={56} height={56}/>
-              <span className="xs">{r.title}</span>
-            </a>))}</div>
-          </div>) : null}
-        {d.altText ? (<div className="xs"><span className="strong">Suggested alt text:</span> {d.altText}{' '}
-          {onUseAlt ? <button type="button" className="link-btn" onClick={() => onUseAlt(d.altText)}>Use it</button> : null}</div>) : null}
-        {canWrite && !moving ? <div><Button size="sm" variant="ghost" icon="refresh" loading={busy} onClick={ask}>Plan a different picture</Button></div> : null}
-      </>) : null}
-    </div>);
-}
 
 const PICTURE = {
     queued: { tone: 'info', label: 'Waiting to be made' },

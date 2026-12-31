@@ -1,6 +1,6 @@
 'use client';
 /*
- * Creative Strategist > Competitor ads (owner, 10 Dec 2026; docs/plans/competitors.md), shown while
+ * Creative Strategist > Competitor ads (owner, 10 Dec 2026; docs/plans/general/competitors.md), shown while
  * CREATIVE_COMPETITOR_ADS is on. The team logs competitors' ads by hand; nothing is read from their sites.
  *
  *   CompetitorAdsTab  one request on open (GET /api/creative/competitor-ads): ours-vs-theirs first (hook type and product

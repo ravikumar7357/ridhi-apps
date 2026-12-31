@@ -1,6 +1,6 @@
 """Copy the team's own entries from the OLD Flowmerce database to the NEW one (schema `flowmerce`).
 
-The plan, in plain words: TEAM_DATA_COPY_PLAN.md (the folder above Flowmerce). Run from the Flowmerce folder:
+The plan, in plain words: docs/database/TEAM_DATA_COPY_PLAN.md. Run from the Flowmerce folder:
 
     .venv\\Scripts\\python.exe scripts\\copy_team_data.py                rehearsal: reads both, writes nothing
     .venv\\Scripts\\python.exe scripts\\copy_team_data.py --write        the copy (after the rehearsal was checked)

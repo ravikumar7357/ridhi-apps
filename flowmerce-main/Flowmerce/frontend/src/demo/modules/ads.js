@@ -2,7 +2,7 @@
  * Demo module: Ads (Meta Ads + Google Ads). Everything here is synthetic: invented campaigns, ads, search terms and
  * daily figures, sized like a real account so the screens can be judged. No real ad account, name or number is in
  * this file, because the demo data ships inside the web app's public files.
- * It answers the /api/ads/... calls the Python module will answer later (docs/plans/ads-module.md), with the same
+ * It answers the /api/ads/... calls the Python module will answer later (docs/plans/ads/module.md), with the same
  * response shapes. Only used when NEXT_PUBLIC_FLOWMERCE_DATA_SOURCE=demo.
  *
  * Daily figures are not stored: every figure is a fixed function of (ad or campaign, calendar day), so the same day
@@ -324,7 +324,7 @@ function verdictOf(ad, f, r) {
   return ['hold', `Lifetime ROAS ${roas(f.life).toFixed(2)}; nothing to change.`];
 }
 /**
- * Where an ad loses people first. The limits are placeholders for the screens (docs/plans/ads-module.md lists them as
+ * Where an ad loses people first. The limits are placeholders for the screens (docs/plans/ads/module.md lists them as
  * still to be agreed): hook under 20% of impressions, CTR under 2.5%, add to cart under 9% of page views, purchases
  * under 8% of carts. Needs at least 300 impressions.
  */
@@ -500,38 +500,6 @@ function actionList(c, db) {
 }
 
 /* ------------------------------------------------------------------ Google: keywords, search terms, products */
-const SEARCH = {
-  ridhi: { keywords: [['demo ridhi', 'BROAD', true], ['demo ridhi tablecloth', 'PHRASE', true], ['block print tablecloth', 'BROAD', false], ['round cotton tablecloth', 'PHRASE', false], ['hand block quilt', 'BROAD', false], ['scallop tablecloth', 'EXACT', false]],
-    terms: [['demo ridhi', true], ['demo ridhi block print', true], ['demo ridi', true], ['block print tablecloth 60 x 90', false], ['round tablecloth 70 inch cotton', false], ['indian quilt queen', false], ['scalloped stripe tablecloth', false], ['cotton tablecloth rectangle washable', false]],
-    products: ['Demo Round Tablecloth | Blush 70 in', 'Demo Round Tablecloth | Garnet 120 in', 'Demo Rectangle Tablecloth | Indigo 60 x 102', 'Demo Quilt | Sage Queen', 'Demo Pillow Cover | Rust 18 in', 'Demo Table Runner | Ochre 72 in'] },
-  cpc: { keywords: [['demo cotton print club', 'BROAD', true], ['demo cpc tablecloth', 'PHRASE', true], ['block print tablecloth', 'BROAD', false], ['cotton quilt king', 'PHRASE', false]],
-    terms: [['demo cotton print club', true], ['demo cotton print', true], ['block print tablecloth round', false], ['cotton quilt king size', false], ['tree skirt block print', false]],
-    products: ['Demo Round Tablecloth | Jade 60 in', 'Demo Rectangle Tablecloth | Mocha 60 x 84', 'Demo Quilt | Indigo King', 'Demo Tree Skirt | Red 48 in'] },
-};
-function googleDetail(c) {
-  const camps = c.acc.campaigns.filter((x) => x.platform === 'google');
-  const total = (pick) => { const t = { ...ZERO }; for (const camp of camps.filter(pick)) add(t, sumGoogle(c.acc, camp, c.from, c.to)); return t; };
-  const split = (t, list, salt, map) => {
-    const w = list.map((_, i) => 0.3 + fixed(c.acc.seed, salt, i) * (i === 0 ? 4 : 1.2));
-    const sum = w.reduce((a, b) => a + b, 0);
-    return list.map((item, i) => {
-      const share = w[i] / sum;
-      const purchases = Math.round(t.purchases * share), spend = t.spend * share, value = t.value * share;
-      return { ...map(item), spend: round2(spend), clicks: Math.round(t.clicks * share), impressions: Math.round(t.impressions * share), purchases, value: round2(purchases ? value : 0), roas: purchases ? ratio(value, spend) : 0 };
-    }).sort((a, b) => b.spend - a.spend);
-  };
-  const s = SEARCH[c.brand];
-  const brand = total((x) => x.is_brand), generic = total((x) => x.type === 'search' && !x.is_brand), shop = total((x) => x.type === 'pmax' || x.type === 'shopping');
-  const kw = (list, t, salt) => split(t, list, salt, ([text, match]) => ({ text, match_type: match, is_brand: list === s.keywords.filter((k) => k[2]) }));
-  const brandKw = s.keywords.filter((k) => k[2]), otherKw = s.keywords.filter((k) => !k[2]);
-  const brandTerms = s.terms.filter((k) => k[1]), otherTerms = s.terms.filter((k) => !k[1]);
-  return {
-    keywords: [...kw(brandKw, brand, 1).map((r) => ({ ...r, is_brand: true })), ...kw(otherKw, generic, 2).map((r) => ({ ...r, is_brand: false }))].sort((a, b) => b.spend - a.spend),
-    terms: [...split(brand, brandTerms, 3, ([term]) => ({ term, is_brand: true })), ...split(generic, otherTerms, 4, ([term]) => ({ term, is_brand: false }))].sort((a, b) => b.spend - a.spend),
-    products: split(shop, s.products, 5, (title) => ({ title })),
-    brand_share: { spend: round2(brand.spend), value: round2(brand.value), total_value: round2(total(() => true).value), total_spend: round2(total(() => true).spend) },
-  };
-}
 
 /* ------------------------------------------------------------------ seed and routes */
 export function seed(db) {
@@ -834,7 +802,7 @@ export const routes = [
     return { ad_id: body.ad_id, name: ps[0].name, still: ps, cleared: 0 };
   }],
   ['GET', '/ads/audiences', ({ query, db }) => audiencesAnswer(ctx({ ...query, platform: 'meta', from: undefined, to: undefined }, db))],
-  // Ads > Today (owner, 11 Dec 2026; docs/plans/ads-today.md): the same rules' cards in one ranked list, with Done,
+  // Ads > Today (owner, 11 Dec 2026; docs/plans/ads/today.md): the same rules' cards in one ranked list, with Done,
   // Dismiss (with a reason) and Look again (with a day). The demo has no Diagnosis or Google cards.
   ['GET', '/ads/today', ({ query, db }) => todayAnswer(ctx({ ...query, from: undefined, to: undefined }, db), db)],
   ['POST', '/ads/today/mark', ({ query, body, db }) => {

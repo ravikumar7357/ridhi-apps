@@ -1,5 +1,5 @@
 /**
- * Demo answers for Instagram > Shoot days (owner, 22 Dec 2026; docs/plans/instagram-content-planner-fixes.md, 3.4), in the
+ * Demo answers for Instagram > Shoot days (owner, 22 Dec 2026; docs/plans/instagram/content-planner-fixes.md, 3.4), in the
  * shapes the server sends (backend instagram/shoot_days.py). A simplified copy of its rules on the demo's made-up posts,
  * on one page; the real rules (and their tests) are the server's.
  */

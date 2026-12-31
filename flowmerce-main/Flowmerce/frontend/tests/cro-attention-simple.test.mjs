@@ -1,5 +1,5 @@
 // Run with: node --test tests/cro-attention-simple.test.mjs   (from the frontend folder; no packages needed)
-// CRO Page attention for someone who knows nothing about it (owner, 25 Dec 2026; docs/plans/cro-attention-simple.md): the
+// CRO Page attention for someone who knows nothing about it (owner, 25 Dec 2026; docs/plans/cro/attention-simple.md): the
 // answer in one sentence, the three questions, which pages need a look and why, and the words in the table (lib/cro.js).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

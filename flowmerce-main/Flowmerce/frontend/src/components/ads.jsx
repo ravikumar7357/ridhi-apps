@@ -7,9 +7,8 @@ import { useState } from 'react';
 import { useToast } from './overlays';
 import { Icon } from './Icon';
 import { ComparePicker, DateRangePicker } from './croDates';
-import { CountUp } from './motion';
 import { Button, ErrorState, LoadingBlock, Pill } from './ui';
-import { AD_STATUS, GAP_VERDICTS, PLATFORM_LABEL, VERDICTS, explainAdsError, pct1, ratioTone, sortRows, usd, writeEach, x2 } from '../lib/ads';
+import { AD_STATUS, GAP_VERDICTS, PLATFORM_LABEL, VERDICTS, explainAdsError, pct1, ratioTone, sortRows, writeEach, x2 } from '../lib/ads';
 import { rangeDays, signedPct } from '../lib/cro';
 import { fmtDate, fmtInt } from '../lib/format';
 
@@ -54,27 +53,6 @@ export function AdsRangeBar({ value, onChange, today, compare = true }) {
 }
 
 /* ------------------------------------------------------------------ tiles and chips */
-/**
- * A figure with its change against the comparison. `good` says which way is good: 'up', 'down', or 'none' for a
- * figure that is neither (spend), which shows the change without a colour.
- */
-export function AdsKpi({ label, block, format, good = 'up', foot, tone, title }) {
-    const b = block || {};
-    const missing = b.value === null || b.value === undefined;
-    const change = b.change_pct;
-    const cls = change === null || change === undefined || good === 'none' || Math.abs(change) < 0.05 ? 'flat' : (change > 0) === (good === 'up') ? 'up' : 'down';
-    return (<div className="kpi" title={title}>
-      <div className="kpi-label">{label}</div>
-      <div className={`kpi-value ${missing ? 'na' : ''}`} style={tone && TONE_COLOR[tone] ? { color: TONE_COLOR[tone] } : undefined}>
-        {missing ? '—' : <CountUp value={format(b.value)}/>}
-      </div>
-      <div className="kpi-foot">
-        {change === null || change === undefined ? null
-            : <><span className={`delta ${cls}`}>{signedPct(change)}</span> <span className="muted">was {format(b.baseline_value)}</span></>}
-        {foot ? <div className="muted xs" style={{ flexBasis: '100%' }}>{foot}</div> : null}
-      </div>
-    </div>);
-}
 
 export function VerdictPill({ verdict, reason }) {
     const v = VERDICTS[verdict] ?? { label: verdict, tone: 'neutral' };

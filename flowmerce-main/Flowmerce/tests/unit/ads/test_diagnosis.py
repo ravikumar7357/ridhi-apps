@@ -8,7 +8,7 @@ import pytest
 from flowmerce.modules.ads import diagnosis as dx
 from flowmerce.modules.ads.diagnosis import Entity, Funnel, StoreSide
 
-# Ridhi Meta, 17-23 Oct 2026 (docs/plans/ads-module.md): spend $20,868, 415,775 impressions,
+# Ridhi Meta, 17-23 Oct 2026 (docs/plans/ads/module.md): spend $20,868, 415,775 impressions,
 # 14,665 page views, 1,824 carts, 591 checkouts, 297 purchases, ROAS 1.67. Link clicks are not in
 # the plan; 17,000 is a plausible figure (above the page views).
 OCT = Funnel(

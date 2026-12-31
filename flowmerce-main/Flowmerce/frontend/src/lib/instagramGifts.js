@@ -1,5 +1,5 @@
 /*
- * Instagram > Gift orders (owner, 21 and 22 Dec 2026; docs/plans/instagram-gift-orders.md, instagram-gift-go-live.md):
+ * Instagram > Gift orders (owner, 21 and 22 Dec 2026; docs/plans/instagram/gift-orders.md, instagram/gift-go-live.md):
  * the pure parts of the screen. The delivery address and the packing-slip note live only in the open form: they go to
  * the server when speeds are compared or the gift is sent and nowhere else (never the address bar, the browser's
  * storage or a log). The server drops a test's; a real gift's it holds encrypted until Amazon has the order.

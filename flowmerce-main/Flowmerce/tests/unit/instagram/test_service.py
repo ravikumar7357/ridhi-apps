@@ -547,7 +547,7 @@ def test_a_post_sent_back_on_saturday_is_due_again_on_monday(db: FakeDb) -> None
     assert db.steps(post["id"])["script"]["due_on"] == "2026-12-21"
 
 
-# ------------------------- the new look's step dots (docs/plans/instagram-look.md, 21 Dec 2026)
+# ------------------------- the new look's step dots (docs/plans/instagram/look.md, 21 Dec 2026)
 def turn_on_new_look(monkeypatch: pytest.MonkeyPatch) -> None:
     """INSTAGRAM_NEW_LOOK on (it counts only with INSTAGRAM_CALENDAR on); conftest.py starts every
     test with it off."""
@@ -928,7 +928,7 @@ def test_a_lead_time_stored_as_a_bare_number_falls_back_and_says_why(
     assert "lead times for reel" in caplog.text
 
 
-# ------------------------------- Content and lists of 15 (docs/plans/instagram-content-board.md)
+# ------------------------------- Content and lists of 15 (docs/plans/instagram/content-board.md)
 def idea(title: str) -> str:
     body = {"id": str(uuid.uuid4()), "brand": "ridhi", "title": title}
     made = service.create_idea(body, ALICE, NOW)

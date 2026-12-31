@@ -1,5 +1,5 @@
 // Run with: node --test tests/shipping-gifts.test.mjs   (from the frontend folder; no packages needed)
-// Shipping > Shipments > Gift items (owner, 22 Dec 2026; docs/plans/instagram-gift-go-live.md, 2.4): gifts to creators
+// Shipping > Shipments > Gift items (owner, 22 Dec 2026; docs/plans/instagram/gift-go-live.md, 2.4): gifts to creators
 // have a list of their own and never sit among customers' orders.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

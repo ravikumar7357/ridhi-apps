@@ -1,5 +1,5 @@
 """Instagram's edit briefs: who may ask for one and when, the line they wait in, and what the post
-shows (owner, 22 Dec 2026: "Build the button"; docs/plans/instagram-edit-brief.md). brief_run.py
+shows (owner, 22 Dec 2026: "Build the button"; docs/plans/instagram/edit-brief.md). brief_run.py
 writes one.
 
 Flowmerce writes instructions for an editor. It makes no video, changes no clip or post, closes no

@@ -1,5 +1,5 @@
 // Run with: node --test tests/instagram-gifts.test.mjs   (from the frontend folder; no packages needed)
-// Instagram > Gift orders (owner, 21 and 22 Dec 2026; docs/plans/instagram-gift-orders.md, instagram-gift-go-live.md).
+// Instagram > Gift orders (owner, 21 and 22 Dec 2026; docs/plans/instagram/gift-orders.md, instagram/gift-go-live.md).
 // The rules and the address check are the server's, pinned in tests/unit/instagram/test_gifts.py, test_gift_service.py
 // and test_gift_send.py; these pin the screen: which rounds show Send a gift, the sizes that can be picked, what the save sends, and that the address and
 // the note stay in the open form. Made-up data only.

@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Creative Strategist > what happens in an ad's video
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 22 Dec 2026 (redesign step 4, part A; docs/plans/creative-material.md). One NEW table; no existing row is
+-- Owner, 22 Dec 2026 (redesign step 4, part A; docs/plans/creative/material.md). One NEW table; no existing row is
 -- read or changed:
 --   creative_video   one row per ad creative whose finished video a person chose in Dropbox: the file and its fingerprint,
 --                    the notes Google Gemini made of it (shots, words on screen, voice, music), who checked them, and what

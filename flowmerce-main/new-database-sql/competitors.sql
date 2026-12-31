@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Competitors (CRO > Competitors, Creative Strategist > Competitor ads)
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner approved 10 Dec 2026 (Flowmerce/docs/plans/competitors.md). Adds:
+-- Owner approved 10 Dec 2026 (Flowmerce/docs/plans/general/competitors.md). Adds:
 --   * flowmerce.competitor: the brands the team follows, one list for both screens. Loaded with the 90 brands of the
 --     "Competitor creative playbook V2" (Dec 2026) in its 5 groups; the block print & table linen group is marked
 --     "direct", the rest "inspiration". Every brand starts as "competes with both", speed comparison off and no website:

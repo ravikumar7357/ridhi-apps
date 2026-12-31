@@ -15,7 +15,7 @@ and its monthly goal, and for both stores adds them up:
 
 For one store the CRO page's own figures are returned unchanged.
 
-The shopper journey (`journey` and `seen`; owner, 19 Dec 2026, docs/plans/cro-overview-home-meta.md)
+The shopper journey (`journey` and `seen`; owner, 19 Dec 2026, docs/plans/cro/overview-home-meta.md)
 is the CRO Overview's: sessions, add to cart, checkout and purchases of the period's complete days,
 from the conversion report already read here, and how often the store was shown in Google search and
 Meta ads. Error strategy: a source of showings that cannot be read shows as not read (logged by

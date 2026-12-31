@@ -1,4 +1,4 @@
-"""Ads > Today's answer (owner, 11 Dec 2026; docs/plans/ads-today.md): for one brand, what the media
+"""Ads > Today's answer (owner, 11 Dec 2026; docs/plans/ads/today.md): for one brand, what the media
 buyer should change today, ranked by money, from the rules Flowmerce already has. It replaced
 Actions, Tests, Search terms and the media buyer's numbered plan pages, which were deleted.
 

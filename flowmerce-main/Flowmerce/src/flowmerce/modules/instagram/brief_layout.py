@@ -1,5 +1,5 @@
 """An edit brief as text: what an editor reads, and what a team member gives to Claude on their own
-computer (owner, 22 Dec 2026; docs/plans/instagram-edit-brief.md, section 4).
+computer (owner, 22 Dec 2026; docs/plans/instagram/edit-brief.md, section 4).
 
 Everything comes from one checked plan (brief_rules.py), so the tables and the numbers at the end
 cannot disagree; `rows` gives the screen the same lines the text is made of. The fixed parts (size,

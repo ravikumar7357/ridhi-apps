@@ -118,9 +118,6 @@ def ad_schema(candidates: list[str]) -> dict[str, Any]:
     }
 
 
-AD_SCHEMA = ad_schema([])  # the shape without candidates (tests and documentation)
-
-
 def _words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z]+", text.lower()) if len(w) > 3}
 

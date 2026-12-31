@@ -1,5 +1,5 @@
 """Instagram > Gift orders: the totals at the top and the results by creator (owner, 22 Dec 2026,
-"build part 4"; docs/plans/instagram-gift-go-live.md, 2.5 and 2.6).
+"build part 4"; docs/plans/instagram/gift-go-live.md, 2.5 and 2.6).
 
 Both look at the gifts SENT in the chosen period, and at everything those gifts brought in so far:
 Amazon's sales from each gift's tagged link, and our own store's sales with the creator's code,

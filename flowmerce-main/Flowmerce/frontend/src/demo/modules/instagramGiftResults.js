@@ -1,5 +1,5 @@
 /**
- * Demo answers for what gifts cost and brought in (owner, 22 Dec 2026, part 4; docs/plans/instagram-gift-go-live.md 2.5 and
+ * Demo answers for what gifts cost and brought in (owner, 22 Dec 2026, part 4; docs/plans/instagram/gift-go-live.md 2.5 and
  * 2.6), in the shapes the server sends (backend modules/instagram/gift_results.py, gift_links.py). An uploaded file is not
  * read here: every upload gives each gift with a saved link the same made-up sales, and one name nobody knows. The rules
  * themselves (which gifts count, overlapping reports, checking a link) are the server's.

@@ -28,7 +28,7 @@ import secrets
 import time
 from datetime import datetime, timedelta, timezone
 
-from fastapi import Request, Response
+from fastapi import Request
 
 from . import accounts
 from .config import config
@@ -76,12 +76,6 @@ def issue_session(user_id: int, seconds: int) -> str:
     return token
 
 
-def create_session(response: Response, user_id: int) -> None:
-    token = issue_session(user_id, config.session_hours * 3600)
-    response.set_cookie(COOKIE, token, httponly=True, samesite="strict", secure=config.cookie_secure,
-                        path="/", max_age=config.session_hours * 3600)
-
-
 def session_token(request: Request) -> str | None:
     """The session token this request carries, or None. Hosted mode reads it out of the frontend's cookie."""
     if not config.hosted:
@@ -94,11 +88,6 @@ def end_session(request: Request) -> bool:
     """Delete this request's session record. True when one was deleted."""
     token = session_token(request)
     return bool(token) and run("DELETE FROM sessions WHERE id = ?", sha256(token)).changes > 0
-
-
-def destroy_session(request: Request, response: Response) -> None:
-    end_session(request)
-    response.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict", secure=config.cookie_secure)
 
 
 def load_user(request: Request) -> dict | None:

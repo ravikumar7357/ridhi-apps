@@ -1,5 +1,5 @@
 """The chance checks behind CRO > Products basket analysis (owner, 14 Dec 2026;
-docs/plans/cro-basket-analysis.md, phase 1).
+docs/plans/cro/basket-analysis.md, phase 1).
 
 Two plain functions, no reads:
     more_than_chance  Fisher's exact test, one-sided: if shoppers picked two products independently,

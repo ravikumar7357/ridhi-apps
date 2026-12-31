@@ -1,5 +1,5 @@
 // Run with: node --test tests/instagram-stage.test.mjs   (from the frontend folder; no packages needed)
-// The calmer post panel (owner, 18 Dec 2026; docs/plans/instagram-post-panel.md, phase A): a post opens on its current
+// The calmer post panel (owner, 18 Dec 2026; docs/plans/instagram/post-panel.md, phase A): a post opens on its current
 // stage and asks only for what that stage needs; fields follow the format; nothing typed is ever hidden.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -223,7 +223,7 @@ test('in the calmer panel Send back waits for its note, as the server does (phas
     assert.match(stage, /<Steps page=\{page\} canChange=\{canChange\} save=\{save\} noteNeeded\/>/, 'the full post');
 });
 
-// ---- The calendar sheets' boxes (owner, 18 Dec 2026; docs/plans/instagram-calendar-sheet-gaps.md)
+// ---- The calendar sheets' boxes (owner, 18 Dec 2026; docs/plans/instagram/calendar-sheet-gaps.md)
 test('props are asked for at Shoot and written in the Shoot section', () => {
     assert.ok(peekFields('shoot', post()).ask.includes('props'));
     assert.equal(sectionOf('props'), 'shoot');

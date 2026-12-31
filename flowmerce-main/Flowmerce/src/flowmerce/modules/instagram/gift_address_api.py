@@ -1,5 +1,5 @@
 """The two public calls behind a creator's address link (owner, 22 Dec 2026; plan:
-docs/plans/instagram-gift-go-live.md 4.4): check a link, and send an address. The only Instagram
+docs/plans/instagram/gift-go-live.md 4.4): check a link, and send an address. The only Instagram
 routes without a person signed in. On the hosted copy only the frontend's own gate may call them
 (seo/app.py, INTERNAL_PATHS); it passes the visitor's network address in `network`.
 

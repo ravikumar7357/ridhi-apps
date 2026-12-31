@@ -1,6 +1,6 @@
 /**
  * Ads page helpers: tabs, choices, labels, date ranges, sorting and filtering shared by views/Ads.jsx and
- * components/ads.jsx. The figures themselves come from /api/ads/... (docs/plans/ads-module.md); nothing here works
+ * components/ads.jsx. The figures themselves come from /api/ads/... (docs/plans/ads/module.md); nothing here works
  * out a business figure. Rates from the API are already percentages (3.6 means 3.6%), ROAS and MER are plain ratios
  * (1.87 means $1.87 of sales per $1 spent) and money is in US dollars.
  */
@@ -11,7 +11,7 @@ import { addDays } from './format.js';
  * `platforms: false`: the tab shows Meta and Google together, so the platform switch is hidden. */
 export const TABS = [
     { key: 'overview', label: 'Overview', range: true },
-    // The media buyer's one ranked list a day (owner, 11 Dec 2026; docs/plans/ads-today.md): the last 7 full days, no
+    // The media buyer's one ranked list a day (owner, 11 Dec 2026; docs/plans/ads/today.md): the last 7 full days, no
     // range bar, Meta and Google cards together.
     { key: 'today', label: 'Today', platforms: false },
     // Set-up mistakes on live Meta ads and new ABO ad sets (team feedback, 12 Dec 2026): no range bar, Meta only.
@@ -25,7 +25,7 @@ export const TABS = [
     // its own 30 settled days, no range bar, Meta only.
     { key: 'audiences', label: 'Audiences', only: 'meta' },
     // Opened now and then: under the sidebar's Advanced group.
-    // Why the Meta ads lose money (docs/plans/ads-root-cause.md): its own 7/14/28 settled-day window, not the range bar.
+    // Why the Meta ads lose money (docs/plans/ads/root-cause.md): its own 7/14/28 settled-day window, not the range bar.
     { key: 'diagnosis', label: 'Diagnosis', only: 'meta', advanced: true },
     { key: 'rules', label: 'Rules', advanced: true },
 ];
@@ -97,7 +97,7 @@ export const GAP_VERDICTS = {
     early: { label: 'Too early', tone: 'neutral' },
 };
 
-/* Ads > Today (owner, 11 Dec 2026; docs/plans/ads-today.md). The kinds' names come from the server (/api/ads/today
+/* Ads > Today (owner, 11 Dec 2026; docs/plans/ads/today.md). The kinds' names come from the server (/api/ads/today
  * `groups`); only their colour is chosen here. */
 export const TODAY_TONES = {
     stop: 'crit', offer: 'crit', setup: 'crit', budget: 'warn', idle: 'warn', stalled: 'warn', diagnosis: 'warn', result: 'ok', refresh: 'ok', test: 'info',

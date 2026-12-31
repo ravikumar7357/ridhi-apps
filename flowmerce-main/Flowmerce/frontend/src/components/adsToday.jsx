@@ -1,5 +1,5 @@
 'use client';
-/* Ads > Today (owner, 11 Dec 2026; docs/plans/ads-today.md): the media buyer's one list a day for the brand in the top
+/* Ads > Today (owner, 11 Dec 2026; docs/plans/ads/today.md): the media buyer's one list a day for the brand in the top
  * bar. First the answer (the store's sales per $1 of all ad spend against the break-even), then what to change today,
  * ranked by money per day, then one folded line for what waits. One request when the page opens (/api/ads/today); a
  * mark sends one POST and reads the list again.

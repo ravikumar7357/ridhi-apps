@@ -1,5 +1,5 @@
 // Run with: node --test tests/instagram-pack.test.mjs   (from the frontend folder; no packages needed)
-// A post's final pack (owner, 22 Dec 2026; docs/plans/instagram-content-engine.md, part C). What the server writes,
+// A post's final pack (owner, 22 Dec 2026; docs/plans/instagram/content-engine.md, part C). What the server writes,
 // checks and stores is pinned in tests/unit/instagram/test_pack*.py; these pin the screen's own rules.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

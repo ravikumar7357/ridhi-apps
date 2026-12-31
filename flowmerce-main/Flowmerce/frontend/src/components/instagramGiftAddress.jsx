@@ -1,6 +1,6 @@
 'use client';
 /*
- * A gift round's private address link (owner, 22 Dec 2026; docs/plans/instagram-gift-go-live.md 2.2), while
+ * A gift round's private address link (owner, 22 Dec 2026; docs/plans/instagram/gift-go-live.md 2.2), while
  * INSTAGRAM_GIFT_ADDRESS_LINK is on: Copy address link, New link, and Address received. The team sends the link to the
  * creator themselves. The link is shown once, when it is made: only its fingerprint is stored, so it cannot be shown
  * again. The address itself is not here; it fills the gift form (instagramGifts.jsx). A link that could not be made

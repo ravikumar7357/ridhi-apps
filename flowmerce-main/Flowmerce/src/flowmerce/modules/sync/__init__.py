@@ -1,6 +1,6 @@
 """Sync module: the background jobs that fill the shared database (schema `flowmerce`) from Shopify
 and Amazon, moved here from the Flowmerce-Sync Firebase backend before it closes
-(docs/plans/sync-backend-move.md, owner 14 Dec 2026).
+(docs/plans/general/sync-backend-move.md, owner 14 Dec 2026).
 
 * Each job is a stream in `flowmerce.sync_job` and runs only on the new database, when its name
   is listed in NEW_DB_FLOWMERCE_FILLS (set on the Droplet only; empty on this computer).

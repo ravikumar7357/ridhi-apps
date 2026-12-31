@@ -1,6 +1,6 @@
 """Asking Amazon's Selling Partner API: reads for the sync jobs (MCF orders, FBA stock), and writes
 for two screens, kept apart:
-- Instagram > Gift orders (owner, 22 Dec 2026; docs/plans/instagram-gift-go-live.md, L1): `quote`,
+- Instagram > Gift orders (owner, 22 Dec 2026; docs/plans/instagram/gift-go-live.md, L1): `quote`,
   `create_gift_order` and `cancel_gift_order`. `check_write` refuses any of them for an order that
   is not a gift (RBP-GIFT-... or CPC-GIFT-...), so gifts can never touch a customer's MCF order.
 - Shipping > Send to Amazon (shipping/mcf_send.py): `post`, which previews and creates customers'

@@ -29,7 +29,7 @@ from typing import Any
 # one entry here and one there.
 # "creators" is Creative > My creatives alone (owner, 14 Dec 2026): editors and designers get their
 # ads' figures without the rest of Creative, whose pages show money.
-# "instagram" is the Instagram module (owner, 17 Dec 2026; docs/plans/instagram-calendar.md).
+# "instagram" is the Instagram module (owner, 17 Dec 2026; docs/plans/instagram/calendar.md).
 SECTIONS = ("home", "seo", "shipping", "cro", "ads", "creative", "creators", "instagram")
 SECTION_LABELS = {
     "home": "Home",

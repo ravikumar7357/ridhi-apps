@@ -1,5 +1,5 @@
 """CRO Homepage ideas, phase B: Claude's weekly ideas for our homepage, held to evidence (owner's
-"Haan, (a) banao", 14 Dec 2026; docs/plans/cro-homepage-ideas.md section 17).
+"Haan, (a) banao", 14 Dec 2026; docs/plans/cro/homepage-ideas.md section 17).
 
 Once a week, after a store's weekly homepage read is complete (homepage_ideas.read_week), and when
 the team presses "Make new ideas" (at most once a day per store), Claude gets:

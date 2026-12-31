@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram > Gift orders, the parts that ask Amazon (owner, 22 Dec 2026; docs/plans/instagram-gift-go-live.md, part 1):
+ * Instagram > Gift orders, the parts that ask Amazon (owner, 22 Dec 2026; docs/plans/instagram/gift-go-live.md, part 1):
  *   Speeds       Compare speeds: Amazon's fee and arrival per speed for these sizes to this address; one is chosen.
  *   SendGift     a price typed where Amazon gives none, the last check, and Send gift to Amazon.
  *   GiftActions  what can still be done with a listed gift: Correct and send, Send again (unchanged), Cancel.

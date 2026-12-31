@@ -3,7 +3,7 @@
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
 -- Owner, 21 Dec 2026 ("Build it now", after the read-only count of the same day found no such order yet; plan
--- Flowmerce/docs/plans/instagram-look.md, phase D, "Sales from our own links"). Adds ONE READ-ONLY VIEW over the
+-- Flowmerce/docs/plans/instagram/look.md, phase D, "Sales from our own links"). Adds ONE READ-ONLY VIEW over the
 -- Sync job's orders and changes no table and no row:
 --   ig_visit_links   orders COUNTED, never listed: per store, the store's day and the tags of the buyer's first
 --                    visit when it came through one of OUR OWN Instagram links (utm_source=instagram,

@@ -1,5 +1,5 @@
 """Encrypting a creator's delivery address (owner, 22 Dec 2026, L2; plan:
-docs/plans/instagram-gift-go-live.md 4.4): with its packing-slip note while a gift is being sent,
+docs/plans/instagram/gift-go-live.md 4.4): with its packing-slip note while a gift is being sent,
 and as the creator sent it through their private link (gift_address.py, which stores it itself).
 
 If Amazon's answer to a new order is lost, the identical order must be sent again, so both are kept

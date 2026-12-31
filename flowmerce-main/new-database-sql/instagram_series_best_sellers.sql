@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Instagram: weekly series and best-sellers
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 18 Dec 2026 ("Build both"; Flowmerce/docs/plans/instagram-calendar.md, section 9.3 items 1 and 6):
+-- Owner, 18 Dec 2026 ("Build both"; Flowmerce/docs/plans/instagram/calendar.md, section 9.3 items 1 and 6):
 --   1. ig_setting.key may also be 'week_series': each brand's fixed week of series (Monday The Cotton Edit, Friday
 --      The Friday Deal Drop, ...), kept on Instagram > Lists and used by "Fill month" on the calendar. No new table.
 --   2. ig_best_sellers(store, first day, last day, how many): a READ-ONLY function counting the store's products by

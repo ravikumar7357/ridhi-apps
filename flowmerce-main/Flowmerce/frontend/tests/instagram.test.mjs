@@ -1,5 +1,5 @@
 // Run with: node --test tests/instagram.test.mjs   (from the frontend folder; no packages needed)
-// Instagram (owner, 17 Dec 2026; docs/plans/instagram-calendar.md): the plain helpers behind the pages. The dates,
+// Instagram (owner, 17 Dec 2026; docs/plans/instagram/calendar.md): the plain helpers behind the pages. The dates,
 // "late" and send-back rules are the server's (backend tests/unit/instagram); these pin how the screens show them.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

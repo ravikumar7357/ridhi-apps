@@ -1,5 +1,5 @@
 /**
- * Demo answers for Instagram > Sales (owner, 18 Dec 2026; docs/plans/instagram-sales-and-creator-finder.md, phase A), in
+ * Demo answers for Instagram > Sales (owner, 18 Dec 2026; docs/plans/instagram/sales-and-creator-finder.md, phase A), in
  * the shapes the server sends (backend modules/instagram/sales_service.py). Made-up figures, steady from day to day;
  * dates are relative to today. The rule of which orders are Instagram is the server's, with its tests.
  */

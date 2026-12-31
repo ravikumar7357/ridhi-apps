@@ -1,5 +1,5 @@
 // Run with: node --test tests/instagram-shoot-days.test.mjs   (from the frontend folder; no packages needed)
-// Shoot days and the filming places on the screen (owner, 22 Dec 2026, phase C of docs/plans/instagram-content-planner-fixes.md).
+// Shoot days and the filming places on the screen (owner, 22 Dec 2026, phase C of docs/plans/instagram/content-planner-fixes.md).
 // Which posts stand on which day and what could be filmed together are the server's rules (backend test_shoot_days.py).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

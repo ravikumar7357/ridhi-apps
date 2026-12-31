@@ -1,7 +1,7 @@
 'use client';
 /*
  * The month's focus, above "This week's ideas" on Instagram > Content while INSTAGRAM_CONTENT_ENGINE is on (owner,
- * 22 Dec 2026; docs/plans/instagram-content-planner-fixes.md, 3.1): what each store has coming, the products to push and
+ * 22 Dec 2026; docs/plans/instagram/content-planner-fixes.md, 3.1): what each store has coming, the products to push and
  * how many posts the team can film a week. Everything in it is optional.
  *
  *   MonthFocus   one part per store the top bar shows: the month its next ideas are for, with arrows to the other months

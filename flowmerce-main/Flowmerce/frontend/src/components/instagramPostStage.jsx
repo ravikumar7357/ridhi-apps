@@ -1,7 +1,7 @@
 'use client';
 /*
  * Instagram: one post, opened on its current stage (owner, 18 Dec 2026: "the right side window is too much cluttered";
- * docs/plans/instagram-post-panel.md, phase A). Shown while INSTAGRAM_STAGE_PANEL is on; off, instagramPost.jsx's
+ * docs/plans/instagram/post-panel.md, phase A). Shown while INSTAGRAM_STAGE_PANEL is on; off, instagramPost.jsx's
  * PostDrawer opens as before.
  *
  *   StagePostDrawer  opens over any Instagram page while the address has ?post=<id>. The panel shows the stage line,
@@ -12,11 +12,11 @@
  *                    step's person and date beside it, then checks and history. One draft for both, so words typed
  *                    and not yet saved survive the switch. With INSTAGRAM_NEW_LOOK on, the phone-shaped preview
  *                    (instagramPreview.jsx) sits beside the full post's fields, drawn from the same draft. "Print brief" prints the post on paper (owner, 18 Dec 2026;
- *                    docs/plans/instagram-calendar-sheet-gaps.md): PostBrief is drawn straight into the page body and
+ *                    docs/plans/instagram/calendar-sheet-gaps.md): PostBrief is drawn straight into the page body and
  *                    globals.css prints only it.
  *                    With INSTAGRAM_CONTENT_ENGINE on, the script and shot plan Flowmerce writes (instagramScript.jsx;
  *                    owner, 22 Dec 2026) stands above the fields; the boxes it fills are not drawn while it counts,
- *                    and at Script the optional ones without words fold under "More words" (instagram-content-planner-fixes.md, 3.5).
+ *                    and at Script the optional ones without words fold under "More words" (instagram/content-planner-fixes.md, 3.5).
  *                    The final pack (instagramPack.jsx, part C) takes the footage links at Shoot and Editing, and at
  *                    Verification and Post draws the caption, hashtags, alt text and audio itself, with the Amazon link.
  *                    At Shoot and Editing, and across the top of the full post, a Reel has its Edit brief box (instagramBrief.jsx).

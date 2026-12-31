@@ -2,7 +2,7 @@
 -- Flowmerce · new database · CRO Customer interest (phase 1)
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Adds ONE table (Flowmerce/docs/plans/cro-customer-interest.md, owner approved phase 1 on 14 Dec 2026):
+-- Adds ONE table (Flowmerce/docs/plans/cro/customer-interest.md, owner approved phase 1 on 14 Dec 2026):
 --   * flowmerce.cro_interest_week: one row per store and whole week (Monday to Sunday, the store's own time):
 --     `products` per Shopify product id (title, category words, GA4 product views and add-to-carts, units and
 --     sales in cents before discounts from the week's orders), `site_search` (what was typed in the store's search box, GA4) and

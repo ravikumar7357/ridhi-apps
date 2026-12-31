@@ -1,5 +1,5 @@
 """Once a day, store each store's behaviour figures per page from Microsoft Clarity (owner, 7 Dec
-2026; phase 1 of docs/plans/cro-drop-points.md) and from GA4's page report (owner, 8 Dec 2026; phase
+2026; phase 1 of docs/plans/cro/drop-points.md) and from GA4's page report (owner, 8 Dec 2026; phase
 2). New database only (schema `flowmerce`). Clarity first, GA4 at the end of this file.
 
 * When: from the first background round after the store's local midnight, so a read covers about

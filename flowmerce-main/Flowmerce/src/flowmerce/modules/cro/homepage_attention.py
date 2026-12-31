@@ -1,5 +1,5 @@
 """CRO Homepage ideas, "Where our homepage visitors go" (owner, 12 Dec 2026; docs/plans/
-cro-homepage-ideas.md section 15): which parts of our homepage send visitors onwards.
+cro/homepage-ideas.md section 15): which parts of our homepage send visitors onwards.
 
 GA4 says which page visitors opened after the homepage (homepage_ideas.next_pages: the NEXT_SHOWN
 most-opened pages per device, each with its share of all onward page views), not which link they

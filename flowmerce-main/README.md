@@ -19,11 +19,11 @@ Flowmerce is one application with separate modules on one shared foundation (one
 
 - **SEO & Blog** works as before (still on SQLite). The only change near it: `seo/app.py` now also mounts the Shipping routes, inside a guard so a Shipping failure can never stop SEO.
 - **Shipping module built:** backend `src/flowmerce/modules/shipping/`, page `/shipping` (Overview, Shipments, Problems, Carriers, detail drawer with scan history and team check), CSV export, background refresh every 15 min. 27 unit tests pass; the frontend production build passes; the API smoke test passes.
-- **Central database SQL** in [`db/central/`](db/central/README.md), one-file version `db/central/supabase_setup.sql`. Checked against the **live tracker tables** (columns and status words read on 2026-11-17), but **not yet run in Supabase**: that is the owner's step 1 below.
+- **Central database SQL** in [`db/central/`](Flowmerce/db/central/README.md), one-file version `db/central/supabase_setup.sql`. Checked against the **live tracker tables** (columns and status words read on 2026-11-17), but **not yet run in Supabase**: that is the owner's step 1 below.
 - **Accuracy bug found in the live data:** the tracker shows 9 `NOT_DELIVERED` and 2 `DELAYED` parcels as plain "fulfilled". Flowmerce maps Shopify's raw word instead and shows them as delivery problems. All 4,036 "delivered" parcels come from Shopify only and are labelled *not carrier-confirmed*.
 - **Not built:** the other four modules, sign-in (planned for Phase 5), webhooks, the shared approval engine.
 
-Earlier history: the SEO module was migrated from the standalone `blog-ops` app on 2026-10-29 ([ADR 0003](docs/decisions/0003-blog-ops-migration-plan.md)); the Next.js frontend replaced the old UI ([ADR 0006](docs/decisions/0006-nextjs-javascript-frontend.md)); local operator mode removed sign-in ([ADR 0005](docs/decisions/0005-local-operator-mode.md)); the AI job bridge was added ([ADR 0009](docs/decisions/0009-ai-job-bridge.md)).
+Earlier history: the SEO module was migrated from the standalone `blog-ops` app on 2026-10-29 ([ADR 0003](Flowmerce/docs/decisions/0003-blog-ops-migration-plan.md)); the Next.js frontend replaced the old UI ([ADR 0006](Flowmerce/docs/decisions/0006-nextjs-javascript-frontend.md)); local operator mode removed sign-in ([ADR 0005](Flowmerce/docs/decisions/0005-local-operator-mode.md)); the AI job bridge was added ([ADR 0009](Flowmerce/docs/decisions/0009-ai-job-bridge.md)).
 
 ---
 
@@ -51,13 +51,13 @@ Why shipping data becomes trustworthy: every status keeps its **source** (Shopif
 | 5 | Team workflow: sign-in, alerts, escalation, returns | Not started |
 | 6 | Costs, ERP stock, webhooks, writes to Shopify/Amazon (each needs approval) | Not started |
 
-Full plan and owner decisions: [docs/FLOWMERCE_DATABASE_AND_BUILD_PLAN.md](docs/FLOWMERCE_DATABASE_AND_BUILD_PLAN.md). Database explained table by table: [docs/architecture/central-database.md](docs/architecture/central-database.md).
+Full plan and owner decisions: [docs/FLOWMERCE_DATABASE_AND_BUILD_PLAN.md](Flowmerce/docs/FLOWMERCE_DATABASE_AND_BUILD_PLAN.md). Database explained table by table: [docs/architecture/central-database.md](Flowmerce/docs/architecture/central-database.md).
 
 ---
 
 ## Technology and approved languages
 
-Python 3.14 is the primary language (one version everywhere: [ADR 0010](docs/decisions/0010-one-python-version.md)). Approved exceptions ([ADR 0002](docs/decisions/0002-approved-language-exceptions.md), [ADR 0006](docs/decisions/0006-nextjs-javascript-frontend.md)): the web UI is **Next.js + React in JavaScript/JSX only (no TypeScript)**, and plain `.sql` files for database schema. Any other language needs explicit approval first.
+Python 3.14 is the primary language (one version everywhere: [ADR 0010](Flowmerce/docs/decisions/0010-one-python-version.md)). Approved exceptions ([ADR 0002](Flowmerce/docs/decisions/0002-approved-language-exceptions.md), [ADR 0006](Flowmerce/docs/decisions/0006-nextjs-javascript-frontend.md)): the web UI is **Next.js + React in JavaScript/JSX only (no TypeScript)**, and plain `.sql` files for database schema. Any other language needs explicit approval first.
 
 | Layer | Technology |
 |---|---|
@@ -95,7 +95,7 @@ Flowmerce/
 
 ## Prerequisites and setup
 
-Python 3.14 (exactly: the launcher checks), and Node.js with npm. Full steps: [docs/development/setup.md](docs/development/setup.md). Short version (Windows PowerShell):
+Python 3.14 (exactly: the launcher checks), and Node.js with npm. Full steps: [docs/development/setup.md](Flowmerce/docs/development/setup.md). Short version (Windows PowerShell):
 
 ```powershell
 python -m venv .venv
@@ -138,7 +138,7 @@ The launcher creates `.venv`, installs packages when needed, builds the web inte
 
 ## Shipping: one-time Supabase setup
 
-Full guide: [docs/operations/shipping-supabase-setup.md](docs/operations/shipping-supabase-setup.md).
+Full guide: [docs/operations/shipping-supabase-setup.md](Flowmerce/docs/operations/shipping-supabase-setup.md).
 
 1. Supabase → SQL Editor → paste and run **`db/central/supabase_setup.sql`** (safe to re-run; never touches `public.*`).
 2. Supabase → Project Settings → Data API → **Exposed schemas** → add **`ops`**.
@@ -217,9 +217,9 @@ Shipping tests run without pytest: `.venv\Scripts\python.exe -m unittest discove
 
 ## Documentation
 
-- **Unification:** [Build plan & decisions](docs/FLOWMERCE_DATABASE_AND_BUILD_PLAN.md) · [Central database explained](docs/architecture/central-database.md) · [Database SQL](db/central/README.md)
-- [System overview](docs/architecture/system-overview.md) · [Folder structure](docs/architecture/folder-structure.md) · [File registry](docs/FILE_REGISTRY.md)
-- [Setup](docs/development/setup.md) · [Coding standards](docs/development/coding-standards.md)
-- [Troubleshooting](docs/operations/troubleshooting.md) · [CI/CD](docs/operations/ci-cd.md)
-- [Project rules](PROJECT_RULES.md) · [Roadmap](docs/development/roadmap.md) · [Architecture decisions](docs/decisions/) · [Changelog](CHANGELOG.md)
-- Target design (planning v0.1): [architecture](docs/01-architecture.md), [connectors](docs/02-connectors-and-apis.md), [data model](docs/03-data-model.md)
+- **Unification:** [Build plan & decisions](Flowmerce/docs/FLOWMERCE_DATABASE_AND_BUILD_PLAN.md) · [Central database explained](Flowmerce/docs/architecture/central-database.md) · [Database SQL](Flowmerce/db/central/README.md)
+- [System overview](Flowmerce/docs/architecture/system-overview.md) · [Folder structure](Flowmerce/docs/architecture/folder-structure.md) · [File registry](Flowmerce/docs/FILE_REGISTRY.md)
+- [Setup](Flowmerce/docs/development/setup.md) · [Coding standards](Flowmerce/docs/development/coding-standards.md)
+- [Troubleshooting](Flowmerce/docs/operations/troubleshooting.md) · [CI/CD](Flowmerce/docs/operations/ci-cd.md)
+- [Project rules](Flowmerce/PROJECT_RULES.md) · [Roadmap](Flowmerce/docs/development/roadmap.md) · [Architecture decisions](Flowmerce/docs/decisions/) · [Changelog](Flowmerce/CHANGELOG.md)
+- Target design (planning v0.1): [architecture](Flowmerce/docs/01-architecture.md), [connectors](Flowmerce/docs/02-connectors-and-apis.md), [data model](Flowmerce/docs/03-data-model.md)

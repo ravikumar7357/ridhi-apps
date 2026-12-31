@@ -1,5 +1,5 @@
 """What Google Gemini is asked about the raw clips of an edit brief, and how its answers are read
-(owner, 22 Dec 2026; docs/plans/instagram-edit-brief.md, section 5, steps 2 and 3).
+(owner, 22 Dec 2026; docs/plans/instagram/edit-brief.md, section 5, steps 2 and 3).
 
   * `watch`: every clip once, 5 pictures a second: what happens when, and what must not be shown;
   * `look_closely`: short windows round the best actions, 24 pictures a second, for exact times.

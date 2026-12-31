@@ -1,5 +1,5 @@
 """The final pack on a post's panel, the links it needs, and what a person does with them (owner,
-22 Dec 2026: "Build part C"; docs/plans/instagram-content-engine.md, sections 1, 5 and 6). pack.py
+22 Dec 2026: "Build part C"; docs/plans/instagram/content-engine.md, sections 1, 5 and 6). pack.py
 writes the pack.
 
 The post's own Caption, Hashtags, Alt text and Audio boxes are what counts. The pack fills them
@@ -11,7 +11,7 @@ folder, the final cut (which closes the making steps before it and starts the pa
 address (the store's page, or a product's tagged link), and Bio changed. Approve is the Verification
 step's own Done; the Instagram link closes the rest (service.update_post).
 
-The bio link (docs/plans/instagram-content-planner-fixes.md, 3.5): every caption says the link is in
+The bio link (docs/plans/instagram/content-planner-fixes.md, 3.5): every caption says the link is in
 the bio, so a post says when the one last noted for its store is another. A person changes it on
 Instagram and presses Bio changed; Flowmerce cannot see or change the bio itself.
 

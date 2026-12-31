@@ -1,5 +1,5 @@
 // Run with: node --test tests/cro-homepage.test.mjs   (from the frontend folder; no packages needed)
-// CRO Homepage ideas, phase 1 (owner, 11 Dec 2026; docs/plans/cro-homepage-ideas.md): the sidebar page, the words the
+// CRO Homepage ideas, phase 1 (owner, 11 Dec 2026; docs/plans/cro/homepage-ideas.md): the sidebar page, the words the
 // view uses (lib/cro.js) and the demo answers in the same shape as /api/cro/homepage-ideas and /api/cro/homepage-sites.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

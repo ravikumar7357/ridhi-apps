@@ -1,7 +1,7 @@
 'use client';
 /*
  * Instagram > Gift orders, what gifts cost and brought in (owner, 22 Dec 2026, "build part 4";
- * docs/plans/instagram-gift-go-live.md, 2.5 and 2.6), while INSTAGRAM_GIFT_RESULTS is on:
+ * docs/plans/instagram/gift-go-live.md, 2.5 and 2.6), while INSTAGRAM_GIFT_RESULTS is on:
  *   GiftTotals     on top of Gift orders: gifts sent in the period, products, Amazon's fees and the worth. It comes with the
  *                  page's one request. Results by creator is read only when opened; the report opens in a drawer.
  *   ReportDrawer   the weekly Attribution report: upload, the names that hold no gift number, and the saved reports.

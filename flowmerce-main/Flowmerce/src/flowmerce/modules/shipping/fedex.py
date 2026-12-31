@@ -525,14 +525,6 @@ def api() -> FedExClient:
     return _api
 
 
-def set_api(c: FedExClient | None) -> None:
-    """Tests swap in a client with a fake transport."""
-    global _api
-    if _api is not None and _api is not c:
-        _api.close()
-    _api = c
-
-
 # ------------------------------------------------------------------------------ Supabase
 def filled_elsewhere(c: SupabaseClient | None = None) -> bool:
     """New database, unless NEW_DB_FLOWMERCE_FILLS lists "fedex": Flowmerce does not ask FedEx there. Owner, 5 Dec

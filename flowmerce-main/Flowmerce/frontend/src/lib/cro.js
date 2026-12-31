@@ -14,29 +14,29 @@ export const TABS = [
     // What to do and whether it worked come right after the Overview (2026-11-30): this is what
     // Shopify's own reports do not give. They were under Advanced from 2026-11-21.
     { key: 'recommendations', label: 'Action plan' },
-    // Who does which fix, by when (managers, 10 Dec 2026; docs/plans/cro-team-tasks.md); hidden while CRO_TEAM_TASKS is off.
+    // Who does which fix, by when (managers, 10 Dec 2026; docs/plans/cro/team-tasks.md); hidden while CRO_TEAM_TASKS is off.
     { key: 'tasks', label: 'Team tasks' },
     { key: 'experiments', label: 'Experiments' },
-    // Where visitors drop between being seen and buying (owner, 7-8 Dec 2026; docs/plans/cro-drop-points.md).
+    // Where visitors drop between being seen and buying (owner, 7-8 Dec 2026; docs/plans/cro/drop-points.md).
     { key: 'drop-points', label: 'Drop points' },
     // Their own pages (owner, 11 Dec 2026); they were views 7 and 8 of Landing pages. Each reads its stored figures
     // in one request when opened and has its own fixed days, so no date picker.
     { key: 'journey', label: 'Visitor journey' },
     { key: 'attention', label: 'Page attention' },
-    // Our homepage against the brands we watch, read once a week (owner, 11 Dec 2026; docs/plans/cro-homepage-ideas.md).
+    // Our homepage against the brands we watch, read once a week (owner, 11 Dec 2026; docs/plans/cro/homepage-ideas.md).
     { key: 'homepage', label: 'Homepage ideas' },
     // What shoppers look at, want, buy and search for, by category, shape, edge, colour and print (owner, 14 Dec 2026;
-    // docs/plans/cro-customer-interest.md).
+    // docs/plans/cro/customer-interest.md).
     { key: 'interest', label: 'Customer interest' },
     // Which product pages turn views into add-to-carts and which listing pages lead on to a product (owner, 14 Dec 2026;
-    // docs/plans/cro-page-clicks.md).
+    // docs/plans/cro/page-clicks.md).
     { key: 'clicks', label: 'Page clicks' },
     { key: 'conversion', label: 'Conversion' },
     { key: 'landing', label: 'Landing pages' },
     { key: 'checkout', label: 'Cart & checkout' },
     { key: 'products', label: 'Products' },
     { key: 'sales', label: 'Sales' },
-    // Our speed beside named competitors' (owner, 10 Dec 2026; docs/plans/competitors.md); hidden while CRO_COMPETITORS is off.
+    // Our speed beside named competitors' (owner, 10 Dec 2026; docs/plans/general/competitors.md); hidden while CRO_COMPETITORS is off.
     { key: 'competitors', label: 'Competitors' },
     // Opened now and then: kept in the sidebar's Advanced group.
     { key: 'alarms', label: 'Alarms', advanced: true },
@@ -67,12 +67,6 @@ export const AREAS = [
     { key: 'other', label: 'Other' },
 ];
 export const areaLabel = (k) => AREAS.find((a) => a.key === k)?.label ?? k;
-
-export const PERFORMANCE = {
-    top: { label: 'Top', tone: 'ok' },
-    average: { label: 'Average', tone: 'neutral' },
-    low: { label: 'Low', tone: 'warn' },
-};
 
 export const PRIORITY_TONE = { High: 'crit', Medium: 'warn', Low: 'neutral' };
 
@@ -738,7 +732,7 @@ export function fitInside(panel, area, gap = 16) {
 }
 
 /* ------------------------------------------------------------------ page attention and visitor journey */
-/* Owner, 11 Dec 2026 (docs/plans/cro-journey.md): Clarity's behaviour figures per landing page and the visitor journey,
+/* Owner, 11 Dec 2026 (docs/plans/cro/journey.md): Clarity's behaviour figures per landing page and the visitor journey,
  * in plain words. The figures come from /api/cro/page-attention (cro/attention.py) and /api/cro/journey
  * (cro/journey.py); these are only their words and formats. */
 
@@ -916,7 +910,7 @@ function moved(now, before, change) {
     return change.verdict === 'worse' ? Math.max(...moves) : Math.min(...moves);
 }
 
-/* Got worse / Got better (manager's request, 17 Dec 2026; docs/plans/cro-attention-changes.md): this week against the
+/* Got worse / Got better (manager's request, 17 Dec 2026; docs/plans/cro/attention-changes.md): this week against the
  * week before, judged by cro/attention.py; these are only the words. */
 /** The filter beside the device picker, with how many pages each holds on that device. */
 export function attentionFilters(counts, device, all) {
@@ -980,7 +974,7 @@ export function pageAddress(home, path) {
 }
 
 /* ------------------------------------------------------------------ homepage ideas */
-/* Owner, 11 Dec 2026 (docs/plans/cro-homepage-ideas.md): our homepage against the brands we watch. The figures come
+/* Owner, 11 Dec 2026 (docs/plans/cro/homepage-ideas.md): our homepage against the brands we watch. The figures come
  * from /api/cro/homepage-ideas (cro/homepage_ideas.py and cro/homepage_read.py); these are only their words. */
 
 /** The devices the homepage figures are shown for (GA4's names). */
@@ -1238,7 +1232,7 @@ export function orderRateVerdict(home, store) {
 }
 
 /**
- * Offers calendar (owner, 12 Dec 2026; docs/plans/cro-offers-calendar.md): one week's offers in short lines for a
+ * Offers calendar (owner, 12 Dec 2026; docs/plans/cro/offers-calendar.md): one week's offers in short lines for a
  * calendar cell, the main discount first, then free shipping. Empty when the homepage showed no offer.
  */
 export function offerLines(o) {
@@ -1537,7 +1531,7 @@ export function changeMeaning(c, minViews) {
 }
 
 /* ---------------------------------------------------------------- Why checkouts are left (owner, 17 Dec 2026)
- * Words for the Cart & checkout card (modules/cro/checkout_why.py; docs/plans/cro-checkout-why.md). Every figure
+ * Words for the Cart & checkout card (modules/cro/checkout_why.py; docs/plans/cro/checkout-why.md). Every figure
  * comes from /api/cro/checkout-why; these only turn it into one plain line and one thing to do. */
 
 /** A card's country code as a name ('US' -> 'United States'); Shopify's own words when it is not a code. */
@@ -1682,7 +1676,7 @@ export function payStoppedLine(p) {
     return 'Only part of the orders could be read just now, so these counts are low. It reads them again on the next open.';
 }
 
-/* "Decisions" on the Action plan (owner, 18 Dec 2026; docs/plans/cro-decisions.md). The server decides and writes every
+/* "Decisions" on the Action plan (owner, 18 Dec 2026; docs/plans/cro/decisions.md). The server decides and writes every
  * card; these are only the lines around them. */
 
 /** This many decisions stand open; the rest are behind "Show more". */

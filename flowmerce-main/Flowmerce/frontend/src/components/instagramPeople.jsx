@@ -1,7 +1,7 @@
 'use client';
 /*
  * Instagram > Lists: who usually does each step (owner, 22 Dec 2026: "Build phase B";
- * docs/plans/instagram-content-planner-fixes.md, 3.3).
+ * docs/plans/instagram/content-planner-fixes.md, 3.3).
  *
  *   StepPeople     one person per step for the top bar's store (both stores on All), saved with Save lists. Every new post
  *                  then starts with them: from New post, Fill month and an approved idea. The person can still be changed

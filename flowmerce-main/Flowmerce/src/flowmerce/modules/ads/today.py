@@ -1,4 +1,4 @@
-"""Ads > Today (owner, 11 Dec 2026; docs/plans/ads-today.md): the media buyer's one list a day, as
+"""Ads > Today (owner, 11 Dec 2026; docs/plans/ads/today.md): the media buyer's one list a day, as
 pure rules: no database, no network, no clock (the account's last full day and today are passed
 in). today_service.py gathers the cards the existing rules already make (Actions, the losing ads,
 the copy and audience tests, Diagnosis, Google's search terms, the whole account's device, placement

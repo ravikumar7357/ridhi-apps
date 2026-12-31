@@ -1,6 +1,6 @@
 /**
- * Demo answers for Instagram > Gift orders (owner, 21 and 22 Dec 2026; docs/plans/instagram-gift-orders.md,
- * instagram-gift-go-live.md), in the shapes the server sends (backend modules/instagram/gift_service.py, gift_send.py).
+ * Demo answers for Instagram > Gift orders (owner, 21 and 22 Dec 2026; docs/plans/instagram/gift-orders.md,
+ * instagram/gift-go-live.md), in the shapes the server sends (backend modules/instagram/gift_service.py, gift_send.py).
  * No Amazon anywhere: made-up sizes, stock, prices and fees; a "sent" gift is only marked so. The King has no price at
  * Amazon, so its price is typed. Like the server, a demo
  * save keeps no address and no packing-slip note: the demo saves its changes in this browser, so they never reach it.

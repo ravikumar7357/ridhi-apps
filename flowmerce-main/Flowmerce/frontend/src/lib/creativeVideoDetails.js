@@ -1,5 +1,5 @@
 /* Creative > what happens in an ad's video: the words and small rules of its box (step 4, part A, owner 22 Dec 2026;
- * docs/plans/creative-material.md). The server decides every step (backend creative/video_details.py). No packages, so
+ * docs/plans/creative/material.md). The server decides every step (backend creative/video_details.py). No packages, so
  * the tests run it as it is. */
 
 export const LOOK_AGAIN_SECONDS = 5;   // while Google watches

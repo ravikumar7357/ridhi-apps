@@ -1,6 +1,6 @@
 """How the content engine writes one post's words with Claude in the background: the same for a
 script (script.py) and a final pack (pack.py). Owner, 22 Dec 2026;
-docs/plans/instagram-content-engine.md.
+docs/plans/instagram/content-engine.md.
 
 The row in the database is the lock (written_row.py): one try a post, and two copies of Flowmerce
 never pay twice for one press. At most AT_ONCE runs talk to Claude at the same time; the rest wait.

@@ -1,5 +1,5 @@
 """Microsoft Clarity Data Export: the only place Flowmerce calls Clarity (owner, 7 Dec 2026;
-phase 1 of docs/plans/cro-drop-points.md). Read-only.
+phase 1 of docs/plans/cro/drop-points.md). Read-only.
 
 Facts from Microsoft's documentation (learn.microsoft.com/en-us/clarity/setup-and-installation/
 clarity-data-export-api, checked 2026-12-07): GET `project-live-insights` with the project's
@@ -30,7 +30,6 @@ from ..seo.config import BrandConfig, config
 from .landing import norm_path
 
 INSIGHTS_URL = "https://www.clarity.ms/export-data/api/v1/project-live-insights"
-CLARITY_DAILY_LIMIT = 10  # Clarity's own limit per project per day
 MAX_ROWS = 1000  # Clarity returns at most this many rows per metric and cannot page
 RETRY_PAUSES = (5.0, 20.0)  # seconds before the 2nd and 3rd attempt (network failure or 5xx only)
 TIMEOUT_SECONDS = 60.0

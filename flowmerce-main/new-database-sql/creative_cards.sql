@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Creative Strategist > To make: the board's cards
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 22 Dec 2026 (redesign step 3, part B; docs/plans/creative-winners-and-to-make.md). Two NEW tables; no existing
+-- Owner, 22 Dec 2026 (redesign step 3, part B; docs/plans/creative/winners-and-to-make.md). Two NEW tables; no existing
 -- row is read or changed:
 --   creative_card          one row per idea somebody started: its stage, its brief as it was when started, its words and
 --                          who approved them, owner, due date, note, and the new ad when a person links it. Ideas that

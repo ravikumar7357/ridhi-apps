@@ -1,5 +1,5 @@
 """Which ads get a brief, and the groups of ads each winner stands for (owner, 10 Dec 2026, part B
-of docs/plans/ads-work-lists.md, decision 6).
+of docs/plans/ads/work-lists.md, decision 6).
 
 A creative is judged as a whole: all its copies added up, paused and archived copies included, with
 MIN_PURCHASES or more purchases at the winning ROAS or more. A creative is its code (CR396; a code

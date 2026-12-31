@@ -1,5 +1,5 @@
 'use client';
-/* CRO Homepage ideas, phase 1 (owner, 11 Dec 2026; docs/plans/cro-homepage-ideas.md): our homepage against the brands
+/* CRO Homepage ideas, phase 1 (owner, 11 Dec 2026; docs/plans/cro/homepage-ideas.md): our homepage against the brands
  * we watch. Nobody can see another brand's clicks, so the page shows what each brand puts on its homepage (read once a
  * week from the public page, with what changed since the read before) next to our own homepage's figures: where
  * visitors go next and how homepage visits buy (GA4, US visitors) and how far they scroll (Clarity). One request when

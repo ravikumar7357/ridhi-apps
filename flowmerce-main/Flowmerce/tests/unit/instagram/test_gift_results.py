@@ -1,5 +1,5 @@
 """Gift totals, Amazon links, the weekly report and the results by creator (gift_results.py,
-gift_links.py; owner, 22 Dec 2026, part 4 of docs/plans/instagram-gift-go-live.md). Nothing here
+gift_links.py; owner, 22 Dec 2026, part 4 of docs/plans/instagram/gift-go-live.md). Nothing here
 reaches Amazon or a real database; every name, number and figure is made up."""
 
 from __future__ import annotations

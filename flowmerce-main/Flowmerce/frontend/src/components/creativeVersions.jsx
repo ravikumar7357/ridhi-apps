@@ -4,7 +4,7 @@
  * the file name and sizes, and the team's status. One request when the page opens (/api/creative/version-briefs);
  * a save sends one PATCH for one row and updates that row in place; "Draft words" asks Claude for one winner (costs
  * money, so only on a press) and replaces that winner's block; "Write all empty rows" does that winner by winner.
- * Part B of docs/plans/ads-work-lists.md (owner, 10 Dec 2026): a winner is the creative as a whole (paused copies
+ * Part B of docs/plans/ads/work-lists.md (owner, 10 Dec 2026): a winner is the creative as a whole (paused copies
  * count); each block shows its Ad ID, Ads Manager link, landing page, results with their change against the 30 days
  * before, the sheet's hook and hold rates, hooks tested and, on a press, the funnel of its creative or product (one
  * request each). "Brief this ad" puts any ad on the list by hand. Each page also gets one row from the other kind's

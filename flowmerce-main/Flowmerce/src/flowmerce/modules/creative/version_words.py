@@ -105,18 +105,6 @@ WHAT_TO_WRITE = {
     "then the product and the price exactly as the winner states it; 20-45 words.",
 }
 
-# A first-person ad text reads as a customer's own story, which no customer told (10 Dec 2026).
-FIRST_PERSON = re.compile(r"\bI(?:['’](?:m|ve|d|ll))?\b|(?i:\b(?:my|me|mine|myself)\b)")
-FIRST_PERSON_PROBLEM = (
-    "Told as a customer's own story (I, my, me): no customer told it. Tell it as a scene "
-    "or to 'you'."
-)
-
-
-def first_person_problems(words: str) -> list[str]:
-    """The problem line when an ad text speaks as "I"; empty otherwise."""
-    return [FIRST_PERSON_PROBLEM] if FIRST_PERSON.search(words) else []
-
 
 def system(confirmed: frozenset[str] = frozenset()) -> str:
     """Claude's standing instructions for the brand: the claims it may use and those it may not

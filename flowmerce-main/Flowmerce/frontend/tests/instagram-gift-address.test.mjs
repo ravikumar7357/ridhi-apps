@@ -1,5 +1,5 @@
 // Run with: node --test tests/instagram-gift-address.test.mjs   (from the frontend folder; no packages needed)
-// A creator's private address link (owner, 22 Dec 2026; docs/plans/instagram-gift-go-live.md 2.2 and 4.4): what the
+// A creator's private address link (owner, 22 Dec 2026; docs/plans/instagram/gift-go-live.md 2.2 and 4.4): what the
 // sign-in gate lets through, the creator's page, and the team's side. The rules are the server's, pinned in
 // tests/unit/instagram/test_gift_address.py and tests/integration/test_gift_address_http.py. Made-up data only.
 import assert from 'node:assert/strict';

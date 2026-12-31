@@ -1,4 +1,4 @@
-"""Ads > Today's answer and its marks (owner, 11 Dec 2026; docs/plans/ads-today.md), on the
+"""Ads > Today's answer and its marks (owner, 11 Dec 2026; docs/plans/ads/today.md), on the
 in-memory fake of the ad data: the switch, one read of the ad rows, a source that fails quietly,
 and Done, Dismiss (with a reason), Look again (with a day) and Undo."""
 

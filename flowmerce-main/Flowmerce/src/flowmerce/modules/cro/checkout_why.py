@@ -1,4 +1,4 @@
-"""CRO "Why checkouts are left" (Phase A, owner 17 Dec 2026; docs/plans/cro-checkout-why.md).
+"""CRO "Why checkouts are left" (Phase A, owner 17 Dec 2026; docs/plans/cro/checkout-why.md).
 
 Where money is left in checkout and the likely reason, from what Shopify already gives, read
 only: its abandoned checkouts (listed once a shopper gave an email or phone), our stored orders,

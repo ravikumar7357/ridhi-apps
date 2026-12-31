@@ -1,5 +1,5 @@
 """CRO > Page clicks (owner, 14 Dec 2026: "each page tracking click rate product page landing page";
-docs/plans/cro-page-clicks.md, phase 1): which product pages turn views into add-to-carts, and
+docs/plans/cro/page-clicks.md, phase 1): which product pages turn views into add-to-carts, and
 which listing pages (collections, the homepage, search, our own pages) lead visitors on to a
 product, each judged against pages of its own kind, with a 95% range, phone against computer, and
 what a weak product page costs.

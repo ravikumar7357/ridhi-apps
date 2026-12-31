@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Creative Strategist > footage and product facts on a brief
 -- Run in Supabase → SQL Editor AFTER creative_cards.sql: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 22 Dec 2026 (redesign step 4, part B; docs/plans/creative-material.md). Four NEW optional columns; no existing
+-- Owner, 22 Dec 2026 (redesign step 4, part B; docs/plans/creative/material.md). Four NEW optional columns; no existing
 -- value is changed, and the code that is live today does not notice them:
 --   creative_card.footage          the Dropbox files attached to a brief: path, name, picture or video, who and when
 --   creative_card.product_handle   the product a person chose for the brief

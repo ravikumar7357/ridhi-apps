@@ -73,8 +73,6 @@ export function Tile({ label, value, tone, foot, onClick, na }) {
     </div>);
 }
 
-export const TONE_VAR = { neutral: 'ink', good: 'ok', muted: 'muted', warn: 'warn', orange: 'warn', bad: 'crit', info: 'info' };
-
 /** Opens the order's page in Shopify admin in a new tab. Shows nothing when the server has no Shopify link for it. */
 export function ShopifyOrderLink({ url, label }) {
     if (!url)

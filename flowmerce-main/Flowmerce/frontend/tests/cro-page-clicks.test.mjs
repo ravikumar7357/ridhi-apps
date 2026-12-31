@@ -1,5 +1,5 @@
 // Run with: node --test tests/cro-page-clicks.test.mjs   (from the frontend folder; no packages needed)
-// CRO > Page clicks (owner, 14 Dec 2026; docs/plans/cro-page-clicks.md): the words the screen uses, its place in the sidebar,
+// CRO > Page clicks (owner, 14 Dec 2026; docs/plans/cro/page-clicks.md): the words the screen uses, its place in the sidebar,
 // its requests, its type size, and the demo answering in the shape of /api/cro/page-clicks.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

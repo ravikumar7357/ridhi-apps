@@ -1,5 +1,5 @@
 """Shoot days: what is filmed on which day, and where (owner, 22 Dec 2026: "Build phase C";
-docs/plans/instagram-content-planner-fixes.md, section 3.4). Shown while the content engine is on.
+docs/plans/instagram/content-planner-fixes.md, section 3.4). Shown while the content engine is on.
 
 The shoot day is the due date of a post's Shoot step, so there is nothing new to keep up to date.
 

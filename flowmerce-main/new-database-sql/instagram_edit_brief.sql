@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Instagram, edit briefs: a frame-by-frame plan for editing a reel
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 22 Dec 2026 ("Build the button"; Flowmerce/docs/plans/instagram-edit-brief.md). Needs instagram_calendar.sql
+-- Owner, 22 Dec 2026 ("Build the button"; Flowmerce/docs/plans/instagram/edit-brief.md). Needs instagram_calendar.sql
 -- first. Adds TWO NEW tables and changes no existing table or row:
 --   ig_edit_brief   one row a version of a post's brief: who asked, the clips a person confirmed (who and when), the
 --                   post's words it was written from, where it stands, the checked plan, and what each paid call cost.

@@ -1,7 +1,6 @@
 """The frontend is Next.js + React in JavaScript/JSX only (ADR 0006)."""
 
 import json
-import re
 from pathlib import Path
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
@@ -83,22 +82,3 @@ def test_unfinished_pages_are_not_mounted() -> None:
     # not the unfinished views/Login.jsx
     assert not (app_dir / "users").exists()
     assert "views/Login" not in (app_dir / "login" / "page.jsx").read_text(encoding="utf-8")
-
-
-def test_no_planned_destinations_in_navigation() -> None:
-    nav = (FRONTEND / "src" / "lib" / "routes.js").read_text(encoding="utf-8")
-    for path in (
-        "/meta",
-        "/creative",
-        "/landing",
-        "/cro",
-        "/approvals",
-        "/runs",
-        "/alerts",
-        "/activity",
-        "/library",
-        "/settings",
-        "/merchandising",
-        "/users",
-    ):
-        assert not re.search(rf"['\"]{re.escape(path)}['\"]", nav), path

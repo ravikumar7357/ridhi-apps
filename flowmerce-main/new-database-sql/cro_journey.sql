@@ -2,7 +2,7 @@
 -- Flowmerce · new database · CRO visitor journey and checkout time
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Adds ONE table (docs/plans/cro-journey.md, owner approved 11 Dec 2026):
+-- Adds ONE table (docs/plans/cro/journey.md, owner approved 11 Dec 2026):
 --   * flowmerce.cro_journey: one row per store, read, source, split and value.
 --       - source 'ga4':     GA4's funnel visit -> viewed a product, in people.
 --       - source 'shopify': Shopify's visits, added to cart, reached checkout, completed checkout and the

@@ -81,7 +81,7 @@ def test_a_warning_ticked_read_is_left_out() -> None:
     assert [w["key"] for w in checks.open_warnings(post, ())] == ["ai_product"]
 
 
-# ---- the calendar sheets' boxes (owner, 18 Dec 2026; docs/plans/instagram-calendar-sheet-gaps.md)
+# ---- the calendar sheets' boxes (owner, 18 Dec 2026; docs/plans/instagram/calendar-sheet-gaps.md)
 def test_a_claim_only_in_the_pinned_comment_warns() -> None:
     assert "claim:hand_quilted" in keys({"pinned_comment": "Every quilt is hand quilted!"})
 

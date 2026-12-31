@@ -1,5 +1,5 @@
 """Creative Strategist > To make: the rules of the board (Creative redesign step 3, part B, owner 22
-Dec 2026; behind CREATIVE_TO_MAKE; docs/plans/creative-winners-and-to-make.md).
+Dec 2026; behind CREATIVE_TO_MAKE; docs/plans/creative/winners-and-to-make.md).
 
 Idea -> Brief -> Making -> Review -> Live. An idea is only suggested; it becomes a card when
 somebody starts it, and its brief is then kept as it was. Making starts with an owner, a due date

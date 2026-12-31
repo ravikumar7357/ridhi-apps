@@ -1,5 +1,5 @@
 // Run with: node --test tests/instagram-brief.test.mjs   (from the frontend folder; no packages needed)
-// Instagram > Edit brief on a Reel (owner, 22 Dec 2026; docs/plans/instagram-edit-brief.md). The brief and its rules are
+// Instagram > Edit brief on a Reel (owner, 22 Dec 2026; docs/plans/instagram/edit-brief.md). The brief and its rules are
 // the server's, pinned in tests/unit/instagram/test_brief*.py; these pin the box: where it shows, what stops the button,
 // what is sent, and that nobody without the right to change can spend money. Made-up data only.
 import assert from 'node:assert/strict';

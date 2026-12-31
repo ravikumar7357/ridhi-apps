@@ -226,14 +226,6 @@ def api() -> DhlClient:
     return _api
 
 
-def set_api(c: DhlClient | None) -> None:
-    """Tests swap in a client with a fake transport."""
-    global _api
-    if _api is not None and _api is not c:
-        _api.close()
-    _api = c
-
-
 # ------------------------------------------------------------------------------ Supabase
 def load(c: SupabaseClient | None = None) -> dict[str, dict[str, Any]] | None:
     """DHL's saved answers by tracking number, or None when they cannot be read (table not created yet)."""

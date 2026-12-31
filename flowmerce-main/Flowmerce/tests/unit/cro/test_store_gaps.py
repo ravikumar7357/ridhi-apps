@@ -1,5 +1,5 @@
 """CRO > Action plan > "What to do now", the gaps found by looking at other stores (owner, 18 Dec
-2026; docs/plans/cro-decisions.md, section 3): which store gets which gap, the two Flowmerce checks
+2026; docs/plans/cro/decisions.md, section 3): which store gets which gap, the two Flowmerce checks
 itself at their edges, the order in the list, what waits until January, "Fixed" and opening
 again, and the reading. No network: the database is a stand-in."""
 

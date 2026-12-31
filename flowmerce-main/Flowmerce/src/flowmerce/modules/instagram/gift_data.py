@@ -3,7 +3,7 @@ ig_gift_order table, the read-only ig_gift_stock view (each live size with Amazo
 SKU) and the open rounds a gift can go to. For real orders (instagram_gift_go_live.sql) also the
 held address (encrypted before it gets here, gift_hold.py) and the ig_gift_parcel view, and the
 creators' address links (instagram_gift_address.sql). Plans:
-docs/plans/instagram-gift-orders.md, instagram-gift-go-live.md.
+docs/plans/instagram/gift-orders.md, instagram/gift-go-live.md.
 
 Safe to repeat as everywhere in Instagram (data.py): a gift order carries an id the page made, and
 every change first claims the order's version and state in one database step. No function here ever

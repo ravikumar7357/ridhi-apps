@@ -1,4 +1,4 @@
-"""CRO Page attention (owner, managers' meeting of 10 Dec 2026; docs/plans/cro-journey.md part 1):
+"""CRO Page attention (owner, managers' meeting of 10 Dec 2026; docs/plans/cro/journey.md part 1):
 per landing page and device, how visitors behave on it in Microsoft Clarity's figures.
 Built only from the Clarity rows behaviour.py already stores each day: no call to Clarity here.
 
@@ -13,7 +13,7 @@ The "Open in Clarity" links (part 2): Clarity documents no link that opens one p
 recordings (checked 11 Dec 2026), so each link opens the project's heatmaps or recordings page and
 the screen copies the page's address for Clarity's URL box. Needs <BRAND>_CLARITY_PROJECT_ID.
 
-Got worse / Got better (manager's request of 17 Dec 2026; docs/plans/cro-attention-changes.md):
+Got worse / Got better (manager's request of 17 Dec 2026; docs/plans/cro/attention-changes.md):
 the 7 calendar days before today against the 7 before those, read at once (one 14-day read split by
 stored day). Per page and device, each of quick backs, rage clicks and dead clicks is judged with a
 two-proportion test (checkout_why.chance) corrected for the tests made within that device view
@@ -22,7 +22,7 @@ is compared only with at least MIN_DAYS stored days (owner: 5 of 7). The answer 
 (`kept_for_tab`): for the store's day once yesterday's Clarity read is stored, otherwise one hour,
 because the shared page answers are forgotten at every order sync.
 
-Similar pages (owner, 25 Dec 2026: "understood in 5 seconds"; docs/plans/cro-attention-simple.md): a
+Similar pages (owner, 25 Dec 2026: "understood in 5 seconds"; docs/plans/cro/attention-simple.md): a
 page is also set beside the other pages like it (`beside`). People come straight back from a
 product list far more often than from a product page (about 20% against 4%), so quick backs are
 compared within a kind (PAGE_KINDS); rage and dead clicks, rare on every page, against all other

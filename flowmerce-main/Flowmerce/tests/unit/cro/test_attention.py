@@ -414,7 +414,7 @@ def test_the_old_database_gives_a_note(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 # ----------------------------------------------------------------- got worse / got better
-# The manager's request of 17 Dec 2026 (docs/plans/cro-attention-changes.md): the week before today
+# The manager's request of 17 Dec 2026 (docs/plans/cro/attention-changes.md): the week before today
 # against the week before that, per page and device, beyond chance.
 @pytest.fixture(autouse=True)
 def _nothing_kept() -> Iterator[None]:

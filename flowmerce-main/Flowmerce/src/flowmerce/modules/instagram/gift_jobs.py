@@ -1,5 +1,5 @@
 """The small background job of Gift orders (owner, 22 Dec 2026; plan:
-docs/plans/instagram-gift-go-live.md 4.2 and 4.4). Every 5 minutes it settles gifts Amazon left
+docs/plans/instagram/gift-go-live.md 4.2 and 4.4). Every 5 minutes it settles gifts Amazon left
 unclear and dates the rounds whose gift arrived (gift_arrivals.py), and once a day it deletes
 addresses (held for a gift, or received through a creator's link) that are too old or no longer
 needed, and links that ran out.

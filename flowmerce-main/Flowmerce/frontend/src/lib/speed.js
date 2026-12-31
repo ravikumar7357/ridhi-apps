@@ -198,7 +198,7 @@ export const DEVICES = [
 ];
 
 /* ------------------------------------------------------------------ "Us against the benchmark"
- * Owner, 18 Dec 2026 (docs/plans/cro-speed-benchmark.md). The best competitor, our place and what to fix first are
+ * Owner, 18 Dec 2026 (docs/plans/cro/speed-benchmark.md). The best competitor, our place and what to fix first are
  * worked out on the server (modules/cro/speed_benchmark.py); here they only get their words. */
 const ON_DEVICE = { mobile: 'on phones', desktop: 'on computers' };
 
@@ -259,7 +259,7 @@ export function benchAdvice(row, onPage = {}) {
 }
 
 /* ------------------------------------------------------------------ how fast phones react to a tap
- * CRO tap checks (owner, 16 Dec 2026; docs/plans/cro-tap-checks.md). The checks, fixes, places and people come from
+ * CRO tap checks (owner, 16 Dec 2026; docs/plans/cro/tap-checks.md). The checks, fixes, places and people come from
  * the server (modules/cro/tap_checks.py); here they become a few short steps, grouped by what to do rather than by
  * app (owner, 25 Dec 2026: "understand in 5 seconds"). The full wording stays under "How to do it". */
 

@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram work lists (owner, 17 Dec 2026; docs/plans/instagram-calendar.md):
+ * Instagram work lists (owner, 17 Dec 2026; docs/plans/instagram/calendar.md):
  *
  *   WorkPage   Scripting, Shoot & edit and Verification: the open steps of that kind, soonest first, 15 a page
  *              (owner, 21 Dec 2026; GET /api/instagram/work/<kind>, one request). Each row opens its post (?post=) and
@@ -10,7 +10,7 @@
  *              card draws no empty footer.
  *   StepRow    one open step as Today and these lists show it, with how many brand-rule warnings its post still has
  *              (plan 2.4: shown on the post, in Verification and as a line in Today). While INSTAGRAM_NEW_LOOK is on
- *              (docs/plans/instagram-look.md, 2.2) it is drawn as LookRow: format icon, title, the post's step dots
+ *              (docs/plans/instagram/look.md, 2.2) it is drawn as LookRow: format icon, title, the post's step dots
  *              and the person as a chip; Done and Skip work the same way in both.
  *   PostRev    goes up when a post changed in its panel and the panel closed: each page then reads its list again
  *              (useReloadAfterPost), keeping its own filters.

@@ -1,5 +1,5 @@
 'use client';
-/* Ads: Meta Ads and Google Ads next to the store's own sales, for one brand at a time (docs/plans/ads-module.md).
+/* Ads: Meta Ads and Google Ads next to the store's own sales, for one brand at a time (docs/plans/ads/module.md).
  * Every figure comes from /api/ads/...; this page only lays it out. Phase 1: the screens exist and run on sample
  * numbers in the preview copy; on live data the page says Ads is not connected yet.
  * The brand, platform (All / Meta / Google), tab, date range and comparison are kept in the address, so a link opens
@@ -546,7 +546,7 @@ function GapTable({ rows, target }) {
 
 /* ------------------------------------------------------------------ Diagnosis (Meta) */
 /**
- * Why the Meta ads lose money (docs/plans/ads-root-cause.md): each step of the buying journey against its own 28 days
+ * Why the Meta ads lose money (docs/plans/ads/root-cause.md): each step of the buying journey against its own 28 days
  * before, what moved ROAS, and every leak with its cause, what to do, who does it and the money at stake. Two requests
  * at the same time: /ads/diagnosis (the leaks) and /ads/diagnosis/store (the same days' store figures that fit each
  * leak's advice to this store: payments, order values, codes, products, speed, ad landing pages; ads/store_fit.py).

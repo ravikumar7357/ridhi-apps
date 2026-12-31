@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Instagram, gift orders sent to Amazon (part 1 of the go-live)
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 22 Dec 2026 (plan approved: Flowmerce/docs/plans/instagram-gift-go-live.md). Needs instagram_gift_orders.sql
+-- Owner, 22 Dec 2026 (plan approved: Flowmerce/docs/plans/instagram/gift-go-live.md). Needs instagram_gift_orders.sql
 -- first. Changes no existing row (test gift orders stay as they are):
 --   ig_gift_order   may now also hold real orders (mode 'live') with their states, what Amazon quoted, who sent it, and
 --                   whether Flowmerce filled the round's Gift sent date. Every new column is optional.

@@ -1,11 +1,11 @@
 """This week's ideas on Instagram > Content: showing them, and what a person does with one (owner,
-22 Dec 2026; docs/plans/instagram-content-engine.md, section 3).
+22 Dec 2026; docs/plans/instagram/content-engine.md, section 3).
 
   * Approve makes the post in one press: its Idea step is Done, its notes carry why, for whom and
     the links, and Flowmerce starts writing its script (script.py). The post's id comes from the
     idea's, so a double press, or two people, make one post. A post that Fill month put on that
     day and nobody touched is filled in instead (owner, 22 Dec 2026;
-    docs/plans/instagram-content-planner-fixes.md, 3.2);
+    docs/plans/instagram/content-planner-fixes.md, 3.2);
   * Change and "Add a suggestion" are saves of the idea itself; a changed idea stays when new ones
     come, with the day it was given, even when new ones came while it was being changed;
   * Pass puts it away with an optional reason, which the next read is told. "Bring back" in the

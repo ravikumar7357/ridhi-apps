@@ -14,8 +14,8 @@ from ..config import config
 from ..db import all_rows, get, now, run, tx
 from ..integrations import claude
 from ..integrations.google import ga4_configured, gsc_configured
-from ..util import HttpError, norm_keyword, s, similarity
-from .articles import content_of, create_article, hash_content
+from ..util import HttpError, s, similarity
+from .articles import content_of, hash_content
 from .brands import brand, brand_settings
 from .runs import last_run, record_run
 from .blog_orders import sync_blog_orders

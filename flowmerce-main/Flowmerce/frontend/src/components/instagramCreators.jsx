@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram > Creators (owner, 17 Dec 2026; docs/plans/instagram-creators.md): the research list of creators for
+ * Instagram > Creators (owner, 17 Dec 2026; docs/plans/instagram/creators.md): the research list of creators for
  * barter gifting, shared by both brands. Phase A: the team types the numbers it reads on the profile; Flowmerce works
  * out the score from the seven ratings and the team's weights, the engagement and view rates and the red flags, and
  * lets the decision follow the four gates. Nothing is read from Instagram and nothing is sent to a creator: the
@@ -10,7 +10,7 @@
  *   CreatorDrawer   opens over the page from ?creator=<id>: every field in one form and one Save, the gift rounds,
  *                   messages to copy, Do not work with, Forget (Full access, typing the handle) and the history.
  * With INSTAGRAM_NEW_LOOK on, the list's rows get the creator ring (warm once a gift was sent), a followers bar and the
- * engagement coloured against the owner's cut-offs (docs/plans/instagram-look.md, 2.5).
+ * engagement coloured against the owner's cut-offs (docs/plans/instagram/look.md, 2.5).
  * Saves fail loudly (toast naming the creator); a save from an older copy is refused and the panel reads again.
  * View-only people see everything and no buttons that change it (the server refuses them anyway).
  */
@@ -85,7 +85,7 @@ function PlainCreatorRow({ c, people, open }) {
     </tr>);
 }
 
-/** The new look (INSTAGRAM_NEW_LOOK; docs/plans/instagram-look.md, 2.5): the creator ring, followers with a short bar,
+/** The new look (INSTAGRAM_NEW_LOOK; docs/plans/instagram/look.md, 2.5): the creator ring, followers with a short bar,
  * engagement coloured against the owner's cut-offs (D6), and one quiet "Not read yet" where no numbers were typed. */
 function LookCreatorRow({ c, people, open }) {
     const notRead = <span className="muted small">Not read yet</span>;

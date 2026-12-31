@@ -2,7 +2,7 @@
 -- Flowmerce · new database · CRO Offers calendar (phase 1: offers from the homepage reads)
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Adds ONE column (Flowmerce/docs/plans/cro-offers-calendar.md, owner approved phase 1 on 12 Dec 2026):
+-- Adds ONE column (Flowmerce/docs/plans/cro/offers-calendar.md, owner approved phase 1 on 12 Dec 2026):
 --   * flowmerce.cro_homepage_read.offers (jsonb, empty until filled): the offers each homepage showed that week
 --     (biggest % off, $ off, free-shipping threshold, codes, deadline, events). The weekly homepage read saves it with
 --     each new read and fills it for rows read earlier, from their own stored sections, a few at a time.

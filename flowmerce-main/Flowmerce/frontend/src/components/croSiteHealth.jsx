@@ -1,7 +1,7 @@
 'use client';
-/* CRO Site health in plain words (owner, 10 Dec 2026; docs/plans/cro-site-health.md): how fast the store is for real
+/* CRO Site health in plain words (owner, 10 Dec 2026; docs/plans/cro/site-health.md): how fast the store is for real
  * visits on phones and computers side by side (phones first), our figures against Google's benchmark and the
- * competitors (owner, 18 Dec 2026; docs/plans/cro-speed-benchmark.md), and Google's daily lab test of the busiest pages with the fixes it suggests, and (owner, 16 Dec 2026; docs/plans/cro-tap-checks.md)
+ * competitors (owner, 18 Dec 2026; docs/plans/cro/speed-benchmark.md), and Google's daily lab test of the busiest pages with the fixes it suggests, and (owner, 16 Dec 2026; docs/plans/cro/tap-checks.md)
  * how fast phones react to a tap and what to fix. Every figure and rating comes from /api/cro/site-health (modules/cro/site_health.py,
  * speed_tests.py, speed_benchmark.py and tap_checks.py); the words come from lib/speed.js. */
 import { useState } from 'react';
@@ -55,7 +55,7 @@ export function RealVisits({ devices, limits }) {
 }
 
 /* ------------------------------------------------------------------ "Us against the benchmark"
- * Owner, 18 Dec 2026 (docs/plans/cro-speed-benchmark.md): our figures from Google's Chrome UX Report (real Chrome visits,
+ * Owner, 18 Dec 2026 (docs/plans/cro/speed-benchmark.md): our figures from Google's Chrome UX Report (real Chrome visits,
  * the same as Search Console), Google's good limit, the best compared competitor and our place. It took the place of the
  * "Google Chrome report" card, which had the same figures without a benchmark. */
 export function Benchmark({ b, limits, onPage }) {
@@ -170,7 +170,7 @@ function LabDetail({ page, limits }) {
 }
 
 /* ------------------------------------------------------------------ how fast phones react to a tap
- * Owner, 16 Dec 2026 (docs/plans/cro-tap-checks.md): what makes our pages slow to react to a tap on phones and what to
+ * Owner, 16 Dec 2026 (docs/plans/cro/tap-checks.md): what makes our pages slow to react to a tap on phones and what to
  * fix; since 25 Dec 2026 as three big figures and up to four steps, with the full wording under "How to do it". Red
  * items are also Action plan cards (Assign, Done, Change log). Flowmerce only reads the stores: the team makes every
  * change in Shopify, Meta Events Manager or Google Tag Manager. */

@@ -1,4 +1,4 @@
-"""CRO > Action plan > "Decisions" (owner, 18 Dec 2026; docs/plans/cro-decisions.md, read only).
+"""CRO > Action plan > "Decisions" (owner, 18 Dec 2026; docs/plans/cro/decisions.md, read only).
 
 The person who runs Flowmerce is a developer, not a shop manager. So this part does not ask: it
 looks at the store's own figures and says what to do, why, who does it and whether the manager must

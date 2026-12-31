@@ -1,6 +1,6 @@
 """Creative Strategist > Customer words: why people buy, what worries them and how they say it, by
 product type (Creative redesign step 4, part C, owner 22 Dec 2026; behind CREATIVE_REVIEWS;
-docs/plans/creative-material.md).
+docs/plans/creative/material.md).
 
 Claude sorts one product type at a time, only when a person presses the button, for at most $1
 inside the shared weekly Claude limit. Claude only groups: the counts are counted here from the

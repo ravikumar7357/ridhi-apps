@@ -1,4 +1,4 @@
-"""CRO Homepage ideas, phase 1 (owner, 11 Dec 2026; docs/plans/cro-homepage-ideas.md): the weekly
+"""CRO Homepage ideas, phase 1 (owner, 11 Dec 2026; docs/plans/cro/homepage-ideas.md): the weekly
 round and the page's answer.
 
 Once a week per store (Monday to Sunday in the store's own time, from Tuesday noon so Sunday's GA4
@@ -29,7 +29,7 @@ our row of this week; a read that does not work never replaces a good one. A che
 Tuesday noon does not stand in for the week's own read, which still follows. The tap checks' list
 of tools (tap_facts) is renewed by the weekly read only.
 
-"Did it work?" (owner, 14 Dec 2026; docs/plans/cro-homepage-ideas.md section 16): the team marks an
+"Did it work?" (owner, 14 Dec 2026; docs/plans/cro/homepage-ideas.md section 16): the team marks an
 idea of "They do it, we don't", or one of Claude's ideas, "We did this" or "Not for us" (POST
 /api/cro/homepage-ideas/mark).
 A mark is saved in the `marks` of our newest stored week (cro_homepage_idea) and the newest mark of
@@ -494,7 +494,7 @@ def read_week(
         if not checked:
             save_read(got, site, ours, week, owner, with_offers, c)
         if site == ours and got.status == "read" and tap_checks_on():
-            # CRO tap checks (docs/plans/cro-tap-checks.md): what our own homepage loads
+            # CRO tap checks (docs/plans/cro/tap-checks.md): what our own homepage loads
             tap_facts.save_home(owner, local_now.date(), tap_facts.home_found(got.text, ours), c)
         stored[site] = got.status
         out["sites"][site] = got.status

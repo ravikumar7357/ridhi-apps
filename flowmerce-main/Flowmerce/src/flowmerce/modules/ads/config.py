@@ -141,11 +141,6 @@ def google_account(brand: str) -> GoogleAccount | None:
     )
 
 
-def google_configured(brand: str) -> bool:
-    """Whether the brand's Google Ads account and the Google login are set."""
-    return google_account(brand) is not None
-
-
 def check_brand(brand: str) -> str:
     """The brand id, or ValueError: Ads shows one brand at a time and never adds two brands
     together."""
@@ -197,7 +192,7 @@ def light_creatives_on() -> bool:
 
 
 def claims_guard_on() -> bool:
-    """The offer and claims guard (owner, 17 Dec 2026; docs/plans/ads-claims-guard.md): the claims
+    """The offer and claims guard (owner, 17 Dec 2026; docs/plans/ads/claims-guard.md): the claims
     list on Ads > Rules, unconfirmed claims in live ads on Today and Checks, and no approving brief
     words or Creative agent ideas that make one. Off until ADS_CLAIMS_GUARD=on, switched on locally
     first, then on the Droplet. Needs new-database-sql/ads_claims.sql run. To undo, remove the
@@ -206,7 +201,7 @@ def claims_guard_on() -> bool:
 
 
 def ad_rules_on() -> bool:
-    """Rules for specific ads (owner, 17 Dec 2026; docs/plans/ads-ad-rules.md): a card on Ads >
+    """Rules for specific ads (owner, 17 Dec 2026; docs/plans/ads/ad-rules.md): a card on Ads >
     Rules for rules on one ad, an ad set, a campaign or a product line, with their own numbers
     (used by the verdicts, the ABO to CBO move and the CBO budget calls) and their own conditions
     (cards on Today and Checks). Off until ADS_AD_RULES=on; needs new-database-sql/ads_ad_rules.sql
@@ -217,7 +212,7 @@ def ad_rules_on() -> bool:
 
 def check_fix_on() -> bool:
     """"Mark fixed" and "Read again now" on Ads > Checks (owner, 17 Dec 2026;
-    docs/plans/ads-check-fixed.md). Off until ADS_CHECK_FIX=on, switched on locally first, then on
+    docs/plans/ads/check-fixed.md). Off until ADS_CHECK_FIX=on, switched on locally first, then on
     the Droplet. No SQL: the marks are Ads > Today's. To undo, remove the setting: Checks then
     shows every problem found again, whatever its mark, and the buttons go."""
     return _is_on("ADS_CHECK_FIX")

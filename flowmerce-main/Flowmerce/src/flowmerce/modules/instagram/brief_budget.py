@@ -1,4 +1,4 @@
-"""What Instagram's edit briefs may spend (owner, 22 Dec 2026; docs/plans/instagram-edit-brief.md,
+"""What Instagram's edit briefs may spend (owner, 22 Dec 2026; docs/plans/instagram/edit-brief.md,
 section 6): Google Gemini and Claude have a limit of $6 a week each, Monday to Sunday, India time.
 Claude's is inside the shared $100 a month, and blogs come first.
 

@@ -1,4 +1,4 @@
-/* Creative > To make: the board's words and small rules (owner, 22 Dec 2026; docs/plans/creative-winners-and-to-make.md).
+/* Creative > To make: the board's words and small rules (owner, 22 Dec 2026; docs/plans/creative/winners-and-to-make.md).
  * The server decides every move (backend creative/board.py); this file only says what to show. No packages, so the
  * tests run it as it is. */
 

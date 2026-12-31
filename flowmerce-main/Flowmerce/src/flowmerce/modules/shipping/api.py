@@ -64,7 +64,7 @@ def _unavailable(brand: str, e: SupabaseError) -> dict[str, Any]:
     reason = e.message
     if e.state == "schema_missing":
         reason = (
-            "The view ops.flow_board is missing or out of date. Run supabase/107_flow_board.sql in the Supabase "
+            "The view ops.flow_board is missing or out of date. Run db/central/107_flow_board.sql in the Supabase "
             "SQL editor, then reload this page."
         )
     return {

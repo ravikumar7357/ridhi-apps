@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Instagram: props, a pinned comment and story frames on a post
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 18 Dec 2026 ("Build as recommended"; plan Flowmerce/docs/plans/instagram-calendar-sheet-gaps.md): three
+-- Owner, 18 Dec 2026 ("Build as recommended"; plan Flowmerce/docs/plans/instagram/calendar-sheet-gaps.md): three
 -- boxes the brands' content-calendar sheets keep per post, until now kept in Notes:
 --   props           what the shoot needs (team only), at most 1,000 characters;
 --   pinned_comment  the comment to pin under the post once it is up, at most 1,000 characters;

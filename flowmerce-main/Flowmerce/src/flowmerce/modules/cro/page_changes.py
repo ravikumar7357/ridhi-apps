@@ -1,5 +1,5 @@
 """CRO > Page clicks, phase 2: "Did the fix work?" (owner, 16 Dec 2026;
-docs/plans/cro-page-clicks.md).
+docs/plans/cro/page-clicks.md).
 
 The team marks a page they changed ("We changed this page" on Page clicks). The mark is one line
 of the CRO change log (POST /api/cro/change-log with a `page`) that starts with the page in square

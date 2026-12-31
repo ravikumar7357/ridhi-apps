@@ -1,5 +1,5 @@
 """Reads and writes of the gift totals and Amazon's link sales (new-database-sql/
-instagram_gift_results.sql; owner, 22 Dec 2026, part 4 of docs/plans/instagram-gift-go-live.md).
+instagram_gift_results.sql; owner, 22 Dec 2026, part 4 of docs/plans/instagram/gift-go-live.md).
 
 Every function raises SupabaseError; not_set_up() tells whether that SQL file has not been run. The
 one with a promise of its own is save_report: the check that no other period overlaps and the save

@@ -1,5 +1,5 @@
 """CRO > Site health, "Us against the benchmark" (owner, 18 Dec 2026;
-docs/plans/cro-speed-benchmark.md): per speed figure our value, Google's limit, the best compared
+docs/plans/cro/speed-benchmark.md): per speed figure our value, Google's limit, the best compared
 competitor and our place among them, and which figure to fix first.
 
 * Fair: our figures and the competitors' both come from Google's Chrome UX Report (real Chrome

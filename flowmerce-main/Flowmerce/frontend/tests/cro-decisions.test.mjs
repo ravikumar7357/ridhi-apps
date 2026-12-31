@@ -1,5 +1,5 @@
 // Run with: node --test tests/cro-decisions.test.mjs   (from the frontend folder; no packages needed)
-// CRO > Action plan > "What to do now" (owner, 18 Dec 2026; docs/plans/cro-decisions.md): the lines around the cards,
+// CRO > Action plan > "What to do now" (owner, 18 Dec 2026; docs/plans/cro/decisions.md): the lines around the cards,
 // no extra request when the page opens, the switch, text 15 px or more, and the demo answer in the server's shape.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

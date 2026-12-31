@@ -1,5 +1,5 @@
 /**
- * Demo answers for Instagram (owner, 17 Dec 2026; docs/plans/instagram-calendar.md), in the shapes the server sends
+ * Demo answers for Instagram (owner, 17 Dec 2026; docs/plans/instagram/calendar.md), in the shapes the server sends
  * (backend modules/instagram/service.py). Made-up posts, ideas and team names; dates are relative to today so the
  * demo always has something late, due today and due this week. A simplified copy of the server's date rules, enough to
  * show the screens: the real rules (and their tests) are the server's. The collection is created on first use, so an

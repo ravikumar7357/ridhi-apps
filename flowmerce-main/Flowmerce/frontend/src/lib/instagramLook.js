@@ -1,5 +1,5 @@
 /*
- * The Flowmerce look for Instagram (owner, 21 Dec 2026; docs/plans/instagram-look.md): the plain rules behind it.
+ * The Flowmerce look for Instagram (owner, 21 Dec 2026; docs/plans/instagram/look.md): the plain rules behind it.
  *   Phase A, Today's plan card: counted from the Today answer the page already has (no new request), so the figures
  *   follow the "Whose work" choice the server already applied.
  *   Phase B, the Calendar: which past weeks fold into one line, the Feed preview's tiles, the chosen filters as chips.

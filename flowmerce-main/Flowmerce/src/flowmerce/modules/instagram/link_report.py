@@ -1,4 +1,4 @@
-"""Reads Amazon Attribution's report (owner, 22 Dec 2026; docs/plans/instagram-gift-go-live.md, 2.6
+"""Reads Amazon Attribution's report (owner, 22 Dec 2026; docs/plans/instagram/gift-go-live.md, 2.6
 and 4.6) and checks a pasted Attribution link: plain functions, no database and no network.
 
 Amazon's column names change now and then, so columns are found by name, never by place. The names

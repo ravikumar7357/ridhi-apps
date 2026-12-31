@@ -1,4 +1,4 @@
-"""Rules for specific ads (owner, 17 Dec 2026; docs/plans/ads-ad-rules.md): which numbers an ad
+"""Rules for specific ads (owner, 17 Dec 2026; docs/plans/ads/ad-rules.md): which numbers an ad
 uses, when a rule's conditions hold, and which rules can be saved. Pure, no database."""
 
 from __future__ import annotations

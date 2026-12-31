@@ -1,5 +1,5 @@
 """CRO Site health, "Why taps are slow on phones" (owner, 16 Dec 2026; see
-docs/plans/cro-tap-checks.md): the checklist, and the tab's and Action plan's readers.
+docs/plans/cro/tap-checks.md): the checklist, and the tab's and Action plan's readers.
 
 On phones Google rated both stores' tap response "needs improvement" (225 and 248 ms against a
 200 ms limit, 12 Dec 2026). The facts saved by tap_facts.py are turned into a checklist: each check
