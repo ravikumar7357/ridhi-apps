@@ -694,36 +694,48 @@
 
     <!-- ============ SALES ORDERS ============ -->
     <div id="paneSo" class="hide">
-      <div class="card" style="padding:12px 14px">
-        <div class="toolbar">
-          <select id="sxStatus" data-part="so.flt.status" style="flex:0 0 175px">
+      <div class="sx-head">
+        <div id="sxKpis"></div>
+        <div class="sx-tools">
+          <button id="sxGo" data-part="so.btn.refresh" class="ghost">Refresh</button>
+          <details class="sx-dd sx-r"><summary>More</summary><div>
+            <button id="sxExport" data-part="so.btn.export" class="ghost">Export</button>
+            <button id="sxQtyTpl" data-part="so.btn.qtySheet" class="ghost hide" title="Every approved line on the screen, with what has been made against it, ready to edit.">Qty sheet</button>
+            <button id="sxQtyImp" data-part="so.btn.qtyImport" class="ghost hide" title="Read a filled quantity sheet back. You are shown what it would do before anything is written.">Qty import</button>
+            <button id="sxDelReqs" data-part="so.btn.delReqs" class="ghost hide">Deletion requests</button>
+          </div></details>
+          <input id="sxQtyFile" type="file" accept=".xlsx,.csv,text/csv" style="display:none">
+          <button id="sxNew" data-part="so.btn.new">+ New sales order</button>
+        </div>
+      </div>
+      <div id="sxBack"></div>
+      <div class="card sx-card">
+        <div id="sxTabs" class="sx-tabs" data-part="so.flt.channel"></div>
+        <select id="sxChan" data-part="so.flt.channel" class="hide" title="Which sales channel the order came from"><option value="">All channels</option></select>
+        <div class="toolbar sx-filters">
+          <input id="sxQ" data-part="so.flt.search" placeholder="Search order, SKU or buyer">
+          <div id="sxChips" class="sx-chips"></div>
+          <select id="sxStatus" data-part="so.flt.status">
             <option value="">Any status</option>
             <option value="draft">Draft</option>
             <option value="submitted">Awaiting approval</option>
             <option value="returned">Returned to buyer</option>
             <option value="approved">Approved</option>
           </select>
-          <select id="sxChan" data-part="so.flt.channel" style="flex:0 0 175px" title="Which sales channel the order came from"><option value="">All channels</option></select>
-          <select id="sxMode" data-part="so.flt.shipMode" style="flex:0 0 140px" title="How an Amazon order ships — AIR or SEA (the end of its number)"><option value="">AIR or SEA</option><option value="AIR">AIR</option><option value="SEA">SEA</option></select>
-          <input id="sxSMonth" data-part="so.flt.saleMonth" type="month" style="flex:0 0 160px" title="Sale month — the month the order is meant to sell in">
-          <input id="sxQ" data-part="so.flt.search" placeholder="Search order / buyer / channel / SKU" style="flex:1 1 220px;min-width:0">
-          <span class="muted" data-part="so.flt.dates" style="font-size:12.5px;flex:0 0 auto">Ordered</span>
-          <input id="sxD1" data-part="so.flt.dates" type="date" style="flex:0 0 150px" title="Order date from">
-          <input id="sxD2" data-part="so.flt.dates" type="date" style="flex:0 0 150px" title="Order date to">
+          <select id="sxMode" data-part="so.flt.shipMode" title="How an Amazon order ships — AIR or SEA (the end of its number)"><option value="">AIR + SEA</option><option value="AIR">AIR</option><option value="SEA">SEA</option></select>
+          <details class="sx-dd sx-r" data-part="so.flt.saleMonth"><summary id="sxMonthT">Sale month</summary><div>
+            <input id="sxSMonth" data-part="so.flt.saleMonth" type="month" title="Sale month — the month the order is meant to sell in">
+          </div></details>
+          <details class="sx-dd sx-r" data-part="so.flt.dates"><summary id="sxDatesT">Order dates</summary><div>
+            <span class="muted" data-part="so.flt.dates" style="font-size:12.5px">Ordered</span>
+            <input id="sxD1" data-part="so.flt.dates" type="date" title="Order date from">
+            <input id="sxD2" data-part="so.flt.dates" type="date" title="Order date to">
+          </div></details>
           <button id="sxClear" data-part="so.btn.clear" class="ghost">Clear</button>
-          <button id="sxNew" data-part="so.btn.new">+ New sales order</button>
-          <button id="sxDelReqs" data-part="so.btn.delReqs" class="ghost hide">Deletion requests</button>
-          <button id="sxExport" data-part="so.btn.export" class="ghost">Export</button>
-          <button id="sxQtyTpl" data-part="so.btn.qtySheet" class="ghost hide" title="Every approved line on the screen, with what has been made against it, ready to edit.">Qty sheet</button>
-          <button id="sxQtyImp" data-part="so.btn.qtyImport" class="ghost hide" title="Read a filled quantity sheet back. You are shown what it would do before anything is written.">Qty import</button>
-          <input id="sxQtyFile" type="file" accept=".xlsx,.csv,text/csv" style="display:none">
-          <button id="sxGo" data-part="so.btn.refresh">Refresh</button>
         </div>
-        <div id="sxMsg" class="muted" style="margin-top:8px;font-size:12.5px"></div>
-        <div id="sxBack"></div>
-        <div id="sxKpis" class="kpis" style="margin-top:10px"></div>
+        <div id="sxMsg" class="muted sx-msg"></div>
+        <div class="xlwrap"><table class="xl sx-t" id="sxTable"></table></div>
       </div>
-      <div class="card xlwrap" style="margin-top:12px"><table class="xl" id="sxTable"></table></div>
     </div>
 
     <!-- ============ VENDOR PORTAL ============ -->

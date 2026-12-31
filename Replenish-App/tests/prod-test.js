@@ -2021,28 +2021,30 @@ console.log('\n== raising a sales order ==');
   ok('a reserved prefix could never become a channel',
     ch.every(c => ['LEG', 'PRD', 'ADJ', 'SO', 'ORD'].indexOf(c.code) < 0));
 
-  ok('the date tag is day-first, matching the numbers already in use', A.soDateTag('2026-09-01') === '01092026');
+  /* The number is made from the DELIVERY date, month first (Ravi, 31 Dec 2026); numbers already in use are day first, so 9 Jan
+   * and "01092026" are what meet here. tests/so-delivery-test.js has the rules themselves. */
+  ok('the date tag is month-first', A.soDateTag('2026-01-09') === '01092026');
 
   /* AMZ-01092026-01 already exists, so the next number for that channel and day is -02. */
   ok('the next number steps past the one already taken',
-    A.soGenId('AMZ', '2026-09-01') === 'AMZ-01092026-02', A.soGenId('AMZ', '2026-09-01'));
+    A.soGenId('AMZ', '2026-01-09') === 'AMZ-01092026-02', A.soGenId('AMZ', '2026-01-09'));
   ok('a fresh channel and day starts at -01',
-    A.soGenId('SPY', '2026-10-05') === 'SPY-05102026-01', A.soGenId('SPY', '2026-10-05'));
-  /* AMZ-25082026-01 and -02 are both in use. */
-  ok('two taken numbers on one day push it to -03',
-    A.soGenId('AMZ', '2026-08-25') === 'AMZ-25082026-03', A.soGenId('AMZ', '2026-08-25'));
+    A.soGenId('SPY', '2026-05-10') === 'SPY-05102026-01', A.soGenId('SPY', '2026-10-05'));
+  /* AMZ-25082026-01 and -02 are both in use, but there is no month 25: a delivery on 25 Aug starts its own count. */
+  ok('old numbers of 25 Aug do not push a delivery on 25 Aug',
+    A.soGenId('AMZ', '2026-08-25') === 'AMZ-08252026-01', A.soGenId('AMZ', '2026-08-25'));
   /* A DRAFT keeps its own number when it is re-saved. An APPROVED order cannot: its number is in
    * the order book too, and the book is deliberately not asked to ignore anything — production is
    * already working to that number. */
   ok('a draft re-saving itself keeps its own number', (() => {
     const was = A.SOX().rows;
     A.setSOX(Object.assign(A.SOX(), { rows: was.concat([{ _id: 'ONL-01092026-01', status: 'draft', lines: [] }]) }));
-    const r = A.soGenId('ONL', '2026-09-01', 'ONL-01092026-01');
+    const r = A.soGenId('ONL', '2026-01-09', 'ONL-01092026-01');
     A.setSOX(Object.assign(A.SOX(), { rows: was }));
     return r === 'ONL-01092026-01';
   })());
   ok('…but a number the order book already uses can never be reclaimed',
-    A.soGenId('AMZ', '2026-09-01', 'AMZ-01092026-01') === 'AMZ-01092026-02');
+    A.soGenId('AMZ', '2026-01-09', 'AMZ-01092026-01') === 'AMZ-01092026-02');
   ok('no channel or no date means no number', A.soGenId('', '2026-09-01') === '' && A.soGenId('AMZ', '') === '');
 
   /* Every number in the order book counts too, or a new order could reuse one production already knows. */
@@ -2050,7 +2052,7 @@ console.log('\n== raising a sales order ==');
     const saved = A.PTG().ob;
     A.setPTG(Object.assign(A.PTG(), { ob: saved.concat([{ orderNo: 'SPY-05102026-01', sku: 'X', qty: 1 }]) }));
     ok('a number used only in the order book is still taken',
-      A.soGenId('SPY', '2026-10-05') === 'SPY-05102026-02', A.soGenId('SPY', '2026-10-05'));
+      A.soGenId('SPY', '2026-05-10') === 'SPY-05102026-02', A.soGenId('SPY', '2026-10-05'));
     A.setPTG(Object.assign(A.PTG(), { ob: saved }));
   }
 
@@ -2095,7 +2097,7 @@ console.log('\n== placing it, and what the form refuses ==');
   freeSku = A.obUC((mdb.find(r => r && /^[A-Z0-9][A-Z0-9-]*$/.test(A.obUC(r.sku)) && A.soCurrentNetQty(r.sku, "regular") === 0) || {}).sku);
   const setForm = (chan, date, lines) => {
     els.sof_channel.value = chan; els.sof_date.value = date; els.sof_type.value = 'regular';
-    els.sof_delivery.value = ''; els.sof_legacy.value = '';
+    els.sof_delivery.value = '2026-10-20'; els.sof_legacy.value = '';   // the number is made from it: 10202026
     A.setSOF({ id: A.SOF().id, page: 0, lines });
   };
 
@@ -2128,84 +2130,84 @@ console.log('\n== placing it, and what the form refuses ==');
   NET.on = true; NET.calls = [];
   setForm('SPY', '2026-10-01', [{ sku: realSku, qty: 12, deliveryDate: '2026-10-20', orderTypeKey: 'regular', priority: 'P2' }]);
   ok('a clean order saves', (await A.soFormSave(false)) === '');
-  const draft = A.SOX().rows.find(o => o._id === 'SPY-01102026-01');
+  const draft = A.SOX().rows.find(o => o._id === 'SPY-10202026-01');
   ok('it takes the number the form previewed', !!draft, A.SOX().rows.length + ' orders now');
   ok('it is a draft, not in production', draft && draft.status === 'draft');
   ok('the buyer on it is whoever raised it', draft && draft.buyerEmail === ME.email);
   ok('a line carrying its own date makes the order per-line', draft && draft.deliveryMode === 'lines');
   ok('the order was written to pt_salesOrders, and nothing else was',
     NET.calls.filter(c => c.method === 'PUT').length === 1
-    && /pt_salesOrders\/SPY-01102026-01/.test(NET.calls.find(c => c.method === 'PUT').url));
+    && /pt_salesOrders\/SPY-10202026-01/.test(NET.calls.find(c => c.method === 'PUT').url));
   ok('the priority tag went to the SKU priority master',
     NET.calls.some(c => c.method === 'PATCH' && c.body && c.body['pt_skuPriority/' + realSku] === 'P2'));
   ok('no order-book line was written for a draft',
     !NET.calls.some(c => JSON.stringify(c.body || '').indexOf('pt_orderBook') >= 0));
 
   /* AIR OR SEA ON AN AMAZON ORDER (Ravi, 16 Oct: AMZ-16102026-01-AIR, Amazon only). */
-  ok('the number takes the mode at the end, and the serial is one count for the day', A.soGenId('AMZ', '2026-10-07', '', 'AIR') === 'AMZ-07102026-01-AIR'
-    && A.soGenId('SPY', '2026-10-07', '', 'AIR') === 'SPY-07102026-01', A.soGenId('AMZ', '2026-10-07', '', 'AIR'));
+  ok('the number takes the mode at the end, and the serial is one count for the day', A.soGenId('AMZ', '2026-10-20', '','AIR') === 'AMZ-10202026-01-AIR'
+    && A.soGenId('SPY', '2026-10-20', '', 'AIR') === 'SPY-10202026-02', A.soGenId('AMZ', '2026-10-20', '','AIR'));
   setForm('AMZ', '2026-10-07', [{ sku: realSku, qty: 3, orderTypeKey: 'regular' }]); els.sof_mode.value = '';
   ok('an Amazon order without AIR or SEA is refused', /AIR or SEA/.test(await A.soFormSave(false)));
   A.soFormOpen(null); setForm('AMZ', '2026-10-07', [{ sku: realSku, qty: 3, orderTypeKey: 'regular' }]); els.sof_mode.value = 'AIR';
-  ok('…with AIR it saves as AMZ-07102026-01-AIR, the mode kept on the order', (await A.soFormSave(false)) === ''
-    && A.SOX().rows.some(o => o._id === 'AMZ-07102026-01-AIR' && o.shipMode === 'AIR'), A.SOX().rows.map(o => o._id).filter(x => /07102026/.test(x)).join());
-  ok('…and the next one that day by SEA is AMZ-07102026-02-SEA', A.soGenId('AMZ', '2026-10-07', '', 'SEA') === 'AMZ-07102026-02-SEA', A.soGenId('AMZ', '2026-10-07', '', 'SEA'));
+  ok('…with AIR it saves as AMZ-10202026-01-AIR, the mode kept on the order', (await A.soFormSave(false)) === ''
+    && A.SOX().rows.some(o => o._id === 'AMZ-10202026-01-AIR' && o.shipMode === 'AIR'), A.SOX().rows.map(o => o._id).filter(x => /10202026/.test(x)).join());
+  ok('…and the next one that day by SEA is AMZ-10202026-02-SEA', A.soGenId('AMZ', '2026-10-20', '','SEA') === 'AMZ-10202026-02-SEA', A.soGenId('AMZ', '2026-10-20', '','SEA'));
   els.sof_mode.value = '';
   /* A PLACED order keeps the mode its number carries (17 Oct): edited to SEA, an approved -AIR order stays AIR, in both places. */
-  { const o = A.SOX().rows.find(x => x._id === 'AMZ-07102026-01-AIR'); const was = o.status; o.status = 'approved';
+  { const o = A.SOX().rows.find(x => x._id === 'AMZ-10202026-01-AIR'); const was = o.status; o.status = 'approved';
     A.setSOF({ id: o._id, page: 0, lines: [{ sku: realSku, qty: 3, orderTypeKey: 'regular' }] });
     els.sof_channel.value = 'AMZ'; els.sof_date.value = '2026-10-07'; els.sof_mode.value = 'SEA';
     await A.soFormSave(false);
-    const after = A.SOX().rows.find(x => x._id === 'AMZ-07102026-01-AIR') || {};
+    const after = A.SOX().rows.find(x => x._id === 'AMZ-10202026-01-AIR') || {};
     ok('an approved -AIR order edited to SEA keeps its number and stays AIR beside it — never one thing in the number and another beside it', !!after._id && after.shipMode === 'AIR', JSON.stringify({ id: after._id, mode: after.shipMode }));
-    const kept = A.SOX().rows.find(x => x._id === 'AMZ-07102026-01-AIR'); if (kept) kept.status = was; els.sof_mode.value = ''; }
+    const kept = A.SOX().rows.find(x => x._id === 'AMZ-10202026-01-AIR'); if (kept) kept.status = was; els.sof_mode.value = ''; }
   /* SALE MONTH (18 Oct): the month an order is meant to sell in, kept on the order as YYYY-MM. */
   { A.soFormOpen(null); setForm('SPY', '2026-10-08', [{ sku: realSku, qty: 2, orderTypeKey: 'regular' }]); els.sof_smonth.value = '2027-01';
-    const er = await A.soFormSave(false); const o = A.SOX().rows.find(x => x.saleMonth === '2027-01' && /^SPY-08102026/.test(x._id));
-    ok('sale month: an order saved with January 2027 keeps saleMonth 2027-01', er === '' && !!o, er || A.SOX().rows.filter(x => /08102026/.test(x._id)).map(x => x._id + ':' + x.saleMonth).join());
+    const er = await A.soFormSave(false); const o = A.SOX().rows.find(x => x.saleMonth === '2027-01' && /^SPY-10202026/.test(x._id));
+    ok('sale month: an order saved with January 2027 keeps saleMonth 2027-01', er === '' && !!o, er || A.SOX().rows.filter(x => /10202026/.test(x._id)).map(x => x._id + ':' + x.saleMonth).join());
     if (o) { A.SOX().rows = A.SOX().rows.filter(x => x !== o); NET.calls = NET.calls.filter(c => !(c.url || '').includes(o._id)); }
     els.sof_smonth.value = ''; }
   /* What this check saved leaves again, so the counts below are the counts they were written against. */
-  A.SOX().rows = A.SOX().rows.filter(o => o._id !== 'AMZ-07102026-01-AIR'); NET.calls = NET.calls.filter(c => !/AMZ-07102026-01-AIR/.test(c.url || ''));
+  A.SOX().rows = A.SOX().rows.filter(o => o._id !== 'AMZ-10202026-01-AIR'); NET.calls = NET.calls.filter(c => !/AMZ-10202026-01-AIR/.test(c.url || ''));
   A.soFormOpen(null);
 
   /* 2026-10-01: SOMEBODY ELSE TOOK THE NUMBER after this screen was read. Their order is in the database but not in
    * SOX.rows, so soGenId offers the same number; the save must move to the next one, not replace theirs. */
   {
-    const theirs = { _id: 'SPY-01102026-02', channel: 'SPY', createdBy: 'someone.else@thefabricrush.com', lines: [{ sku: realSku, qty: 5 }] };
-    NET.store['pt_salesOrders/SPY-01102026-02'] = theirs; NET.calls = [];
+    const theirs = { _id: 'SPY-10202026-02', channel: 'SPY', createdBy: 'someone.else@thefabricrush.com', lines: [{ sku: realSku, qty: 5 }] };
+    NET.store['pt_salesOrders/SPY-10202026-02'] = theirs; NET.calls = [];
     setForm('SPY', '2026-10-01', [{ sku: realSku, qty: 3, deliveryDate: '', orderTypeKey: 'regular', priority: '' }]);
     A.setSOF(Object.assign({}, A.SOF(), { id: null }));     // a NEW order, not the draft above
     ok('a number somebody else saved meanwhile is not reused', (await A.soFormSave(false)) === ''
-      && !NET.calls.some(c => c.method === 'PUT' && /pt_salesOrders\/SPY-01102026-02$/.test(c.url.split('.json')[0])),
+      && !NET.calls.some(c => c.method === 'PUT' && /pt_salesOrders\/SPY-10202026-02$/.test(c.url.split('.json')[0])),
       NET.calls.filter(c => c.method === 'PUT').map(c => c.url).join(' | '));
-    ok('…the save takes the next free number instead', NET.calls.some(c => c.method === 'PUT' && /pt_salesOrders\/SPY-01102026-03\.json/.test(c.url)),
+    ok('…the save takes the next free number instead', NET.calls.some(c => c.method === 'PUT' && /pt_salesOrders\/SPY-10202026-03\.json/.test(c.url)),
       NET.calls.filter(c => c.method === 'PUT').map(c => c.url).join(' | '));
-    ok('…and their order is left exactly as it was', NET.store['pt_salesOrders/SPY-01102026-02'] === theirs);
-    const mine = A.SOX().rows.find(o => o._id === 'SPY-01102026-03');
-    A.setSOX(Object.assign({}, A.SOX(), { rows: A.SOX().rows.filter(o => o !== mine && o._id !== 'SPY-01102026-02') }));
-    delete NET.store['pt_salesOrders/SPY-01102026-02']; delete NET.store['pt_salesOrders/SPY-01102026-03'];
+    ok('…and their order is left exactly as it was', NET.store['pt_salesOrders/SPY-10202026-02'] === theirs);
+    const mine = A.SOX().rows.find(o => o._id === 'SPY-10202026-03');
+    A.setSOX(Object.assign({}, A.SOX(), { rows: A.SOX().rows.filter(o => o !== mine && o._id !== 'SPY-10202026-02') }));
+    delete NET.store['pt_salesOrders/SPY-10202026-02']; delete NET.store['pt_salesOrders/SPY-10202026-03'];
     NET.fail = new Error('offline'); NET.failOn = 'GET';
-    ok('a failed check keeps the number it had (it never blocks a save)', (await A.soFreeId('SPY-01102026-09', 'SPY', '2026-10-01')) === 'SPY-01102026-09');
+    ok('a failed check keeps the number it had (it never blocks a save)', (await A.soFreeId('SPY-10202026-09', 'SPY', '2026-10-01')) === 'SPY-10202026-09');
     NET.fail = null; NET.failOn = null;
   }
 
   /* Changing a draft's channel renumbers it, and the old node must go. */
   NET.calls = [];
-  A.setSOF({ id: 'SPY-01102026-01', page: 0, lines: [{ sku: realSku, qty: 12, deliveryDate: '2026-10-20', orderTypeKey: 'regular', priority: '' }] });
+  A.setSOF({ id: 'SPY-10202026-01', page: 0, lines: [{ sku: realSku, qty: 12, deliveryDate: '2026-10-20', orderTypeKey: 'regular', priority: '' }] });
   els.sof_channel.value = 'B2B'; els.sof_date.value = '2026-10-01';
   ok('renumbering a draft saves it', (await A.soFormSave(false)) === '');
-  ok('…under the new channel’s number', !!A.SOX().rows.find(o => o._id === 'B2B-01102026-01'));
+  ok('…under the new channel’s number', !!A.SOX().rows.find(o => o._id === 'B2B-10202026-01'));
   ok('…and the old number is gone, not left as a twin',
-    !A.SOX().rows.find(o => o._id === 'SPY-01102026-01')
-    && NET.calls.some(c => c.method === 'DELETE' && /SPY-01102026-01/.test(c.url)));
+    !A.SOX().rows.find(o => o._id === 'SPY-10202026-01')
+    && NET.calls.some(c => c.method === 'DELETE' && /SPY-10202026-01/.test(c.url)));
 
   /* Placing it. */
   NET.calls = [];
-  A.setSOF({ id: 'B2B-01102026-01', page: 0, lines: [{ sku: realSku, qty: 12, deliveryDate: '2026-10-20', orderTypeKey: 'regular', priority: '' }] });
+  A.setSOF({ id: 'B2B-10202026-01', page: 0, lines: [{ sku: realSku, qty: 12, deliveryDate: '2026-10-20', orderTypeKey: 'regular', priority: '' }] });
   els.sof_channel.value = 'B2B'; els.sof_date.value = '2026-10-01';
   ok('placing it saves', (await A.soFormSave(true)) === '');
-  const placed = A.SOX().rows.find(o => o._id === 'B2B-01102026-01');
+  const placed = A.SOX().rows.find(o => o._id === 'B2B-10202026-01');
   ok('it is now waiting for approval', placed && placed.status === 'submitted' && !!placed.submittedAt);
   ok('placing still writes nothing to the order book',
     !NET.calls.some(c => JSON.stringify(c.body || '').indexOf('pt_orderBook') >= 0));
@@ -2217,7 +2219,7 @@ console.log('\n== placing it, and what the form refuses ==');
 
 console.log('\n== approving is what puts it into production ==');
 {
-  const id = 'B2B-01102026-01';
+  const id = 'B2B-10202026-01';
   const obBefore = A.PTG().ob.length;
   els.sor_mode.value = 'complete'; els.sor_date.value = ''; els.sor_remarks.value = '';
   ok('approving with no delivery date is refused', /delivery date/i.test(await A.soApproveRun(id)));
@@ -10020,7 +10022,7 @@ console.log('\n== B2B sales orders: the buyer\'s own columns, and new items on t
   const known = A.obUC((A.PTG().mdb.find(r => r && /^[A-Z0-9][A-Z0-9-]*$/.test(A.obUC(r.sku)))).sku);
   A.soFormOpen(null);
   els.sof_channel.value = 'B2B'; els.sof_date.value = '2026-11-03'; els.sof_type.value = 'regular';
-  els.sof_delivery.value = ''; els.sof_legacy.value = 'PO-4471';
+  els.sof_delivery.value = '2026-12-10'; els.sof_legacy.value = 'PO-4471';
 
   const sheet = [
     ['Brand Name', 'Image Link', 'SKU', 'Item Name', 'LABEL', 'Material', 'Size', 'Qty', 'Customization', 'Packaging'],

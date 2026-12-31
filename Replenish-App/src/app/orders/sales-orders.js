@@ -47,10 +47,11 @@ function soPopupAllowed(key) {
 /** Takes one of the shared pop-up buttons (Save, second button, Delete) off for this opening; ptOpenDialog sets them again on the next open. */
 function soDlgButtonOff(id, key) { if (!apxOn(key)) $(id).classList.add('hide'); }
 
-/* The list's columns: the heading each shows and the part that switches it. Order has none: it is always there. */
-const SO_COL_PART = { 'Date': 'so.col.date', 'Channel': 'so.col.channel', 'Buyer': 'so.col.buyer', 'Raised by': 'so.col.raisedBy',
-  'Status': 'so.col.status', 'SKUs': 'so.col.skus', 'Pieces': 'so.col.pieces', 'Cut': 'so.col.cut', 'Made': 'so.col.made',
-  'In order book': 'so.col.inBook', 'Delivery': 'so.col.delivery' };
+/* The list's columns: the heading each shows and the part that switches it. Order has none: it is always there. Status, Cut,
+ * Made and In order book share one cell (soMadeCell), each marked on its own. */
+const SO_COL_PART = { 'Channel': 'so.col.channel', 'Buyer': 'so.col.buyer', 'Raised by': 'so.col.raisedBy', 'Delivery': 'so.col.delivery',
+  'Sale month': 'so.col.date', 'SKUs': 'so.col.skus', 'Pieces': 'so.col.pieces', 'Ordered': 'so.col.date' };
+const SO_MADE_PARTS = ['so.col.made', 'so.col.status', 'so.col.cut', 'so.col.inBook'];
 const soColPart = h => (SO_COL_PART[h] ? soPart(SO_COL_PART[h]) : '');
 /** The "Sent back by PPC" card inside its part mark; nothing at all when no line is sent back. */
 const soBackCardPart = html => (html ? `<div${soPart('so.sec.backByPpc')}>${html}</div>` : '');
@@ -109,7 +110,9 @@ function soWork() {
     cut.set(k, (cut.get(k) || 0) + net);
   });
   (ordLines() || []).forEach(l => press.set(obUC(l.orderNo) + '|' + obUC(l.sku), +l.pressed || 0));
-  return { cut, press };
+  const book = new Map();   // order → its SKUs on the order book
+  (PTG.ob || []).forEach(r => { if (!r) return; const id = obUC(r.orderNo); if (!book.has(id)) book.set(id, new Set()); book.get(id).add(obUC(r.sku)); });
+  return { cut, press, book };
 }
 
 /** The order collapsed to one row per SKU — the shape the order book keeps it in. */
@@ -124,7 +127,7 @@ function soSkus(o, w) {
     by.set(k, cur);
   });
   const id = obUC(o._id);
-  const inBook = new Set((PTG.ob || []).filter(r => r && obUC(r.orderNo) === id).map(r => obUC(r.sku)));
+  const inBook = w.book ? (w.book.get(id) || new Set()) : new Set((PTG.ob || []).filter(r => r && obUC(r.orderNo) === id).map(r => obUC(r.sku)));
   return [...by.values()].map(g => {
     const key = id + '|' + g.sku;
     g.cut = Math.min(g.qty, Math.max(0, w.cut.get(key) || 0));
@@ -141,6 +144,47 @@ function soSummary(o, w) {
   const missing = gs.filter(g => !g.inBook).length;
   return { groups: gs, skus: gs.length, lines: soLines(o).length, qty, cut, press, missing,
     cutPct: qty ? Math.round(cut / qty * 100) : 0, mfgPct: qty ? Math.round(press / qty * 100) : 0 };
+}
+
+/* ---- BY DELIVERY DATE (Ravi, 31 Dec 2026: "jo list me sirf 'per line' dikhta hai — asli date"; his pick of four designs) ----
+ * The list is in groups, the most urgent first, and every order shows its real date. An order whose lines carry different
+ * dates goes by the earliest and names the last beside it. */
+const SO_SOON_DAYS = 15;
+const SO_DUE_GROUPS = [['late', 'Late'], ['soon', `Due in ${SO_SOON_DAYS} days`], ['later', 'Later'], ['none', 'No delivery date'], ['made', 'All made']];
+/** The first and last delivery date on an order's lines (a line with none takes the order's own): { from, to }, '' for none. */
+function soDates(o) {
+  const head = o.deliveryDate || '', d = soLines(o).map(l => l.deliveryDate || head).filter(Boolean).sort();
+  return { from: d[0] || head, to: d[d.length - 1] || head };
+}
+/** Whole days from today to a date (minus = past); null for no date. */
+function soDaysTo(iso) {
+  const day = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : null; };
+  const a = day(iso), b = day(dToday());
+  return a === null || b === null ? null : a - b;
+}
+/** Which group an order falls in, with its dates and the days left. */
+function soDue(o, s) {
+  const { from, to } = soDates(o), days = soDaysTo(from);
+  const made = soStatus(o) === 'approved' && s.qty > 0 && s.press >= s.qty;
+  return { from, to, days, group: made ? 'made' : days === null ? 'none' : days < 0 ? 'late' : days <= SO_SOON_DAYS ? 'soon' : 'later' };
+}
+/** 2027-02-20 → "20 Feb 2027"; anything that is not such a date as it is. */
+function soDayTxt(iso, noYear) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? +m[3] + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] + (noYear ? '' : ' ' + m[1]) : String(iso || '');
+}
+const soDaysTxt = d => (d.group === 'made' ? 'made' : d.days === null ? '' : d.days === 0 ? 'today'
+  : `${nf(Math.abs(d.days))} day${Math.abs(d.days) === 1 ? '' : 's'} ${d.days < 0 ? 'late' : 'left'}`);
+const SO_DASH = '<span class="muted">—</span>';
+/** Made, with the cut beside it; before approval, where the order stands instead. SKUs missing from the order book are named. */
+function soMadeCell(o, s) {
+  const st = soStatus(o), sd = SO_STATUS[st] || SO_STATUS.draft;
+  if (st !== 'approved') return `<span class="pill ${sd.cls}"${soPart('so.col.status')}>${esc(sd.label)}</span>`;
+  return '<div class="sx-made">'
+    + `<span class="sx-m"${soPart('so.col.made')}><span class="sx-bar"><i style="width:${Math.min(100, s.mfgPct)}%"></i></span><b>${s.mfgPct}%</b></span>`
+    + `<span class="muted"${soPart('so.col.cut')}>cut ${s.cutPct}%</span>`
+    /* An approved SKU that never reached the order book is work production was never told about. */
+    + (s.missing ? `<span class="pill pill-out"${soPart('so.col.inBook')} title="Approved SKUs that are not in the order book">${nf(s.missing)} missing</span>` : '') + '</div>';
 }
 
 function renderSox() {
@@ -174,7 +218,7 @@ function renderSox() {
    * the new-order form and day-first from the vendor side, which is why this goes through ptInRange
    * and not through a string compare. */
   const [sxD1, sxD2] = apxOn('so.flt.dates') ? ptRangeOf('sxD1', 'sxD2') : ['', ''];
-  const rows = base
+  const found = base
     .filter(o => !st || soStatus(o) === st)
     .filter(o => !md || soShipMode(o) === md)
     .filter(o => !smo || o.saleMonth === smo)
@@ -182,56 +226,70 @@ function renderSox() {
     .map(o => ({ o, s: soSummary(o, w) }))
     .filter(({ o, s }) => !q || [o._id, o.buyerName, o.buyerEmail, o.channel, soStatus(o), soBrandOf(o)].join(' ').toLowerCase().includes(q)
       || s.groups.some(g => g.sku.toLowerCase().includes(q)))
-    .sort((a, b) => String(b.o.orderDate || '').localeCompare(String(a.o.orderDate || ''))
+    .map(x => Object.assign(x, { due: soDue(x.o, x.s) }));
+  /* LATE and DUE chips (the "All" chip lets go of both, and of the status). */
+  const n = k => found.filter(x => x.due.group === k).length;
+  const due = ['late', 'soon'].includes(SOX.due) ? SOX.due : '';
+  const order = SO_DUE_GROUPS.map(g => g[0]);
+  const rows = found.filter(x => !due || x.due.group === due)
+    .sort((a, b) => order.indexOf(a.due.group) - order.indexOf(b.due.group)
+      || (a.due.group === 'none' ? String(b.o.orderDate || '').localeCompare(String(a.o.orderDate || '')) : a.due.from.localeCompare(b.due.from))
       || String(b.o._id || '').localeCompare(String(a.o._id || '')));
   SOX.shown = rows;
 
   const c = s => base.filter(o => soStatus(o) === s).length;
   const missing = rows.reduce((n, x) => n + (soStatus(x.o) === 'approved' ? x.s.missing : 0), 0);
-  $('sxKpis').innerHTML = `<div class="kpi" style="flex-basis:100%">
-    <div class="kpihead"><span class="kpiname">Sales orders${ch ? ' · ' + esc(ch) + (names.get(ch) && names.get(ch).toUpperCase() !== ch ? ' — ' + esc(names.get(ch)) : '') : ''}</span>
-      <span class="kpiwhen">read live${SOX.at ? ' · ' + esc(SOX.at) : ''}</span></div>
-    <div class="metrics">
+  if ($('sxTabs')) $('sxTabs').innerHTML = [['', 'All', all.length]].concat(chans.map(k => [k, names.get(k) || k, all.filter(o => chOf(o) === k).length]))
+    .map(([k, label, count]) => `<button type="button" data-sx-chan="${esc(k)}" class="${k === ch ? 'on' : ''}">${esc(label)} <span>${nf(count)}</span></button>`).join('');
+  const chip = (k, label, count, cls, part) => `<button type="button" data-sx-chip="${k}"${part || ''} class="${cls}${(k === 'all' ? !due && !st : k === 'submitted' ? st === k : due === k) ? ' on' : ''}">${label} ${nf(count)}</button>`;
+  if ($('sxChips')) $('sxChips').innerHTML = chip('all', 'All', due || st ? base.length : found.length, '')
+    + chip('late', 'Late', n('late'), n('late') ? 'bad' : '') + chip('soon', `Due in ${SO_SOON_DAYS} days`, n('soon'), n('soon') ? 'warn' : '')
+    + chip('submitted', 'Awaiting approval', c('submitted'), c('submitted') ? 'warn' : '', soPart('so.flt.status'));
+  if ($('sxDatesT')) $('sxDatesT').textContent = sxD1 || sxD2 ? 'Ordered ' + (sxD1 ? soDayTxt(sxD1, true) : '…') + ' – ' + (sxD2 ? soDayTxt(sxD2, true) : '…') : 'Order dates';
+  if ($('sxMonthT')) $('sxMonthT').textContent = smo ? 'For ' + soMonthTxt(smo) : 'Sale month';
+  $('sxKpis').innerHTML = `<div class="sx-sum"><span class="kpiname">Sales orders${ch ? ' · ' + esc(ch) + (names.get(ch) && names.get(ch).toUpperCase() !== ch ? ' — ' + esc(names.get(ch)) : '') : ''}</span>
+      <span class="muted">read live${SOX.at ? ' · ' + esc(SOX.at) : ''}</span>
       <div class="metric"${soPart('so.tile.orders')}><div class="v">${nf(base.length)}</div><div class="l">Orders</div></div>
-      <div class="metric"${soPart('so.tile.awaiting')}><div class="v" style="color:#7f6000">${nf(c('submitted'))}</div><div class="l">Awaiting approval</div></div>
-      <div class="metric"${soPart('so.tile.approved')}><div class="v" style="color:var(--accent)">${nf(c('approved'))}</div><div class="l">Approved</div></div>
+      <div class="metric"${soPart('so.tile.awaiting')}><div class="v">${nf(c('submitted'))}</div><div class="l">Awaiting approval</div></div>
+      <div class="metric"${soPart('so.tile.approved')}><div class="v">${nf(c('approved'))}</div><div class="l">Approved</div></div>
       <div class="metric"${soPart('so.tile.pieces')}><div class="v">${nf(rows.reduce((s, x) => s + x.s.qty, 0))}</div><div class="l">Pieces ordered</div></div>
       <div class="metric"${soPart('so.tile.missing')}><div class="v"${missing ? ' style="color:var(--bad)"' : ''}>${nf(missing)}</div><div class="l">Approved SKUs missing from the order book</div></div>
-    </div></div>`;
+    </div>`;
 
-  /* WHO RAISED IT, IN A COLUMN OF ITS OWN on the B2B list (Ravi, 27 Oct) — the brand is the buyer, the person is beside it. */
-  const byCol = soIsB2B(ch);
-  const head = '<thead><tr>' + ['Order', 'Date', 'Channel', 'Buyer'].concat(byCol ? ['Raised by'] : [])
-    .concat(['Status', 'SKUs', 'Pieces', 'Cut', 'Made', 'In order book', 'Delivery', ''])
-    .map((h, i) => `<th${i === 0 ? ' class="frz"' : (['SKUs', 'Pieces', 'Cut', 'Made'].includes(h) ? ' class="num"' : '')}${soColPart(h)}>${h}</th>`).join('') + '</tr></thead>';
-  $('sxTable').innerHTML = head + '<tbody>' + rows.map(({ o, s }) => {
-    const sd = SO_STATUS[soStatus(o)] || SO_STATUS.draft;
-    const bar = (pct, col) => `<div style="font-weight:700;color:${col}">${pct}%</div>`
-      + `<div style="height:4px;background:var(--line);border-radius:3px;margin-top:3px">`
-      + `<div style="height:4px;width:${Math.min(100, pct)}%;background:${col};border-radius:3px"></div></div>`;
-    const done = soStatus(o) === 'approved';
+  /* WHO RAISED IT, IN A COLUMN OF ITS OWN on the B2B list (Ravi, 27 Oct) — the brand is the buyer, the person is beside it.
+   * On one channel's list the channel is the tab, so only AIR / SEA is left of it; the buyer is shown for All and B2B. */
+  const byCol = soIsB2B(ch), madeOn = SO_MADE_PARTS.some(apxOn);
+  const cols = ['Order'].concat(!ch || rows.some(x => soShipMode(x.o)) ? ['Channel'] : [], !ch || byCol ? ['Buyer'] : [], byCol ? ['Raised by'] : [],
+    ['Delivery', 'Sale month', 'SKUs', 'Pieces'], madeOn ? ['Made'] : [], ['Ordered', '']);
+  const has = h => cols.includes(h), numCol = { SKUs: 1, Pieces: 1 };
+  const headTxt = h => (h === 'Channel' && ch ? 'Ship' : h === 'Made' && !apxOn('so.col.made') ? 'Status' : h);
+  const head = '<thead><tr>' + cols.map((h, i) => `<th${i === 0 ? ' class="frz"' : numCol[h] ? ' class="num"' : ''}${soColPart(h)}>${headTxt(h)}</th>`).join('') + '</tr></thead>';
+  const small = ' class="ghost sx-b"', year = dToday().slice(0, 4);
+  const rowOf = ({ o, s, due: d }) => {
+    const mine = soCanEdit(o), id = esc(o._id), review = ME.admin && (soStatus(o) === 'submitted' || soStatus(o) === 'returned');
+    const brand = soIsB2B(o.channel) && soBrandOf(o), ship = soShipMode(o);
     return '<tr>'
-      + `<td class="frz" style="text-align:left;font-weight:600">${esc(o._id)}</td>`
-      + `<td${soColPart('Date')}>${esc(o.orderDate)}${o.saleMonth ? `<div class="muted" style="font-size:11px">for ${esc(soMonthTxt(o.saleMonth))}</div>` : ''}</td><td${soColPart('Channel')}>${esc(o.channel)}${soShipMode(o) ? ` <span class="pill" style="font-size:11px">${esc(soShipMode(o))}</span>` : ''}</td>`
-      + `<td${soColPart('Buyer')} style="text-align:left${soIsB2B(o.channel) && soBrandOf(o) ? ';font-weight:600' : ''}"${soIsB2B(o.channel) && soBrandOf(o) && o.buyerName ? ` title="Raised by ${esc(o.buyerName)}"` : ''}>${esc(soBuyerTxt(o)) || '<span class="muted">—</span>'}</td>`
-      + (byCol ? `<td${soColPart('Raised by')} style="text-align:left">${esc(o.buyerName) || '<span class="muted">—</span>'}</td>` : '')
-      + `<td${soColPart('Status')}><span class="pill ${sd.cls}">${esc(sd.label)}</span></td>`
-      + `<td class="num"${soColPart('SKUs')}>${nf(s.skus)}${s.skus !== s.lines ? ` <span class="muted" style="font-size:11px">of ${nf(s.lines)}</span>` : ''}</td>`
+      + `<td class="frz"${o.buyerName ? ` title="Raised by ${esc(o.buyerName)}"` : ''}>${id}</td>`
+      + (has('Channel') ? `<td${soColPart('Channel')}>${ch ? '' : esc(o.channel) + ' '}${ship ? `<span class="pill" data-ship="${esc(ship)}">${esc(ship)}</span>` : ''}</td>` : '')
+      + (has('Buyer') ? `<td${soColPart('Buyer')}${brand ? ' style="font-weight:600"' : ''}>${esc(soBuyerTxt(o)) || SO_DASH}</td>` : '')
+      + (byCol ? `<td${soColPart('Raised by')}>${esc(o.buyerName) || SO_DASH}</td>` : '')
+      + `<td${soColPart('Delivery')}><div class="sx-due ${d.group}${ch ? '' : ' two'}"><span>${esc(soDayTxt(d.from)) || SO_DASH}${d.to !== d.from ? `<small class="muted">to ${esc(soDayTxt(d.to))}</small>` : ''}</span><b>${soDaysTxt(d)}</b></div></td>`
+      + `<td class="muted"${soColPart('Sale month')}>${esc(soMonthTxt(o.saleMonth)) || '—'}</td>`
+      + `<td class="num"${soColPart('SKUs')}${s.skus !== s.lines ? ` title="${nf(s.lines)} lines"` : ''}>${nf(s.skus)}</td>`
       + `<td class="num"${soColPart('Pieces')} style="font-weight:700">${nf(s.qty)}</td>`
-      + `<td class="num"${soColPart('Cut')}>${done ? bar(s.cutPct, '#7f6000') : '<span class="muted">—</span>'}</td>`
-      + `<td class="num"${soColPart('Made')}>${done ? bar(s.mfgPct, '#166534') : '<span class="muted">—</span>'}</td>`
-      /* An approved SKU that never reached the order book is work production was never told about. */
-      + `<td${soColPart('In order book')}>${!done ? '<span class="muted">not yet</span>'
-        : (s.missing ? `<span class="pill pill-out">${nf(s.missing)} missing</span>`
-                     : `<span class="pill pill-ok">all ${nf(s.skus)}</span>`)}</td>`
-      + `<td${soColPart('Delivery')}>${o.deliveryMode === 'complete' ? (esc(o.deliveryDate) || 'one date') : 'per line'}</td>`
-      + `<td style="white-space:nowrap">`
-      + `<button class="ghost"${soPart('so.btn.open')} data-so-open="${esc(o._id)}" style="padding:3px 9px;font-size:12px">Open</button>`
-      + `${soCanEdit(o) ? ` <button class="ghost"${soPart('so.btn.edit')} data-so-edit="${esc(o._id)}" style="padding:3px 9px;font-size:12px">Edit</button>` : ''}`
-      + `${ME.admin && (soStatus(o) === 'submitted' || soStatus(o) === 'returned') ? ` <button${soPart('so.btn.review')} data-so-review="${esc(o._id)}" style="padding:3px 9px;font-size:12px">Review</button>` : ''}`
-      + `${ME.admin && done && s.missing ? ` <button${soPart('so.btn.addMissing')} data-so-review="${esc(o._id)}" style="padding:3px 9px;font-size:12px">Add the ${nf(s.missing)} missing</button>` : ''}`
-      + `</td></tr>`;
-  }).join('') + '</tbody>';
+      + (madeOn ? `<td>${soMadeCell(o, s)}</td>` : '')
+      + `<td class="muted"${soColPart('Ordered')}>${esc(soDayTxt(o.orderDate, String(o.orderDate || '').slice(0, 4) === year)) || '—'}</td>`
+      + '<td class="sx-act">'
+      + (review ? `<button class="sx-b"${soPart('so.btn.review')} data-so-review="${id}">Review</button>` : '')
+      + (ME.admin && soStatus(o) === 'approved' && s.missing ? `<button class="sx-b"${soPart('so.btn.addMissing')} data-so-review="${id}">Add the ${nf(s.missing)} missing</button>` : '')
+      + (mine ? `<button${small}${soPart('so.btn.edit')} data-so-edit="${id}">Edit</button>` : '')
+      + `<button${small}${soPart('so.btn.open')} data-so-open="${id}">Open</button></td></tr>`;
+  };
+  $('sxTable').innerHTML = head + '<tbody>' + (rows.length ? SO_DUE_GROUPS.map(([k, label]) => {
+    const g = rows.filter(x => x.due.group === k);
+    return g.length ? `<tr class="sx-g ${k}"><td colspan="${cols.length}"><b>${label}</b> ${nf(g.length)} order${g.length === 1 ? '' : 's'}<span${soPart('so.col.pieces')}> · ${nf(g.reduce((t, x) => t + x.s.qty, 0))} pcs</span></td></tr>`
+      + g.map(rowOf).join('') : '';
+  }).join('') : `<tr class="sx-g"><td colspan="${cols.length}" class="muted">No order matches these filters.</td></tr>`) + '</tbody>';
 
   $('sxMsg').className = missing ? 'err' : 'muted';
   $('sxMsg').textContent = `${nf(rows.length)} of ${nf(all.length)} order(s)`
@@ -241,7 +299,7 @@ function renderSox() {
 
   /* THE SERVER'S ROWS BESIDE THESE (core/erp-server.js): compared and logged, never drawn. Not while a register is missing or failed: the
    * figures above are then not the real ones. */
-  if (typeof srvOn === 'function' && srvOn('sales-orders') && ptHas(PTG_ALL) && !PTG.err && !PTG.busy) {
+  if (!due && typeof srvOn === 'function' && srvOn('sales-orders') && ptHas(PTG_ALL) && !PTG.err && !PTG.busy) {
     const count = all.length;   // as drawn now; the answer lands later
     srvRead('sales-orders', {
       key: [ch, st, q, md, smo, sxD1, sxD2, SOX.at, PTG.at].concat([SOX.rows, PTG.ob, PTG.press, PTG.qc, PT.cut, PT.base].map(soGenOf)),
@@ -529,6 +587,22 @@ $('sxTable').addEventListener('click', e => {
 if ($('sxBack')) $('sxBack').addEventListener('click', e => {
   const o = e.target.closest('[data-so-open]'); if (o) return soOpen(o.getAttribute('data-so-open'));
 });
+if ($('sxTabs')) $('sxTabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-sx-chan]'); if (!b) return;
+  $('sxChan').value = b.getAttribute('data-sx-chan'); renderSox();
+});
+if ($('sxChips')) $('sxChips').addEventListener('click', e => {
+  const b = e.target.closest('[data-sx-chip]'); if (!b) return;
+  const k = b.getAttribute('data-sx-chip'), st = $('sxStatus');
+  if (k === 'all') { SOX.due = ''; st.value = ''; }
+  else if (k === 'submitted') st.value = st.value === k ? '' : k;
+  else SOX.due = SOX.due === k ? '' : k;
+  renderSox();
+});
+/* A drop-down of the toolbar closes on a click outside it, and after one of its buttons is pressed. */
+document.addEventListener && document.addEventListener('click', e => {
+  document.querySelectorAll('#paneSo details[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('button')) d.open = false; });
+});
 $('sxStatus').addEventListener('change', renderSox);
 if ($('sxChan')) $('sxChan').addEventListener('change', renderSox);
 if ($('sxMode')) $('sxMode').addEventListener('change', renderSox);
@@ -537,6 +611,7 @@ if ($('sxSMonth')) $('sxSMonth').addEventListener('change', renderSox);
 $('sxClear').onclick = () => {
   ['sxQ', 'sxD1', 'sxD2'].forEach(id => $(id).value = '');
   $('sxStatus').value = '';
+  SOX.due = '';
   if ($('sxChan')) $('sxChan').value = '';
   if ($('sxMode')) $('sxMode').value = '';
   if ($('sxSMonth')) $('sxSMonth').value = '';

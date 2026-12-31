@@ -8,10 +8,12 @@
  * An admin here stands in for the Super Admin: review, approve, return, and edit or delete anything.
  * That is stated on the form rather than left to be discovered.
  *
- * THE ORDER NUMBER IS ONE SERIES: CHANNEL-DDMMYYYY-SEQ, e.g. AMZ-01092026-01. The sequence is taken
- * across sales orders AND the order book together, so it can never land on a number the book already
- * uses. A draft renumbers if its channel or date changes; once placed the number is frozen, because
- * by then it is written on cutting slips and press entries.
+ * THE ORDER NUMBER SAYS WHEN THE ORDER IS DUE (Ravi, 31 Dec 2026): CHANNEL-MMDDYYYY-SEQ, the DELIVERY date with the month
+ * first, e.g. AMZ-02202027-01-SEA for 20 Feb 2027. Only orders raised from that day on: one that already had a number
+ * (CHANNEL-DDMMYYYY-SEQ, its order date) keeps it. An order numbered the new way carries numBy: 'delivery'.
+ * The sequence is taken across sales orders AND the order book together, so it can never land on a number the book
+ * already uses. A draft renumbers if its channel or delivery date changes; once placed the number is frozen, because by
+ * then it is written on cutting slips and press entries.
  *
  * APPROVAL IS THE ONLY THING THAT WRITES THE ORDER BOOK, and it writes ONE ROW PER SKU with a
  * deterministic key — ob_so_{ORDER}_{SKU}. Two people approving at once, or a double-click, land on
@@ -41,7 +43,11 @@ function soChannels() {
   return list.filter(c => c.code && SO_RESERVED_PREFIXES.indexOf(c.code) < 0 && !seen.has(c.code) && seen.add(c.code));
 }
 
-const soDateTag = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + m[2] + m[1] : ''; };
+/** The date as an order number carries it, month first: 2027-02-20 → 02202027. */
+const soDateTag = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[2] + m[3] + m[1] : ''; };
+/** The delivery date a number is made from: the earliest on the lines (a line with none takes the order's), else the order's. */
+const soNumDate = (lines, delivery) => (lines || []).filter(l => l && (obUC(l.sku) || String(l.itemName || '').trim()))
+  .map(l => l.deliveryDate || delivery || '').filter(Boolean).sort()[0] || delivery || '';
 
 /* AIR OR SEA ON AN AMAZON ORDER (Ravi, 16 Oct: "order number me AIR / SEA bhi add krna h" → AMZ-16102026-01-AIR, Amazon
  * only). The mode rides at the END, so the channel stays the number's first part (every screen reads the platform from
@@ -53,7 +59,7 @@ const soNeedsMode = ch => String(ch || '').trim().toUpperCase() === 'AMZ';
 /** The mode a number carries ('AIR' / 'SEA'), '' for none. */
 const soModeOf = id => { const m = String(id || '').toUpperCase().match(/-(AIR|SEA)$/); return m ? m[1] : ''; };
 
-/** The next free number for this channel and date, checked against every order number in use. */
+/** The next free number for this channel and delivery date, checked against every order number in use. */
 function soGenId(channel, dateISO, ignoreId, mode) {
   const ch = String(channel || '').trim().toUpperCase(), tag = soDateTag(dateISO);
   if (!ch || !tag) return '';
@@ -69,19 +75,32 @@ function soGenId(channel, dateISO, ignoreId, mode) {
 }
 
 /**
+ * The number an order that may still change takes: the one it has, or the next free one; '' when there is no date to make it from.
+ * It keeps the one it has while its channel and AIR / SEA are the same and it (a) was numbered the old way, by order date,
+ * (b) is on the order book, or (c) still names the same delivery date.
+ */
+function soNumberFor(existing, channel, mode, day) {
+  const oldId = existing ? existing._id : '', ch = String(channel || '').trim().toUpperCase();
+  const same = oldId && obUC(oldId).split('-')[0] === ch && soModeOf(oldId) === (soNeedsMode(ch) ? mode : '');
+  if (same && (existing.numBy !== 'delivery' || (day && obUC(oldId).indexOf(ch + '-' + soDateTag(day) + '-') === 0)
+    || (PTG.ob || []).some(r => r && obUC(r.orderNo) === obUC(oldId)))) return oldId;
+  return soGenId(ch, day, oldId, mode);
+}
+
+/**
  * THE NUMBER, CHECKED AGAINST THE DATABASE AND NOT ONLY THIS SCREEN'S COPY (2026-10-01). soGenId counts the orders
  * this page read when it opened, so two people raising the same channel on the same day both got "-01", and the
  * second save replaced the first order without a word. One fresh read of that number moves to the next free one.
  * A failed read keeps the number, as before — it never blocks a save.
  */
-async function soFreeId(id, channel, orderDate, ignoreId, mode) {
+async function soFreeId(id, channel, day, ignoreId, mode) {
   for (let i = 0; i < 20 && id; i++) {
     let there = null;
     try { there = await ptGet('pt_salesOrders/' + id); } catch (e) { return id; }
     if (!there || typeof there !== 'object' || !Object.keys(there).length) return id;
     SOX.rows = SOX.rows || [];
     if (!SOX.rows.some(o => o && o._id === id)) SOX.rows.push(Object.assign({}, there, { _id: id }));
-    id = soGenId(channel, orderDate, ignoreId, mode);
+    id = soGenId(channel, day, ignoreId, mode);
   }
   return id;
 }
@@ -373,14 +392,14 @@ function soFormOpen(id) {
     <label id="sof_modeL"${soNeedsMode(o.channel) ? '' : ' style="display:none"'}${o._id && !['draft', 'returned'].includes(soStatus(o)) ? ' title="Placed: the number is fixed, and AIR / SEA with it"' : ''}>Shipping<select id="sof_mode"${o._id && !['draft', 'returned'].includes(soStatus(o)) ? ' disabled' : ro}>
       <option value="">— AIR or SEA —</option>${SO_MODES.map(m => `<option${(o.shipMode || soModeOf(o._id)) === m ? ' selected' : ''}>${m}</option>`).join('')}
     </select></label>
-    <label>Order date<input id="sof_date" type="date" value="${esc(o.orderDate || today)}"${ro}></label>
     <label data-part="so.dlg.form.fld.saleMonth" title="The month this order is meant to sell in — the sales projection it answers (e.g. January 2027)">Sale month<input id="sof_smonth" type="month" value="${esc(o.saleMonth || '')}"${ro}></label>
+    <label data-part="so.dlg.form.fld.delivery" title="A new order's number is made from this date: month, day, year">Delivery date<input id="sof_delivery" type="date" value="${esc(o.deliveryDate || '')}"${ro}></label>
+    <label>Order date<input id="sof_date" type="date" value="${esc(o.orderDate || today)}"${ro}></label>
     <div class="sof-f" data-part="so.dlg.form.fld.orderType">Order type<input id="sof_type" type="hidden" value="${nd ? 'newdev' : 'regular'}">
       <div class="sof-seg" role="group" aria-label="Order type">
         <button type="button" data-softype="regular" class="${nd ? '' : 'on'}"${ro}>Regular</button>
         <button type="button" data-softype="newdev" class="${nd ? 'on' : ''}"${ro}>New development</button>
       </div></div>
-    <label data-part="so.dlg.form.fld.delivery">Delivery<input id="sof_delivery" type="date" value="${esc(o.deliveryDate || '')}"${ro}></label>
     <label data-part="so.dlg.form.fld.reference">Reference<input id="sof_legacy" type="text" value="${esc(o.legacyOrderId || '')}" placeholder="optional"${ro}></label>
   </div>`;
 
@@ -423,9 +442,8 @@ function soFormOpen(id) {
   soDlgButtonOff('ptDlgSave', 'so.dlg.form.btn.saveDraft');
   soDlgButtonOff('ptDlgDelete', 'so.dlg.form.btn.delete');
   soFormLines();
-  soIdPreview();
   if (canEdit) {
-    ['sof_channel', 'sof_date', 'sof_mode'].forEach(i => { if ($(i)) $(i).addEventListener('change', soIdPreview); });
+    ['sof_channel', 'sof_delivery', 'sof_mode'].forEach(i => { if ($(i)) $(i).addEventListener('change', soIdPreview); });
     /* Shipping shows for an Amazon order only. */
     $('sof_channel').addEventListener('change', () => { if ($('sof_modeL') && $('sof_modeL').style) $('sof_modeL').style.display = soNeedsMode($('sof_channel').value) ? '' : 'none'; });
     /* B2B lines have their own columns: the table follows the channel. */
@@ -447,13 +465,13 @@ function soIdPreview() {
   const put = (txt, tip, none) => { el.textContent = txt; el.title = tip; el.className = 'sof-no' + (none ? ' none' : ''); };
   if (o && soStatus(o) !== 'draft' && soStatus(o) !== 'returned')
     return put(o._id, 'Fixed now that the order has been placed.');
-  const ch = ($('sof_channel') || {}).value || '', dt = ($('sof_date') || {}).value || '', mode = ($('sof_mode') || {}).value || '';
-  if (!ch || !dt) return put('Order no. —', 'Pick a channel and an order date.', true);
+  const ch = ($('sof_channel') || {}).value || '', mode = ($('sof_mode') || {}).value || '';
+  if (!ch) return put('Order no. —', 'Pick a channel and a delivery date.', true);
   if (soNeedsMode(ch) && !mode) return put('Order no. — pick AIR or SEA', 'An Amazon order says how it ships: AIR or SEA. It goes at the end of the number.', true);
-  const cur = o ? o._id : '';
-  const pfx = ch.toUpperCase() + '-' + soDateTag(dt) + '-';
-  if (cur && obUC(cur).indexOf(pfx) === 0 && soModeOf(cur) === (soNeedsMode(ch) ? mode : '')) return put(cur, 'This order\'s number.');
-  put(soGenId(ch, dt, cur, mode), 'Claimed when you save.');
+  const id = soNumberFor(o, ch, mode, soNumDate(SOF.lines, ($('sof_delivery') || {}).value || ''));
+  if (!id) return put('Order no. — pick the delivery date', 'The number is made from the delivery date: month, day, year.', true);
+  if (o && id === o._id) return put(id, 'This order\'s number.');
+  put(id, 'The delivery date (month, day, year), then the count. Claimed when you save.');
 }
 
 /* AUTO DELIVERY DATE FOR AN AMAZON ORDER (Ravi, 1 Dec: "amazon ke liye sales month march 27 select karu and sea select
@@ -474,7 +492,7 @@ function soAutoDelivery() {
   const el = $('sof_delivery'); if (!el) return;
   if (!soNeedsMode(($('sof_channel') || {}).value)) return;
   const want = soAutoDeliveryDate(($('sof_smonth') || {}).value, ($('sof_mode') || {}).value);
-  if (want && (!el.value || el.value === SOF.deliveryAuto)) { el.value = want; SOF.deliveryAuto = want; }
+  if (want && (!el.value || el.value === SOF.deliveryAuto)) { el.value = want; SOF.deliveryAuto = want; soIdPreview(); }
 }
 
 function soFormLines() {
@@ -488,6 +506,7 @@ function soFormLines() {
     ? 'B2B: Template gives the buyer columns (Excel). No image link? Paste the picture into its row in the .xlsx — it is read and kept. A SKU not in the Master Database, or a blank one, goes on the Custom SKUs list with its brand. Any extra column in the file is kept on the line.'
     : 'A file replaces or adds to the lines below. A row with a problem (an unknown SKU included) is left out and named in a downloaded error file; the rest still load. A negative quantity subtracts from what is already on order.';
   soFormTotals();
+  soIdPreview();   // the earliest line date is in the number
   if (soIsB2B(($('sof_channel') || {}).value)) {
     const inp = (i, f, l, w, ph) => `<input data-sof="${f}" data-i="${i}" value="${esc(l[f] == null ? '' : l[f])}" placeholder="${ph || ''}"${d} style="width:${w}px">`;
     $('sof_table').innerHTML = '<thead><tr>'
@@ -583,6 +602,7 @@ $('ptDlgBody').addEventListener('input', e => {
 $('ptDlgBody').addEventListener('change', e => {
   const el = e.target.closest('[data-sof]'); if (!el) return;
   SOF.lines[+el.getAttribute('data-i')][el.getAttribute('data-sof')] = el.value;
+  if (['deliveryDate', 'sku', 'itemName'].includes(el.getAttribute('data-sof'))) soIdPreview();
 });
 $('ptDlgBody').addEventListener('click', e => {
   /* Order type is two buttons; the value the save reads is kept in sof_type. */
@@ -972,16 +992,16 @@ async function soFormSave(place) {
   const mode = !soNeedsMode(channel) ? '' : !mayRenumber ? (soModeOf(oldId) || String(existing.shipMode || '').toUpperCase())
     : String(($('sof_mode') || {}).value || '').toUpperCase();
   if (soNeedsMode(channel) && !SO_MODES.includes(mode) && mayRenumber) return 'Pick how this Amazon order ships — AIR or SEA. It goes at the end of the order number.';
-  const wantPfx = channel + '-' + soDateTag(orderDate) + '-';
-  if (!existing) rec._id = soGenId(channel, orderDate, '', mode);
-  else if (mayRenumber && (obUC(oldId).indexOf(wantPfx) !== 0 || soModeOf(oldId) !== mode)) rec._id = soGenId(channel, orderDate, oldId, mode);
-  if (!rec._id) return 'Could not work out the order number — check the channel and the order date.';
+  const day = soNumDate(lines, $('sof_delivery').value || '');
+  if (mayRenumber) rec._id = soNumberFor(existing, channel, mode, day);
+  if (!rec._id) return day ? 'Could not work out the order number — check the channel and the delivery date.'
+    : 'Pick the delivery date — the order number is made from it.';
   /* ON THE ORDER BOOK, THE NUMBER STAYS (17 Oct: AMZ-17102026-02-AIR became -SEA while its 12 PPC plans, 3 print orders and
    * 3 vendor orders kept -AIR — every one of them is keyed by the order number). Once any line is on the order book, PPC,
    * printers and the floor may be working to it; a new number would leave their papers behind. */
   if (existing && rec._id !== oldId && (PTG.ob || []).some(r => r && obUC(r.orderNo) === obUC(oldId)))
-    return `${oldId} is already on the order book — PPC, the printers and the floor work to that number, so it cannot change now (AIR / SEA, channel and date stay as they are). Ask an admin to move the order and its plans together.`;
-  if (rec._id !== oldId) rec._id = await soFreeId(rec._id, channel, orderDate, oldId, mode);
+    return `${oldId} is already on the order book — PPC, the printers and the floor work to that number, so it cannot change now (AIR / SEA and channel stay as they are). Ask an admin to move the order and its plans together.`;
+  if (rec._id !== oldId) { rec._id = await soFreeId(rec._id, channel, day, oldId, mode); rec.numBy = 'delivery'; }
   if (mode) rec.shipMode = mode; else if (mayRenumber) delete rec.shipMode;
 
   rec.channel = channel;
