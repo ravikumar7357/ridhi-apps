@@ -1519,3 +1519,7 @@ Each entry: when, why, and what it changed. Made by `node meera/tests/gate.cjs -
   - before: - · Main pakka nahi samajh paayi. Kya aap inme se kuch poochh rahe hain? kata hua jo abhi issu
   - after: - · Main pakka nahi samajh paayi. Kya aap inme se kuch poochh rahe hain? used partly unused ka
 
+
+## 2026-12-31 — Sales order numbers are made from the delivery date (Ravi, 31 Dec 2026)
+
+- answer `parts|so|what happens if i press Order date`: the same change as accepted in v2/ (search-stop.cjs reads this record)
