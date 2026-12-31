@@ -186,12 +186,14 @@ console.log('== the Inventory and the ledger, laid out to act on (Vishesh, 23 No
   ok('Next step: the most pressing first — Raise PO · 7,040 m — as the button', /^<td class="gdx-next"><button type="button" class="jw-btn jw-primary" data-ppcpo="Canvas\|7040"[^>]*>Raise PO · 7,040 m</.test(next), next.slice(0, 200));
   ok('…then the other steps as links: Issue 1,200 m to RFD — Send to printer is no longer in Next step (24 Nov)', !/data-gdsend=/.test(next) && /data-invd="Canvas\|store"[^>]*>Issue 1,200 m to RFD</.test(next));
   { const rc = G2.invRfdCell(shortR);
-    ok('Send to printer sits under RFD on shelf (Ravi, 24 Nov), under the 594 m', /data-invd="Canvas\|rfd"[^>]*>594 /.test(rc) && /data-gdsend="Canvas"[^>]*>Send to printer<\/button>/.test(rc) && rc.indexOf('data-invd="Canvas|rfd"') < rc.indexOf('data-gdsend'), rc);
-    ok('…no button when nothing on the shelf or no PPC line waits', !/data-gdsend/.test(G2.invRfdCell(Object.assign({}, shortR, { inStoreRfd: 0 }))) && !/data-gdsend/.test(G2.invRfdCell(Object.assign({}, shortR, { ppc: Object.assign({}, shortR.ppc, { lines: 0 }) })))); }
+    ok('the Inventory is an overview (Umesh, 31 Dec): the 594 m still opens its lots, with no Send to printer under it', /data-invd="Canvas\|rfd"[^>]*>594 /.test(rc) && !/data-gdsend|Send to printer/.test(rc), rc);
+    const src = fs.readFileSync(SRC, 'utf8'), inv = src.slice(src.indexOf('function renderInv()'), src.indexOf('/* ---- WHAT A FIGURE IS MADE OF'));
+    ok('…no opening stock, To printer, To cutting or Demand → RFD button, no "bought as" and no note under the table', !/data-act=|data-ocsload|data-invview|data-gdflow|bought as|lm-why/.test(inv));
+    ok('…Load opening cut stock is with the ledger\'s own movements now', /data-ocsload="1"/.test(src.slice(src.indexOf('function renderLedger()')))); }
   ok('the to-dos: greige in store, RFD for PPC lines; not cut pieces, not late', G2.invNeeds(shortR, 'store') && G2.invNeeds(shortR, 'send') && !G2.invNeeds(shortR, 'cut') && !G2.invNeeds(shortR, 'late'));
   ok('…a filter by a to-do shows only those fabrics; All shows everything', G2.invShows(shortR, 'store') && !G2.invShows(base, 'store') && G2.invShows(base, 'all') && G2.invShows(shortR, 'short'));
   const cutR = Object.assign({}, base, { ppc: null, cut: { leftPcs: 40, leftM: 30, waiting: 0, sizes: [] } });
-  ok('a fabric with only cut pieces left: Send 40 cut pcs', /data-ctssend="Canvas"[^>]*>Send 40 cut pcs</.test(G2.invNextCell(cutR, false)));
+  ok('a fabric with only cut pieces left: "40 cut pcs left" opens its cut sizes, where they are sent from', /data-invd="Canvas\|cut"[^>]*>40 cut pcs left</.test(G2.invNextCell(cutR, false)) && !/data-ctssend/.test(G2.invNextCell(cutR, false)));
   ok('a fabric with nothing to do says so', /nothing to do/.test(G2.invNextCell(Object.assign({}, base, { ppc: null }), false)));
   const todo = G2.invTodoHtml([shortR, cutR], true, false);
   ok('the to-do strip: Greige in store and Cut pieces left, each a filter — no Short for PPC or RFD for PPC lines tile (Ravi, 24 Nov)',
@@ -232,7 +234,7 @@ console.log('== the lines open Demand → RFD with only that fabric (Ravi, 21 No
    * Vishesh, 23 Nov: it makes that fabric's RFD challan right here (the card itself is tested in flow-test.js) */
   ok('no Send to printer or Send to cutting button on a lot of the RFD drop-down (Vishesh, 27 Nov)',
     !code.includes(`data-cut="' + esc(g.lot)`) && !code.includes(`products waiting for ' + esc(r.fabric) + '">Send to printer</button>`));
-  ok('Send to printer under RFD on shelf opens the RFD challan card for that fabric, on the Inventory page',
+  ok('a fabric\'s Send to printer opens the RFD challan card for it, on the Inventory page',
     /if \(t\.getAttribute\('data-gdsend'\)\) \{ gdSendToPrinter\(t\.getAttribute\('data-gdsend'\)\); return; \}/.test(code)
     && /flowShelfChallanOpen\(fabric, function/.test(code) && !code.includes('data-gdflow="drfd">Send to printer'));
   ok('…and without the flow in the page it still opens that fabric\'s lines on Demand → RFD',

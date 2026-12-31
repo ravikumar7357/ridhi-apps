@@ -5,7 +5,7 @@ const src = fs.readFileSync(process.env.GD_FILE || __dirname + '/../src/app/flow
 const b = src.indexOf("/** What PPC's demand asks of this fabric");
 const mk = (rows, ready) => {
   const listeners = {}, calls = { review: 0, alerts: [] };
-  const ctx = { UI: { invBoard: 'all', cuFrom: '', cuTo: '', cuPrn: '', cuSel: {}, invView: 'custom', tab: 'inv', cuKind: 'run', cuQ: '', cuOnly: '', cuSort: '', cuGroup: '' }, lmToday: () => '2026-11-30', flowRemDays: (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5, INV_CSS: '', esc: x => String(x == null ? '' : x), nf: x => String(x), m1: x => (+x).toFixed(1),
+  const ctx = { UI: { invBoard: 'all', cuFrom: '', cuTo: '', cuPrn: '', cuSel: {}, invView: 'custom', tab: 'prn', cuKind: 'run', cuQ: '', cuOnly: '', cuSort: '', cuGroup: '' }, lmToday: () => '2026-11-30', flowRemDays: (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5, INV_CSS: '', esc: x => String(x == null ? '' : x), nf: x => String(x), m1: x => (+x).toFixed(1),
     plural: (n, o) => n + ' ' + o + (n === 1 ? '' : 's'), uniq: a => [...new Set(a)], lmMatch: () => true, th: l => '<thead>' + l.map(h => (h === '' ? '<th class="frz"></th>' : '<th>' + h + '</th>')).join('') + '</thead>',
     emptyRow: (c, w) => '<tr>' + w + '</tr>', gdFlowReady: () => ready, render() { calls.rendered = (calls.rendered || 0) + 1; }, alert(m) { calls.alerts.push(m); }, lmSay(k, m) { calls.alerts.push(m); }, r2: x => Math.round((x || 0) * 100) / 100, flowRfdStock: n => ({ 'Sheeting 62': 20, Percale: 100 }[n] || 0),
     document: { addEventListener: (k, f) => { const prev = listeners[k]; listeners[k] = prev ? e => { prev(e); f(e); } : f; } }, flowScreenAllowed: () => [['drfd']],
@@ -166,10 +166,11 @@ t(vm.runInContext("UI.invBoard + UI.cuFrom + UI.cuTo", c) === 'all', 'no board o
   t(/<th>Picture<\/th>/.test(hp) && /data-cuzoom="S-k1"[^>]*><span data-img="S-k1"/.test(hp), 'each line has its order picture');
   p.listeners.click({ target: { closest: s => (/data-cuzoom/.test(s) ? { getAttribute: k => (k === 'data-cuzoom' ? 'S-k1' : null) } : null) } });
   t(zoomed.join() === 'S-k1', 'a click makes the picture big');
-  const box = { getAttribute: () => 'S-k1', innerHTML: '—' };
-  vm.runInContext('cuFillPictures', p)({ querySelectorAll: () => [box] });
+  const box = { getAttribute: k => (k === 'data-img' ? 'S-k1' : null), innerHTML: '—', querySelector: () => null }, has = { getAttribute: k => (k === 'data-img' ? 'S-k1' : null), innerHTML: 'its picture', querySelector: () => ({}) };
+  vm.runInContext('cuFillPictures', p)({ querySelectorAll: () => [box, has] });
   await new Promise(r => setTimeout(r, 0));
-  t(asked.join() === 'S-k1' && box.innerHTML === '<img alt="S-k1">', 'pictures are looked up and filled into the drawn boxes'); }
+  t(asked.includes('S-k1') && box.innerHTML === '<img alt="S-k1">', 'pictures are looked up and filled into the drawn boxes');
+  t(has.innerHTML === 'its picture', 'a picture already there is left alone'); }
 // SEARCH, SUMMARY BOXES, SORT, GROUP, EXCEL, WHATSAPP (31 Dec)
 { const q = mk([R('SHP-1', 'k1', 4), R('AMZ-2', 'k2', 3, { prn: 'p2', prnName: 'Bhavya', orderDate: '2026-11-29' }), R('B2B-3', 'k5', 2, { orderDate: '2026-11-28' })], true);
   const keys = () => (vm.runInContext('cuHtml()', q).match(/data-cusel="[^"]+"/g) || []).map(x => x.slice(12, -1)).join();
