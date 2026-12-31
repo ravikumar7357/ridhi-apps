@@ -241,6 +241,27 @@ console.log('== cloth ==');
     const no = mk(rows, { noAccess: true }); no.press('kind', 'cut'); no.press('skuall'); no.press('send'); ok('without access nothing goes to cutting', /access/.test(no.calls.said.join()));
   }
 
+  console.log('== every printer of the vendor master ==');
+  {
+    const ALL = [{ code: 'p1', desc: 'Bagru' }, { code: 'p2', desc: 'Akshar' }, { code: 'p8', desc: 'Bhavya' }, { code: 'p9', name: 'Aarti' }, { desc: 'no code' }];
+    const ch = { 'RFD-5': { no: 'RFD-5', date: '2026-11-29', vendor: { code: 'p8', name: 'Bhavya' }, lines: [{ key: 'SHP-7__A', sku: 'A', metres: 5 }] }, 'RFD-6': { no: 'RFD-6', date: '2026-11-29', vendor: { code: 'p1', name: 'Bagru' }, lines: [{ key: 'SHP-9__A', sku: 'A', metres: 5 }] } };
+    const all = (rows, o) => { const p = mk(rows, o); p.ctx.flowPrinters = () => ALL; p.ctx.$ = () => null; p.run('ST.data = null; UI.st.prn = ""; render()'); return p; }, cards = p => (p.calls.html.match(/data-st="printer" data-v="[^"]*"/g) || []).map(x => x.slice(26, -1)).join();
+    const p = all(ROWS(), { ch }); ok('all have a card: those with orders first, then those with none, No printer last', cards(p) === 'p2,p1,p9,p8,-', cards(p));
+    ok('…with its name, a colour of its own and 0 to send', /data-v="p8"[^>]*style="--pc:#[^"]*"><i class="st-av">B<\/i><span class="st-t"><b>Bhavya<\/b><small><span class="st-k">0<\/span> to send</.test(p.calls.html));
+    ok('the page still opens on one that has orders', p.run('UI.st.prn') === 'p2');
+    p.press('printer', 'p8'); ok('a tap on one with none opens it and says so; Send is off and no hint to pick', p.run('UI.st.prn') === 'p8' && p.orders() === '' && /Nothing to send now/.test(p.calls.html) && /st-go"[^>]* disabled/.test(p.calls.html) && !/Tap a SKU/.test(p.calls.html));
+    p.run('render()'); ok('…it stays open when the page reads again', p.run('UI.st.prn') === 'p8');
+    ok('…with what it was sent before in the list, its own challans only', /Sent before: 1</.test(p.calls.html) && /data-v="RFD-5"/.test(p.calls.html) && !/data-v="RFD-6"/.test(p.calls.html));
+    p.press('printer', 'p9'); ok('never sent anything: only the words', /st-none">Nothing to send now</.test(p.calls.html) && !/Sent before/.test(p.calls.html)); p.press('printer', 'p1'); ok('a printer with orders shows those, not its challans', p.orders() === 'k2,k3,k1,k6,k7,k8' && !/RFD-6/.test(p.calls.html));
+    p.type('q', 'onl-3'); ok('a search leaves it for the printer that has the order', p.run('UI.st.prn') === 'p1' && p.orders() === 'k3'); p.type('q', '');
+    const rows = [R('SHP-1', 'k1', 1), R('SHP-2', 'k2', 1, { prn: 'p2', prnName: 'Akshar' })], q = all(rows); q.press('printer', 'p1'); rows.splice(0, 1); q.run('render()');
+    ok('a printer whose last order was just sent keeps its card, and the page goes on to the next', cards(q) === 'p2,p9,p1,p8' && q.run('UI.st.prn') === 'p2', [cards(q), q.run('UI.st.prn')]);
+    ok('no order anywhere: the printers still show', cards(all([])) === 'p9,p2,p1,p8', cards(all([])));
+    p.press('kind', 'cut'); ok('To cutting has them too', /data-v="p8"[^]*?st-k">0<\/span> to cut</.test(p.calls.html));
+    const w = all(ROWS(), { cp: { w1: { status: 'wait', orderNo: 'SHP-70', sku: 'S-W', size: '60x60', orderDate: '2026-11-20', pcs: 2, metres: 4, fabric: 'Percale', printer: { code: 'p8', name: 'Bhavya' }, at: '2026-11-30T05:00:00Z' } } }); w.press('kind', 'cut'); w.press('printer', 'p8'); ok('…with what of it is in cutting already, as such', /Nothing to cut now · In cutting: 1</.test(w.calls.html) && /Waiting to cut</.test(w.calls.html) && /4.0 m<\/b> given/.test(w.calls.html) && !/Cloth short/.test(w.calls.html));
+    const bad = mk(ROWS()); bad.ctx.flowPrinters = () => { throw new Error('not read'); }; bad.run('render()'); ok('a vendor master that cannot be read: those with orders, as before', cards(bad) === 'p2,p1,-', cards(bad));
+  }
+
   console.log('== sent, and the other lists ==');
   {
     const ch = { 'RFD-1': { no: 'RFD-1', date: '2026-11-29', vendor: { code: 'p1', name: 'Bagru' }, lines: [{ key: 'SHP-7__A', sku: 'A', metres: 5 }, { key: 'SHP-8__B', sku: 'B', metres: 4 }], back: { 'SHP-7__A': 5 } },
