@@ -46,6 +46,7 @@ ok('only the no-printing lines of that fabric, waiting or held, Shopify board or
 ok('a waiting line asks for what it still needs; a held one for what was made ready', listed.find(l => l.key === 'L1').metres === 20 && listed.find(l => l.key === 'L5').metres === 18);
 ok('a held line is marked ready and remembers its old mark (for the undo)', listed.find(l => l.key === 'L5').ready === true && listed.find(l => l.key === 'L5').was.metres === 18 && listed.find(l => l.key === 'L1').was === null);
 ok('each line carries its order, SKU and pieces', (l => l.orderNo === 'B2B-1' && l.sku === 'CUSH-L1' && l.pcs === 10)(listed.find(l => l.key === 'L1')));
+ok('no fabric given: every fabric, each line saying its own (To cutting)', flow.flowCutLines().map(l => l.key + ':' + l.fabric).join() === 'L5:Duck 64,L3:Duck 64,L4:Canvas 48,L1:Duck 64', flow.flowCutLines().map(l => l.key + ':' + l.fabric).join());
 
 console.log('== the flow does not hold cloth the desk already sent to cutting ==');
 ROWS = [

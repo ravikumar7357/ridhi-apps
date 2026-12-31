@@ -158,11 +158,12 @@ function flowCpCardRows(S) {
 }
 
 /* ---- allotting from the card ---- */
-/** The no-printing lines of a fabric that cloth off the shelf may go for, shaped like the card's own lines. */
+/** The no-printing lines of a fabric (none given = all) that cloth off the shelf may go for, shaped like the card's own lines. */
 function flowCpNoPrintLines(fabric) {
+  const rows = new Map(flowRows().map(y => [y.s.key, y]));
   return flowCutLines(fabric).map(c => {
-    const x = flowRows().find(y => y.s.key === c.key);
-    return { x, key: c.key, pcs: c.pcs, perPc: c.pcs ? flowR2(c.metres / c.pcs) : 0, metres: c.metres, printer: '', printerName: '',
+    const x = rows.get(c.key);
+    return { x, key: c.key, fabric: c.fabric, pcs: c.pcs, perPc: c.pcs ? flowR2(c.metres / c.pcs) : 0, metres: c.metres, printer: '', printerName: '',
       print: null, printKey: '', priority: flowPri(c.orderNo, c.sku), noPrint: true, ready: c.ready, was: c.was };
   }).filter(l => l.x && l.pcs > 0);
 }

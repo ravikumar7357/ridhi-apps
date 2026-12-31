@@ -11,7 +11,7 @@
  * uses. A challan that is cancelled, or was never made, gets no note: the ledger frees that stock itself. Nothing is released from here.
  *
  * The screens only call the two hooks below: pslSlot / pslOrderSlots where a line is drawn, pslFill once after the table is drawn.
- * PPC (core/ppc-one.js), the Order Console (orders/order-console-table.js) and the Greige Desk's Custom orders (flow/greige-desk.js) show
+ * PPC (core/ppc-one.js), the Order Console (orders/order-console-table.js) and the Greige Desk's To printer and To cutting lists (flow/greige-desk.js) show
  * one line each; the Shopify Orders list (shopify/shopify-orders.js) shows one sentence per item of an order that is still open, each
  * starting with its SKU, and for a cancelled or charged-back order only the red note, and only when stock is still set aside.
  * The pieces a line is "short" by are counted against what the line still needs: on PPC its balance, elsewhere what was ordered.
