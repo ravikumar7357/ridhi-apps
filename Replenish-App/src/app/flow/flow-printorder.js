@@ -122,7 +122,9 @@ function flowPoProgress(o) {
 /* WHAT THE PRINTER IS TOLD (Ravi, 15 Oct: the printer sees, against each order, whether the fabric or the cut pieces reached
  * it and what it has sent back). A printer's sign-in cannot read the flow's challans, so the office side writes a summary
  * onto the printer's own Vendor Order: pt_vendorOrders/<code>/<id>/flowProg = { unit, given, back, challans:[{no, date,
- * given, back}], receipts:[{date, qty, challan}], at }. Worked out from the RFD challans of this print order's lines in the
+ * given, back}], receipts:[{date, qty, challan, delivery?, lines?}], at }. challan is our RFD challan; delivery (31 Dec, only
+ * where the receipt names one) is the printer's delivery it was taken in from (its challan, or its 'Older <code> <time>' key when
+ * it has none), with lines:{<print order line>: qty}. Worked out from the RFD challans of this print order's lines in the
  * vendor order's unit (running cloth in m, cut pieces in pcs), and written only when it changed (sig on the print order). */
 function flowVoProgOf(o, kind) {
   const unit = kind === 'cut' ? 'pcs' : 'm', keys = new Set(Object.keys(o.items || {}).filter(k => o.items[k]));
@@ -145,13 +147,21 @@ function flowVoProgOf(o, kind) {
     let back = 0;
     Object.values(c.receipts || {}).forEach(r => {
       const q = flowR2(Object.entries((r && r.items) || {}).filter(([k]) => lk.has(k)).reduce((a, [, v]) => a + (+v || 0), 0));
-      if (q > 0) { back += q; receipts.push({ date: r.date || '', qty: q, challan: c.no }); }
+      if (q > 0) { back += q; receipts.push(Object.assign({ date: r.date || '', qty: q, challan: c.no }, flowVoDeliveryOf(r, ls))); }
     });
     challans.push({ no: c.no, date: c.date || '', given: flowR2(ls.reduce((a, l) => a + flowChSent(l), 0)), back: flowR2(back) });
   });
   const by = (a, b) => String(a.date).localeCompare(String(b.date)) || String(a.no || a.challan).localeCompare(String(b.no || b.challan));
   challans.sort(by); receipts.sort(by);
   return { unit, given: flowR2(challans.reduce((a, c) => a + c.given, 0)), back: flowR2(challans.reduce((a, c) => a + c.back, 0)), challans, receipts, items };
+}
+/** Which delivery a receipt was taken in from, and how much of each line: the new pages split the printer's deliveries by it. */
+function flowVoDeliveryOf(receipt, lines) {
+  const delivery = receipt.challan || receipt.olderKey;
+  if (!delivery) return {};
+  const took = {};
+  lines.forEach(l => { const q = +(receipt.items || {})[l.key] || 0; if (q > 0) took[l.ruffleOnly ? l.key + FLOW_RUF : l.key] = flowR2(q); });
+  return { delivery: String(delivery), lines: took };
 }
 let FLOW_VOSYNC_T = null;
 /** Written from the office's screens after they draw — never from a printer's sign-in. Quiet: a failed write waits for the next. */

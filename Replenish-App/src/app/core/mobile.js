@@ -171,7 +171,7 @@ const MOB_SUB = { pcut: 'cutting entries', ppress: 'pressing entries', qc: 'chec
   palloc: 'fabric given to printers', fab: 'fabric stock', acc: 'zips, labels and the rest', fba: 'shipments to Amazon', so: 'B2B sales orders',
   pmdb: 'every SKU and its fabric', mst: 'vendors, rates, masters', hr: 'people and pay', rep: 'the week in figures', pa: 'production figures',
   ka: 'each karigar\'s work', top: 'best sellers on Amazon', article: 'articles to review', target: 'monthly targets', adj: 'Shopify stock changes',
-  shopify: 'Shopify stock', flow: 'every order through the factory', gdesk: 'greige fabric in and out' };
+  shopify: 'Shopify stock', flow: 'every order through the factory', gdesk: 'greige fabric in and out', gate: 'goods coming in at the gate' };
 function mobMoreOpen() {
   const may = mobLinkOk;
   const groups = [...document.querySelectorAll('.side .navwrap')].map(w => {
@@ -1529,7 +1529,7 @@ const MOB_SCREEN_IC = (() => {
     doc = S('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'),
     rupee = S('<path d="M7 4h10M7 9h10M7 4c6 0 6 10 0 10l8 6"/>'), flow = S('<path d="M4 6h10M4 12h16M4 18h7"/><path d="m17 3 3 3-3 3"/>');
   return { att: cal, hr: rupee, pbase: people, pcut: cut, ppress: iron, qc: chk, qcalt: chk, qcret: chk, ord: list, so: doc,
-    vord: truck, vreq: truck, vend: truck, vlog: truck, rfd: roll, fab: roll, gdesk: roll, gdled: roll, palloc: roll,
+    vord: truck, vreq: truck, vend: truck, vlog: truck, gate: truck, rfd: roll, fab: roll, gdesk: roll, gdled: roll, palloc: roll,
     repl: sync, fba: truck, rep: chart, pa: chart, ka: chart, top: chart, article: list, target: chart,
     pmdb: list, mst: list, acc: list, adj: sync, shopify: list, shopprod: list, india: MOB_TABS[3].ic,
     flppc: flow, fldem: flow, flacc: flow, flchl: flow, flcut: flow, flraw: flow, flwip: flow };

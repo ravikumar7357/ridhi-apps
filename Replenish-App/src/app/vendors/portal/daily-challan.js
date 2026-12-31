@@ -21,6 +21,8 @@ const dchCompact = iso => dchDmy(iso).replace(/-/g, '');
 const dchToday = () => (typeof dToday === 'function' ? dToday() : new Date().toISOString().slice(0, 10));
 const dchCanSave = () => !!(VP.code && !VP.viewAs && typeof spIsVendor === 'function' && spIsVendor());
 
+/** What a challan calls a line's goods. */
+const dchArticle = (o, l) => (o.orderType === 'running' ? String(l.fabricType || 'Fabric') + ' (running cloth)' : String(l.articleSubtype || l.articleType || '').trim());
 /** Every open line of this printer's orders, as the challan's drop-downs need it. */
 function dchSource() {
   const out = [];
@@ -32,7 +34,7 @@ function dchSource() {
       const ord = vpQty(o, l), sent = vpVsSum(vpVsOf(o, l)), bal = Math.max(0, Math.round((ord - sent) * 100) / 100);
       const fo = (Array.isArray(l.forOrders) ? l.forOrders : Object.values(l.forOrders || {})).filter(x => x && x.orderNo).map(x => String(x.orderNo));
       out.push({ o, l, i, run, unit, bal, sku: String(l.sku || '').toUpperCase(),
-        article: run ? (String(l.fabricType || 'Fabric') + ' (running cloth)') : String(l.articleSubtype || l.articleType || '').trim(),
+        article: dchArticle(o, l),
         color: String(l.color || '').trim(), size: run ? '' : String(l.size || '').trim(),
         orders: fo.length ? fo : [String(o.orderNo || o.id)] });
     });
@@ -106,7 +108,7 @@ function vpDchRender() {
     : [...byDate.entries()].map(([d, cs]) => `<div style="margin:10px 0 4px;font-weight:700">${esc(dchDmy(d))} <span class="muted" style="font-weight:400">· ${nf(cs.length)} challan(s)</span></div>`
       + cs.map(c => { const tot = (c.lines || []).reduce((a, l) => a + (+l.qty || 0), 0);
         return `<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line)"><b style="font-family:ui-monospace,monospace">${esc(c.no)}</b>`
-          + `<span class="muted">${nf((c.lines || []).length)} line(s) · ${nf(tot)}${(c.lines || []).some(l => l.nio) ? ' · <span style="color:#b45309">has NIO lines</span>' : ''}</span>`
+          + `<span class="muted">${nf((c.lines || []).length)} line(s) · ${nf(tot)}${(c.lines || []).some(l => l.nio) ? ' · <span style="color:#b45309">has NIO lines</span>' : ''}${c.cancelled ? ' · <b style="color:#8b0f14">cancelled</b>' : ''}</span>`
           + `<span style="flex:1"></span><button type="button" class="ghost" data-dchprint="${esc(c.no)}" style="width:auto;padding:4px 12px">Print</button></div>`; }).join('')).join('');
   $('vpKpis').innerHTML = `<div class="vpbar"><span><b>${esc(VP.name)}</b> <span class="muted">· daily challan</span></span><span class="sep"></span>`
     + `<span class="muted">Date</span> <b>${esc(dchDmy(today))}</b><span class="sep"></span><span class="muted">Challan no.</span> <b style="font-family:ui-monospace,monospace">${esc(dchNextNo())}</b>`
