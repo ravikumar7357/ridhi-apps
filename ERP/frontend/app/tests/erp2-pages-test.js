@@ -217,7 +217,7 @@ const rejects = async f => { try { await f(); return ''; } catch (e) { return e.
   ok('a fill that did not happen rejects', (await rejects(() => h.fillSkusFromRecipes(['a|b|c']))) === 'Not saved: refused');
 
   console.log('== old whole-record saves keep the new boxes ==');
-  const extras = { label: 'Gold', 'shop-etsy': 'No', zipThere: 'No', 'r1-there': 'No', accessoryLines: [{ kind: 'Lace' }], pictures: ['https://example.com/a.jpg'], bucket: 'B1' };
+  const extras = { label: 'Gold', embroidery: 'Yes', 'shop-etsy': 'No', zipThere: 'No', 'r1-there': 'No', accessoryLines: [{ kind: 'Lace' }], pictures: ['https://example.com/a.jpg'], bucket: 'B1' };
   p = page({ tree: { pt_masterDB: { a: Object.assign({ sku: 'DEMO-1', color: 'Red', mergedFrom: 'OLD' }, extras) } } });
   let back = await p.c.erp2KeepNewBoxes('pt_masterDB/a', { sku: 'DEMO-1', color: 'Blue' }, null);
   ok('every new box of the stored record is carried over', Object.keys(extras).every(k => JSON.stringify(back[k]) === JSON.stringify(extras[k])), JSON.stringify(back));

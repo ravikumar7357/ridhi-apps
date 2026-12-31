@@ -33,7 +33,7 @@ let ERP2_RECIPES_AT = 0;
 /* the boxes only the new pages have, on a SKU or a recipe (ERP 2.0 database/masters/erpSave.ts names the same ones);
  * besides these, each shop's Yes or No (shop-...) and a "No" said for an accessory (...There, ...-there) */
 const ERP2_NEW_BOXES = ['hasLabel', 'label', 'others', 'tag1', 'tag2', 'tag3', 'fabricDyeing', 'fabric2Dyeing', 'fabric3Dyeing',
-  'bucket', 'bucketSince', 'skuKind', 'baseCode', 'printed', 'cutSize', 'readyProduct', 'exportDesign', 'printer',
+  'bucket', 'bucketSince', 'skuKind', 'baseCode', 'printed', 'cutSize', 'readyProduct', 'exportDesign', 'printer', 'embroidery',
   'box', 'boxSize', 'polybagType', 'polybagSize', 'accessoryLines', 'pictures'];
 /* `old`: the person is on the old Master Database for a tool; `stale`: the new pages are to be read again on the way back;
  * `busy`: how many reads and saves the new pages are waiting for */
