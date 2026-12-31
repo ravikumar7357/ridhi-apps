@@ -197,3 +197,9 @@ choices, 3 now answered right. The gate checks against this record while MEERA_V
   - before: - · Main pakka nahi samajh paayi. Kya aap inme se kuch poochh rahe hain? kata hua jo abhi issu
   - after: - · Main pakka nahi samajh paayi. Kya aap inme se kuch poochh rahe hain? used partly unused ka
 
+## 2026-12-31 09:39 — Sales order numbers are made from the delivery date (Ravi, 31 Dec 2026)
+
+- answer `parts|so|what happens if i press Order date`
+  - before: c-so-1779 · Order date — box on Sales Orders: The order date; required, and part of the order number (
+  - after: c-so-1779 · Order date — box on Sales Orders: The order date; required. The order number is made from 
+
