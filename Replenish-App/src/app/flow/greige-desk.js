@@ -22,7 +22,7 @@ const GD = (function () {
   };
   var localStorage = { getItem: function () { return null; }, setItem: function () {} };
   var GD_CSS = "[hidden]{display:none!important} img{max-width:100%} \n/* Layout: the Replenish app's own frame -- a bar of screens across the top, soft cards on a tinted\n   ground -- with the greige work at its centre: each PO opens into its challans, each challan into its\n   bales, and receiving is a drawer from the right, opened from the PO itself. */\n:host{display:block;\n  --bg:#F3F5F8; --card:#ffffff; --soft:#F7F9FB; --chip:#EFF2F6; --hover:#EFF2F6; --zebra:#FBFCFE; --line:#E8EDF3;\n  --ink:#14181F; --muted:#5A6472; --faint:#98A1AE;\n  --brand:#4A6A92; --brand-bg:#E9EFF6; --brand-ink:#3A5573; --on-brand:#ffffff;\n  --accent:#4A5A3C; --accent-bg:#EDF0E7; --ok-ink:#2F6B33;\n  --bad:#9B1C1C; --bad-bg:#FBE9E9; --bad-line:#EBB9B9;\n  --warn-ink:#8A5A12; --warn-bg:#FFF3D6; --proc-ink:#7F6000;\n  --pink:#9B3F86; --pink-bg:#F7E8F3;\n  --c-greige:#9A6410; --c-proc:#2F6DB5; --c-rfd:#3F7D3A; --wa:#128C3E;\n  --scrim:rgba(15,23,42,.45); --toast-bg:#14181F; --toast-fg:#ffffff;\n  --sh-1:0 2px 10px rgba(20,24,31,.05); --sh-2:0 4px 16px rgba(20,24,31,.09); --sh-3:0 24px 64px rgba(20,24,31,.22);\n  --ring:0 0 0 3px rgba(110,144,181,.32); --ring-line:#6E90B5;\n  --r-card:18px; --r-ctl:12px; --r-sm:10px; --r-pill:999px; --ctl:40px;\n  --sans:\"Plus Jakarta Sans\",ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",sans-serif;\n  --serif:\"Libre Caslon Text\",\"Iowan Old Style\",Baskerville,\"Times New Roman\",serif;\n  --mono:ui-monospace,\"Cascadia Mono\",Consolas,\"Courier New\",monospace;\n}\n\n\n\n*{box-sizing:border-box}\n.gdroot{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased;border-radius:18px}\n.pill,.tnum,.metric .v,.dfig,.gk-v,.num,.prog,.pc-m,.pc input,.pr input{font-variant-numeric:tabular-nums}\nh1,h2{letter-spacing:-.02em;text-wrap:balance}\n.muted{color:var(--muted)} .b{font-weight:700} .sub{font-size:12px;color:var(--muted)} .grow{flex:1}\n.mono{font-family:var(--mono);font-size:12.5px} .hide{display:none!important}\n.sel{user-select:text}\n\n/* ---- the frame ---- */\n.shell{display:flex;flex-direction:column;min-height:100%}\n.side{position:static;border-radius:18px 18px 0 0;display:flex;align-items:center;gap:2px;flex-wrap:wrap;\n  background:var(--card);box-shadow:var(--sh-1);padding:8px 16px}\n.brand{padding:0 14px 0 2px}\n.brandname{font-family:var(--serif);font-size:16px;letter-spacing:.06em;text-transform:uppercase;display:flex;flex-direction:column;line-height:1}\n.brandsub{font-family:var(--sans);font-size:7.5px;font-weight:600;letter-spacing:.22em;color:var(--muted);margin-top:3px}\n.navgrp{background:transparent;color:var(--muted);box-shadow:none;border:0;font:inherit;font-size:13px;font-weight:600;padding:8px 12px;border-radius:var(--r-sm);cursor:pointer}\n.navgrp:hover{color:var(--ink);background:var(--hover)}\n.navgrp.here{color:var(--brand);background:var(--brand-bg);font-weight:800}\n.sidefoot{margin-left:auto;display:flex;align-items:center;gap:8px}\n.lm-tag{display:inline-block;padding:2px 9px;border-radius:var(--r-pill);background:var(--warn-bg);color:var(--warn-ink);font-size:10.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}\n.main{flex:1;min-width:0;width:100%;max-width:1560px;margin:0 auto;padding-inline:22px;padding-block:18px 48px}\n@media (max-width:640px){.main{padding-inline:16px}.side{padding:8px 12px;position:static}.brandsub{display:none}.frow select{flex:1 1 100%}}\n.topbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px}\n.lm-h{font-family:var(--serif);font-weight:400;font-size:25px;margin:0}\n.topacts{margin-left:auto;display:flex;gap:8px;min-width:0;flex:0 1 480px;align-items:center}.toppick:empty{display:none}.histday-end td{border-bottom:2px solid var(--line)}.toppick{flex:0 0 auto}.toppick select{width:auto;min-width:150px;max-width:240px;height:var(--ctl)}\n.topacts input{width:100%}\n\n/* ---- controls ---- */\nlabel{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:5px}\ninput,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:var(--r-ctl);padding:9px 12px;width:100%;min-width:0}\ninput:focus,select:focus,textarea:focus{outline:none;border-color:var(--ring-line);box-shadow:var(--ring)}\ninput[readonly]{background:var(--soft);color:var(--muted)}\ninput::placeholder,textarea::placeholder{color:var(--faint)}\nbutton{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:var(--r-ctl);padding:10px 18px;background:var(--brand);color:var(--on-brand);\n  box-shadow:0 4px 12px rgba(74,106,146,.25);transition:background .12s,box-shadow .12s,transform .06s;white-space:nowrap}\nbutton:hover{background:var(--brand-ink)}\nbutton:active{transform:translateY(1px);box-shadow:none}\nbutton:focus-visible,a:focus-visible{outline:none;box-shadow:var(--ring)}\nbutton.ghost{background:var(--card);color:var(--muted);font-weight:600;box-shadow:var(--sh-1)}\nbutton.ghost:hover{color:var(--ink);box-shadow:var(--sh-2)}\nbutton.armed,button.ghost.armed{background:var(--bad);color:#fff}\n.btnlink{display:inline-flex;align-items:center;padding:10px 18px;border-radius:var(--r-ctl);background:var(--card);color:var(--brand-ink);font-weight:700;text-decoration:none;box-shadow:var(--sh-1)}\n.btnlink:hover{box-shadow:var(--sh-2)}\n.btnlink{gap:7px}\n.btnlink.wa,.jw-btn.wa{color:var(--wa)}\n.jw-btn.ico{width:32px;padding:0;display:inline-grid;place-items:center}\na.jw-btn{text-decoration:none}\n.frozen{padding:8px 11px;border-radius:var(--r-ctl);background:var(--soft);color:var(--ink);font-size:12.5px;min-width:200px}\n@media print{body *{visibility:hidden}#docPaper,#docPaper *{visibility:visible}#docPaper{position:absolute;left:0;top:0;box-shadow:none;margin:0;padding:0}}\n.jw-btn{height:32px;padding:0 13px;font-size:12.5px;border-radius:var(--r-sm);background:var(--chip);color:var(--muted);font-weight:700;box-shadow:none}\n.jw-btn:hover{background:var(--line);color:var(--ink)}\n.jw-btn.jw-primary{background:var(--brand-bg);color:var(--brand-ink)}\n.jw-btn.jw-wa{background:var(--accent-bg);color:var(--accent)}\n.row{display:flex;gap:10px;flex-wrap:wrap}\n.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}\n.seg{display:inline-flex;background:var(--chip);border-radius:var(--r-sm);padding:3px;gap:2px}\n.segbtn{background:transparent;color:var(--muted);box-shadow:none;border-radius:8px;padding:6px 14px;font-size:12.5px;font-weight:600}\n.segbtn:hover{background:transparent;color:var(--ink)}\n.segbtn.on{background:var(--card);color:var(--ink);box-shadow:var(--sh-1)}\n.segbtn .n{color:var(--faint);font-weight:500;margin-left:3px}\n\n/* ---- cards, figures, tables ---- */\n.card{background:var(--card);border-radius:var(--r-card);padding:16px 18px;margin-bottom:14px;box-shadow:var(--sh-1);min-width:0}\n.kpis{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:10px}\n.kpi{flex:1 1 300px;background:var(--card);border-radius:var(--r-card);padding:13px 16px;box-shadow:var(--sh-1)}\n.kpihead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;flex-wrap:wrap}\n.kpiname{font-size:13px;font-weight:700} .kpiwhen{font-size:11px;color:var(--muted)}\n.metrics{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}\n.metric .v{font-size:19px;font-weight:700;line-height:1.2} .metric .l{font-size:11px;color:var(--muted);margin-top:2px}\n.ff-cap{font-size:12.5px;color:var(--muted);margin:0 0 8px;line-height:1.5;max-width:110ch}\n.ff-grid,.scroll{overflow-x:auto}\n.ok{background:var(--accent-bg);color:var(--accent);padding:11px 14px;border-radius:var(--r-sm);font-size:13.5px;border-left:3px solid var(--accent)}\n.err{background:var(--bad-bg);color:var(--bad);padding:10px 14px;border-radius:var(--r-sm);font-size:13px;border-left:3px solid var(--bad);margin-bottom:10px;line-height:1.5}\n.warn{background:var(--warn-bg);color:var(--warn-ink);padding:10px 14px;border-radius:var(--r-sm);font-size:13px;border-left:3px solid var(--warn-ink)}\ntable.xl{border-collapse:separate;border-spacing:0;width:100%;font-size:13.5px}\ntable.xl th,table.xl td{border-bottom:1px solid var(--line);padding:9px 11px;white-space:nowrap;background:var(--card);text-align:center;vertical-align:middle}\ntable.xl thead th{position:sticky;top:0;z-index:2;font-size:11px;font-weight:700;letter-spacing:.03em;color:var(--faint);text-transform:uppercase}\ntable.xl .frz{position:sticky;left:0;z-index:1;border-right:1px solid var(--line)}\ntable.xl thead th.frz{z-index:3}\ntable.xl tbody tr:nth-child(even) td{background:var(--zebra)}\ntable.xl tbody tr:hover td{background:var(--soft)}\ntable.xl tfoot td{background:var(--soft);font-weight:800}\ntable.xl.xl-dense th,table.xl.xl-dense td{padding:6px 8px;font-size:12.5px}\n.pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:var(--r-pill);font-size:11.5px;font-weight:700;line-height:17px;white-space:nowrap}\n.pill-ok{background:var(--accent-bg);color:var(--accent)} .pill-low{background:var(--warn-bg);color:var(--warn-ink)}\n.pill-out{background:var(--bad-bg);color:var(--bad)} .pill-sea{background:var(--brand-bg);color:var(--brand-ink)} .pill-mute{background:var(--chip);color:var(--muted)}\n.lm-note{font-size:12.5px;color:var(--muted);margin:0 0 10px;line-height:1.5}\n.lm-why{font-size:12px;color:var(--muted);line-height:1.55;margin-top:8px}\n.lm-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:12px}\n.lm-lines td{padding:5px 6px} .lm-lines input,.lm-lines select{padding:6px 8px;font-size:12.5px}\n.lm-x{background:transparent;color:var(--bad);box-shadow:none;padding:4px 8px;font-size:15px}\n.lm-x:hover{background:var(--bad-bg)}\n\n/* ---- the dashboard ---- */\n.dashcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(228px,1fr));gap:14px;margin-bottom:14px}\n.dcard{display:block;width:100%;text-align:left;background:var(--card);color:var(--ink);border-radius:var(--r-card);box-shadow:var(--sh-1);padding:14px 16px;font-weight:400;white-space:normal}\n.dcard:hover{background:var(--card);box-shadow:var(--sh-2)}\n.dhead{display:flex;align-items:center;gap:8px;margin-bottom:9px}\n.dicon{width:22px;height:22px;border-radius:7px;background:var(--chip);color:var(--brand-ink);display:inline-flex;align-items:center;justify-content:center;flex:none}\n.dtitle{font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}\n.dchip{margin-left:auto;font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:var(--r-pill);background:var(--accent-bg);color:var(--accent);white-space:nowrap}\n.dfig{font-size:26px;font-weight:800;line-height:1.1;letter-spacing:-.01em}\n.dsub{font-size:12px;color:var(--muted);margin-top:2px}\n.dsplit{display:flex;gap:30px;flex-wrap:wrap}\n.dnote{font-size:12px;color:var(--muted);margin-left:auto;padding-bottom:3px}\n.dash2col{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:14px;align-items:stretch;margin-bottom:14px}\n\n/* ---- Greige POs: the figures, each one a filter ---- */\n.pobar{display:flex;gap:10px;flex-wrap:wrap;margin:-4px 0 14px}\n.gk-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}\n.gk{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto auto;column-gap:8px;text-align:left;background:var(--card);color:var(--ink);\n  border-radius:var(--r-card);box-shadow:var(--sh-1);padding:14px 16px;font-weight:400;white-space:normal;outline:1.5px solid transparent}\n.gk:hover{background:var(--card);box-shadow:var(--sh-2)}\n.gk.on{outline-color:var(--brand)}\n.gk-ic{grid-column:2;grid-row:1/3;width:34px;height:34px;border-radius:10px;display:grid;place-items:center}\n.gk-v{grid-column:1;font-size:21px;font-weight:800;letter-spacing:-.01em}\n.gk-l{grid-column:1;font-size:12.5px;color:var(--muted);font-weight:600}\n.gk-s{grid-column:1/-1;font-size:12px;color:var(--muted);margin-top:9px}\n.tone-blue{background:var(--brand-bg);color:var(--brand-ink)} .tone-amber{background:var(--warn-bg);color:var(--warn-ink)}\n.tone-green{background:var(--accent-bg);color:var(--accent)} .tone-red{background:var(--bad-bg);color:var(--bad)}\n.filters{padding:12px 14px;display:flex;flex-direction:column;gap:10px}\n.frow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}\n.frow select{flex:0 1 200px;width:auto;height:38px;padding-block:0}\n.pair{display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0}\n.frow input[type=date]{width:160px;max-width:100%;height:38px;padding-block:0}\nlabel.inl{margin:0;font-size:12px}\n.frow2{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}\n.count{font-size:12.5px}\n.tablecard{padding:0;overflow:hidden}\n.t{width:100%;min-width:1080px;border-collapse:collapse}\n.t > thead th,.ct > thead th{font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--faint);text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--card)}\n.t > tbody > tr > td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}\nth.num,td.num{text-align:right;white-space:nowrap} th.ra{text-align:right} td.tl,th.tl{text-align:left}\n.xrow{cursor:pointer}\n.xrow:hover > td,.xrow.open > td{background:var(--soft)}\n.plus{color:var(--muted);font-weight:600}\n.w-chev{width:40px;padding-left:12px!important;padding-right:0!important}\n.chev{width:26px;height:26px;padding:0;background:transparent;box-shadow:none;border-radius:7px;display:grid;place-items:center;color:var(--muted)}\n.chev:hover{background:var(--line);color:var(--ink)}\n.chev svg{transition:transform .15s ease}\n.open > td .chev svg{transform:rotate(90deg)}\n.mill{display:flex;gap:10px;align-items:center}\n.av{width:32px;height:32px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800}\n.av-a{background:var(--brand-bg);color:var(--brand-ink)} .av-b{background:var(--pink-bg);color:var(--pink)}\n.av-c{background:var(--accent-bg);color:var(--accent)} .av-d{background:var(--warn-bg);color:var(--warn-ink)}\n.prog{display:flex;align-items:center;gap:8px;font-weight:700}\n.actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;min-width:230px}\n.plate{font-family:var(--mono);font-size:12px;border:1px solid var(--line);border-radius:5px;padding:1px 7px;background:var(--card);white-space:nowrap}\n.detail > td{padding:0!important;background:var(--soft);border-bottom:1px solid var(--line)}\n.panel{padding:6px 18px 18px 52px;display:flex;flex-direction:column;gap:12px}\n@media (max-width:640px){.panel{padding-left:14px}}\n.panel-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}\n.panel-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px}\n.lsum{display:flex;gap:10px;flex-wrap:wrap}\n.lchip{background:var(--card);border-radius:12px;padding:10px 13px;min-width:min(270px,100%);box-shadow:var(--sh-1)}\n.lchip .top2{display:flex;justify-content:space-between;gap:12px;font-size:13px}\n.lchip .due{color:var(--warn-ink)}\n.bar{height:5px;background:var(--line);border-radius:3px;margin-top:8px;overflow:hidden}\n.bar i{display:block;height:100%;background:var(--brand);border-radius:3px}\n.bar i.full{background:var(--accent)}\n.ct.li th{background:var(--card)}\n.ct.li td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}\n.ct.li tr.tot td{border-bottom:0;font-weight:700;background:var(--soft)}\n.bar.sm{height:4px;margin-top:5px;min-width:70px}\n.box{background:var(--card);border-radius:12px;overflow:hidden;box-shadow:var(--sh-1)}\n.ct{width:100%;border-collapse:collapse}\n.ct > tbody > tr > td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}\n.ct .xrow:hover > td,.ct .xrow.open > td{background:var(--brand-bg)}\n.empty{padding:18px;color:var(--muted);font-size:13.5px}\n.pieces{padding:12px 14px 14px;display:flex;flex-direction:column;gap:12px;background:var(--soft)}\n.pieces-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}\n.pl-h{font-size:13px;margin-bottom:7px}\n.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}\n.pc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 9px;display:flex;flex-direction:column;gap:3px}\n.pc.short{border-color:var(--bad-line);background:var(--bad-bg)}\n.pc-top{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}\n.pc-m{font-weight:700}\n.pc input{padding:4px 7px;font-size:13px;border-radius:7px}\n.pc-lab{font-size:11px;font-weight:500;color:var(--faint);margin:0}\n.d{font-weight:700} .d.short{color:var(--bad)} .d.extra{color:var(--ok-ink)} .d.ok{color:var(--faint);font-weight:500}\n.foot{font-size:12.5px;color:var(--muted);max-width:90ch;margin:4px 2px 0;line-height:1.55}\n\n/* ---- the receive drawer ---- */\n.scrim{position:fixed;inset:0;background:var(--scrim);z-index:1010}\n.drawer{position:fixed;top:0;right:0;bottom:0;width:min(640px,100%);background:var(--card);z-index:1011;display:flex;flex-direction:column;box-shadow:var(--sh-3);\n  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}\n.dr-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 22px;border-bottom:1px solid var(--line)}\n.dr-head h2{font-size:19px;margin:2px 0 0}\n.crumb{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}\n.dr-body{flex:1;overflow:auto;padding:18px 22px;display:flex;flex-direction:column;gap:16px}\n.dr-foot{border-top:1px solid var(--line);padding:14px 22px;display:flex;flex-direction:column;gap:10px}\n@media (max-width:520px){.dr-head,.dr-body,.dr-foot{padding-inline:16px}}\n.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}\n@media (max-width:520px){.grid2{grid-template-columns:1fr}}\n.fld{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:600;color:var(--muted);margin:0}\n.fld small{font-weight:400;font-size:12px}\n.fld.wide{grid-column:1/-1}\n.sect{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}\n.sect span{font-weight:500;letter-spacing:0;text-transform:none}\n.dl{border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--soft)}\n.prh,.pr{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 32px;gap:8px;align-items:center}\n.prh{font-size:11.5px;color:var(--faint);font-weight:600}\n.pr input{padding:7px 10px}\n.pr-i{font-size:12px;color:var(--faint);text-align:right}\n.x{width:32px;height:32px;padding:0;background:transparent;box-shadow:none;color:var(--muted);font-size:18px;line-height:1;border-radius:8px}\n.x:hover{background:var(--line);color:var(--ink)}\n.dl-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}\n.dl-sum{margin-left:auto;font-weight:700;font-size:13px}\n.link{background:none;box-shadow:none;color:var(--brand-ink);font-size:13px;font-weight:700;padding:2px 0}\n.link:hover{background:none;text-decoration:underline}\n.paste{display:flex;flex-direction:column;gap:8px}\n.paste textarea{min-height:84px;resize:vertical;font-family:var(--mono);font-size:13px}\n.warnline{font-size:12.5px;color:var(--warn-ink)}\n.note{font-size:12.5px;color:var(--muted)}\n.empty-sm{border:1px dashed var(--line);border-radius:12px;padding:16px;color:var(--muted);font-size:13.5px}\n.pohead{background:var(--soft);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}\n.pohead-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}\n.ct.mini th{padding:7px 8px;background:transparent}\n.ct.mini td{padding:7px 8px;font-size:12.5px}\n.ct.mini tr.tot td{border-bottom:0;font-weight:700}\n.due{color:var(--warn-ink)}\n.dl-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}\n.lotf{flex:0 0 150px}\n.lotf input{font-family:var(--mono);font-weight:700}\n.supline{background:var(--brand-bg);color:var(--brand-ink);padding:10px 12px;border-radius:var(--r-sm);font-size:12.5px;line-height:1.55}\n.cellbtn{background:transparent;box-shadow:none;color:inherit;font:inherit;font-weight:inherit;padding:4px 8px;border-radius:8px;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}\n.cellbtn:hover,.cellbtn.on{background:var(--brand-bg);color:var(--brand-ink);text-decoration:none}\n.cellbtn .caret{font-size:10px;opacity:.7}\ntr.invdet > td{background:var(--soft)!important;padding:4px 12px 14px!important;white-space:normal!important;text-align:left!important}\n.invdrop{display:flex;flex-direction:column;gap:8px}\n.balegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}\n.bale{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0;padding:7px 9px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:12.5px;font-weight:600;cursor:pointer}\n.bale input{width:15px;height:15px;flex:none}.bale b{margin-left:auto;font-variant-numeric:tabular-nums}\n.bale.on{border-color:var(--brand);background:var(--brand-bg);color:var(--brand-ink)}\n.okline{background:var(--accent-bg);color:var(--accent);padding:8px 12px;border-radius:var(--r-sm);font-size:12.5px}\n.approvals{border-left:4px solid var(--warn-ink)}\n.closeline{display:flex;align-items:center;gap:9px;margin:0;font-size:13px;font-weight:600;color:var(--ink);background:var(--warn-bg);border-radius:var(--r-sm);padding:9px 12px}\n.closeline input{width:16px;height:16px;flex:none}\n.dr-total{display:flex;justify-content:space-between;gap:12px;font-weight:700;flex-wrap:wrap}\n.dr-btns{display:flex;justify-content:flex-end;gap:8px}\n\n/* ---- dialogs ---- */\n.modal{position:fixed;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px}\n.modalbox{background:var(--card);border-radius:var(--r-card);padding:20px;width:min(720px,100%);max-height:92vh;overflow:auto;box-shadow:var(--sh-3)}\n.en-groups{display:flex;flex-direction:column;gap:7px;margin:4px 0 16px}\n.en-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}\n.en-gname{font-size:10.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);width:82px;flex:none}\n.en-chip{display:inline-flex;align-items:center;gap:7px;background:var(--chip);color:var(--ink);box-shadow:none;border-radius:var(--r-pill);padding:6px 13px;font-size:12.5px;font-weight:600}\n.en-chip:hover{background:var(--line);color:var(--ink)}\n.en-chip.on{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--ink),var(--sh-1);font-weight:800}\n.en-dot{width:8px;height:8px;border-radius:50%;flex:none}\n.en-after{background:var(--brand-bg);color:var(--brand-ink);border-radius:var(--r-sm);padding:10px 14px;font-size:13px;line-height:1.7;margin-bottom:10px}\n.en-after-h{font-size:10.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;opacity:.75;margin-bottom:2px}\n.en-after .bad{color:var(--bad)}\n.docbox{width:min(860px,100%)}\n.docpaper{background:#ffffff;color:#000000;border-radius:8px;padding:16px;overflow-x:auto;box-shadow:inset 0 0 0 1px var(--line);margin:12px 0 16px}\n.mailbox{background:var(--soft);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:13px;margin:8px 0 12px}\n.mailbox pre{margin:6px 0 0;white-space:pre-wrap;font:13px/1.5 var(--sans);color:var(--ink)}\n.err-in{color:var(--bad);font-weight:600}\n\n.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--toast-bg);color:var(--toast-fg);\n  padding:11px 16px;border-radius:12px;font-size:13.5px;z-index:80;width:max-content;max-width:calc(100% - 32px);box-shadow:var(--sh-3);border-left:4px solid var(--brand);z-index:1100}\n.toast.ok{border-left-color:var(--c-rfd)} .toast.warn{border-left-color:var(--c-greige)} .toast.err{border-left-color:var(--bad)}\n@media (prefers-reduced-motion: reduce){*{transition:none!important}}\n";
-  var GD_HTML = "<div class=\"shell\">\n  <div class=\"side\">\n    <div class=\"brand\"><span class=\"brandname\">Greige Desk<span class=\"brandsub\">Greige · RFD · POs</span></span></div>\n    <button type=\"button\" class=\"navgrp\" data-tab=\"po\">Greige POs</button>\n    <button type=\"button\" class=\"navgrp\" data-tab=\"inv\">Inventory</button>\n    <button type=\"button\" class=\"navgrp\" data-tab=\"ledger\">Fabric ledger</button>\n    <button type=\"button\" class=\"navgrp\" data-tab=\"mst\">Master data</button>\n    <div class=\"sidefoot\">\n      <span id=\"meName\" class=\"muted\" style=\"font-size:12px\"></span>\n    </div>\n  </div>\n\n  <div class=\"main\">\n    <div class=\"topbar\">\n      <h1 class=\"lm-h\" id=\"lmTitle\">Greige POs</h1>\n      <div class=\"topacts\"><span id=\"lmTopPick\" class=\"toppick\"></span><input id=\"lmQ\" type=\"search\" placeholder=\"Search PO, supplier, challan, lot, LR…\" aria-label=\"Search\"></div>\n    </div>\n    <div id=\"lmPane\"></div>\n  </div>\n</div>\n\n<!-- ENTRY. One dialog for every movement: the kind decides which fields matter. -->\n<div class=\"modal hide\" id=\"lmEntry\">\n  <div class=\"modalbox\">\n    <h2 style=\"margin:0 0 4px;font-size:18px\" id=\"lmEnTitle\">Fabric entry</h2>\n    <div class=\"lm-note\" id=\"lmEnNote\"></div>\n    <div id=\"lmEnErr\" class=\"err hide\"></div>\n    <div id=\"enChips\" class=\"en-groups\"></div>\n    <select id=\"enKind\" class=\"hide\" aria-label=\"Movement\"></select>\n    <div class=\"lm-fields\">\n      <div><label for=\"enLot\">Lot *</label><input id=\"enLot\" list=\"enLots\" placeholder=\"LOT-005\"><datalist id=\"enLots\"></datalist></div>\n      <div><label for=\"enDate\">Date *</label><input type=\"date\" id=\"enDate\"></div>\n      <div><label for=\"enFab\">Fabric *</label><select id=\"enFab\" aria-label=\"Fabric (from Master data)\"><option value=\"\">— pick the fabric —</option></select></div>\n      <div><label for=\"enQty\">Metres *</label><input id=\"enQty\" type=\"text\" inputmode=\"decimal\" autocomplete=\"off\" data-num=\"7\" placeholder=\"1200\"></div>\n      <div><label id=\"enPartyL\" for=\"enParty\">Party</label><input id=\"enParty\" list=\"enParties\" placeholder=\"Shri Balaji Mills\"><datalist id=\"enParties\"></datalist></div>\n      <div><label for=\"enBill\" id=\"enBillL\">Bill / challan</label><input id=\"enBill\" placeholder=\"Optional\"></div>\n      <div id=\"enFinalWrap\"><label>Is that the lot?</label>\n        <label style=\"display:flex;align-items:center;gap:8px;font-weight:500;color:var(--ink);margin:0;height:var(--ctl)\">\n          <input type=\"checkbox\" id=\"enFinal\" checked style=\"width:16px;height:16px\">\n          <span>Yes, close the lot</span></label></div>\n      <div id=\"enReturnedWrap\"><label for=\"enReturned\">Sent back (optional)</label>\n        <input id=\"enReturned\" type=\"text\" inputmode=\"decimal\" autocomplete=\"off\" data-num=\"7\" placeholder=\"0\" title=\"Metres refused at the door and returned\"></div>\n      <div id=\"enPoWrap\"><label for=\"enPo\">Against greige PO</label><input id=\"enPo\" list=\"enPos\" placeholder=\"Optional\"><datalist id=\"enPos\"></datalist></div>\n    </div>\n    <div style=\"margin-bottom:12px\"><label id=\"enRemarkL\" for=\"enRemark\">Remark (optional)</label>\n      <input id=\"enRemark\" placeholder=\"Anything worth remembering about this entry\"></div>\n    <div id=\"enAfter\" class=\"en-after hide\"></div>\n    <div class=\"lm-why hide\" id=\"enSpec\" style=\"background:var(--soft);border-radius:var(--r-sm);padding:9px 11px\"></div>\n    <div class=\"lm-why\" id=\"lmEnWhy\"></div>\n    <div class=\"row\" style=\"margin-top:14px;justify-content:flex-end\">\n      <button type=\"button\" class=\"ghost hide\" id=\"enDelete\" style=\"color:var(--bad);margin-right:auto\">Remove this entry</button>\n      <button type=\"button\" class=\"ghost\" data-close=\"lmEntry\">Cancel</button>\n      <button type=\"button\" id=\"enSave\">Save the entry</button>\n    </div>\n  </div>\n</div>\n\n<!-- A GREIGE PO. Written in the greige name, priced per line. -->\n<div class=\"modal hide\" id=\"lmPo\">\n  <div class=\"modalbox\" style=\"width:min(1060px,100%)\">\n    <h2 style=\"margin:0 0 4px;font-size:18px\" id=\"poTitle\">New greige PO</h2>\n    <div class=\"lm-note\">The cloth is ordered by its <b>greige</b> name, because greige comes wider than the RFD it becomes.\n      Each line’s description is written from Master data and can be changed by hand.</div>\n    <div id=\"lmPoErr\" class=\"err hide\"></div>\n    <div id=\"poCoNote\" class=\"warn hide\" style=\"margin-bottom:12px\"></div>\n    <div class=\"lm-fields\">\n      <div><label for=\"poNo\">PO number</label><input id=\"poNo\" readonly></div>\n      <div><label for=\"poDate\">Date</label><input type=\"date\" id=\"poDate\" readonly title=\"The day the PO is raised; it is not changed\"></div>\n      <div><label for=\"poMill\">Supplier *</label><input id=\"poMill\" list=\"poMills\" placeholder=\"Shri Balaji Mills\"><datalist id=\"poMills\"></datalist>\n        <div id=\"poMillNote\" class=\"muted\" style=\"font-size:11px;margin-top:4px\"></div><div id=\"poMillLock\" class=\"muted\" style=\"font-size:11px\"></div></div>\n    </div>\n    <details id=\"poMore\" style=\"margin:0 0 12px\">\n      <summary style=\"cursor:pointer;font-size:12.5px;font-weight:700;color:var(--muted)\">Payment, dispatch &amp; delivery terms (optional)</summary>\n      <div class=\"lm-fields\" style=\"margin-top:10px\">\n        <div><label for=\"poPay\">Mode / terms of payment</label><input id=\"poPay\" placeholder=\"e.g. 30 days\"></div>\n        <div><label for=\"poDisp\">Dispatched through</label><input id=\"poDisp\" placeholder=\"Transporter\"></div>\n        <div><label for=\"poDest\">Destination</label><input id=\"poDest\" placeholder=\"Jaipur\"></div>\n        <div><label for=\"poOther\">Other references</label><input id=\"poOther\"></div>\n      </div>\n      <div><label for=\"poTerms\">Terms of delivery</label><input id=\"poTerms\" placeholder=\"Delivered to our godown, freight paid\"></div>\n    </details>\n    <div class=\"ff-grid\"><table class=\"xl lm-lines\" id=\"poLines\"></table></div>\n    <div class=\"row\" style=\"margin-top:8px\"><button type=\"button\" class=\"ghost\" id=\"poAdd\">+ Add a line</button></div>\n    <div id=\"poTot\" class=\"lm-why\"></div>\n    <div style=\"margin-top:12px\"><label for=\"poTc\">Terms &amp; conditions (optional)</label><textarea id=\"poTc\" rows=\"4\" style=\"width:100%\" placeholder=\"Quality, delivery, payment and any other conditions the supplier must follow\"></textarea><div class=\"muted\" style=\"font-size:11px;margin-top:3px\">Starts with your standard terms from the PO settings; change them for this PO if needed. Printed on the PO and put in the mail.</div></div>\n    <div class=\"row\" style=\"margin-top:14px;justify-content:flex-end\">\n      <button type=\"button\" class=\"ghost\" data-close=\"lmPo\">Cancel</button>\n      <button type=\"button\" class=\"ghost\" id=\"poSaveDoc\">Save &amp; open the PO</button>\n      <button type=\"button\" id=\"poSave\">Save the PO</button>\n    </div>\n  </div>\n</div>\n\n<!-- ISSUE TO RFD: from a PO, its lots with greige in the store, to one RFD processor. -->\n<div class=\"modal hide\" id=\"lmIss\">\n  <div class=\"modalbox\" style=\"width:min(900px,100%)\">\n    <div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:12px\">\n      <div><div class=\"crumb\">Issue to RFD</div><h2 style=\"margin:2px 0 0;font-size:19px\" id=\"issTitle\"></h2></div>\n      <button type=\"button\" class=\"x\" data-close=\"lmIss\" aria-label=\"Close\">×</button>\n    </div>\n    <div id=\"issErr\" class=\"err hide\" style=\"margin-top:12px\"></div>\n    <div class=\"lm-fields\" style=\"margin-top:12px\">\n      <div><label for=\"issProc\">RFD processor *</label><select id=\"issProc\"></select></div>\n      <div><label for=\"issDate\">Date</label><input type=\"date\" id=\"issDate\" readonly title=\"Today\"></div>\n      <div><label for=\"issNo\">Our RFD challan no.</label><input id=\"issNo\" readonly title=\"Given automatically, in its own series\"></div>\n      <div><label for=\"issLr\">Transport / LR no.</label><input id=\"issLr\" autocomplete=\"off\" placeholder=\"Optional\"></div>\n      <div><label for=\"issRate\">Processing rate / m</label><input id=\"issRate\" type=\"text\" inputmode=\"decimal\" autocomplete=\"off\" data-num=\"7\" placeholder=\"Optional\" title=\"The RFD processor’s charge per metre. Leave blank and the RFD PO shows quantities only.\"></div>\n      <div><label for=\"issRem\">Remark</label><input id=\"issRem\" autocomplete=\"off\" placeholder=\"Optional\"></div>\n    </div>\n    <div class=\"sect\">Bales going out</div>\n    <div class=\"lm-why\" style=\"margin-top:4px\">Tick a bale to send all of it, or type fewer metres beside it: the rest stays in the greige store.</div>\n    <div id=\"issLots\" style=\"display:flex;flex-direction:column;gap:12px;margin-top:8px\"></div>\n    <div id=\"issTot\" class=\"lm-why\"></div>\n    <div class=\"row\" style=\"margin-top:14px;justify-content:flex-end\"><button type=\"button\" class=\"ghost\" data-close=\"lmIss\">Cancel</button><button type=\"button\" id=\"issSave\">Issue to RFD</button></div>\n  </div>\n</div>\n\n<!-- SEND TO CUTTING: RFD thans of one lot, off the shelf to the cutting table. -->\n<div class=\"modal hide\" id=\"lmCut\">\n  <div class=\"modalbox\" style=\"width:min(820px,100%)\">\n    <div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:12px\">\n      <div><div class=\"crumb\">Send to cutting</div><h2 style=\"margin:2px 0 0;font-size:19px\" id=\"cutTitle\"></h2></div>\n      <button type=\"button\" class=\"x\" data-close=\"lmCut\" aria-label=\"Close\">×</button>\n    </div>\n    <div id=\"cutMode\" class=\"seg\" role=\"tablist\" aria-label=\"Kind of cutting\" style=\"margin-top:12px\"></div>\n    <div id=\"cutErr\" class=\"err hide\" style=\"margin-top:12px\"></div>\n    <div class=\"lm-fields\" style=\"margin-top:12px\">\n      <div><label for=\"cutTo\">Cutting master / table</label><input id=\"cutTo\" autocomplete=\"off\" placeholder=\"Optional\"></div>\n      <div><label for=\"cutDate\">Date</label><input type=\"date\" id=\"cutDate\" readonly title=\"Today\"></div>\n      <div><label for=\"cutRem\">Remark</label><input id=\"cutRem\" autocomplete=\"off\" placeholder=\"Optional\"></div>\n    </div>\n    <div class=\"sect\" id=\"cutSect\">Thans going to cutting</div>\n    <div id=\"cutBody\" style=\"display:flex;flex-direction:column;gap:12px;margin-top:8px\"></div>\n    <div id=\"cutTot\" class=\"lm-why\"></div>\n    <div class=\"row\" style=\"margin-top:14px;justify-content:flex-end\"><button type=\"button\" class=\"ghost\" data-close=\"lmCut\">Cancel</button><button type=\"button\" id=\"cutSave\">Send to cutting</button></div>\n  </div>\n</div>\n\n<!-- RECEIVE RFD: thans back from the RFD processor, against the lots of one PO. -->\n<div class=\"modal hide\" id=\"lmRr\">\n  <div class=\"modalbox\" style=\"width:min(820px,100%)\">\n    <div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:12px\">\n      <div><div class=\"crumb\">Receive RFD</div><h2 style=\"margin:2px 0 0;font-size:19px\" id=\"rrTitle\"></h2></div>\n      <button type=\"button\" class=\"x\" data-close=\"lmRr\" aria-label=\"Close\">×</button>\n    </div>\n    <div id=\"rrErr\" class=\"err hide\" style=\"margin-top:12px\"></div>\n    <div class=\"lm-fields\" style=\"margin-top:12px\">\n      <div><label for=\"rrNo\">Processor’s challan no. *</label><input id=\"rrNo\" autocomplete=\"off\" placeholder=\"As printed on their challan\"></div>\n      <div><label for=\"rrDate\">Date</label><input type=\"date\" id=\"rrDate\" readonly title=\"Today\"></div>\n    </div>\n    <div class=\"sect\">Thans back <span>Enter in a metres box adds the next than. RFD can come back in parts, on different days. The lot closes by itself when 95% of the metres sent are back, or when you tick Nothing more to come. More than 5% shrinkage on a closed lot needs approval.</span></div>\n    <div id=\"rrLots\" style=\"display:flex;flex-direction:column;gap:12px;margin-top:8px\"></div>\n    <div class=\"row\" style=\"margin-top:14px;justify-content:flex-end\"><button type=\"button\" class=\"ghost\" data-close=\"lmRr\">Cancel</button><button type=\"button\" id=\"rrSave\">Save the receipt</button></div>\n  </div>\n</div>\n\n<!-- THE PO AS PAPER, and the mail that goes with it. -->\n<div class=\"modal hide\" id=\"lmDoc\">\n  <div class=\"modalbox docbox\">\n    <div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:12px\">\n      <div><div class=\"crumb\">Purchase order</div><h2 style=\"margin:2px 0 0;font-size:19px\" id=\"docTitle\"></h2></div>\n      <button type=\"button\" class=\"x\" data-close=\"lmDoc\" aria-label=\"Close\">×</button>\n    </div>\n    <div class=\"docpaper\" id=\"docPaper\"></div>\n    <div id=\"docMail\"></div>\n  </div>\n</div>\n\n<!-- RECEIVE GREIGE: opened from an open PO; the whole PO, then the supplier's challan bale by bale. -->\n<div class=\"scrim\" id=\"scrim\" hidden data-close=\"drawer\"></div>\n<aside class=\"drawer\" id=\"drawer\" hidden role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"drTitle\">\n  <div class=\"dr-head\">\n    <div><div class=\"crumb\">Receive greige</div><h2 id=\"drTitle\">New challan</h2></div>\n    <button type=\"button\" class=\"x\" data-close=\"drawer\" aria-label=\"Close\">×</button>\n  </div>\n  <div class=\"dr-body\">\n    <div id=\"dPo\"></div>\n    <div class=\"sect\">The supplier’s challan</div>\n    <div class=\"grid2\">\n      <label class=\"fld\" for=\"dNo\"><span>Challan no. *</span><input id=\"dNo\" autocomplete=\"off\" placeholder=\"As printed on the challan\"></label>\n      <label class=\"fld\" for=\"dDate\"><span>Challan date *</span><input id=\"dDate\" type=\"date\"></label>\n      <label class=\"fld\" for=\"dInv\"><span>Invoice no.</span><input id=\"dInv\" autocomplete=\"off\" placeholder=\"The supplier’s bill, if it came with the goods\"></label>\n      <label class=\"fld\" for=\"dTrn\"><span>Transporter name</span><input id=\"dTrn\" autocomplete=\"off\" placeholder=\"e.g. VRL Logistics\"></label>\n      <label class=\"fld wide\" for=\"dLr\"><span>LR no.</span><input id=\"dLr\" autocomplete=\"off\" placeholder=\"Optional\"></label>\n    </div>\n    <div class=\"sect\">Bales on this challan <span>Enter in a metres box adds the next bale</span></div>\n    <div id=\"dLines\"></div>\n  </div>\n  <div class=\"dr-foot\">\n    <div class=\"dr-total\" id=\"dTotal\"></div>\n    <label class=\"closeline\" id=\"dCloseWrap\" for=\"dClose\" hidden><input type=\"checkbox\" id=\"dClose\"><span id=\"dCloseTxt\"></span></label>\n    <div class=\"err\" id=\"dErr\" hidden></div>\n    <div class=\"dr-btns\">\n      <button type=\"button\" class=\"ghost\" data-close=\"drawer\">Cancel</button>\n      <button type=\"button\" id=\"dSave\" data-dr=\"save\">Save challan</button>\n    </div>\n  </div>\n</aside>\n<div class=\"toast\" id=\"toast\" hidden role=\"status\"></div>\n\n";
+  var GD_HTML = "<div class=\"shell\">\n  <div class=\"side\">\n    <div class=\"brand\"><span class=\"brandname\">Greige Desk<span class=\"brandsub\">Greige · RFD · POs</span></span></div>\n    <button type=\"button\" class=\"navgrp\" data-tab=\"po\">Greige POs</button>\n    <button type=\"button\" class=\"navgrp\" data-tab=\"inv\">Inventory</button>\n    <button type=\"button\" class=\"navgrp\" data-tab=\"prn\">To printer</button><button type=\"button\" class=\"navgrp\" data-tab=\"ledger\">Fabric ledger</button>\n    <button type=\"button\" class=\"navgrp\" data-tab=\"mst\">Master data</button>\n    <div class=\"sidefoot\">\n      <span id=\"meName\" class=\"muted\" style=\"font-size:12px\"></span>\n    </div>\n  </div>\n\n  <div class=\"main\">\n    <div class=\"topbar\">\n      <h1 class=\"lm-h\" id=\"lmTitle\">Greige POs</h1>\n      <div class=\"topacts\"><span id=\"lmTopPick\" class=\"toppick\"></span><input id=\"lmQ\" type=\"search\" placeholder=\"Search PO, supplier, challan, lot, LR…\" aria-label=\"Search\"></div>\n    </div>\n    <div id=\"lmPane\"></div>\n  </div>\n</div>\n\n<!-- ENTRY. One dialog for every movement: the kind decides which fields matter. -->\n<div class=\"modal hide\" id=\"lmEntry\">\n  <div class=\"modalbox\">\n    <h2 style=\"margin:0 0 4px;font-size:18px\" id=\"lmEnTitle\">Fabric entry</h2>\n    <div class=\"lm-note\" id=\"lmEnNote\"></div>\n    <div id=\"lmEnErr\" class=\"err hide\"></div>\n    <div id=\"enChips\" class=\"en-groups\"></div>\n    <select id=\"enKind\" class=\"hide\" aria-label=\"Movement\"></select>\n    <div class=\"lm-fields\">\n      <div><label for=\"enLot\">Lot *</label><input id=\"enLot\" list=\"enLots\" placeholder=\"LOT-005\"><datalist id=\"enLots\"></datalist></div>\n      <div><label for=\"enDate\">Date *</label><input type=\"date\" id=\"enDate\"></div>\n      <div><label for=\"enFab\">Fabric *</label><select id=\"enFab\" aria-label=\"Fabric (from Master data)\"><option value=\"\">— pick the fabric —</option></select></div>\n      <div><label for=\"enQty\">Metres *</label><input id=\"enQty\" type=\"text\" inputmode=\"decimal\" autocomplete=\"off\" data-num=\"7\" placeholder=\"1200\"></div>\n      <div><label id=\"enPartyL\" for=\"enParty\">Party</label><input id=\"enParty\" list=\"enParties\" placeholder=\"Shri Balaji Mills\"><datalist id=\"enParties\"></datalist></div>\n      <div><label for=\"enBill\" id=\"enBillL\">Bill / challan</label><input id=\"enBill\" placeholder=\"Optional\"></div>\n      <div id=\"enFinalWrap\"><label>Is that the lot?</label>\n        <label style=\"display:flex;align-items:center;gap:8px;font-weight:500;color:var(--ink);margin:0;height:var(--ctl)\">\n          <input type=\"checkbox\" id=\"enFinal\" checked style=\"width:16px;height:16px\">\n          <span>Yes, close the lot</span></label></div>\n      <div id=\"enReturnedWrap\"><label for=\"enReturned\">Sent back (optional)</label>\n        <input id=\"enReturned\" type=\"text\" inputmode=\"decimal\" autocomplete=\"off\" data-num=\"7\" placeholder=\"0\" title=\"Metres refused at the door and returned\"></div>\n      <div id=\"enPoWrap\"><label for=\"enPo\">Against greige PO</label><input id=\"enPo\" list=\"enPos\" placeholder=\"Optional\"><datalist id=\"enPos\"></datalist></div>\n    </div>\n    <div style=\"margin-bottom:12px\"><label id=\"enRemarkL\" for=\"enRemark\">Remark (optional)</label>\n      <input id=\"enRemark\" placeholder=\"Anything worth remembering about this entry\"></div>\n    <div id=\"enAfter\" class=\"en-after hide\"></div>\n    <div class=\"lm-why hide\" id=\"enSpec\" style=\"background:var(--soft);border-radius:var(--r-sm);padding:9px 11px\"></div>\n    <div class=\"lm-why\" id=\"lmEnWhy\"></div>\n    <div class=\"row\" style=\"margin-top:14px;justify-content:flex-end\">\n      <button type=\"button\" class=\"ghost hide\" id=\"enDelete\" style=\"color:var(--bad);margin-right:auto\">Remove this entry</button>\n      <button type=\"button\" class=\"ghost\" data-close=\"lmEntry\">Cancel</button>\n      <button type=\"button\" id=\"enSave\">Save the entry</button>\n    </div>\n  </div>\n</div>\n\n<!-- A GREIGE PO. Written in the greige name, priced per line. -->\n<div class=\"modal hide\" id=\"lmPo\">\n  <div class=\"modalbox\" style=\"width:min(1060px,100%)\">\n    <h2 style=\"margin:0 0 4px;font-size:18px\" id=\"poTitle\">New greige PO</h2>\n    <div class=\"lm-note\">The cloth is ordered by its <b>greige</b> name, because greige comes wider than the RFD it becomes.\n      Each line’s description is written from Master data and can be changed by hand.</div>\n    <div id=\"lmPoErr\" class=\"err hide\"></div>\n    <div id=\"poCoNote\" class=\"warn hide\" style=\"margin-bottom:12px\"></div>\n    <div class=\"lm-fields\">\n      <div><label for=\"poNo\">PO number</label><input id=\"poNo\" readonly></div>\n      <div><label for=\"poDate\">Date</label><input type=\"date\" id=\"poDate\" readonly title=\"The day the PO is raised; it is not changed\"></div>\n      <div><label for=\"poMill\">Supplier *</label><input id=\"poMill\" list=\"poMills\" placeholder=\"Shri Balaji Mills\"><datalist id=\"poMills\"></datalist>\n        <div id=\"poMillNote\" class=\"muted\" style=\"font-size:11px;margin-top:4px\"></div><div id=\"poMillLock\" class=\"muted\" style=\"font-size:11px\"></div></div>\n    </div>\n    <details id=\"poMore\" style=\"margin:0 0 12px\">\n      <summary style=\"cursor:pointer;font-size:12.5px;font-weight:700;color:var(--muted)\">Payment, dispatch &amp; delivery terms (optional)</summary>\n      <div class=\"lm-fields\" style=\"margin-top:10px\">\n        <div><label for=\"poPay\">Mode / terms of payment</label><input id=\"poPay\" placeholder=\"e.g. 30 days\"></div>\n        <div><label for=\"poDisp\">Dispatched through</label><input id=\"poDisp\" placeholder=\"Transporter\"></div>\n        <div><label for=\"poDest\">Destination</label><input id=\"poDest\" placeholder=\"Jaipur\"></div>\n        <div><label for=\"poOther\">Other references</label><input id=\"poOther\"></div>\n      </div>\n      <div><label for=\"poTerms\">Terms of delivery</label><input id=\"poTerms\" placeholder=\"Delivered to our godown, freight paid\"></div>\n    </details>\n    <div class=\"ff-grid\"><table class=\"xl lm-lines\" id=\"poLines\"></table></div>\n    <div class=\"row\" style=\"margin-top:8px\"><button type=\"button\" class=\"ghost\" id=\"poAdd\">+ Add a line</button></div>\n    <div id=\"poTot\" class=\"lm-why\"></div>\n    <div style=\"margin-top:12px\"><label for=\"poTc\">Terms &amp; conditions (optional)</label><textarea id=\"poTc\" rows=\"4\" style=\"width:100%\" placeholder=\"Quality, delivery, payment and any other conditions the supplier must follow\"></textarea><div class=\"muted\" style=\"font-size:11px;margin-top:3px\">Starts with your standard terms from the PO settings; change them for this PO if needed. Printed on the PO and put in the mail.</div></div>\n    <div class=\"row\" style=\"margin-top:14px;justify-content:flex-end\">\n      <button type=\"button\" class=\"ghost\" data-close=\"lmPo\">Cancel</button>\n      <button type=\"button\" class=\"ghost\" id=\"poSaveDoc\">Save &amp; open the PO</button>\n      <button type=\"button\" id=\"poSave\">Save the PO</button>\n    </div>\n  </div>\n</div>\n\n<!-- ISSUE TO RFD: from a PO, its lots with greige in the store, to one RFD processor. -->\n<div class=\"modal hide\" id=\"lmIss\">\n  <div class=\"modalbox\" style=\"width:min(900px,100%)\">\n    <div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:12px\">\n      <div><div class=\"crumb\">Issue to RFD</div><h2 style=\"margin:2px 0 0;font-size:19px\" id=\"issTitle\"></h2></div>\n      <button type=\"button\" class=\"x\" data-close=\"lmIss\" aria-label=\"Close\">×</button>\n    </div>\n    <div id=\"issErr\" class=\"err hide\" style=\"margin-top:12px\"></div>\n    <div class=\"lm-fields\" style=\"margin-top:12px\">\n      <div><label for=\"issProc\">RFD processor *</label><select id=\"issProc\"></select></div>\n      <div><label for=\"issDate\">Date</label><input type=\"date\" id=\"issDate\" readonly title=\"Today\"></div>\n      <div><label for=\"issNo\">Our RFD challan no.</label><input id=\"issNo\" readonly title=\"Given automatically, in its own series\"></div>\n      <div><label for=\"issLr\">Transport / LR no.</label><input id=\"issLr\" autocomplete=\"off\" placeholder=\"Optional\"></div>\n      <div><label for=\"issRate\">Processing rate / m</label><input id=\"issRate\" type=\"text\" inputmode=\"decimal\" autocomplete=\"off\" data-num=\"7\" placeholder=\"Optional\" title=\"The RFD processor’s charge per metre. Leave blank and the RFD PO shows quantities only.\"></div>\n      <div><label for=\"issRem\">Remark</label><input id=\"issRem\" autocomplete=\"off\" placeholder=\"Optional\"></div>\n    </div>\n    <div class=\"sect\">Bales going out</div>\n    <div class=\"lm-why\" style=\"margin-top:4px\">Tick a bale to send all of it, or type fewer metres beside it: the rest stays in the greige store.</div>\n    <div id=\"issLots\" style=\"display:flex;flex-direction:column;gap:12px;margin-top:8px\"></div>\n    <div id=\"issTot\" class=\"lm-why\"></div>\n    <div class=\"row\" style=\"margin-top:14px;justify-content:flex-end\"><button type=\"button\" class=\"ghost\" data-close=\"lmIss\">Cancel</button><button type=\"button\" id=\"issSave\">Issue to RFD</button></div>\n  </div>\n</div>\n\n<!-- SEND TO CUTTING: RFD thans of one lot, off the shelf to the cutting table. -->\n<div class=\"modal hide\" id=\"lmCut\">\n  <div class=\"modalbox\" style=\"width:min(820px,100%)\">\n    <div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:12px\">\n      <div><div class=\"crumb\">Send to cutting</div><h2 style=\"margin:2px 0 0;font-size:19px\" id=\"cutTitle\"></h2></div>\n      <button type=\"button\" class=\"x\" data-close=\"lmCut\" aria-label=\"Close\">×</button>\n    </div>\n    <div id=\"cutMode\" class=\"seg\" role=\"tablist\" aria-label=\"Kind of cutting\" style=\"margin-top:12px\"></div>\n    <div id=\"cutErr\" class=\"err hide\" style=\"margin-top:12px\"></div>\n    <div class=\"lm-fields\" style=\"margin-top:12px\">\n      <div><label for=\"cutTo\">Cutting master / table</label><input id=\"cutTo\" autocomplete=\"off\" placeholder=\"Optional\"></div>\n      <div><label for=\"cutDate\">Date</label><input type=\"date\" id=\"cutDate\" readonly title=\"Today\"></div>\n      <div><label for=\"cutRem\">Remark</label><input id=\"cutRem\" autocomplete=\"off\" placeholder=\"Optional\"></div>\n    </div>\n    <div class=\"sect\" id=\"cutSect\">Thans going to cutting</div>\n    <div id=\"cutBody\" style=\"display:flex;flex-direction:column;gap:12px;margin-top:8px\"></div>\n    <div id=\"cutTot\" class=\"lm-why\"></div>\n    <div class=\"row\" style=\"margin-top:14px;justify-content:flex-end\"><button type=\"button\" class=\"ghost\" data-close=\"lmCut\">Cancel</button><button type=\"button\" id=\"cutSave\">Send to cutting</button></div>\n  </div>\n</div>\n\n<!-- RECEIVE RFD: thans back from the RFD processor, against the lots of one PO. -->\n<div class=\"modal hide\" id=\"lmRr\">\n  <div class=\"modalbox\" style=\"width:min(820px,100%)\">\n    <div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:12px\">\n      <div><div class=\"crumb\">Receive RFD</div><h2 style=\"margin:2px 0 0;font-size:19px\" id=\"rrTitle\"></h2></div>\n      <button type=\"button\" class=\"x\" data-close=\"lmRr\" aria-label=\"Close\">×</button>\n    </div>\n    <div id=\"rrErr\" class=\"err hide\" style=\"margin-top:12px\"></div>\n    <div class=\"lm-fields\" style=\"margin-top:12px\">\n      <div><label for=\"rrNo\">Processor’s challan no. *</label><input id=\"rrNo\" autocomplete=\"off\" placeholder=\"As printed on their challan\"></div>\n      <div><label for=\"rrDate\">Date</label><input type=\"date\" id=\"rrDate\" readonly title=\"Today\"></div>\n    </div>\n    <div class=\"sect\">Thans back <span>Enter in a metres box adds the next than. RFD can come back in parts, on different days. The lot closes by itself when 95% of the metres sent are back, or when you tick Nothing more to come. More than 5% shrinkage on a closed lot needs approval.</span></div>\n    <div id=\"rrLots\" style=\"display:flex;flex-direction:column;gap:12px;margin-top:8px\"></div>\n    <div class=\"row\" style=\"margin-top:14px;justify-content:flex-end\"><button type=\"button\" class=\"ghost\" data-close=\"lmRr\">Cancel</button><button type=\"button\" id=\"rrSave\">Save the receipt</button></div>\n  </div>\n</div>\n\n<!-- THE PO AS PAPER, and the mail that goes with it. -->\n<div class=\"modal hide\" id=\"lmDoc\">\n  <div class=\"modalbox docbox\">\n    <div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:12px\">\n      <div><div class=\"crumb\">Purchase order</div><h2 style=\"margin:2px 0 0;font-size:19px\" id=\"docTitle\"></h2></div>\n      <button type=\"button\" class=\"x\" data-close=\"lmDoc\" aria-label=\"Close\">×</button>\n    </div>\n    <div class=\"docpaper\" id=\"docPaper\"></div>\n    <div id=\"docMail\"></div>\n  </div>\n</div>\n\n<!-- RECEIVE GREIGE: opened from an open PO; the whole PO, then the supplier's challan bale by bale. -->\n<div class=\"scrim\" id=\"scrim\" hidden data-close=\"drawer\"></div>\n<aside class=\"drawer\" id=\"drawer\" hidden role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"drTitle\">\n  <div class=\"dr-head\">\n    <div><div class=\"crumb\">Receive greige</div><h2 id=\"drTitle\">New challan</h2></div>\n    <button type=\"button\" class=\"x\" data-close=\"drawer\" aria-label=\"Close\">×</button>\n  </div>\n  <div class=\"dr-body\">\n    <div id=\"dPo\"></div>\n    <div class=\"sect\">The supplier’s challan</div>\n    <div class=\"grid2\">\n      <label class=\"fld\" for=\"dNo\"><span>Challan no. *</span><input id=\"dNo\" autocomplete=\"off\" placeholder=\"As printed on the challan\"></label>\n      <label class=\"fld\" for=\"dDate\"><span>Challan date *</span><input id=\"dDate\" type=\"date\"></label>\n      <label class=\"fld\" for=\"dInv\"><span>Invoice no.</span><input id=\"dInv\" autocomplete=\"off\" placeholder=\"The supplier’s bill, if it came with the goods\"></label>\n      <label class=\"fld\" for=\"dTrn\"><span>Transporter name</span><input id=\"dTrn\" autocomplete=\"off\" placeholder=\"e.g. VRL Logistics\"></label>\n      <label class=\"fld wide\" for=\"dLr\"><span>LR no.</span><input id=\"dLr\" autocomplete=\"off\" placeholder=\"Optional\"></label>\n    </div>\n    <div class=\"sect\">Bales on this challan <span>Enter in a metres box adds the next bale</span></div>\n    <div id=\"dLines\"></div>\n  </div>\n  <div class=\"dr-foot\">\n    <div class=\"dr-total\" id=\"dTotal\"></div>\n    <label class=\"closeline\" id=\"dCloseWrap\" for=\"dClose\" hidden><input type=\"checkbox\" id=\"dClose\"><span id=\"dCloseTxt\"></span></label>\n    <div class=\"err\" id=\"dErr\" hidden></div>\n    <div class=\"dr-btns\">\n      <button type=\"button\" class=\"ghost\" data-close=\"drawer\">Cancel</button>\n      <button type=\"button\" id=\"dSave\" data-dr=\"save\">Save challan</button>\n    </div>\n  </div>\n</aside>\n<div class=\"toast\" id=\"toast\" hidden role=\"status\"></div>\n\n";
 
 /* core/util.js -- Small shared helpers: escaping, number and date formatting, ids, lists in words.
  * An ES module. Its imports are worked out from the code by the split script. */
@@ -1226,7 +1226,7 @@ function metric(v, l, colour) {
 /* ---- the frame ------------------------------------------------------------------------------ */
 /* NO DASHBOARD (Ravi, 15 Oct: "remove the greige dashboard"): the desk opens on the Greige POs. */
 var LM_TITLE = {
-  po: 'Greige POs &amp; challans', inv: 'Inventory',
+  po: 'Greige POs &amp; challans', inv: 'Inventory', prn: 'To printer',
   ledger: 'Fabric ledger', mst: 'Master data',
 };
 function render() {
@@ -1236,10 +1236,15 @@ function render() {
   meFill();
   $('lmTitle').innerHTML = LM_TITLE[UI.tab];
   $('lmTopPick').innerHTML = '';   // only the Inventory puts its cloth-type drop-down here
-  var body = UI.tab === 'inv' ? renderInv()
+  var place = gdPlace(), was = stOn() ? stSnap() : null;   // read before the lists are drawn again
+  var body = UI.tab === 'inv' ? renderInv() : UI.tab === 'prn' ? renderPrn()
     : UI.tab === 'ledger' ? renderLedger() : UI.tab === 'mst' ? renderMst() : renderPo();
   $('lmPane').innerHTML = body;
   pslFill($('lmPane'));   // the printers' stock under each To printer / To cutting line (orders/printer-stock-lines.js); does nothing while its switch is off
+  gdFrame();
+  if (stOn()) stDraw(); else gdInvFit();
+  gdPlaceBack(place);
+  if (stOn() && ST.data) stPlay(was);
   cuFillPictures($('lmPane'));
   [].forEach.call(document.querySelectorAll('.navgrp'), function (b) {
     var on = b.getAttribute('data-tab') === UI.tab;
@@ -1286,7 +1291,7 @@ function wireShell() {
     var t = ev.target.closest ? ev.target.closest('[data-tab],[data-go],[data-close]') : null;
     if (!t) return;
     var g = function (k) { return t.getAttribute(k); };
-    if (g('data-tab')) { UI.tab = g('data-tab'); render(); return; }
+    if (g('data-tab')) { UI.tab = g('data-tab'); if (UI.tab === 'prn') { UI.invView = 'fab'; stSetKind('run'); } render(); return; }   // To printer opens on its three steps, not on a list left open or on To cutting
     if (g('data-go')) {
       /* The PO list (or its challans), or the stock sheet opened lot by lot -- which is where a lot
        * standing still is actually looked at. */
@@ -4001,7 +4006,7 @@ function invAll() {
 }
 /* THE INVENTORY, LAID OUT TO ACT ON (Ravi, 21 Nov: "the page seems very dirty in format make it better with the functions I
  * have"). Every function stays; the page reads in this order:
- *   - one toolbar: the cloth-type drop-down and search (in the top bar), + RFD opening stock, Demand → RFD
+ *   - one toolbar: the cloth-type drop-down and search (in the top bar); no action buttons since 31 Dec (see renderInv)
  *   - a filter by what needs doing: All · Short for PPC · Covered · No PPC demand (counts on each)
  *   - per fabric: its PPC need with a bar for how much the RFD free covers, an Action (Raise PO · m, or what blocks it),
  *     then where the cloth is now — greige ordered → in store → at processor → RFD on shelf — and the total. Every
@@ -4026,14 +4031,15 @@ function cuBoardOf(r) {
 var CU_HIST_PAGE = 300;   // challan lines History draws at once; the dates and search reach the older ones
 /** Opens one of the two lists ('run' = To printer, 'cut' = To cutting) complete: no tick or filter is carried over from the other. */
 function cuOpen(kind) { UI.cuKind = kind; UI.cuTab = 'pend'; UI.cuSel = {}; UI.cuPrn = ''; UI.invBoard = 'all'; UI.cuFrom = ''; UI.cuTo = ''; UI.cuQ = ''; UI.cuOnly = ''; UI.cuType = ''; }
-/** null while the flow is loading; else [{ ln (flowShLine), board, fabric, cover }] Shopify board first, then oldest. */
-function cuLines() {
+/** null while the flow is loading; else [{ ln (flowShLine), board, fabric, cover }] Shopify board first, then oldest. kind: 'run' or 'cut', the open list's when not said. */
+function cuLines(kind) {
+  kind = kind || UI.cuKind;
   if (typeof flowRows !== 'function' || typeof flowShLine !== 'function' || typeof flowShKind !== 'function' || typeof flowRfdCover !== 'function') return null;
   if (!gdFlowReady()) return null;
   var cov = flowRfdCover().line;
-  var lines = cuWaitingLines().concat(UI.cuKind === 'cut' ? cuNoPrintLines() : []);
-  return lines.filter(function (ln) { return ln.pcs > 0 && flowShKind(ln) === UI.cuKind && !(typeof flowCpActive === 'function' && flowCpActive(ln.key)); })
-    .concat(UI.cuKind === 'run' ? cuCutPieceLines() : [])
+  var lines = cuWaitingLines().concat(kind === 'cut' ? cuNoPrintLines() : []);
+  return lines.filter(function (ln) { return ln.pcs > 0 && flowShKind(ln) === kind && !(typeof flowCpActive === 'function' && flowCpActive(ln.key)); })
+    .concat(kind === 'run' ? cuCutPieceLines() : [])
     .map(function (ln) {
       var fabric = ln.noPrint || ln.cut ? ln.fabric : (((ln.x.s.plan || {}).fabric) || {}).name;
       return { ln: ln, board: cuBoardOf(ln.x.r), fabric: String(fabric || ''), cover: cov[ln.key] || null };
@@ -4117,12 +4123,12 @@ function cuPicture(sku) {
 }
 /** Looks up the pictures not known yet and fills their boxes. The other screens' fill cannot reach inside this desk, so it is done here, on the drawn pane. */
 function cuFillPictures(pane) {
-  if (UI.tab !== 'inv' || UI.invView !== 'custom' || typeof ptImgFill !== 'function') return;
+  if (UI.tab !== 'prn' || typeof ptImgFill !== 'function') return;
   var boxes = function () { return [].slice.call(pane.querySelectorAll('[data-img]')); };
   var skus = boxes().map(function (el) { return el.getAttribute('data-img'); });
   if (!skus.length) return;
   ptImgFill(skus, false).then(function () {
-    boxes().forEach(function (el) { el.innerHTML = ptImgInner(el.getAttribute('data-img'), CU_PIC_PX); });
+    boxes().forEach(function (el) { if (!el.querySelector('img')) el.innerHTML = ptImgInner(el.getAttribute('data-img'), +el.getAttribute('data-imgpx') || CU_PIC_PX); });
   }).catch(function (e) { console.warn('[To printer / To cutting] the pictures could not be read:', (e && e.message) || e); });
 }
 /** How to use the list that is open. */
@@ -4194,7 +4200,7 @@ var CU_CSS = '<style>'
  *  a tick on every line that can go, and one button for the ticked ones: the Send-to-printer card's own review and challan writer, or its cutting allotment. */
 function cuHtml() {
   var cutting = UI.cuKind === 'cut', all = cuLines();
-  var title = '<div class="cu-bar"><button type="button" class="ghost" data-invview="fab">← Fabrics</button><b style="font-size:17px">' + (cutting ? 'To cutting' : 'To printer') + '</b>';
+  var title = '<div class="cu-bar"><button type="button" class="ghost" data-invview="fab">← Back</button><b style="font-size:17px">' + (cutting ? 'To cutting' : 'To printer') + '</b><span class="muted">Full list</span>';
   if (all === null) return INV_CSS + CU_CSS + title + '</div><div class="card" style="padding:30px;text-align:center;color:var(--muted)">Loading the orders…</div>';
   /* PENDING CHALLAN · HISTORY (Ravi, 1 Dec: "yaha sirf pending challan wale hi show ho jiska challan ban chuka h wo history tab bane usme bane hue challan
    * show ho"): the list is the lines whose challan is still to be made; History is the challans already made. */
@@ -4400,14 +4406,21 @@ function cuHistHtml(tb, hist) {
   return INV_CSS + tb + '<div class="card"><div class="ff-grid"><table class="xl">' + head + '<tbody>' + (body || emptyRow(11, 'No challan made under these filters.')) + '</tbody></table></div></div>'
     + '<div class="lm-why">' + plural(Object.keys(chs).length, 'challan') + ' · ' + plural(rows.length, 'line') + '. ' + older + 'Challans made for orders, from Make challan here, Demand → RFD or Cut to size. Click a challan number to open it for printing. Reads only.</div>';
 }
+/** Why no challan can be made here at all ('' = it can): the challan card is not in the app, or this person has no Demand → RFD access. */
+function cuMakeBlocked() {
+  if (typeof flowShReviewOpen !== 'function' || typeof flowShCommit !== 'function') return 'The challan card is not in this app.';
+  if (typeof flowScreenAllowed === 'function' && !flowScreenAllowed().some(function (b) { return b[0] === 'drfd'; })) return 'Making an RFD challan needs Demand → RFD access.';
+  return '';
+}
+var CU_TEST_MIX = 'A test order and a real one cannot share a challan.';
+function cuTestMix(sel) { var n = sel.filter(function (c) { return !!c.ln.x.r.__t; }).length; return n > 0 && n < sel.length; }
 /** Make challan for the ticked lines: the Send-to-printer card's review (flowShReviewOpen) and writer (flowShCommit), with these lines in it. Several fabrics may go in one go. */
 function cuMake() {
   if (CU_SENDING) return;   // the cut pieces challan is still being saved: a second press must not start the same lines again
   var all = cuLines(); if (!all) return;
   var sel = cuShown(all).filter(function (c) { return UI.cuSel[c.ln.key] && !cuWhyNot(c); });
   if (!sel.length) { alert('Tick at least one line that can go.'); return; }
-  if (typeof flowShReviewOpen !== 'function' || typeof flowShCommit !== 'function') { alert('The challan card is not in this app.'); return; }
-  if (typeof flowScreenAllowed === 'function' && !flowScreenAllowed().some(function (b) { return b[0] === 'drfd'; })) { alert('Making an RFD challan needs Demand → RFD access.'); return; }
+  var no = cuMakeBlocked(); if (no) { alert(no); return; }
   /* CUT PIECES ARE CUT FIRST (as on Demand → RFD, flowShSave): To cutting puts them on the cutting list (Cut to size), one fabric at a time, and from there
    * they go to the printer on the usual challan. To printer goes straight to the challan review. */
   if (UI.cuKind === 'cut') {
@@ -4415,8 +4428,7 @@ function cuMake() {
     cuCutGo(sel); return;
   }
   /* the card's own refusal (flowShSave), which this list goes around */
-  var test = sel.filter(function (c) { return !!c.ln.x.r.__t; }).length;
-  if (test && test < sel.length) { lmSay('err', 'A test order and a real one cannot share a challan.'); return; }
+  if (cuTestMix(sel)) { lmSay('err', CU_TEST_MIX); return; }
   var cut = sel.filter(function (c) { return c.ln.cut; }), uncut = sel.filter(function (c) { return !c.ln.cut; });
   /* SHELF CHECK (asked for by the printer side, consolidating one printer's challan by fabric): no more of a fabric than the RFD shelf holds. */
   var over = cuOver(cuGroups(cuShown(all).map(function (c) { c.why = cuWhyNot(c); return c; })));
@@ -4424,17 +4436,17 @@ function cuMake() {
   if (cut.length) { cuSendCut(cut, uncut); return; }
   cuReview(uncut);
 }
-/** The Send-to-printer card's review for cloth that is not cut. */
-function cuReview(sel) {
+/** The Send-to-printer card's review for cloth that is not cut. after(no, said): what to do once the challans are written (this list's own when not given). */
+function cuReview(sel, after) {
   var fabs = uniq(sel.map(function (c) { return c.fabric; }));
   FLOW_SH = { fabric: fabs[0], lines: sel.map(function (c) { return c.ln; }), tick: new Set(sel.map(function (c) { return c.ln.key; })), prn: {}, qty: {}, q: '', kind: '', show: '', pri: '', note: '',
-    review: { note: '' }, after: cuChallanDone };
+    review: { note: '' }, after: after || cuChallanDone };
   flowShReviewOpen();
 }
 var CU_SENDING = false;
 /** Cut pieces go on their own challan, the Cut to size way (flowCpMakeMany asks first and takes no more cloth). Uncut cloth ticked with them follows, on its own review;
- *  saying no to the question sends nothing at all. A refusal is shown before anything else opens. */
-async function cuSendCut(cut, uncut) {
+ *  saying no to the question sends nothing at all. A refusal is shown before anything else opens. own: the To printer page's { drop(line), after }, so its picks follow. */
+async function cuSendCut(cut, uncut, own) {
   if (typeof flowCpMakeMany !== 'function') { alert('The cutting list is not in this app.'); return; }
   var said;
   CU_SENDING = true;
@@ -4442,39 +4454,47 @@ async function cuSendCut(cut, uncut) {
   catch (e) { console.error('[To printer] the cut pieces challan failed:', e); said = { ok: false, text: 'The challan for the cut pieces could not be made: ' + (e.message || e) + ' Press Refresh and check History before trying again.' }; }
   finally { CU_SENDING = false; }
   if (!said) return;
-  cut.forEach(function (c) { delete UI.cuSel[c.ln.key]; });
+  cut.forEach(function (c) { delete UI.cuSel[c.ln.key]; if (own) own.drop(c); });
   lmSay(said.ok ? 'ok' : 'warn', said.text);
-  if (UI.tab === 'inv') render();
+  if (UI.tab === 'prn') render();
+  if (said.ok && own && !uncut.length) own.made();
   if (!said.ok) alert(said.text);
-  cuReviewStillWaiting(uncut);
+  cuReviewStillWaiting(uncut, own && own.after);
 }
 /** The uncut lines ticked with the cut pieces, read again: the send took a moment, and someone may have sent one meanwhile. */
-function cuReviewStillWaiting(uncut) {
+function cuReviewStillWaiting(uncut, after) {
   if (!uncut.length) return;
   var ticked = {}; uncut.forEach(function (c) { ticked[c.ln.key] = true; });
-  var still = (cuLines() || []).filter(function (c) { return ticked[c.ln.key] && !c.ln.cut && !cuWhyNot(c); });
+  var still = (cuLines('run') || []).filter(function (c) { return ticked[c.ln.key] && !c.ln.cut && !cuWhyNot(c); });
   if (still.length < uncut.length) alert((uncut.length - still.length) + ' of the uncut lines you ticked changed meanwhile and were left out.');
-  if (still.length) cuReview(still);
+  if (still.length) cuReview(still, after);
 }
 /** After the challans are written: `no` = what was made, `said` = what was refused or waits, which must be seen. */
-function cuChallanDone(no, said) {
-  UI.cuSel = {};
+function cuChallanDone(no, said) { UI.cuSel = {}; cuSayDone(no, said); }
+function cuSayDone(no, said) {
   gdPrinterStockForget();   // read printer cloth afresh: these challans may use some of it
   lmSay(said ? 'warn' : 'ok', ((no ? 'Challan ' + no + ' made. ' : '') + (said || '')).trim() || 'Nothing was sent.');
-  if (UI.tab === 'inv') render();
+  if (UI.tab === 'prn') render();
 }
 /** Ticked cut-piece lines onto the cutting list: the card's own allotment (flowCpCardSave — it asks first), fabric by fabric. */
-async function cuCutGo(sel) {
-  var fabs = uniq(sel.map(function (c) { return c.fabric; })), errs = [];
-  for (var i = 0; i < fabs.length; i++) {
+/** own: the To cutting page's { drop(line), made }: a fabric that went lets go of its picks, a fabric that did not keeps them. */
+async function cuCutGo(sel, own) {
+  if (CU_SENDING) return;   // the last press is still being saved
+  var fabs = uniq(sel.map(function (c) { return c.fabric; })), errs = [], went = 0, no = false;
+  CU_SENDING = true;
+  try { for (var i = 0; i < fabs.length; i++) {
     var f = fabs[i], ls = sel.filter(function (c) { return c.fabric === f; });
     FLOW_SH = { fabric: f, lines: ls.map(function (c) { return c.ln; }), tick: new Set(ls.map(function (c) { return c.ln.key; })), prn: {}, qty: {}, q: '', kind: 'cut', show: '', pri: '', note: '',
-      after: function () { if (UI.tab === 'inv') render(); } };
+      after: function (made, said) { if (own && said) lmSay('ok', said); if (UI.tab === 'prn') render(); } };
     var er = '';
     try { er = await flowCpCardSave(FLOW_SH); } catch (e) { er = e.message || String(e); }
-    if (er) { errs.push(f + ': ' + er); if (/No cutting list was made/.test(er)) break; }
-  }
-  UI.cuSel = {}; render();
+    if (er) { no = /No cutting list was made/.test(er); if (!no || !own) errs.push(f + ': ' + er); if (no) break; }
+    else { went++; if (own) ls.forEach(own.drop); }
+  } } finally { CU_SENDING = false; }
+  if (!own) UI.cuSel = {};
+  render();
+  if (own && went) own.made();
+  if (own && no) lmSay('warn', went ? 'The rest was not put on the cutting list.' : 'Nothing was put on the cutting list.');
   if (errs.length) alert(errs.join('\n'));
 }
 /** Ticks or unticks the lines of these that can go. */
@@ -4546,6 +4566,837 @@ function cuRepHtml(rows) {
     + (sizes.length ? '<tr style="font-weight:700"><td class="tl">Total</td><td class="num" style="font-size:15px">' + nf(total) + '</td></tr>' : '')
     + '</tbody></table></div>';
 }
+/* TO PRINTER IN THREE STEPS (Umesh, 31 Dec: "a list and filteration system ... two major filter through which i can select all the orders related to a particular printer
+ * and orders in the basis of their sku so that common orders can be selected together with no scrolling time" — Design 3 of the three shown). Its own page of the desk:
+ *   1 Printer (one at a time) → 2 SKU (a tap picks every order of that SKU and shows only those) → 3 Orders → Send to that printer.
+ * It only chooses lines. The lines (cuLines), the reasons a line cannot go (cuWhyNot), the shelf (cuShelfOf) and the challan (cuSendCut, cuReview) are the ones the full list
+ * uses, so nothing is counted or saved in a second way. A challan is always for ONE printer: picks made for another printer stay picked and wait for their own send.
+ * A line with no printer cannot be given one here (Ravi, 24 Nov: PPC sets the printer); such lines have a card of their own, "No printer", after the printers.
+ * WHAT CANNOT GO STAYS IN THE LIST (Umesh, 31 Dec: "remove on hold ... make the product things a bigger thing explaining everything"): there is no On hold list. Such an order comes after those
+ * that can go, has no tick and says why. Each order is a big row: photo, what the product is, its order, its cloth against the shelf, pieces, and whether it can go.
+ * THE LOOK (Umesh, 31 Dec: "not big things ... animated", then "easy to understand ... more professional and style of ERP"): one small size whatever the number of SKUs or printers,
+ * one joined white panel from printer to Send (Umesh, 31 Dec: "not in parts but continuation"), small capital headings as on the desk's other pages, the steps numbered (a number is filled once its step is done). Plain words in the rows: colour only
+ * for the printer, the board, and what needs a look (late, cut, priority, short). What moves only shows what a
+ * tap did (stSnap before a draw, stPlay after it); with the PC's "reduce motion" on, nothing moves.
+ * Lists show whole rows only and are sized to the screen. A click draws from the lines already read (stPaint); render() and Send read them afresh.
+ * TO CUTTING IS THE SAME PAGE (Umesh, 31 Dec: "make the to cut page like this also"): UI.st.kind says which of the two is open. Its lines are cuLines('cut'), its Send is the cutting list's own
+ * allotment (cuCutGo: one question per fabric), its third tab holds what waits to be cut. Each page keeps its own picks.
+ * HOW MUCH THERE IS, HOW MUCH CAN GO (Umesh, 31 Dec): the strip under the printers puts every line of the printer in one place only (stPlan), and a press on it acts.
+ * Errors: it only reads until the review's Yes. Lines that changed since they were picked are dropped and said, never sent. */
+var ST_ROW = 84, ST_ROW_PHONE = 132, ST_LINE = 36, ST_TILE = 58, ST_HEAD = 32, ST_TOUCH = 56;   // px; ST_ROW: an order (ST_ROW_PHONE on a phone), ST_LINE: a challan on Sent. ST_TOUCH: no row lower than this on a phone
+var ST_PIC = 42, ST_PIC_ROW = 68;
+var ST_MANY = 10;               // more printers than this get one-line cards, so that all of them show
+var ST_TYPING = 150;            // ms after the last letter before a search draws
+var ST_LATE_DAYS = 30, ST_WARN_DAYS = 7;   // an order waiting longer than this has its days in red, or in amber
+var ST_NARROW = 900;         // below this width the three steps stand one under the other
+var ST_MIN_H = 430, ST_GAP = 10, ST_SMALL_ROWS = 6, ST_SMALL_CARDS = 4;
+/* A PRINTER'S COLOUR: the page takes the colour of the printer chosen, so nobody sends to the wrong one. No register holds the colours yet, so the office's own are here
+ * (the first four fixed by Umesh, 31 Dec), by the printer's name or code in small letters and figures only ("A R Textile Printer" is artextileprinter). Nobody else is given one of these, even while
+ * its printer has no orders; the rest get another of ST_HUES, no two alike while there are enough. Soft on purpose (Umesh, 31 Dec: the bold ones were too much): a colour is a light tint with dark letters of itself on it. No red and no amber: those mean short and late. */
+var ST_PRN_COLOUR = { artextileprinter: '#8474B0', choudharyhandblock: '#B5708F', rbpbagru: '#6A9468', sshandblock: '#5592AE' };   // purple, pink, green, blue
+var ST_HUES = ['#5B7DB1', '#4F8F8A', '#8474B0', '#B5708F', '#6A9468', '#5592AE', '#A07A5F', '#8B8C55', '#9A6A9C', '#56638C'], ST_HUES_MORE = ['#7E5A6E', '#547565', '#4F7480', '#6E5F96'];   // the second four are near some of the first ten: only when those are used up
+/* only: the orders "not shown" was pressed for; day: '' / 'today' / 'yday' on Sent */
+function stFresh(kind, prn) { return { kind: kind, tab: 'send', prn: prn, sku: {}, board: '', type: '', q: '', hp: '', day: '', only: null }; }
+UI.st = stFresh('run', '');  // kind: 'run' = To printer, 'cut' = To cutting
+UI.stSel = {};               // picked lines of the page that is open, by line key, over all printers
+var ST_WORDS = { run: { can: 'Can send now', todo: 'to send', send: 'To send', done: 'Sent', icon: 'sent' }, cut: { can: 'Can cut now', todo: 'to cut', send: 'To cut', done: 'In cutting', icon: 'cut' } };
+var ST_NOONE = '-', ST_NOONE_COLOUR = '#A8946B';   // the lines PPC has given no printer yet: a card of their own, nothing in it can go
+var ST_NOPRN = '*', ST_NOPRN_COLOUR = '#7A8794';   // the lines with no printing (only cut): a card of their own on To cutting
+function stW() { return ST_WORDS[UI.st.kind]; }
+/* data: stRead's; list: the order rows on screen; last: the row picked last (for shift); reset: lists to start at the top; show: bring the chosen printer into view */
+var ST = { data: null, list: [], last: null, reset: {}, show: false, goal: null, from: null, lost: { hold: 0, gone: 0 }, out: {}, act: '', typed: '', row: '', drawn: null, keep: null, kept: false, loaded: false, pulse: false, park: {}, plan: { can: [], wait: [], hold: [], ok: {} } };
+/* lost: picks that could no longer go, until the note is pressed; out: rows Take out has just let go; act: the button being answered; typed: the search box as typed;
+ * row: the row the Tab key comes to; drawn / keep / kept: the order table on screen, used again when its rows are the same; loaded: this PC's picks have been read back; pulse: a search moved to another printer */
+/* goal: where the arrows are scrolling to; from: where Send stood when it was pressed */
+/** Is the three-step page on screen (and not one of the two full lists opened from it)? */
+function stOn() { return UI.tab === 'prn' && UI.invView !== 'custom'; }
+
+/** The picks of one of the two pages: those of the page not open are kept aside. */
+function stSelOf(kind) { return kind === UI.st.kind ? UI.stSel : (ST.park[kind] = ST.park[kind] || {}); }
+/** Opens To printer ('run') or To cutting ('cut'): same printer, no filter, that page's own picks. The caller draws. */
+function stSetKind(kind) {
+  if (UI.st.kind === kind) return;
+  var other = stSelOf(kind); ST.park[UI.st.kind] = UI.stSel; UI.stSel = other; UI.st = stFresh(kind, UI.st.prn);
+  clearTimeout(ST.qt); ST.typed = ''; ST.data = null; ST.list = []; ST.last = null; ST.goal = null; ST.from = null; ST.row = ''; ST.drawn = null; ST.keep = null; ST.kept = false; ST.out = {}; ST.lost = { hold: 0, gone: 0 }; ST.reset = {}; ST.show = true;
+}
+/** The reasons of cuWhyNot in a word or two; the full words are the cell's title. */
+var ST_WHY = [[/No RFD fabric/, 'No fabric'], [/not given it a printer/, 'No printer'], [/No cloth (per piece|worked out)/, 'Metres not set'], [/Waiting for approval/, 'Approval'],
+  [/^In Cut to size/, 'In cutting'], [/no longer open/, 'Order closed'], [/vendor master/, 'No vendor']];
+function stShort(why) { for (var i = 0; i < ST_WHY.length; i++) if (ST_WHY[i][0].test(why)) return ST_WHY[i][1]; return 'Cannot go'; }
+/* The picks are kept for this browser tab, so a reload does not lose them. Keys of order lines only, and only for the person who made them. */
+var ST_STORE = 'gdStPicks';
+function stWho() { return typeof meUser === 'function' ? meUser().id : ''; }
+function stSavePicks() { try { window.sessionStorage.setItem(ST_STORE, JSON.stringify({ by: stWho(), keys: Object.keys(stSelOf('run')), cut: Object.keys(stSelOf('cut')) })); } catch (e) { /* storage off or full: the picks last until a reload, as before */ } }
+function stLoadPicks() {
+  ST.loaded = true;
+  try { var p = JSON.parse(window.sessionStorage.getItem(ST_STORE) || 'null'); if (p && p.by === stWho()) [['run', p.keys], ['cut', p.cut]].forEach(function (x) { if (Array.isArray(x[1])) x[1].forEach(function (k) { stSelOf(x[0])[String(k)] = true; }); }); } catch (e) { /* nothing kept, or not readable: start with no picks */ }
+}
+/** Everything the page shows, read once: { lines (cloth order), ready (can be picked, oldest first), all (ready, then those that cannot go), shelf { fabric: metres }, sent }. null while the orders are being read.
+ *  Picks of lines that can no longer go are dropped here, and only here. */
+function stRead() {
+  var cutting = UI.st.kind === 'cut', lines = cuLines(UI.st.kind); if (!lines) return null;
+  if (!ST.loaded) stLoadPicks();
+  var shelf = {}, parts = {}, ready = {}, here = {};
+  lines.forEach(function (c) {
+    var r = c.ln.x.r, need = cuShelfNeed(c);
+    if (c.fabric && shelf[c.fabric] === undefined) shelf[c.fabric] = stShelf(c.fabric);
+    c.key = c.ln.key; c.date = r.orderDate ? String(r.orderDate).slice(0, 10) : ''; c.no = String(r.orderNo || ''); c.sku = String(r.sku || ''); c.prn = c.ln.noPrint ? ST_NOPRN : String(c.ln.printer || '') || ST_NOONE; c.type = cutting ? 'cut' : cuTypeOf(c); c.days = cuDays(c); c.size = cuSizeOf(r);
+    c.why = cuWhyNot(c) || (c.prn === ST_NOONE ? 'PPC has not given it a printer yet' : ''); c.hold = c.why ? stShort(c.why) : ''; c.ask = c.hold === 'No printer' ? 'PPC sets it first' : c.why; here[c.key] = true;
+    if (!c.why && need > (shelf[c.fabric] || 0) + 0.05) { c.hold = 'No cloth'; c.ask = m1(need - (shelf[c.fabric] || 0)) + ' m short'; c.why = 'Needs ' + m1(need) + ' m, the shelf has ' + m1(shelf[c.fabric]) + ' m'; }
+    parts[c.no] = (parts[c.no] || 0) + 1;
+    if (!c.hold) ready[c.key] = true;
+  });
+  lines.forEach(function (c) { c.parts = parts[c.no]; });
+  Object.keys(UI.stSel).forEach(function (k) { if (ready[k]) return; delete UI.stSel[k]; ST.lost[here[k] ? 'hold' : 'gone']++; });
+  var oldest = function (list) { return list.sort(function (a, b) { return b.days - a.days || a.no.localeCompare(b.no); }); };
+  var sent = cutting ? stCuttingRows() : stSentRows(cuHistRows());
+  var hues = stHues(lines.concat(sent).map(function (c) { return c.prn; }).filter(function (p) { return p !== ST_NOPRN && p !== ST_NOONE; }), stNames(lines, sent)); if (cutting) hues[ST_NOPRN] = ST_NOPRN_COLOUR; if (lines.some(function (c) { return c.prn === ST_NOONE; })) hues[ST_NOONE] = ST_NOONE_COLOUR;
+  var go = oldest(lines.filter(function (c) { return !c.hold; })), not = oldest(lines.filter(function (c) { return c.hold; }));
+  return { lines: lines, ready: go, all: go.concat(not), shelf: shelf, sent: sent, hues: hues };
+}
+/** The metres of a fabric that can be taken. Cutting takes them off the desk's own lots (gdCutCheck), so no more than those hold is promised there. */
+function stShelf(fabric) {
+  var m = +cuShelfOf(fabric) || 0;
+  if (UI.st.kind !== 'cut' || typeof gdCutLots !== 'function' || GD_STATE !== 'ok' || !DB) return m;
+  return Math.min(m, r2(gdCutLots(fabric).reduce(function (a, x) { return a + x.left; }, 0)));
+}
+/** What is on the cutting list and not cut yet, newest first. Shaped like a line and like a challan row, so the same filters and columns serve it. */
+function stCuttingRows() {
+  if (typeof flowCpActive !== 'function' || typeof FLOW === 'undefined' || !FLOW) return [];
+  return Object.keys(FLOW.dem || {}).map(function (key) {
+    var rec = flowCpActive(key); if (!rec || rec.status === 'cut' || rec.status === 'sending') return null;   // cut: it is on To printer now
+    var to = rec.printer || {}, r = { orderNo: String(rec.orderNo || ''), sku: String(rec.sku || ''), size: rec.size, orderDate: rec.orderDate };
+    var c = { key: key, no: r.orderNo, sku: r.sku, fabric: String(rec.fabric || ''), board: cuBoardOf(r), parts: 1, at: String(rec.at || ''), date: rec.at ? lmToday(rec.at) : '', orders: {}, boards: {},
+      prn: rec.noPrint ? ST_NOPRN : String(to.code || ''), name: rec.noPrint ? 'No printing' : to.name || to.code || '',
+      ln: { x: { r: r }, pcs: +rec.pcs || 0, metres: +rec.metres || 0, printerName: to.name || '', priority: typeof flowPri === 'function' ? flowPri(rec.orderNo, rec.sku) : '' } };
+    c.size = cuSizeOf(r); c.days = cuDays(c); c.orders[c.no] = 1; c.boards[c.board] = 1; c.words = ' ' + c.sku + ' ' + c.fabric;
+    return c;
+  }).filter(Boolean).sort(function (a, b) { return b.at.localeCompare(a.at) || a.no.localeCompare(b.no); });
+}
+/** { printer code: name }: as its lines say, else the vendor master, else its challans. */
+function stNames(lines, sent) {
+  var out = {};
+  lines.forEach(function (c) { if (c.prn && c.ln.printerName && !out[c.prn]) out[c.prn] = c.ln.printerName; });
+  sent.forEach(function (c) { if (c.prn && !out[c.prn]) out[c.prn] = (typeof flowShVname === 'function' ? flowShVname(c.prn) : '') || c.name || ''; });
+  return out;
+}
+/** The challans made, one row each, newest first (cuHistRows has a row per challan line). */
+function stSentRows(hist) {
+  var by = {}, out = [];
+  hist.forEach(function (h) {
+    var c = by[h.no];
+    if (!c) { c = by[h.no] = { no: h.no, date: h.date, prn: h.code, name: h.vendor, orders: {}, boards: {}, words: '', pcs: 0, m: 0, back: 0, all: true, closed: h.state === 'closed' }; out.push(c); }
+    c.orders[h.orderNo] = 1; c.boards[h.board] = 1; c.words += ' ' + h.sku + ' ' + h.fabric;
+    if (h.unit === 'pcs') c.pcs += h.sent; else c.m += h.sent;
+    c.back += h.recv; if (h.state !== 'received' && h.state !== 'closed') c.all = false;
+  });
+  return out;
+}
+function stSentState(c) { return c.closed ? 'Closed' : c.all ? 'Back' : c.back > 0 ? 'Part back' : 'With printer'; }
+
+/* ---- what is shown and what is picked ---- */
+function stHit(text) { return !UI.st.q || UI.st.q.split(/\s+/).every(function (w) { return text.toLowerCase().indexOf(w) >= 0; }); }
+/** Board, cloth and search. The printer and the SKU are the steps themselves. */
+function stMatch(c) {
+  if (UI.st.board && c.board !== UI.st.board) return false;
+  if (UI.st.type && c.type !== UI.st.type) return false;
+  return stHit(c.no + ' ' + c.sku + ' ' + c.fabric);
+}
+function stBy(list, k) { var m = {}; list.forEach(function (c) { (m[c[k]] = m[c[k]] || []).push(c); }); return m; }
+function stName(code, list) {
+  if (code === ST_NOPRN) return 'No printing'; if (code === ST_NOONE) return 'No printer';
+  var named = (list || []).filter(function (c) { return c.ln.printerName; })[0];
+  return named ? named.ln.printerName : (typeof flowShVname === 'function' ? flowShVname(code) : '') || code;
+}
+/** The printers with lines, by name: [{ code, name, rows (under the filters), go (those of them that can be picked), total (all that can be picked), picked }]. */
+function stPrinters() {
+  var by = stBy(ST.data.all, 'prn'), can = function (c) { return !c.hold; }, last = function (p) { return p.code === ST_NOONE ? 2 : p.code === ST_NOPRN ? 1 : 0; };
+  return Object.keys(by).map(function (p) {
+    var rows = by[p].filter(stMatch); return { code: p, name: stName(p, by[p]), rows: rows, go: rows.filter(can).length, total: by[p].filter(can).length, picked: by[p].filter(function (c) { return UI.stSel[c.key]; }).length };
+  }).sort(function (a, b) { return last(a) - last(b) || a.name.localeCompare(b.name); });
+}
+/** Keeps a printer chosen: the one tapped while it has lines, else the first with something to show. A search that finds nothing at this printer goes to the one that has it. */
+function stKeepPrinter(list, follow) {
+  var here = list.filter(function (p) { return p.code === UI.st.prn; })[0], some = list.filter(function (p) { return p.rows.length; }), first = some.filter(function (p) { return !here && p.picked; })[0] || some.filter(function (p) { return p.go; })[0] || some[0] || list[0];   // a printer all sent: on to one whose picks are waiting
+  if (here && (here.rows.length || !follow)) return;
+  if (here && !first.rows.length) return;
+  stSetPrinter(first ? first.code : '');
+  if (follow && first && UI.st.q) { ST.pulse = true; lmSay('ok', 'Found at ' + first.name); }
+}
+function stSetPrinter(code) { UI.st.prn = code; UI.st.sku = {}; UI.st.only = null; ST.last = null; ST.reset = { stS: 1, stO: 1 }; ST.show = true; }
+/** Scrolls the printer list just enough to show the chosen printer, when a search or a send has moved to another one. */
+function stShowPrinter() {
+  var b = ST.show ? $('stP') : null, on = b && b.querySelector('.st-prn.on'); ST.show = false; if (!on) return;
+  var box = b.getBoundingClientRect(), r = on.getBoundingClientRect();
+  if (r.top < box.top) b.scrollTop -= box.top - r.top; else if (r.bottom > box.bottom) b.scrollTop += r.bottom - box.bottom;
+}
+/** This printer's lines under the filters, for the SKU step, those that cannot go last; stOrders narrows them to the SKUs tapped. */
+function stLines() { return ST.data.all.filter(function (c) { return c.prn === UI.st.prn && stMatch(c); }); }
+function stOrders() {
+  if (UI.st.only) return ST.data.all.filter(function (c) { return c.prn === UI.st.prn && UI.st.only[c.key]; });
+  var any = Object.keys(UI.st.sku).length; return stLines().filter(function (c) { return !any || UI.st.sku[c.sku]; });
+}
+function stDay(back) { return new Date(Date.parse(lmToday()) - back * 864e5).toISOString().slice(0, 10); }
+function stSentList() {
+  var day = UI.st.day ? stDay(UI.st.day === 'today' ? 0 : 1) : '';
+  return ST.data.sent.filter(function (c) { return (!day || c.date === day) && (!UI.st.hp || c.prn === UI.st.hp) && (!UI.st.board || c.boards[UI.st.board]) && stHit(c.no + ' ' + c.name + ' ' + Object.keys(c.orders).join(' ') + c.words); });
+}
+/** [key, words, lines] of the two tabs; while a search is on, only what it finds (also what cannot go: it is in the list too). */
+function stTabs() {
+  var D = ST.data, q = !!UI.st.q;
+  return [['send', stW().send, q ? D.all.filter(stMatch).length : D.ready.length, 'send'], ['sent', stW().done, q ? stSentList().length : D.sent.length, stW().icon]];
+}
+/** What Send sends: this printer's picks, also those a filter hides. */
+function stPicks() { return ST.data.ready.filter(function (c) { return c.prn === UI.st.prn && UI.stSel[c.key]; }); }
+/** Of those that can be picked: '' none is, 'some', or 'on' all of them. */
+function stState(list) { list = list.filter(function (c) { return !c.hold; }); var n = list.filter(function (c) { return UI.stSel[c.key]; }).length; return !n ? '' : n === list.length ? 'on' : 'some'; }
+function stPick(list, on) { list.forEach(function (c) { if (on && !c.hold) UI.stSel[c.key] = true; else delete UI.stSel[c.key]; }); }
+/** The picks counted, and each fabric against its shelf. Cut pieces take no more cloth. */
+function stCheck(sel) {
+  var need = {}; sel.forEach(function (c) { var m = cuShelfNeed(c); if (m > 0) need[c.fabric] = (need[c.fabric] || 0) + m; });
+  var cloth = Object.keys(need).sort().map(function (f) { var have = ST.data.shelf[f] || 0; return { fabric: f, need: r2(need[f]), have: have, over: need[f] > have + 0.05 }; }).sort(function (a, b) { return b.over - a.over; });   // a short cloth first, never out of sight
+  return { orders: uniq(sel.map(function (c) { return c.no; })).length, pcs: sel.reduce(function (a, c) { return a + c.ln.pcs; }, 0), m: r2(sel.reduce(function (a, c) { return a + c.ln.metres; }, 0)),
+    cloth: cloth, over: cloth.some(function (c) { return c.over; }) };
+}
+/** The picks the shelf cannot give. Cloth goes in the app's own order (flowClothOrder: Shopify board first, then oldest), as Demand → RFD gives it. */
+function stOver() {
+  var left = Object.assign({}, ST.data.shelf), out = [];
+  ST.data.lines.forEach(function (c) {
+    if (c.prn !== UI.st.prn || !UI.stSel[c.key]) return;
+    var m = cuShelfNeed(c);
+    if (m <= (left[c.fabric] || 0) + 0.05) left[c.fabric] = (left[c.fabric] || 0) - m; else out.push(c);
+  });
+  return out;
+}
+/** This printer's lines under the filters, each in one place only: { can: they can go now, wait: the shelf has no cloth left for them, hold: they cannot go at all, ok: { key of can: 1 }, left: { fabric: metres nobody here takes } }.
+ *  The shelf goes to the picks first (also those a filter hides), then in the app's own order (flowClothOrder), so a line said to go still goes when it is added to the picks. */
+function stPlan() {
+  var left = Object.assign({}, ST.data.shelf), out = { can: [], wait: [], hold: [], ok: {}, left: left }; if (!UI.st.prn) return out;
+  var mine = ST.data.lines.filter(function (c) { return c.prn === UI.st.prn; });
+  [true, false].forEach(function (picked) {
+    mine.forEach(function (c) {
+      if (c.hold || !!UI.stSel[c.key] !== picked) return;
+      var m = cuShelfNeed(c), seen = stMatch(c); if (!picked && !seen) return;
+      var fits = m <= (left[c.fabric] || 0) + 0.05; if (fits) { left[c.fabric] = (left[c.fabric] || 0) - m; out.ok[c.key] = 1; }
+      if (seen) out[fits ? 'can' : 'wait'].push(c);
+    });
+  });
+  out.hold = mine.filter(function (c) { return c.hold && stMatch(c); });
+  return out;
+}
+/** Are the orders on screen exactly these (the strip's Cannot go yet is on)? */
+function stOnlyIs(list) { return !!UI.st.only && !!list.length && Object.keys(UI.st.only).length === list.length && list.every(function (c) { return UI.st.only[c.key]; }); }
+function stOrdersN(list) { return uniq(list.map(function (c) { return c.no; })).length; }   // orders, not lines
+
+/* ---- drawing ---- */
+var ST_ICONS = { sent: '<path d="m4 12 5 5L20 6"/>', send: '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>', up: '<path d="m6 15 6-6 6 6"/>', dn: '<path d="m6 9 6 6 6-6"/>', cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>' };
+function stIcon(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ST_ICONS[k] + '</svg>'; }
+function stTick(st) { return '<span class="st-tick ' + st + '"></span>'; }
+function stPic(sku, px) { return typeof ptImgSpan === 'function' ? '<span class="st-pic" data-pic="' + esc(sku) + '|' + px + '" style="width:' + px + 'px;height:' + px + 'px">' + ptImgSpan(sku, px) + '</span>' : ''; }
+/** { printer code: colour } for every printer on the page. By code, so a colour does not move when the filters change. A colour comes twice only when all are used. */
+function stHues(codes, names) {
+  var used = {}, out = {}, key = function (w) { return String(w || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
+  Object.keys(ST_PRN_COLOUR).forEach(function (k) { used[ST_PRN_COLOUR[k]] = 1; });   // kept for their own printers
+  uniq(codes.filter(Boolean)).sort().forEach(function (p) {
+    var n = 0, k, turn, h = ST_PRN_COLOUR[key(p)] || ST_PRN_COLOUR[key((names || {})[p])] || ''; for (k = 0; k < p.length; k++) n = (n * 31 + p.charCodeAt(k)) % 9973;
+    var free = function (list) { for (k = 0; k < list.length; k++) { var x = list[(n + k) % list.length]; if ((used[x] || 0) <= turn) return x; } return ''; };
+    for (turn = 0; !h; turn++) h = free(ST_HUES) || free(ST_HUES_MORE);
+    out[p] = h; used[h] = (used[h] || 0) + 1;
+  });
+  return out;
+}
+/** A colour mixed with another ('#rrggbb'); part 0 is all of the first. */
+function stMix(a, b, part) { return '#' + [1, 3, 5].map(function (i) { var x = parseInt(a.substr(i, 2), 16), y = parseInt(b.substr(i, 2), 16); return ('0' + Math.round(x + (y - x) * part).toString(16)).slice(-2); }).join(''); }
+function stColour(code) { var h = ST.data && ST.data.hues[code]; return h ? '--pc:' + h + ';--pc-bg:' + stMix(h, '#ffffff', .92) + ';--pc-soft:' + stMix(h, '#ffffff', .82) + ';--pc-ink:' + stMix(h, '#000000', .38) : ''; }
+/** The page in the chosen printer's colour; Sent holds every printer, so it takes its own. */
+var ST_TAB_COLOUR = { sent: '--pc:#6F9C82;--pc-bg:#F1F7F3;--pc-ink:#3A6350' };
+function stPageColour() { return ST_TAB_COLOUR[UI.st.tab] || stColour(UI.st.prn); }
+function stPrnName(code, name) { return '<span class="st-who" style="' + stColour(code) + '" title="' + esc(name) + '"><i class="st-dot"></i>' + esc(name) + '</span>'; }
+/** SHP-41018 as a coloured SHP and 41018; the whole number is the title. */
+function stOrderNo(c) { var m = /^([A-Z0-9]{2,4})-(.+)$/.exec(c.no); return '<span title="' + esc(c.no) + '">' + (m ? '<i class="st-bd st-' + esc(c.board) + '">' + esc(m[1]) + '</i>' + esc(m[2]) : esc(c.no)) + '</span>'; }
+/** A step's number, filled once the step is done. */
+function stNo(n, done) { return '<i class="st-no' + (done ? ' st-done' : '') + '">' + n + '</i>'; }
+/** A printer's initials: RBP-Bagru is RB. */
+function stIni(name) { return name === 'No printer' ? '?' : name.split(/[\s-]+/).filter(Boolean).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join(''); }
+/** "7 of 26" once some are picked, else "26". */
+function stOf(picked, total) { return (picked ? nf(picked) + ' of ' : '') + nf(total); }
+/* The cells of an order's row: each says its thing in up to three lines, the first the one to read. */
+function stL(html, cls, tip) { return html ? '<span class="st-l' + (cls ? ' ' + cls : '') + '"' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + html + '</span>' : ''; }
+function stCell(html) { return '<div class="st-cell">' + html + '</div>'; }
+/** What the product is: SKU, article · colour · size, what is printed. */
+function stProduct(c) {
+  var r = c.ln.x.r, what = (typeof flowChItem === 'function' ? flowChItem(r) : '') || (c.size === 'size not known' ? '' : c.size), print = c.ln.print && typeof flowPrintTxt === 'function' ? 'Print: ' + flowPrintTxt(c.ln.print) : '';
+  return stCell(stL('<b class="st-sku">' + esc(c.sku) + '</b>' + (c.ln.priority ? '<i class="st-tag st-amber">' + esc(c.ln.priority) + '</i>' : '') + (c.type === 'cut' && UI.st.kind === 'run' ? '<i class="st-tag st-cutp">Cut</i>' : ''), '', c.sku) + stL(esc(what), 'st-mut', what) + stL(print, 'st-print', print.replace(/<[^>]*>/g, '')));
+}
+/** Its order: number, how long it has waited, how many items the order has. */
+function stOrderCell(c) {
+  var late = c.days > ST_LATE_DAYS ? ' st-late' : c.days > ST_WARN_DAYS ? ' st-soon' : '', day = c.ln.x.r.orderDate ? String(c.ln.x.r.orderDate).slice(0, 10) : '';
+  return stCell(stL(stOrderNo(c), 'st-ono') + stL('<span class="st-days' + late + '">' + (c.days > 0 ? plural(c.days, 'day') : 'Today') + '</span>' + (day ? '<span class="st-date"> · ' + esc(fmtD(day)) + '</span>' : ''), 'st-mut') + (c.parts > 1 ? stL(c.parts + ' items in this order', 'st-mut st-parts') : ''));
+}
+/** Its cloth: the fabric, what it needs against the shelf, how much of that the shelf covers, and what the printers already hold (orders/printer-stock-lines.js). */
+function stClothCell(c) {
+  var name = stL(esc(c.fabric || 'No fabric set'), 'st-fab', c.fabric), m = c.ln.metres, need = cuShelfNeed(c), short = !c.hold && !ST.plan.ok[c.key], have = Math.max(0, (short ? ST.plan.left : ST.data.shelf)[c.fabric] || 0), r = c.ln.x.r;
+  if (UI.st.tab === 'sent') return stCell(name + stL('<b>' + m1(m) + ' m</b> given', 'st-mut'));
+  if (c.ln.cut) return stCell(name + stL('Already cut, cloth given', 'st-mut'));
+  if (!(m > 0)) return stCell(name + stL('Metres not set', 'st-mut'));
+  return stCell(name + stL('Needs <b>' + m1(need) + ' m</b> · ' + (short ? m1(have) + ' m left' : 'Shelf ' + nf(Math.round(have)) + ' m'), 'st-mut') + (c.fabric ? '<span class="st-mini' + (need > have + 0.05 ? ' st-low' : '') + '"><i style="width:' + Math.max(0, Math.min(100, Math.round(have / need * 100))) + '%"></i></span>' : '')
+    + (c.ln.noPrint || typeof pslSlot !== 'function' ? '' : pslSlot({ orderNo: r.orderNo, sku: r.sku, size: r.size, qty: c.ln.pcs })));
+}
+/** Can it go, and if not, why. */
+function stStatusCell(c) {
+  if (UI.st.tab === 'sent') return stCell('<span class="st-pill st-blue">Waiting to cut</span>' + (c.date ? stL('since ' + esc(fmtD(c.date)), 'st-mut') : ''));
+  if (c.hold) return stCell('<span class="st-pill ' + (c.hold === 'No cloth' ? 'st-bad' : 'st-amber') + '">' + esc(c.hold) + '</span><span class="st-why" title="' + esc(c.why) + '">' + esc(c.ask) + '</span>');   // red: no cloth; amber: something is not filled in yet
+  return stCell(ST.plan.ok[c.key] ? '<span class="st-yes">' + stIcon('sent') + 'Ready ' + stW().todo + '</span>' : '<span class="st-pill st-bad">Cloth short</span><span class="st-why">Other orders take the cloth first</span>');
+}
+/** One table column: [heading, width weight, cell class, cell(c)]. The weights become shares of the width, so a list never slides sideways. */
+var ST_COLS = {
+  tick: ['', 42, 'c st-ct', function (c) { return stTick(c.hold ? 'st-notick' : UI.stSel[c.key] ? 'on' : ''); }],
+  photo: ['', 82, 'st-cf', function (c) { return '<span class="st-zoom" data-st="zoom" data-v="' + esc(c.sku) + '" title="See it big">' + (stPic(c.sku, ST_PIC_ROW) || '—') + '</span>'; }],
+  product: ['Product', 258, 'st-cp', stProduct],
+  order: ['Order', 222, 'st-co', stOrderCell],
+  cloth: ['Cloth', 212, 'st-cc', stClothCell],
+  pcs: ['Pieces', 102, 'n st-cn', function (c) { return stCell(stL(nf(c.ln.pcs), 'st-num') + stL(c.ln.pcs > 0 && c.ln.metres > 0 ? m1(c.ln.metres / c.ln.pcs) + ' m each' : 'pcs', 'st-mut')); }],
+  status: ['Status', 176, 'st-cs', stStatusCell],
+  printer: ['Printer', 170, 'st-cr', function (c) { return c.prn ? stPrnName(c.prn, stName(c.prn, [c])) : '<span class="st-pill st-amber">None</span>'; }],
+  no: ['Challan', 130, 'o', function (c) { return '<button type="button" class="st-link" data-st="print" data-v="' + esc(c.no) + '" title="Open to print">' + esc(c.no) + '</button>'; }],
+  date: ['Date', 90, '', function (c) { return esc(fmtD(c.date)); }],
+  to: ['Printer', 200, '', function (c) { return stPrnName(c.prn, c.name || c.prn); }],
+  count: ['Orders', 66, 'n', function (c) { return nf(Object.keys(c.orders).length); }],
+  spcs: ['Pcs', 66, 'n', function (c) { return c.pcs ? nf(c.pcs) : '—'; }],
+  sm: ['Metres', 80, 'n', function (c) { return c.m ? m1(c.m) : '—'; }],
+  state: ['Status', 104, '', function (c) { var t = stSentState(c); return '<span class="st-pill ' + (t === 'With printer' ? 'st-blue' : t === 'Part back' ? 'st-amber' : 'st-good') + '">' + t + '</span>'; }],
+  nos: ['Order numbers', 260, '', function (c) { return esc(Object.keys(c.orders).join(', ')); }]
+};
+function stNone(jump) {
+  var tabs = stTabs(), here = tabs.filter(function (t) { return t[0] === UI.st.tab; })[0][2], go = jump && UI.st.q && !here ? tabs.filter(function (t) { return t[2]; }) : [];
+  return '<div class="st-none">' + (go.map(function (t) { return '<button type="button" class="st-btn" data-st="tab" data-v="' + t[0] + '" data-key="stgo' + t[0] + '">In ' + t[1] + ': ' + nf(t[2]) + '</button>'; }).join('') || (UI.st.q && !here ? 'Not found' : jump && stFiltered() ? '<button type="button" class="st-btn" data-st="clear" data-key="stclear2">Clear filters</button>Nothing under these filters' : 'Nothing here')) + '</div>';
+}
+function stAria(st) { return st === 'on' ? 'true' : st ? 'mixed' : 'false'; }
+function stRowClass(c) { return (UI.stSel[c.key] ? 'on' : '') + (c.hold ? ' st-off' : '') + (ST.out[c.key] ? ' out' : ''); }
+/** The one row the Tab key stops at; the arrow keys go on from there. */
+function stTabRow(rows) { return (rows.filter(function (c) { return c.key === ST.row; })[0] || rows[0] || {}).key; }
+/** A picking table is a list of ticks to a screen reader: each row says all it holds. */
+function stRowWords(c) { return [c.no.replace('-', ' '), plural(c.days, 'day'), c.sku, c.size, c.type === 'cut' ? 'Cut' : 'Running', nf(c.ln.pcs) + ' pcs', m1(c.ln.metres) + ' metres', c.hold ? 'cannot go: ' + c.hold + ', ' + c.ask : ST.plan.ok[c.key] ? 'cloth ready' : 'cloth short'].join(', '); }
+function stTable(rows, cols, cls) {
+  if (!rows.length) return stNone(true);
+  var total = cols.reduce(function (a, k) { return a + ST_COLS[k][1]; }, 0), pick = cols[0] === 'tick', all = pick ? stState(rows) : '', tab = pick ? stTabRow(rows) : '';
+  return '<table class="st-g' + (cls ? ' ' + cls : '') + '"' + (pick ? ' role="presentation"' : '') + '><colgroup>' + cols.map(function (k) { return '<col style="width:' + (ST_COLS[k][1] / total * 100).toFixed(3) + '%">'; }).join('') + '</colgroup><thead><tr>'
+    + cols.map(function (k) { return '<th class="' + ST_COLS[k][2] + '">' + (k === 'tick' ? '<button type="button" class="st-tick ' + all + '" data-st="all" data-key="stall" role="checkbox" aria-checked="' + stAria(all) + '" aria-label="Pick all shown"></button>' : ST_COLS[k][0]) + '</th>'; }).join('')
+    + '</tr></thead><tbody>' + rows.map(function (c, i) {
+      return '<tr' + (pick ? ' data-st="pick" data-i="' + i + '" data-key="o' + esc(c.key) + '" tabindex="' + (c.key === tab ? 0 : -1) + '" role="checkbox" aria-checked="' + !!UI.stSel[c.key] + '"' + (c.hold ? ' aria-disabled="true"' : '') + ' aria-label="' + esc(stRowWords(c)) + '" class="' + stRowClass(c) + '"' : '') + '>'
+        + cols.map(function (k) { return '<td class="' + ST_COLS[k][2] + '">' + ST_COLS[k][3](c) + '</td>'; }).join('') + '</tr>';
+    }).join('') + '</tbody></table>';
+}
+/** The table already on screen, brought up to the picks: its rows and photos stay where they are. */
+function stSyncRows(table) {
+  var rows = table.tBodies[0].rows, tab = stTabRow(ST.list), head = table.querySelector('thead .st-tick'), all = stState(ST.list);
+  ST.list.forEach(function (c, i) {
+    var on = !!UI.stSel[c.key]; rows[i].className = stRowClass(c); rows[i].setAttribute('aria-checked', on); rows[i].setAttribute('tabindex', c.key === tab ? 0 : -1);
+    rows[i].querySelector('.st-tick').className = 'st-tick' + (c.hold ? ' st-notick' : on ? ' on' : '');
+  });
+  head.className = 'st-tick ' + all; head.setAttribute('aria-checked', stAria(all));
+}
+function stPager(id, bare) {
+  return '<div class="st-pager" data-pager="' + id + '">' + (bare ? '' : '<span data-stpos="' + id + '"></span>') + '<button type="button" class="st-btn" data-st="page" data-v="' + id + '" data-d="-1" data-key="stup' + id + '" aria-label="Rows up">' + stIcon('up') + '</button>'
+    + '<button type="button" class="st-btn" data-st="page" data-v="' + id + '" data-d="1" data-key="stdn' + id + '" aria-label="Rows down">' + stIcon('dn') + '</button></div>';
+}
+function stSegHtml(act, list, now) {
+  return list.map(function (t) {
+    return '<button type="button" data-st="' + act + '" data-v="' + t[0] + '" data-key="st' + act + t[0] + '" aria-pressed="' + (now === t[0]) + '"' + (now === t[0] ? ' class="on"' : '') + '>' + (t[3] ? stIcon(t[3]) : '') + t[1] + (t[2] === undefined ? '' : '<b>' + nf(t[2]) + '</b>') + '</button>';
+  }).join('');
+}
+function stTabsHtml() { return stSegHtml('tab', stTabs(), UI.st.tab); }
+/** To printer | To cutting: the two pages. */
+function stKindHtml() { return stSegHtml('kind', [['run', 'To printer', undefined, 'send'], ['cut', 'To cutting', undefined, 'cut']], UI.st.kind); }
+/** Everything on To cutting is still to be cut: no Running / Cut there. */
+function stTypesOff() { return UI.st.kind === 'cut' && UI.st.tab !== 'sent'; }
+/** All / Running / Cut; on Sent the same place holds the days. */
+function stTypesHtml() { return UI.st.tab === 'sent' ? stSegHtml('day', [['', 'All days'], ['today', 'Today'], ['yday', 'Yesterday']], UI.st.day) : stSegHtml('type', [['', 'All cloth'], ['run', 'Running'], ['cut', 'Cut']], UI.st.type); }
+/** Sent holds every printer: its own printer choice. */
+function stHpHtml() {
+  var names = {}; ST.data.sent.forEach(function (c) { if (c.prn) names[c.prn] = c.name || c.prn; });
+  if (UI.st.hp && !names[UI.st.hp]) UI.st.hp = '';
+  return '<option value="">All printers</option>' + Object.keys(names).sort(function (a, b) { return names[a].localeCompare(names[b]); }).map(function (k) { return '<option value="' + esc(k) + '"' + (UI.st.hp === k ? ' selected' : '') + '>' + esc(names[k]) + '</option>'; }).join('');
+}
+function stFiltered() { var s = UI.st; return !!(s.board || s.q || (s.tab !== 'sent' && s.type) || (s.tab === 'send' ? s.only || Object.keys(s.sku).length : s.hp || (s.tab === 'sent' && s.day))); }
+function stToolsHtml() {
+  var used = {}; ST.data.lines.forEach(function (c) { used[c.board] = 1; }); ST.data.sent.forEach(function (c) { Object.keys(c.boards).forEach(function (b) { used[b] = 1; }); });
+  return '<div class="st-tools"><div class="st-seg st-kind" id="stKind" role="group" aria-label="Page">' + stKindHtml() + '</div><div class="st-seg" id="stTabs">' + stTabsHtml() + '</div><div class="st-seg" id="stTypes"' + (stTypesOff() ? ' hidden' : '') + '>' + stTypesHtml() + '</div>'
+    + '<select class="st-in" data-stin="hp" id="stHp" aria-label="Printer"' + (UI.st.tab === 'send' ? ' hidden' : '') + '>' + stHpHtml() + '</select>'
+    + '<select class="st-in" data-stin="board" id="stBoard" data-key="stboard" aria-label="Board"><option value="">All boards</option>' + Object.keys(CU_BOARDS).filter(function (b) { return used[b]; }).map(function (b) { return '<option value="' + b + '"' + (UI.st.board === b ? ' selected' : '') + '>' + CU_BOARDS[b] + '</option>'; }).join('') + '</select>'
+    + '<input class="st-in" type="search" data-stin="q" id="stQ" data-key="stq" value="' + esc(ST.typed) + '" placeholder="Find order or SKU" aria-label="Find order or SKU">'
+    + '<button type="button" class="st-btn" data-st="clear" id="stClear" data-key="stclear"' + (stFiltered() ? '' : ' hidden') + '>Clear filters</button>'
+    + '<span class="st-push"></span>'
+    + '<select class="st-in" data-stin="more" aria-label="More"><option value="">More</option><option value="list">Full list</option>' + (typeof flowRfdCover === 'function' ? '<option value="drfd">Demand → RFD</option>' : '') + '</select></div>';
+}
+/** What a SKU is, in a few words: its size and cloth. */
+function stSkuWords(c) { return [c.size === 'size not known' ? '' : c.size, c.fabric].filter(Boolean).join(' · '); }
+/** The strip: how much this printer has, how much can go now, what cannot go yet. A press picks those that can, or shows those that cannot. */
+function stSumHtml() {
+  var p = ST.plan, not = p.wait.concat(p.hold), all = p.can.concat(not), fix = p.hold.filter(function (c) { return c.hold !== 'No cloth'; }).length, cloth = not.length - fix;
+  var size = function (list) { var pcs = 0, m = 0; list.forEach(function (c) { pcs += c.ln.pcs; m += c.ln.metres; }); return nf(pcs) + ' pcs · ' + nf(Math.round(m)) + ' m'; };
+  var cell = function (key, list, words, small, act, on, tip) {
+    return '<' + (act ? 'button type="button" data-st="' + act + '" aria-pressed="' + on + '"' + (list.length ? '' : ' disabled') : 'div') + ' class="st-sum st-s-' + key + (on ? ' on' : '') + '" data-key="stsum' + key + '" title="' + tip + '"><b class="st-k">' + nf(list.length) + '</b><span>' + words + '</span><small>' + small + '</small>'
+      + (act ? '<i data-cloth="@' + key + '" style="width:' + (all.length ? Math.round(list.length / all.length * 100) : 0) + '%"></i></button>' : '</div>');
+  };
+  return '<div class="st-sums" id="stSums" role="group" aria-label="How much can go">' + cell('all', all, 'Total', size(all), '', false, 'Everything for this printer')
+    + cell('can', p.can, stW().can, size(p.can), 'can', !!p.can.length && stState(p.can) === 'on', 'The shelf has cloth for these. Tap to pick them all')
+    + cell('wait', not, 'Cannot go yet', [cloth ? nf(cloth) + ' short of cloth' : '', fix ? nf(fix) + ' to fix' : ''].filter(Boolean).join(' · ') || 'None', 'wait', stOnlyIs(not), 'Tap to see them and why') + '</div>';
+}
+/** Under a SKU's count: its pieces, or how many of its orders have cloth when not all do. */
+function stSkuCan(list) {
+  var n = list.filter(function (c) { return ST.plan.ok[c.key]; }).length;
+  return n === list.length ? '<small>' + nf(list.reduce(function (a, c) { return a + c.ln.pcs; }, 0)) + ' pcs</small>' : '<small class="st-few">' + (n ? nf(n) + ' can go' : list.some(function (c) { return !c.hold || c.hold === 'No cloth'; }) ? 'No cloth' : 'Cannot go') + '</small>';
+}
+function stSendHtml() {
+  var printers = stPrinters(), sel = stPicks(), lines = stLines(), by = stBy(lines, 'sku'), all = stState(lines), can = function (list) { return list.filter(function (c) { return !c.hold; }).length; };
+  ST.plan = stPlan(); ST.list = stOrders();
+  var drawn = { data: ST.data, keys: ST.list.map(function (c) { return c.key + (ST.plan.ok[c.key] ? '' : ' short ' + (ST.plan.left[c.fabric] || 0)); }).join('\n') };
+  ST.kept = !!(ST.keep && ST.list.length && ST.keep.data === drawn.data && ST.keep.keys === drawn.keys); ST.drawn = drawn;
+  var cards = printers.map(function (p) {
+    var on = p.code === UI.st.prn;
+    return '<button type="button" class="st-prn' + (on ? ' on' : '') + (p.rows.length ? '' : ' nil') + '" data-st="printer" data-v="' + esc(p.code) + '" data-key="p' + esc(p.code) + '" aria-pressed="' + on + '" title="' + esc(p.name) + '" style="' + stColour(p.code) + '"><i class="st-av">' + esc(stIni(p.name)) + '</i><span class="st-t"><b>' + esc(p.name) + '</b><small><span class="st-k">' + stOf(p.picked, p.picked ? p.total : p.code === ST_NOONE ? p.rows.length : p.go) + '</span>' + (p.picked ? ' picked' : p.code === ST_NOONE ? ' · ask PPC' : ' ' + stW().todo) + '</small></span></button>';
+  }).join('');
+  var names = Object.keys(by);
+  var skus = names.sort(function (a, b) { return !!can(by[b]) - !!can(by[a]) || by[b].length - by[a].length || a.localeCompare(b, undefined, { numeric: true }); }).map(function (s) {
+    var st = stState(by[s]), show = !!UI.st.sku[s], n = by[s].filter(function (c) { return UI.stSel[c.key]; }).length;
+    return '<button type="button" class="st-tile' + (st || show ? ' on' : '') + (can(by[s]) ? '' : ' st-off') + '" data-st="sku" data-v="' + esc(s) + '" data-key="s' + esc(s) + '" role="checkbox" aria-checked="' + stAria(st) + '" title="' + esc(s + ' · ' + stSkuWords(by[s][0])) + '">' + stTick(can(by[s]) ? st : 'st-notick')
+      + stPic(s, ST_PIC) + '<span class="st-t"><b>' + esc(s) + '</b><span>' + esc(stSkuWords(by[s][0])) + '</span></span><span class="st-r"><span class="st-k">' + stOf(n, by[s].length) + '</span>' + stSkuCan(by[s]) + '</span></button>';
+  }).join('');
+  return '<div class="st-panel"><div class="st-prow"><div class="st-step">' + stNo(1, UI.st.prn) + 'Printer</div><div class="st-rail' + (printers.length > ST_MANY ? ' many' : '') + '" id="stP" data-keep="1" role="group" aria-label="Printer" style="--n:' + printers.length + '">' + (cards || stNone(false)) + '</div></div>' + (UI.st.prn ? stSumHtml() : '')
+    + '<div class="st-split"><div class="st-col"><div class="st-step">' + stNo(2, sel.length) + 'SKU' + (names.length ? '<small>' + nf(names.length) + '</small>' : '') + stPager('stS', true) + '<button type="button" class="st-btn" data-st="skuall" data-key="stskuall"' + (can(lines) ? '' : ' disabled') + '>' + (all === 'on' ? 'Unpick all' : 'Pick all') + '</button></div><div class="st-box" id="stS" data-box="1" data-min="' + ST_TILE + '">' + (skus || stNone(false)) + '</div></div>'
+    + '<div class="st-col"><div class="st-step">' + stNo(3, sel.length) + 'Orders' + stLostHtml() + stPager('stO') + '</div><div class="st-box" id="stO" data-box="1" data-min="' + ST_ROW + '" data-small="' + ST_ROW_PHONE + '">' + (ST.kept ? '' : stTable(ST.list, ['tick', 'photo', 'product', 'order', 'cloth', 'pcs', 'status'], 'st-card')) + '</div></div></div>' + stBarHtml() + '</div>';
+}
+/** Picks that can no longer go (their cloth went to another printer, or somebody sent them): said here until pressed. */
+function stLostHtml() {
+  var l = ST.lost, words = [l.hold ? plural(l.hold, 'pick') + ' cannot go now' : '', l.gone ? plural(l.gone, 'pick') + ' already gone' : ''].filter(Boolean).join(' · ');
+  return words ? '<button type="button" class="st-note" data-st="lost" data-key="stlost">' + words + ' ✕</button>' : '';
+}
+function stBarHtml() {
+  var sel = stPicks(), k = stCheck(sel), seen = {}, out = k.over ? stOrdersN(stOver()) : 0; ST.list.forEach(function (c) { seen[c.key] = 1; });
+  var hidden = stOrdersN(sel.filter(function (c) { return !seen[c.key]; })), cut = stOrdersN(sel.filter(function (c) { return c.ln.cut; })), run = stOrdersN(sel.filter(function (c) { return !c.ln.cut; }));
+  var cloth = k.cloth.map(function (c) {
+    return '<span class="st-cl' + (c.over ? ' bad' : c.need > c.have * .9 ? ' near' : '') + '" title="Needed ' + m1(c.need) + ' m, on the shelf ' + m1(c.have) + ' m">' + esc(c.fabric) + (c.over ? ' short ' + m1(c.need - c.have) + ' m' : ': ' + m1(c.need) + ' of ' + m1(c.have) + ' m')
+      + '<i data-cloth="' + esc(c.fabric) + '" style="width:' + (c.have > 0 ? Math.min(100, Math.round(c.need / c.have * 100)) : 100) + '%"></i></span>';
+  }), short = k.cloth.filter(function (c) { return c.over; }).length;
+  return '<div class="st-bar' + (sel.length ? ' live' : '') + '">' + stNo(4, sel.length && !k.over) + '<div class="st-big">' + plural(k.orders, 'order') + (sel.length ? '<small>' + nf(k.pcs) + ' pcs · ' + m1(k.m) + ' m</small>' : '') + '</div><div class="st-cloth">' + (sel.length || !UI.st.prn ? '' : '<span class="st-hint">Tap a SKU, or tick orders</span>') + cloth.slice(0, short).join('')
+    + (hidden ? '<button type="button" class="st-note" data-st="hidden" data-key="sthidden" title="Show every order picked for this printer">+' + nf(hidden) + ' not shown</button>' : '')
+    + (cut && run ? '<span class="st-note st-two" title="Cut pieces go first, on their own challan">2 challans: Cut ' + nf(cut) + ' · Running ' + nf(run) + '</span>' : '') + cloth.slice(short).join('') + '</div>'
+    + (k.over ? '<button type="button" class="st-btn st-warn" data-st="fit" data-key="stfit" title="Takes out what the shelf cannot give: Shopify orders keep their cloth first, then the oldest">Take out ' + nf(out) + '</button>' : '')
+    + '<button type="button" class="st-btn" data-st="none" id="stNone" data-key="stnone"' + (sel.length ? '' : ' disabled') + '>Unpick' + (sel.length ? ' ' + nf(k.orders) : '') + '</button>'
+    + '<button type="button" class="st-btn st-go" data-st="send" data-key="stsend"' + (sel.length && !k.over && !CU_SENDING ? '' : ' disabled') + '><span>' + (UI.st.kind === 'cut' ? 'Put on cutting list' : UI.st.prn && UI.st.prn !== ST_NOONE ? 'Send to ' + esc(stName(UI.st.prn, sel.length ? sel : stLines())) : 'Send') + '</span>' + stIcon(UI.st.kind === 'cut' ? 'cut' : 'send') + '</button></div>';
+}
+/** What a screen reader is told after a tap. */
+function stSayPicks() {
+  if (UI.st.tab !== 'send') return '';
+  var k = stCheck(stPicks()), short = k.cloth.filter(function (c) { return c.over; });
+  return short.length ? short.map(function (c) { return c.fabric + ' short ' + m1(c.need - c.have) + ' metres'; }).join(', ') : plural(k.orders, 'order') + ' picked';
+}
+/** Sent (one line a challan), or In cutting (the products on the cutting list, in the same big rows). */
+function stOtherHtml() {
+  var cutting = UI.st.kind === 'cut', all = stSentList(), rows = all.slice(0, CU_HIST_PAGE);
+  return '<div class="st-panel"><div class="st-col"><div class="st-step">' + stW().done + (all.length > CU_HIST_PAGE ? '<small>Newest ' + CU_HIST_PAGE + '</small>' : '') + stPager('stA') + '</div><div class="st-box" id="stA" data-box="1" data-min="' + (cutting ? ST_ROW + '" data-small="' + ST_ROW_PHONE : ST_LINE) + '">'
+    + stTable(rows, cutting ? ['photo', 'product', 'order', 'cloth', 'pcs', 'printer', 'status'] : ['no', 'date', 'to', 'count', 'spcs', 'sm', 'state', 'nos'], cutting ? 'st-card st-plain' : 'sent') + '</div></div></div>';
+}
+function stBodyHtml() { return UI.st.tab === 'send' ? stSendHtml() : stOtherHtml(); }
+/** The To printer and To cutting pages: the steps, or the full list opened from either. */
+function renderPrn() {
+  var ppc = typeof gdPpcMap === 'function' ? gdPpcMap() : null;   // starts reading the plans when they are not in yet, and draws again when they are
+  if (!ppc) return '<div class="card muted">The orders are not in this app.</div>';
+  if (UI.invView === 'custom' && !ppc.__loading) return cuHtml();
+  ST.data = ppc.__loading ? null : stRead();
+  if (!ST.data) return '<div class="stp" id="stPage"><div class="st-none">Loading the orders…</div><div class="st-wait" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>';
+  stKeepPrinter(stPrinters(), false);
+  /* a SKU whose orders have all gone is let go, or the list would stay empty after a send */
+  Object.keys(UI.st.sku).forEach(function (s) { var why = UI.st.sku[s] === 'why'; if (!ST.data.all.some(function (c) { return c.prn === UI.st.prn && c.sku === s && (why || !c.hold); })) delete UI.st.sku[s]; });
+  if (UI.st.only && !stOrders().length) UI.st.only = null;
+  stDisarm(); stSavePicks(); ST.keep = null;
+  return '<div class="stp" id="stPage" style="' + stPageColour() + '">' + stToolsHtml() + '<div class="st-col" id="stBody">' + stBodyHtml() + '</div><div class="st-sr" role="status" id="stSay">' + esc(stSayPicks()) + '</div></div>';
+}
+/** "Sure?" is asked of the picks as they were: once the page is drawn again, Unpick asks afresh. */
+function stDisarm() { if (typeof ARMED !== 'undefined' && ARMED.id === 'stNone') { clearTimeout(ARMED.t); ARMED.id = ''; } }
+/** Draws again from the lines already read. The search box and the drop-downs are left as they are, so typing is never interrupted.
+ *  Photos already on screen are moved over, not loaded again; the order table stays whole when its rows are the same. */
+function stPaint() {
+  if (!stOn()) return;
+  if (!ST.data || !$('stBody')) { render(); return; }
+  var was = stSnap(), place = gdPlace(), other = UI.st.tab !== 'send', table = $('stO') && $('stO').querySelector('table'), pics = {}; ST.goal = null; stDisarm(); stSavePicks();
+  $('stTabs').innerHTML = stTabsHtml(); $('stTypes').innerHTML = stTypesHtml(); $('stTypes').hidden = stTypesOff();
+  $('stHp').hidden = !other; if (other) $('stHp').innerHTML = stHpHtml();
+  $('stClear').hidden = !stFiltered(); $('stPage').setAttribute('style', stPageColour());
+  stEach('.st-pic', function (e) { var k = e.getAttribute('data-pic'); (pics[k] = pics[k] || []).push(e); });
+  ST.keep = table ? ST.drawn : null; ST.kept = false;
+  $('stBody').innerHTML = stBodyHtml();
+  stEach('.st-pic', function (e) { var old = (pics[e.getAttribute('data-pic')] || []).shift(); if (old) e.replaceWith(old); });   // same SKU and size, so a kept table's own photos are never taken for the tiles
+  if (ST.kept) { $('stO').appendChild(table); stSyncRows(table); }
+  var say = stSayPicks(); if ($('stSay').textContent !== say) $('stSay').textContent = say;
+  stDraw(); gdPlaceBack(place); stPlay(was); cuFillPictures($('stBody'));
+  if (!ST.kept && typeof pslFill === 'function') pslFill($('stBody'));   // what the printers hold, under each new row
+}
+
+/* ---- what moves ---- */
+var ST_EASE = 'cubic-bezier(.2,.8,.2,1)';
+function stMoves() { return typeof window.matchMedia === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches && !!$('stPage') && typeof $('stPage').animate === 'function'; }
+function stEach(sel, f) { [].forEach.call($('stPage').querySelectorAll(sel), f); }
+function stKeyOf(el) { var k = el.closest('[data-key]'); return k ? k.getAttribute('data-key') : 'bar'; }
+/** What the page shows just before a draw: the counts, the cloth bars, where the highlights stand and what is ticked. null: nothing will move. */
+function stSnap() {
+  if (!stMoves()) return null;
+  var s = { n: {}, done: {}, cloth: {}, bad: {}, on: {}, at: {}, view: ST.view, prn: ST.viewPrn };
+  stEach('.st-k,.st-seg b,.st-big', function (e) { s.n[stKeyOf(e)] = e.firstChild ? e.firstChild.nodeValue : ''; });
+  stEach('.st-no.st-done', function (e) { s.done[e.textContent] = 1; });
+  stEach('[data-cloth]', function (e) { s.cloth[e.getAttribute('data-cloth')] = e.style.width; if (e.closest('.bad')) s.bad[e.getAttribute('data-cloth')] = 1; });
+  stEach('[aria-checked="true"]', function (e) { s.on[e.getAttribute('data-key')] = 1; });
+  stEach('.st-seg .on,.st-prn.on', function (e) { s.at[e.parentElement.id] = e.getBoundingClientRect(); });
+  return s;
+}
+/** Shows what changed since stSnap. Decoration only: whatever goes wrong here, the page is already drawn and works. */
+function stPlay(was) {
+  var tapped = { sku: 1, skuall: 1, all: 1, pick: 1, can: 1 }[ST.act];
+  ST.view = [UI.st.kind, UI.st.tab, UI.st.prn, UI.st.type, UI.st.board, UI.st.day, UI.st.q, !!UI.st.only, Object.keys(UI.st.sku).join()].join('|'); ST.viewPrn = UI.st.kind + UI.st.tab + UI.st.prn;
+  var pulse = ST.pulse; ST.pulse = false;
+  if (!was || !stMoves()) return;
+  try {
+    stEach('.st-k,.st-seg b,.st-big', function (e) { stCount(e.firstChild, was.n[stKeyOf(e)]); });
+    stEach('[data-cloth]', function (e) {
+      var f = e.getAttribute('data-cloth'), a = was.cloth[f] || '0%'; if (a !== e.style.width) e.animate([{ width: a }, { width: e.style.width }], { duration: 280, easing: ST_EASE });
+      if (tapped && !was.bad[f] && e.closest('.bad')) e.closest('.st-cl').animate([0, -4, 4, -3, 3, 0].map(function (x) { return { transform: 'translateX(' + x + 'px)' }; }), { duration: 280 });   // this tap made it short
+    });
+    stEach('.st-seg .on,.st-prn.on', function (e) { stGlide(e, was.at[e.parentElement.id]); });
+    stEach('.st-no.st-done', function (e) { if (!was.done[e.textContent]) e.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' }); });
+    if (pulse) stEach('.st-prn.on', function (e) { e.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04)' }, { transform: 'scale(1)' }], { duration: 240 }); });
+    var fly = null, boxes = {};
+    var seen = function (e) { var b = e.closest('[data-box]'), r = e.getBoundingClientRect(), q = b && (boxes[b.id] = boxes[b.id] || b.getBoundingClientRect()); return !!q && r.bottom > q.top && r.top < q.bottom; };
+    if (tapped) stEach('[aria-checked="true"]', function (e) {
+      if (was.on[e.getAttribute('data-key')] || !seen(e)) return;
+      var t = e.querySelector('.st-tick'); if (t) t.animate([{ transform: 'scale(.7)' }, { transform: 'scale(1.1)', offset: .6 }, { transform: 'scale(1)' }], { duration: 160, easing: 'ease-out' });
+      if (!fly && (/^sku/.test(ST.act) ? e.classList.contains('st-tile') : ST.act === 'pick' && e.tagName === 'TR')) fly = e.querySelector('.st-pic');
+    });
+    if (fly && !(fly.querySelector('[data-img]') && !fly.querySelector('img'))) stFly(fly, fly.getBoundingClientRect(), $('stPage').querySelector('.st-big'), 320, 20);   // a SKU with no photo has nothing to fly
+    if (ST.act === 'fit') stEach('tr.out', function (e) { if (seen(e)) [].forEach.call(e.cells, function (td) { td.animate([{ backgroundColor: '#FBE3E3' }, { backgroundColor: 'transparent' }], { duration: 700 }); }); });
+    if (was.view !== ST.view) stArrive(was.prn !== ST.viewPrn);
+  } catch (e) { console.warn('[To printer] the movement was skipped:', (e && e.message) || e); }
+}
+/** Runs a count from its old number to the new one; only the number at the start of the text moves. */
+function stCount(node, old) {
+  var num = function (t) { var m = /^[\d,]+/.exec(t || ''); return m ? +m[0].replace(/,/g, '') : null; }, to = node ? node.nodeValue : '', a = num(old), b = num(to);
+  if (a === null || b === null || a === b || (old.indexOf(' of ') < 0) !== (to.indexOf(' of ') < 0)) return;   // 27 to 1 of 27 is not a count going down
+  var rest = to.replace(/^[\d,]+/, ''), t0 = null, over = false, frame = function (t) {
+    if (!node.isConnected) return;   // drawn again meanwhile
+    if (t0 === null) t0 = t;
+    var p = over ? 1 : Math.min(1, (t - t0) / 240); node.nodeValue = p < 1 ? nf(Math.round(a + (b - a) * (1 - Math.pow(1 - p, 3)))) + rest : to;
+    if (p < 1 && !over) requestAnimationFrame(frame); else node.nodeValue = to;
+  };
+  requestAnimationFrame(frame); setTimeout(function () { over = true; if (node.isConnected) node.nodeValue = to; }, 400);   // a slow or background page must not be left showing a number in between
+}
+/** The arrows' scroll. Wherever a slow or background page leaves it, the list ends at `to`. */
+function stScroll(b, to) {
+  var goal = ST.goal = { id: b.id, top: to }, from = b.scrollTop, t0 = null;
+  var end = function () { if (ST.goal !== goal || !b.isConnected) return; b.scrollTop = to; stPos(b); ST.goal = null; };
+  var frame = function (t) {
+    if (ST.goal !== goal || !b.isConnected) return;   // pressed again, or drawn again meanwhile
+    if (t0 === null) t0 = t;
+    var p = Math.min(1, (t - t0) / 260); if (p === 1) { end(); return; }
+    b.scrollTop = from + (to - from) * (1 - Math.pow(1 - p, 3)); requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame); setTimeout(end, 500);
+}
+/** The highlight (the ::before of the chosen one) slides over from where it was. */
+function stGlide(el, from) {
+  if (!from || !from.width) return; var r = el.getBoundingClientRect(), x = from.left - r.left, y = from.top - r.top; if (!r.width || (Math.abs(x) < 1 && Math.abs(y) < 1)) return;
+  el.animate([{ transform: 'translate(' + x + 'px,' + y + 'px) scaleX(' + from.width / r.width + ')' }, { transform: 'none' }], { duration: 200, easing: ST_EASE, pseudoElement: '::before' });
+}
+/** A copy of el travels to the target, which gives a small jump when it lands. */
+function stFly(el, from, target, ms, rise) {
+  if (!target || !from || !from.width) return;
+  var to = target.getBoundingClientRect(), g = el.cloneNode(true); g.removeAttribute('data-key'); g.setAttribute('aria-hidden', 'true'); g.classList.add('st-ghost'); [].forEach.call(g.querySelectorAll('img'), function (i) { i.loading = 'eager'; });
+  g.style.left = from.left + 'px'; g.style.top = from.top + 'px'; g.style.width = from.width + 'px'; g.style.height = from.height + 'px'; $('stPage').appendChild(g);
+  var x = to.left + Math.min(to.width / 2, 40) - from.left - from.width / 2, y = to.top + to.height / 2 - from.top - from.height / 2, gone = function () { g.remove(); };
+  var a = g.animate([{ transform: 'none', opacity: 1 }, { transform: 'translate(' + x * .45 + 'px,' + (y * .45 - rise) + 'px) scale(.9)', opacity: 1, offset: .5 }, { transform: 'translate(' + x + 'px,' + y + 'px) scale(.35)', opacity: .2 }], { duration: ms, easing: 'cubic-bezier(.4,0,.2,1)' });
+  a.onfinish = function () { gone(); if (target.isConnected) target.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }], { duration: 160 }); };
+  a.oncancel = gone; setTimeout(gone, 900);   // a page in the background may never finish it
+}
+/** Another printer or tab: the first rows come in one after the other. Another SKU or filter: the orders change in one quick fade, never from empty. */
+function stArrive(all) {
+  stEach('[data-box]', function (b) {
+    if (b.id === 'stS' && !all) return;   // the SKU list has not changed
+    [].slice.call(b.querySelectorAll('tbody tr,.st-tile'), 0, all ? 8 : +b.getAttribute('data-rows') || 12).forEach(function (r, i) {
+      if (all) {
+        r.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: i * 28, easing: ST_EASE, fill: 'backwards' });
+        var pic = r.querySelector('.st-pic'), bar = r.querySelector('.st-mini i'); if (pic) pic.animate([{ transform: 'scale(.8)' }, { transform: 'none' }], { duration: 260, delay: i * 28, easing: ST_EASE, fill: 'backwards' });
+        if (bar) bar.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: 420, delay: 80 + i * 28, easing: ST_EASE, fill: 'backwards' });
+      }
+      else r.animate([{ opacity: .5 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' });
+    });
+  });
+}
+/** A challan was made: a paper plane goes from where Send was pressed to the Sent tab. */
+function stSentFly() {
+  var from = ST.from; ST.from = null; if (!from || !stOn() || !stMoves()) return;
+  try {
+    var p = document.createElement('span'); p.className = 'st-plane'; p.setAttribute('style', ST.fromColour || ''); p.innerHTML = stIcon('send');
+    stFly(p, { left: from.right - 44, top: from.top + from.height / 2 - 16, width: 32, height: 32 }, [].filter.call($('stTabs').querySelectorAll('button'), function (b) { return b.getAttribute('data-v') === 'sent'; })[0], 460, 36);
+  } catch (e) { console.warn('[To printer] the movement was skipped:', (e && e.message) || e); }
+}
+
+/** An order that cannot go was tapped: its row shakes its head. */
+function stNope(el) { if (stMoves()) el.animate([0, -5, 5, -3, 3, 0].map(function (x) { return { transform: 'translateX(' + x + 'px)' }; }), { duration: 260 }); }
+
+/* ---- the lists fit the screen, in whole rows ---- */
+function stTop(el) { return Math.max(0, el.getBoundingClientRect().top + (window.scrollY || 0)); }
+function stDraw() {
+  var page = $('stPage'); if (!page || typeof page.getBoundingClientRect !== 'function') return;
+  var small = window.innerWidth < ST_NARROW;
+  page.style.height = small ? 'auto' : Math.max(ST_MIN_H, window.innerHeight - stTop(page) - ST_GAP) + 'px';
+  /* measured with the lists shut: a long one would bring up the browser's own scrollbar, and the narrower page would wrap the printers onto another row */
+  [].forEach.call(page.querySelectorAll('[data-box]'), function (b) { b.style.height = '0px'; });
+  [].forEach.call(page.querySelectorAll('[data-box]'), function (b) {
+    var card = +b.getAttribute('data-small'), row = small && card ? (window.innerWidth <= 640 ? card : ST_ROW) : Math.max(+b.getAttribute('data-min'), small ? ST_TOUCH : 0), top = b.querySelector('thead'), head = top && top.offsetHeight ? ST_HEAD : 0, count = b.querySelectorAll('tbody tr,.st-tile').length, rows;
+    if (small) rows = Math.max(1, Math.min(count, card ? ST_SMALL_CARDS : ST_SMALL_ROWS));
+    else {   // as many rows as fit, each a few px taller so that they fill the box to its end
+      var room = b.parentElement.getBoundingClientRect().bottom - b.getBoundingClientRect().top - head;
+      rows = Math.max(3, Math.floor(room / row)); row = Math.max(row, Math.floor(room / rows));
+    }
+    b.style.setProperty('--row', row + 'px'); b.setAttribute('data-row', row);
+    b.style.height = (head + rows * row) + 'px'; b.setAttribute('data-rows', rows); stPos(b);
+    if (b.id === 'stS') { var pg = page.querySelector('[data-pager="stS"]'); if (pg) pg.hidden = count <= rows; }
+  });
+}
+/** "1–10 of 109" beside a list's arrows. */
+function stPos(b) {
+  var p = document.querySelector('[data-stpos="' + b.id + '"]'); if (!p) return;
+  var total = b.querySelectorAll('tbody tr').length, from = Math.round(b.scrollTop / +b.getAttribute('data-row')) + 1;
+  p.textContent = total ? from + '–' + Math.min(total, from + +b.getAttribute('data-rows') - 1) + ' of ' + nf(total) : '';
+}
+/** The rows Take out has let go are the newest, often below the last one on screen: the list goes to the first of them. */
+function stShowOut() {
+  var b = $('stO'), tr = b && b.querySelector('tr.out'); if (!tr) return;
+  var row = +b.getAttribute('data-row'), i = +tr.getAttribute('data-i'), top = Math.round(b.scrollTop / row); if (i >= top && i < top + +b.getAttribute('data-rows')) return;
+  var to = Math.min(i * row, b.scrollHeight - b.clientHeight); if (stMoves()) stScroll(b, to); else { b.scrollTop = to; stPos(b); }
+}
+/** After a scroll the list settles on a whole row, except at its very end. */
+function stSettle(b) {
+  if (ST.goal) return;   // the arrows are still scrolling it
+  var row = +b.getAttribute('data-row'), to = Math.round(b.scrollTop / row) * row;
+  if (Math.abs(to - b.scrollTop) > 1 && b.scrollTop + b.clientHeight < b.scrollHeight - 1) { if (stMoves()) stScroll(b, to); else b.scrollTop = to; }
+}
+/** The Inventory's table scrolls inside the screen, its headings staying in sight. */
+function gdInvFit() {
+  var b = $('invBox'); if (!b || typeof b.getBoundingClientRect !== 'function') return;
+  b.style.maxHeight = window.innerWidth < ST_NARROW ? '' : Math.max(320, window.innerHeight - stTop(b) - ST_GAP) + 'px';
+}
+/** Where each list was and what had the focus, read before a draw and put back after it. */
+function gdPlace() {
+  var a = document.activeElement, p = { top: {}, key: a && a.getAttribute ? a.getAttribute('data-key') || '' : '', caret: null };
+  try { p.caret = p.key ? a.selectionStart : null; } catch (e) { p.caret = null; }   // a tick or a button has no caret
+  [].forEach.call(document.querySelectorAll('[data-box],[data-keep]'), function (b) { p.top[b.id] = b.scrollTop; });
+  return p;
+}
+function gdPlaceBack(p) {
+  Object.keys(p.top).forEach(function (id) { var b = $(id); if (!b) return; b.scrollTop = ST.reset[id] ? 0 : p.top[id]; if (b.getAttribute('data-row')) stPos(b); });
+  ST.reset = {}; stShowPrinter();
+  if (!p.key) return;
+  var el = [].filter.call(document.querySelectorAll('[data-key]'), function (x) { return x.getAttribute('data-key') === p.key; })[0];
+  /* the button pressed is gone or off now: on to Send, or to Pick all while Send is off */
+  if (stOn() && (!el || el.disabled || el.hidden)) el = [].filter.call(document.querySelectorAll('.st-go,[data-st="skuall"],#stQ'), function (x) { return !x.disabled; }).sort(function (a, b) { return b.classList.contains('st-go') - a.classList.contains('st-go'); })[0];
+  if (!el || el === document.activeElement || !el.focus) return;
+  el.focus({ preventScroll: true });
+  if (p.caret !== null && p.caret !== undefined && el.setSelectionRange) { try { el.setSelectionRange(p.caret, p.caret); } catch (e) { /* the caret goes to the end: nothing is lost */ } }
+}
+/** Inventory and To printer use the whole width; the three steps also take the title row's place. */
+function gdFrame() {
+  var root = document.body; if (!root || !root.classList || !root.classList.toggle) return;
+  root.classList.toggle('gd-wide', UI.tab === 'inv' || UI.tab === 'prn'); root.classList.toggle('gd-steps', stOn());
+}
+
+/* ---- sending ---- */
+/** Sends this printer's picks: everything is read again first, then the same challan steps as the full list (cut pieces on their own challan, then the cloth's review). */
+function stSend() {
+  if (CU_SENDING) return;   // a challan is still being saved
+  var no = cuMakeBlocked(); if (no) { lmSay('err', no); return; }
+  var was = stPicks().length, fresh = stRead();
+  if (!fresh) { render(); return; }
+  ST.data = fresh;
+  var sel = stPicks();
+  if (sel.length < was) { stPaint(); lmSay('warn', plural(was - sel.length, 'line') + ' can no longer go. Check and send again.'); return; }
+  if (!sel.length) { lmSay('warn', 'Pick orders first.'); return; }
+  if (cuTestMix(sel)) { lmSay('err', CU_TEST_MIX); return; }
+  if (stCheck(sel).over) { stPaint(); lmSay('err', 'Not enough cloth on the shelf.'); return; }
+  var cut = sel.filter(function (c) { return c.ln.cut; }), run = sel.filter(function (c) { return !c.ln.cut; });
+  var own = { drop: function (c) { delete UI.stSel[c.ln.key]; }, after: function (made, said) { if (made) run.forEach(own.drop); cuSayDone(made, said); if (made) stSentFly(); }, made: stSentFly };
+  var go = $('stPage') && $('stPage').querySelector('.st-go'); ST.from = go ? go.getBoundingClientRect() : null; ST.fromColour = stColour(UI.st.prn);   // the page may be at the next printer when the plane leaves
+  if (UI.st.kind === 'cut') { if (typeof flowCpCardSave !== 'function') { lmSay('err', 'The cutting list is not in this app.'); return; } cuCutGo(sel, own); return; }
+  if (cut.length) { cuSendCut(cut, run, own); return; }
+  cuReview(run, own.after);
+}
+
+/* ---- clicks, keys and typing ---- */
+var ST_ACTS = {
+  tab: function (v) { UI.st.tab = v; if (v === 'send') UI.st.hp = ''; if (v !== 'sent') UI.st.day = ''; UI.st.only = null; ST.reset = { stA: 1 }; },
+  day: function (v) { UI.st.day = v; ST.reset = { stA: 1 }; },
+  lost: function () { ST.lost = { hold: 0, gone: 0 }; },
+  /* every order picked for this printer, whatever the filters hide, and nothing else */
+  hidden: function () { UI.st.only = {}; stPicks().forEach(function (c) { UI.st.only[c.key] = 1; }); ST.last = null; ST.reset = { stO: 1 }; },
+  /* the strip: pick all that can go (again: let them go) · show those that cannot (again: show all) */
+  can: function () { var p = stPlan(), on = stState(p.can) !== 'on' || !!stState(p.wait); stPick(p.wait, false); stPick(p.can, on); UI.st.sku = {}; UI.st.only = null; ST.last = null; ST.reset = { stO: 1 }; },
+  wait: function () { var p = stPlan(), w = p.wait.concat(p.hold), on = !stOnlyIs(w); UI.st.sku = {}; UI.st.only = null; if (on && w.length) { UI.st.only = {}; w.forEach(function (c) { UI.st.only[c.key] = 1; }); } ST.last = null; ST.reset = { stO: 1 }; },
+  kind: function (v) { stSetKind(v); render(); return false; },   // the other page: read afresh
+  type: function (v) { UI.st.type = v; stFilterChanged(); },
+  printer: function (v) { if (v !== UI.st.prn) stSetPrinter(v); },
+  /* a tap picks all of a SKU's orders and shows only them; a second tap lets them go, also when some were unticked since: it must not put those back unasked */
+  sku: function (v) { var rows = stLines().filter(function (c) { return c.sku === v; }), now = stState(rows), can = rows.some(function (c) { return !c.hold; }), on = can ? now !== 'on' && !(now === 'some' && UI.st.sku[v]) : !UI.st.sku[v]; UI.st.only = null; stPick(rows, on); if (on) UI.st.sku[v] = can ? 1 : 'why'; else delete UI.st.sku[v]; ST.last = null; ST.reset = { stO: 1 }; },
+  skuall: function () { var rows = stLines(); stPick(rows, stState(rows) !== 'on'); UI.st.sku = {}; UI.st.only = null; ST.last = null; ST.reset = { stO: 1 }; },
+  all: function () { stPick(ST.list, stState(ST.list) !== 'on'); },
+  pick: function (v, el, ev) {
+    var i = +el.getAttribute('data-i'), c = ST.list[i]; if (!c) return; ST.row = c.key;
+    if (c.hold) { stNope(el); lmSay('warn', c.hold + ': ' + c.ask); return false; }
+    var on = !UI.stSel[c.key], from = ev.shiftKey && ST.last !== null ? ST.last : i;
+    stPick(ST.list.slice(Math.min(i, from), Math.max(i, from) + 1), on); ST.last = i;
+  },
+  /* the photo, big; a SKU with no photo: the tap is the row's */
+  zoom: function (v, el, ev) {
+    if (typeof ptImgOf === 'function' && ptImgOf(v) && typeof flowShZoom === 'function') { flowShZoom(v); return false; }
+    var tr = el.closest('tr[data-st]'); return tr ? ST_ACTS.pick('', tr, ev) : false;
+  },
+  none: function (v, el) { var rows = stPicks(); if (stOrdersN(rows) > 1 && !armed(el, 'Sure?')) return false; stPick(rows, false); UI.st.sku = {}; UI.st.only = null; },
+  fit: function () { var out = stOver(); stPick(out, false); out.forEach(function (c) { ST.out[c.key] = 1; }); lmSay('ok', plural(stOrdersN(out), 'order') + ' taken out'); },
+  clear: function () { UI.st.board = ''; UI.st.type = ''; UI.st.q = ''; UI.st.hp = ''; UI.st.day = ''; UI.st.sku = {}; ST.typed = ''; clearTimeout(ST.qt); $('stBoard').value = ''; $('stQ').value = ''; stFilterChanged(); },
+  /* these draw for themselves, or change nothing on screen */
+  page: function (v, el) {
+    var b = $(v); if (!b) return false;
+    var to = (ST.goal && ST.goal.id === v ? ST.goal.top : b.scrollTop) + +el.getAttribute('data-d') * +b.getAttribute('data-rows') * +b.getAttribute('data-row');   // a second press adds to the first, though that is still scrolling
+    to = Math.max(0, Math.min(to, b.scrollHeight - b.clientHeight)); if (!ST.goal && Math.abs(to - b.scrollTop) < 1) return false;
+    if (stMoves()) stScroll(b, to); else { b.scrollTop = to; stPos(b); }
+    return false;
+  },
+  print: function (v) { var er = typeof flowChallanPrint === 'function' ? flowChallanPrint(v) : 'Printing is not in this app.'; if (er) lmSay('err', er); return false; },
+  send: function () { stSend(); return false; }
+};
+function stFilterChanged() { ST.last = null; UI.st.only = null; ST.reset = { stS: 1, stO: 1, stA: 1 }; stKeepPrinter(stPrinters(), true); }
+function stMore(v) {
+  if (v === 'drfd') { gdToFlow('drfd', ''); return; }
+  if (v === 'list') { cuOpen(UI.st.kind); UI.invView = 'custom'; render(); }
+}
+/** Wired from open() with the rest: `document` is the desk's shadow root, which exists only once the desk is mounted. */
+function wireSteps() {
+  document.addEventListener('click', function (ev) {
+    var el = stOn() && ST.data && ev.target && ev.target.closest ? ev.target.closest('[data-st]') : null; if (!el || el.disabled) return;
+    var name = el.getAttribute('data-st'), act = ST_ACTS[name]; if (!act) return;
+    if (name !== 'page') ST.out = {};
+    ST.act = name;
+    try { if (act(el.getAttribute('data-v'), el, ev) !== false) stPaint(); } finally { ST.act = ''; }
+    if (name === 'fit') stShowOut();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (!stOn() || !ev.target.matches || !ev.target.matches('tr[data-st]')) return;
+    if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); ev.target.click(); return; }
+    var to = ev.key === 'ArrowDown' ? ev.target.nextElementSibling : ev.key === 'ArrowUp' ? ev.target.previousElementSibling : null; if (!to) return;
+    ev.preventDefault(); ev.target.setAttribute('tabindex', '-1'); to.setAttribute('tabindex', '0'); ST.row = (ST.list[+to.getAttribute('data-i')] || {}).key; to.focus();
+  });
+  ['input', 'change'].forEach(function (kind) {
+    document.addEventListener(kind, function (ev) {
+      var k = stOn() && ST.data && ev.target && ev.target.getAttribute ? ev.target.getAttribute('data-stin') : ''; if (!k || (k === 'q') !== (kind === 'input')) return;   // the box as it is typed, a drop-down when chosen
+      if (k === 'more') { var v = ev.target.value; ev.target.value = ''; stMore(v); return; }
+      /* a search draws once the typing rests; until then every button still acts on what is on screen */
+      if (k === 'q') { ST.typed = ev.target.value; clearTimeout(ST.qt); ST.qt = setTimeout(function () { UI.st.q = ST.typed.trim().toLowerCase(); if (!stOn() || !ST.data) return; stFilterChanged(); stPaint(); }, ST_TYPING); return; }
+      UI.st[k] = ev.target.value;
+      stFilterChanged(); stPaint();
+    });
+  });
+  document.addEventListener('scroll', function (ev) {
+    var b = ev.target; if (!b || !b.getAttribute || !b.getAttribute('data-row')) return;
+    stPos(b); clearTimeout(ST.t); ST.t = setTimeout(function () { stSettle(b); }, 140);
+  }, true);
+  ['wheel', 'touchstart'].forEach(function (k) { document.addEventListener(k, function () { ST.goal = null; }, { passive: true }); });   // the hand wins over the arrows' scroll
+  window.addEventListener('resize', function () { if (stOn()) stDraw(); else gdInvFit(); });
+}
+/* Every class starts with st- so nothing here touches the desk's other screens; the desk's own button and box look (padding, shadow, lift) is taken off first. */
+var GD_FRAME_CSS = '.gd-wide .main{max-width:none;padding-inline:10px;padding-block:8px 8px}.gd-wide .topbar{margin:0 0 8px}.gd-wide .card{margin-bottom:0}.gd-steps .topbar{display:none}'
+  + '.gd-invtop{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 8px}.gd-invtop>.row,.gd-invtop>.gdx-todo{margin:0!important}.gd-invtop>.gdx-todo{display:flex;flex-wrap:wrap}'
+  + '#invBox{overflow:auto;overscroll-behavior:contain}#invBox>table>thead{position:sticky;top:0;z-index:4;background:var(--card)}'
+  + '.stp{--pc:var(--brand);--pc-bg:var(--brand-bg);--pc-soft:var(--brand-bg);--pc-ink:var(--brand-ink);--on:#F1F5FA;--rule:#E1E7EE;--bad:#9A3F3F;--bad-bg:#FAEFEF;--warn-bg:#FAF4E6;--warn-ink:#775A22;display:flex;flex-direction:column;gap:10px;font-size:13px;font-variant-numeric:tabular-nums}.stp *{box-sizing:border-box}.stp [hidden]{display:none!important}'
+  + '.stp button,.stp button:hover,.stp button:active{font:inherit;color:inherit;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;transform:none;min-height:0;letter-spacing:0;cursor:pointer}'
+  + '.stp :focus-visible{outline:2px solid #14181F;outline-offset:-2px}.stp .st-go:focus-visible{outline-color:#fff;outline-offset:-4px}.st-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.stp svg{width:14px;height:14px;flex:none}'
+  + '.st-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none}.st-push{margin-left:auto}'
+  + '.st-seg{display:inline-flex;gap:3px;padding:3px;border-radius:12px;background:#E6EBF1;isolation:isolate}'
+  + '.stp .st-seg button{position:relative;display:inline-flex;align-items:center;gap:8px;padding:0 15px;height:34px;font-weight:600;font-size:14px;color:var(--muted);white-space:nowrap;transition:color .2s}.stp .st-seg button:hover{color:var(--ink)}.stp .st-seg button.on{color:var(--brand-ink);font-weight:700}'
+  + '.st-seg .on::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:9px;background:var(--card);box-shadow:0 1px 3px rgba(20,24,31,.14);transform-origin:0 0}'
+  + '.st-seg b{font-weight:700;font-size:12.5px;padding:1px 8px;border-radius:999px;background:rgba(90,100,114,.1);color:var(--muted)}.st-seg .on b{background:var(--brand-bg);color:var(--brand-ink)}.stp .st-seg.st-kind button.on{color:#fff}.st-seg.st-kind .on::before{background:var(--brand)}'
+  + '.st-sums{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--rule)}.stp .st-sum,.stp .st-sum:hover,.stp .st-sum:active{position:relative;display:flex;align-items:center;gap:8px;min-width:0;height:46px;padding:0 14px;overflow:hidden;white-space:nowrap;text-align:left;font-size:14px;font-weight:600;transition:background .15s}.stp .st-sum+.st-sum{border-left:1px solid var(--rule)}'
+  + '.stp .st-sum .st-k{font-size:20px;font-weight:700;color:var(--ink)}.st-sum small{margin-left:4px;font-size:13px;font-weight:500;color:var(--muted);overflow:hidden;text-overflow:ellipsis}.st-sum i{position:absolute;left:0;bottom:0;height:4px;background:#C9D3DE}.stp .st-sum:disabled{cursor:default;color:var(--muted)}.stp .st-sum:disabled .st-k{color:var(--muted)}'
+  + '.stp .st-s-can:not(:disabled) .st-k{color:#35694C}.st-s-can i{background:#86BB9B}.stp .st-s-wait:not(:disabled) .st-k{color:var(--bad)}.st-s-wait i{background:#D99A9A}.stp button.st-sum:hover:not(:disabled){background:var(--soft)}.stp button.st-sum.on,.stp button.st-sum.on:hover{background:var(--on)}'
+  + '.st-r{flex:none;text-align:right;line-height:1.3}.st-r .st-k,.st-r small{display:block}.st-r small{font-size:12px;color:var(--muted)}.st-r .st-few{color:var(--bad);font-weight:600}.st-yes{display:inline-flex;align-items:center;gap:5px;color:#3A6350;font-weight:500}.stp .st-yes svg{width:13px;height:13px}'
+  + '.stp .st-in{width:auto;max-width:200px;height:40px;min-height:0;border:0;border-radius:11px;background-color:var(--card);box-shadow:inset 0 0 0 1px var(--rule);color:var(--ink);padding:0 12px;font:inherit;font-size:14px;font-weight:600;transition:box-shadow .15s}.stp input.st-in{width:250px;max-width:250px;padding-left:36px;background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 fill=%27none%27 stroke=%27%235A6472%27 stroke-width=%272.2%27 stroke-linecap=%27round%27 viewBox=%270 0 24 24%27%3E%3Ccircle cx=%2711%27 cy=%2711%27 r=%277%27/%3E%3Cpath d=%27m20 20-4-4%27/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:12px 50%;background-size:16px}.stp select[data-stin=more]{width:86px}.stp .st-in:hover{box-shadow:inset 0 0 0 1px #B9C8DA}.stp .st-in:focus{box-shadow:0 0 0 2px var(--brand);outline:0}.stp .st-in::placeholder,.gd-wide input::placeholder{color:#5A6472;opacity:1}'
+  + '.stp .st-btn,.stp .st-btn:active,.stp .st-btn:hover{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:40px;border-radius:11px;background:var(--card);box-shadow:inset 0 0 0 1px var(--rule);padding:0 14px;font-weight:600;font-size:13.5px;color:var(--brand-ink);white-space:nowrap;transition:background .15s,transform .15s}'
+  + '.stp .st-btn:hover:not(:disabled){background:var(--brand-bg)}.stp .st-btn:active:not(:disabled){transform:scale(.96)}'
+  + '.stp .st-btn.st-warn{background:var(--bad-bg);color:var(--bad)}.stp #stNone{min-width:92px}.stp #stNone.armed{background:var(--bad-bg);color:var(--bad);box-shadow:inset 0 0 0 1.5px var(--bad)}'
+  + '.stp .st-note,.stp .st-note:hover{display:inline-flex;align-items:center;height:27px;padding:0 10px;border-radius:8px;background:var(--warn-bg);color:var(--warn-ink);font-size:12.5px;font-weight:600;white-space:nowrap}.stp button.st-note:hover{background:#F4EAD2}.stp .st-note.st-two{background:var(--brand-bg);color:var(--brand-ink)}.st-hint{color:var(--muted)}'
+  + '.stp .st-btn.st-go,.stp .st-btn.st-go:hover{max-width:min(360px,100%);height:42px;padding:0 20px;font-size:14.5px;font-weight:700;background:var(--brand);box-shadow:none;color:#fff}.st-go span{overflow:hidden;text-overflow:ellipsis}.st-go svg{transition:transform .25s}'
+  + '.stp .st-btn.st-go:hover:not(:disabled){background:var(--brand-ink)}.stp .st-go:hover:not(:disabled) svg{transform:translate(2px,-2px)}'
+  + '.stp .st-btn:disabled,.stp .st-btn.st-go:disabled{background:var(--chip);color:#5A6472;box-shadow:none;cursor:not-allowed;opacity:1}'
+  + '.st-panel{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--rule);border-radius:16px;box-shadow:var(--sh-1);overflow:clip}.st-prow{flex:none;display:flex;align-items:center;gap:16px;padding:10px 14px;background:var(--pc-bg);border-bottom:2px solid var(--pc);transition:background .25s,border-color .25s}.st-rail{flex:1;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(196px,1fr));max-width:calc(var(--n)*290px);grid-auto-rows:54px;gap:8px;max-height:116px;overflow:auto;overscroll-behavior:contain;scroll-snap-type:y proximity;isolation:isolate;scrollbar-width:thin}'
+  + '.stp .st-prn,.stp .st-prn:hover,.stp .st-prn:active{position:relative;display:flex;align-items:center;gap:10px;min-width:0;height:54px;padding:0 12px 0 10px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--rule);text-align:left;white-space:nowrap;scroll-snap-align:start;transition:box-shadow .16s}'
+  + '.stp .st-prn:hover{box-shadow:inset 0 0 0 1.5px var(--pc)}'
+  + '.st-prn.on::before{content:"";position:absolute;inset:0;border-radius:12px;z-index:-1;background:var(--pc-soft);box-shadow:inset 0 0 0 2px var(--pc);transform-origin:0 0;pointer-events:none}'
+  + '.stp .st-prn.on,.stp .st-prn.on:hover{background:none;box-shadow:none;color:var(--ink)}.stp .st-prn.nil:not(.on){background:#F7F9FB;color:#5A6472}.st-av{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;font-style:normal;font-size:13px;font-weight:700;background:var(--pc-soft);color:var(--pc-ink);transition:background .2s,color .2s}.st-prn.on .st-av{background:var(--pc-ink);color:#fff}.st-prn .st-t b{font-size:14.5px;font-weight:700}.st-prn .st-t small{display:block;font-size:12.5px;color:var(--muted)}.stp .st-prn .st-k{display:inline;font-size:inherit;font-weight:700;color:var(--pc-ink)}.st-prn.on .st-t small{color:var(--pc-ink)}'
+  + '.st-rail.many{grid-auto-rows:36px;gap:6px;max-height:120px}.stp .many .st-prn{height:36px}.many .st-av{display:none}.many .st-t{display:flex;align-items:center;gap:8px}.stp .many .st-t b{flex:1;font-size:13px}'
+  + '.st-split{flex:1;min-height:0;display:grid;grid-template-columns:clamp(308px,20vw,360px) minmax(0,1fr)}.st-col{min-width:0;min-height:0;display:flex;flex-direction:column;flex:1}.st-split>.st-col:first-child{border-right:1px solid var(--rule)}'
+  + '.st-step{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:700;height:46px;padding:0 10px 0 14px;flex:none}.st-prow>.st-step{height:auto;padding:0}.st-step small{font-size:13px;font-weight:600;color:var(--muted)}.stp .st-step>.st-btn,.st-step>.st-pager{margin-left:auto}.stp .st-step>.st-pager:not([hidden])+.st-btn{margin-left:0}.stp .st-step .st-btn{height:32px;border-radius:9px;font-size:13px}.st-no{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;font-style:normal;font-size:13px;font-weight:700;background:#E1E7EE;color:var(--muted);transition:background .2s}.st-no.st-done{background:var(--brand);color:#fff}'
+  + '.st-pager{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;font-weight:500}.stp .st-pager .st-btn{width:34px;padding:0}'
+  + '.st-box{border-top:1px solid var(--rule);overflow:auto;overscroll-behavior:contain;flex:none;scrollbar-width:thin}.st-none{padding:16px;color:var(--muted);font-weight:600;animation:stFade .12s ease-out}.st-none .st-btn{margin-right:8px}@keyframes stFade{from{opacity:0}}#stO{scroll-padding-top:32px}.gd-steps .toast{bottom:80px;animation:stToast .16s ease-out}@keyframes stToast{from{opacity:0;transform:translate(-50%,8px)}}'
+  + '.stp .st-tile,.stp .st-tile:active,.stp .st-tile:hover{display:flex;align-items:center;gap:10px;width:100%;height:var(--row,50px);border-bottom:1px solid var(--line);padding:0 14px;text-align:left;white-space:nowrap;font-weight:400;transition:background .15s}'
+  + '.stp .st-tile:hover{background:var(--soft)}.stp .st-tile.on{background:var(--on);box-shadow:inset 3px 0 0 var(--brand)}'
+  + '.st-t{flex:1;min-width:0;line-height:1.3}.st-t b,.st-t span{display:block;overflow:hidden;text-overflow:ellipsis}.st-t b{font-size:13.5px;font-weight:600}.st-t span{color:var(--muted);font-size:12px}'
+  + '.st-k{flex:none;font-size:13px;font-weight:600;color:var(--muted)}.st-tile.on .st-k{color:var(--brand-ink);font-weight:700}'
+  + '.st-pic{display:inline-grid;place-items:center;overflow:hidden;border-radius:5px;background:var(--chip);flex:none;vertical-align:middle}'
+  + '.st-tick,.stp button.st-tick,.stp button.st-tick:hover{width:18px;height:18px;border:1.5px solid #8A95A3;border-radius:5px;display:inline-grid;place-items:center;flex:none;background:#fff;vertical-align:middle;transition:background .15s,border-color .15s}'
+  + '.st-g th .st-tick{position:relative}.st-g th .st-tick::before{content:"";position:absolute;inset:-7px}'
+  + '.st-tick.on,.st-tick.some,.stp button.st-tick.on,.stp button.st-tick.some{background:var(--brand);border-color:var(--brand)}'
+  + '.st-tick.on:after{content:"";width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}.st-tick.some:after{content:"";width:8px;height:2.5px;border-radius:2px;background:#fff}'
+  + 'table.st-g{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed;font-size:13.5px}'
+  + '.st-card td{padding:0 12px;vertical-align:middle}.st-card td.st-ct{padding:0}.st-card td.st-cf{padding:0 0 0 4px}.st-cell{max-height:calc(var(--row,84px) - 8px);overflow:hidden;line-height:1.4}.st-l{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-mut{font-size:13px;color:var(--muted)}.st-mut b{font-weight:700;color:var(--ink)}.st-sku{font-size:15px;font-weight:700}.st-print{font-size:12.5px;color:#5D5088}.st-ono{font-size:14.5px;font-weight:700}.st-fab{font-size:14px;font-weight:600}.st-num{font-size:21px;font-weight:700;line-height:1.2}'
+  + '.st-zoom{display:inline-block;cursor:zoom-in}.st-zoom .st-pic{border-radius:11px;box-shadow:0 0 0 1px var(--rule);transition:transform .2s cubic-bezier(.2,.8,.2,1),box-shadow .2s}.st-card tbody tr:hover .st-zoom .st-pic{transform:scale(1.07);box-shadow:0 5px 14px rgba(20,24,31,.16)}'
+  + '.st-mini{display:block;height:5px;margin:4px 0 2px;border-radius:3px;background:#E6EBF1;overflow:hidden;max-width:210px}.st-mini i{display:block;height:100%;border-radius:3px;background:#86BB9B;transform-origin:0 0}.st-mini.st-low i{background:#D99A9A}.st-why{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;margin-top:3px;font-size:12.5px;line-height:1.3;color:var(--muted)}'
+  + '.st-card .st-pill{font-size:12.5px;padding:2px 10px}.st-card .st-yes{font-size:13.5px;font-weight:600}.st-cc [data-psl-sku],.st-cc [data-psl-note]{max-width:100%!important;margin:0!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap!important;font-size:12px!important}.st-cc [data-psl-sku]:empty,.st-cc [data-psl-note]:empty{display:none!important}'
+  + '.st-tick.st-notick{border:1.5px dashed #C3CBD5;background:transparent}.st-card tr.st-off[data-st]{cursor:default}.st-card tr.st-off td{background:#FBFBFC}.st-off .st-pic{opacity:.6;filter:saturate(.6)}.st-card tr:not(.st-off)+tr.st-off td{box-shadow:inset 0 2px 0 #E3D5B4}.st-off .st-sku,.st-off .st-ono,.st-off .st-num,.st-off .st-fab{color:#4C5663}.st-tag.st-cutp{background:#F0EEF7;color:#5D5088}'
+  + '.st-g th{position:sticky;top:0;z-index:3;height:32px;background:#F7F9FB;border:0;border-bottom:1px solid var(--rule);font-size:11px;font-weight:700;color:var(--muted);text-align:left;text-transform:uppercase;letter-spacing:.04em;padding:0 10px;white-space:nowrap}'
+  + '.st-g td{height:var(--row,36px);border:0;border-bottom:1px solid var(--line);padding:0 10px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .15s}'
+  + '.st-g .n{text-align:right}.st-g .c{text-align:center;padding:0}.st-g td.o{font-weight:600}.st-g td.s .st-pic{margin-right:8px}'
+  + '.st-g tr[data-st]{cursor:pointer;user-select:none}.st-g tbody tr:hover td{background:var(--soft)}.st-g tbody tr.on td{background:var(--on)}.st-g tbody tr.on td:first-child{background:linear-gradient(var(--brand),var(--brand)) 0 0/3px 100% no-repeat var(--on)}.st-g tbody tr.out td:first-child{box-shadow:inset 3px 0 0 #D9B26A}'
+  + '.st-g tr.on .st-pill,.st-g tr.on .st-bd,.st-g tr.on .st-tag{background:#fff}'
+  + '.st-pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--chip);color:var(--muted)}.st-pill.st-bad{background:var(--bad-bg);color:var(--bad)}.st-amber.st-pill,.st-amber.st-tag{background:var(--warn-bg);color:var(--warn-ink)}.st-pill.st-blue{background:#EBF1F7;color:#3F607F}.st-pill.st-good{background:#EAF3ED;color:#3A6350}.st-pill.st-cutp{background:#F0EEF7;color:#5D5088}.st-days{color:var(--muted)}.st-days.st-soon{color:var(--warn-ink);font-weight:600}.st-days.st-late{color:var(--bad);font-weight:700}.st-ask{margin-left:7px;font-size:11.5px;font-weight:500;color:var(--muted)}'
+  + '.st-bd{font-style:normal;display:inline-block;min-width:32px;text-align:center;margin-right:7px;padding:0 5px;border-radius:5px;font-size:11px;line-height:17px;font-weight:700;background:#EFF2F6;color:#51606F}.st-bd.st-shp{background:#EDF4EF;color:#41684F}.st-bd.st-onl{background:#ECF1F8;color:#40608A}.st-bd.st-amz{background:#F9F1E7;color:#80572B}.st-bd.st-b2b{background:#F7EFF3;color:#805068}.st-bd.st-spy{background:#EBF3F6;color:#3E6576}'
+  + '.st-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--pc)}.st-who{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;font-weight:500}'
+  + '.st-tag{font-style:normal;margin-left:6px;padding:1px 5px;border-radius:5px;font-size:11px;font-weight:700;background:var(--chip);color:var(--muted)}'
+  + '.stp .st-link,.stp .st-link:hover{color:var(--brand-ink);font-weight:700;text-decoration:underline}'
+  + '.st-bar{flex:none;display:flex;align-items:center;gap:10px;background:#F7F9FB;border-top:1px solid var(--rule);padding:8px 10px 8px 14px;min-height:60px;transition:background .3s}.st-bar.live{background:var(--pc-bg);border-top:2px solid var(--pc)}'
+  + '.st-big{font-size:16px;font-weight:700;white-space:nowrap;transform-origin:20px 50%}.st-big small{font-size:13px;font-weight:600;color:var(--muted);margin-left:9px}.stp .st-hint{font-size:14px}'
+  + '.st-cloth{display:flex;gap:6px;flex:1;min-width:0;flex-wrap:wrap;align-items:center;max-height:60px;overflow:auto}'
+  + '.st-cl{position:relative;isolation:isolate;overflow:hidden;border-radius:8px;padding:0 10px;line-height:27px;font-size:12.5px;font-weight:600;white-space:nowrap;background:#F1F7F3;color:#35594A}.st-cl i{position:absolute;z-index:-1;left:0;top:0;bottom:0;background:#D5E8DC}.st-cl.near{background:#FAF5E9;color:#6B5120}.st-cl.near i{background:#F1E3C1}.st-cl.bad{background:var(--bad-bg);color:var(--bad)}.st-cl.bad i{background:#F2DCDC}'
+  + '.st-ghost{position:fixed;z-index:60;pointer-events:none;margin:0}.st-plane{display:grid;place-items:center;border-radius:50%;background:var(--brand);color:#fff;box-shadow:0 6px 16px rgba(20,24,31,.14)}'
+  + '.st-wait{display:grid;gap:8px}.st-wait i{height:32px;border-radius:8px;background:linear-gradient(90deg,#E9EEF4 25%,#F7F9FB 50%,#E9EEF4 75%) 0 0/300% 100%;animation:stWait 1.3s linear infinite}@keyframes stWait{from{background-position:100% 0}to{background-position:-50% 0}}'
+  + '@media (prefers-reduced-motion:reduce){.stp *,.stp *::before,.gd-steps .toast{animation:none!important;transition:none!important}}'
+  + '@media (max-width:1400px){.st-tools{gap:7px}.stp #stTabs svg{display:none}.stp #stHp{max-width:118px}.stp #stHp:not([hidden])~input.st-in{width:145px}.stp .st-sum,.stp .st-sum:hover,.stp .st-sum:active{padding:0 10px;gap:6px;font-size:13px;height:42px}.stp .st-sum .st-k{font-size:18px}.st-sum small{font-size:12px}.st-prow{gap:12px;padding:8px 12px}.st-rail{grid-template-columns:repeat(auto-fit,minmax(184px,1fr))}.stp input.st-in{width:180px}.stp .st-seg button{padding:0 10px;font-size:13px;gap:6px}.stp .st-in,.stp .st-btn{font-size:13px}.stp .st-in{padding:0 9px}.stp .st-tools .st-btn{padding:0 11px}.st-g{font-size:13px!important}.st-g td,.st-g th{padding:0 7px}.st-tag{margin-left:4px}.st-ask{margin-left:5px}.st-g td.s .st-pic{margin-right:6px}}.st-card td{padding:0 8px}.st-sku{font-size:14px}.st-ono{font-size:13.5px}.st-ono .st-bd{margin-right:5px}.st-num{font-size:19px}.st-cc .st-mut{font-size:12px}.stp .st-prn,.stp .st-prn:hover,.stp .st-prn:active{gap:8px;padding:0 8px}.st-prn .st-t b{font-size:13.5px}'
+  + '@media (max-width:900px){.st-sums{grid-template-columns:repeat(2,minmax(0,1fr))}.stp .st-sum:first-child{grid-column:1/-1;height:40px!important}.stp .st-sum:nth-child(2){border-left:0}.stp .st-sum:nth-child(n+2){border-top:1px solid var(--rule)}.stp .st-sum,.stp .st-sum:hover,.stp .st-sum:active{height:52px;flex-wrap:wrap;align-content:center;gap:0 6px}.st-sum:not(:first-child) small{flex:1 1 100%;margin:0}.st-split{grid-template-columns:minmax(0,1fr)}.st-split>.st-col:first-child{border-right:0;border-bottom:1px solid var(--rule)}.st-prow{flex-direction:column;align-items:stretch;gap:8px;padding:10px}.st-rail,.st-rail.many{flex:none;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:58px;max-width:none;max-height:190px}.stp .st-prn,.stp .st-prn:hover,.stp .st-prn:active,.stp .many .st-prn{height:58px;gap:8px;padding:0 8px}.st-prn .st-t b{font-size:13px;white-space:normal;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.st-box,.st-rail{overscroll-behavior:auto}.st-bar{flex-wrap:wrap;position:sticky;bottom:0;z-index:5}.stp .st-btn.st-go{flex:1 1 100%;max-width:100%;height:46px}.stp .st-btn,.stp .st-btn:hover{height:40px}.stp .st-seg button{height:36px}.stp .st-in{height:40px}.stp .st-step .st-btn{height:36px}.gd-steps .toast{bottom:150px}}'
+  /* a phone: each order is a card (photo, product and pieces / order and days / cloth / can it go), and the bar keeps the cloth in sight */
+  + '@media (max-width:640px){.st-push,.stp #stHp:not([hidden])~[data-stin="more"]{display:none}.stp #stKind{flex:1 1 100%}.stp #stKind button{flex:1;justify-content:center}.stp #stHp,.stp #stBoard{flex:1 1 100px;min-width:0;max-width:none}.stp #stTabs{flex:1 1 100%}.stp #stTabs button{flex:1;justify-content:center}.stp input.st-in{flex:1 1 120px;width:auto;max-width:none}'
+  + '.st-g,.st-g tbody{display:block}.st-g colgroup,.st-g th:nth-child(n+3),.st-g.sent thead{display:none}.st-g thead{display:block;position:sticky;top:0;z-index:3}'
+  + '.st-g tr{display:grid;grid-template-columns:34px minmax(0,1fr) 66px 40px 56px;column-gap:6px;padding-right:10px}.st-g thead tr{height:32px;background:#F7F9FB;align-items:center}.st-g th{position:static;border:0;height:auto;padding:0;background:none}.st-g thead{border-bottom:1px solid var(--rule)}'
+  + '.st-g tbody tr{height:var(--row);grid-template-rows:1fr 1fr;align-items:center;border-bottom:1px solid var(--line)}.st-g tbody tr.on{background:var(--on)}.st-g td,.st-g td.c,.st-g td.o,.st-g td.s,.st-g td.n{height:auto;padding:0;border:0;grid-row:1;font-size:13px}'
+  + '.st-card th:nth-child(2){display:none}.st-card th:nth-child(3){display:block}.st-card.st-plain thead{display:none}.st-card tbody tr{grid-template-columns:34px 68px minmax(0,1fr) 66px;grid-template-rows:auto auto auto auto;align-content:center;column-gap:8px;row-gap:3px}.st-card.st-plain tbody tr{grid-template-columns:0 68px minmax(0,1fr) 66px}'
+  + '.stp .st-card td.st-ct{grid-area:1/1/5/2;align-self:stretch;display:grid;place-items:center}.stp .st-card td.st-cf{grid-area:1/2/4/3;align-self:start}.stp .st-card td.st-cp{grid-area:1/3/2/4}.stp .st-card td.st-cn{grid-area:1/4/2/5}.stp .st-card td.st-co{grid-area:2/3/3/5}.stp .st-card td.st-cc{grid-area:3/3/4/5}.stp .st-card td.st-cs{grid-area:4/2/5/5}.stp .st-card.st-plain td.st-cs{grid-area:4/2/5/4}.stp .st-card.st-plain td.st-cr{grid-area:4/3/5/5;text-align:right}'
+  + '.st-card td .st-cell{max-height:none}.st-card .st-print,.st-card .st-parts,.st-card .st-mini,.st-cc [data-psl-sku],.st-cc [data-psl-note]{display:none!important}.st-co .st-cell,.st-cc .st-cell,.st-cs .st-cell{display:flex;align-items:center;gap:8px;white-space:nowrap}.st-cs .st-pill,.st-cs .st-yes{flex:none}.st-co .st-ono{flex:none}.st-date,.st-plain .st-cs .st-mut{display:none}.st-cc .st-fab{flex:0 1 auto}.st-cc .st-mut{flex:none;font-size:12px}.st-why{display:block;white-space:nowrap;text-overflow:ellipsis;margin:0;min-width:0}.st-num{font-size:18px}'
+  + '.st-g.sent tr{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:0;padding:0 10px}.st-g.sent td{display:none}'
+  + '.st-g.sent td:nth-child(1){display:block;grid-area:1/1/2/8;align-self:center}.st-g.sent td:nth-child(7){display:block;grid-area:1/8/2/13;text-align:right}.st-g.sent td:nth-child(2){display:block;grid-area:2/1/3/4}.st-g.sent td:nth-child(3){display:block;grid-area:2/4/3/11}.st-g.sent td:nth-child(6){display:block;grid-area:2/11/3/13}'
+  + '.st-big{flex:1}.stp #stNone{order:1}.st-cloth{order:2;flex:1 1 100%;flex-wrap:nowrap;max-height:30px;scrollbar-width:none}.st-cl,.st-note{flex:none}.stp .st-btn.st-warn{order:3;height:44px}.stp .st-btn.st-go{order:4;flex:1 1 0;min-width:0;height:44px}.st-bar:not(.live) .st-cloth,.stp .st-bar:not(.live) #stNone{display:none}.st-bar{padding:8px}.st-big{padding-left:6px}}'
+  /* the Inventory: the same colours and type as To printer, its to-dos on one line */
+  + '.gd-wide .lm-h{font-family:inherit;font-size:16px;font-weight:700}.gd-invtop .gdx-tile{flex-direction:row;align-items:center;gap:7px;height:34px;padding:0 12px 0 14px;border-radius:11px}.gd-invtop .gdx-n{font-size:15px}.gd-invtop .gdx-s{display:none}.gdx-inv,.gd-invtop{--bad:#9A3F3F;--bad-bg:#FAEFEF;--bad-line:#F0DADA;--warn-ink:#775A22;--c-greige:#8A6D3F}.gdx-inv .pill-ok{background:#EAF3ED;color:#3A6350}'
+  /* a phone: each fabric is a card (name and next step / what PPC needs / where the cloth is, three to a line) */
+  + '@media (max-width:640px){.gd-invtop .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}.gd-invtop .segbtn{padding-left:9px;padding-right:9px}.gdx-inv,.gdx-inv>tbody{display:block}.gdx-inv>thead{display:none}'
+  + '.gdx-inv>tbody>tr{display:block}.gdx-inv>tbody>tr>td{display:block;border:0}.gdx-inv>tbody>tr.gdx-r{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:center;padding:8px 10px 10px;border-bottom:1px solid var(--rule)}'
+  + '.gdx-inv>tbody>.gdx-r>td.frz{grid-area:1/1/2/4;position:static;max-width:none;border:0;padding:6px 4px 6px 10px;font-size:14px}.gdx-inv>tbody>.gdx-r>td{grid-column:1/-1}.gdx-inv>tbody>.gdx-r>td.frz+td:not(.gdx-next){grid-row:2}'
+  + '.gdx-inv>tbody>.gdx-r>td.frz+td+td:not([data-l]),.gdx-inv>tbody>.gdx-r>td.gdx-next{grid-area:1/4/2/7;text-align:right}.gdx-r .gdx-more{justify-content:flex-end}.gdx-inv>tbody>tr.gdx-r>td{background:none!important}.gdx-inv .invdrop{overflow-x:auto}.gdx-inv .invdrop .ct th,.gdx-inv .invdrop .ct td{white-space:nowrap;overflow-wrap:normal}'
+  + '.gdx-inv>tbody>.gdx-r>td[data-l]{grid-column:span 2;text-align:center;align-self:start;padding:4px 2px}.gdx-r>td[data-l]::before{content:attr(data-l);display:block;font-size:11.5px;font-weight:500;color:var(--muted)}}';
 /** What PPC's demand asks of this fabric: 'short' (greige to order), 'ok' (covered, or covered by what is on its way),
  *  or 'none' (PPC does not need it). */
 function invNeedState(r) {
@@ -4577,17 +5428,17 @@ function invNeedCell(r, loading) {
   if (loading) return '<td class="tl muted">…</td>';
   var p = r.ppc;
   if (invNeedState(r) === 'none') return '<td class="tl muted" style="font-size:12px">no PPC demand</td>';
-  var pct = invCoverPct(p), col = pct >= 100 ? 'var(--ok-ink)' : pct >= 50 ? 'var(--warn-ink)' : 'var(--bad)';
+  var pct = invCoverPct(p), col = pct >= 100 ? '#86B497' : pct >= 50 ? '#DDB878' : '#CF8F8F';
   var tip = 'RFD free ' + nf(p.free) + ' m' + (p.atPrinters > 0.05 ? ' · ' + nf(p.atPrinters) + ' m free at printers' : '') + (p.desk > 0.05 ? ' (' + nf(p.desk) + ' m on this desk)' : '') + (p.onWay > 0.05 ? ' · ' + nf(p.onWay) + ' m greige on its way' : '');
   var words = p.short > 0.05
-    ? pct + '% covered · <span style="color:var(--bad);font-weight:700">' + nf(p.short) + ' short</span>' + (p.greigeM ? '' : ' · covered by what is on its way')
+    ? pct + '% covered · <span style="color:var(--bad);font-weight:700">' + nf(p.short) + ' short</span>' + (p.greigeM ? '' : ' · on its way')
     : 'fully covered';
   /* the lines open this fabric's Send to printer card, here on the desk (21 Nov; the card in place of Demand → RFD, 28 Nov) */
   return '<td class="tl" title="' + esc(tip) + '"><div><b>' + nf(p.need) + ' m</b> <span class="muted" style="font-size:11px">· </span>'
     + '<button type="button" class="link" data-gdlines="' + esc(p.name) + '" style="font-size:11px;padding:0" title="See these lines, and send them to their printers">' + plural(p.lines, 'line') + '</button></div>'
-    + '<div style="height:6px;border-radius:3px;background:var(--soft);overflow:hidden;margin:5px 0 3px" role="img" aria-label="' + pct + '% covered">'
+    + '<div style="height:8px;border-radius:4px;background:#E8EDF3;overflow:hidden;margin:4px 0 3px" role="img" aria-label="' + pct + '% covered">'
     + '<div style="height:100%;width:' + pct + '%;background:' + col + '"></div></div>'
-    + '<div class="muted" style="font-size:11px">' + nf(p.free) + ' m RFD free' + (invAtPrintersText(p) ? ' · ' + esc(invAtPrintersText(p)) : '') + ' · ' + words + '</div></td>';
+    + '<div class="muted" style="font-size:11px">' + words + '</div></td>';   // the free metres behind it are the cell's title
 }
 function invActionCell(r, loading) {
   if (loading) return '<td></td>';
@@ -4640,7 +5491,7 @@ function invApprovalsN() {
 function invTodoHtml(rows, withPpc, loading) {
   var tiles = [], m = function (list, f) { return list.reduce(function (a, r) { return a + f(r); }, 0); };
   var tile = function (k, n, big, sub, tone, attr) {
-    return '<button type="button" class="gdx-tile ' + tone + (UI.invShow === k ? ' on' : '') + '" ' + attr + ' aria-pressed="' + (UI.invShow === k) + '">'
+    return '<button type="button" class="gdx-tile ' + tone + (UI.invShow === k ? ' on' : '') + '" ' + attr + ' title="' + esc(sub) + '" aria-pressed="' + (UI.invShow === k) + '">'
       + '<span class="gdx-n">' + nf(n) + '</span><span class="gdx-l">' + esc(big) + '</span><span class="gdx-s">' + sub + '</span></button>';
   };
   /* No "Short for PPC" or "RFD for PPC lines" tile (Ravi, 24 Nov: remove them); the filter drop-down still has both. */
@@ -4665,18 +5516,17 @@ function invNextCell(r, loading) {
   var btn = function (cls, attr, words, tip) { return { cls: cls, attr: attr, words: words, tip: tip }; };
   if (st === 'short' && r.ppc.greige) steps.push(btn('jw-primary', 'data-ppcpo="' + esc(r.ppc.name) + '|' + r.ppc.greigeM + '"', 'Raise PO · ' + nf(r.ppc.greigeM) + ' m', 'Raise a greige PO for what PPC is short of (with the processor’s share)'));
   if (late.length) steps.push(btn('gdx-bad', 'data-invd="' + F + '|proc"', 'Chase ' + plural(late.length, 'lot') + ' at processor', late.map(function (x) { return x.lot + ' · ' + x.who + ' · ' + x.days + ' days'; }).join('\n')));
-  /* Send to printer is under RFD on shelf (invRfdCell — Ravi, 24 Nov: "sent to printer RFD ke neeche dikhna chahiye") */
+  /* sending to a printer is not here: it is the To printer page (Umesh, 31 Dec) */
   if (invNeeds(r, 'store')) steps.push(btn('jw-wa', 'data-invd="' + F + '|store"', 'Issue ' + nf(r.inStoreGreige) + ' m to RFD', 'Open the greige lots in the store, each with its Issue to RFD'));
-  if (invNeeds(r, 'cut')) steps.push(btn('', 'data-ctssend="' + F + '"', 'Send ' + nf(r.cut.leftPcs) + ' cut pcs', 'Make an RFD challan from the pieces already cut to size'));
+  if (invNeeds(r, 'cut')) steps.push(btn('', 'data-invd="' + F + '|cut"', nf(r.cut.leftPcs) + ' cut pcs left', 'See the pieces already cut to size'));
   if (r.onOrder > 0.05) steps.push(btn('', 'data-invd="' + F + '|order"', 'Receive greige', nf(r.onOrder) + ' m still due on open POs'));
   if (!steps.length) return '<td>' + (st === 'ok' ? '<span class="pill pill-ok">covered</span>' : '<span class="muted" style="font-size:12px">nothing to do</span>') + '</td>';
   var a = steps[0];
   return '<td class="gdx-next"><button type="button" class="jw-btn ' + a.cls + '" ' + a.attr + ' title="' + esc(a.tip) + '">' + esc(a.words) + '</button>'
-    + (steps.length > 1 ? '<div class="gdx-more">' + steps.slice(1).map(function (s) { return '<button type="button" class="link" ' + s.attr + ' title="' + esc(s.tip) + '">' + esc(s.words) + '</button>'; }).join('') + '</div>' : '')
-    + (st === 'ok' ? '<div><span class="pill pill-ok" style="margin-top:4px">covered</span></div>' : '') + '</td>';
+    + (steps.length > 1 ? '<div class="gdx-more">' + steps.slice(1).map(function (s) { return '<button type="button" class="link" ' + s.attr + ' title="' + esc(s.tip) + '">' + esc(s.words) + '</button>'; }).join('') + '</div>' : '') + '</td>';   // "covered" is said by the bar beside it
 }
 /** The coloured edge of a row: red when short for PPC, amber when cloth is late at a processor. */
-function invEdge(r) { return invNeedState(r) === 'short' ? 'var(--bad)' : invLateOf(r).length ? 'var(--warn-ink)' : ''; }
+function invEdge(r) { return invNeedState(r) === 'short' ? '#CF8F8F' : invLateOf(r).length ? '#DDB878' : ''; }
 var INV_CSS = '<style>'
   + '.gdx-todo{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin:0 0 10px}'
   + '.gdx-tile{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;padding:9px 12px;border-radius:14px;border:1px solid var(--line);background:var(--card);cursor:pointer;box-shadow:none;color:var(--ink);height:auto;min-height:0;white-space:normal;position:relative;overflow:hidden}'
@@ -4689,14 +5539,14 @@ var INV_CSS = '<style>'
   + '.gdx-clear{margin:0 0 12px;padding:12px 16px;border-radius:14px;background:var(--accent-bg);color:var(--ok-ink);font-weight:700;font-size:13px}'
   + '.gdx-next{text-align:left}.gdx-next .jw-btn{padding:5px 11px;font-size:12px}'
   + '.gdx-bad{background:var(--bad-bg)!important;color:var(--bad)!important;border-color:var(--bad-line)!important}'
-  + '.gdx-more{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:5px}.gdx-more .link{font-size:11.5px;padding:0}'
+  + '.gdx-more{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 12px;margin-top:4px}.gdx-more .link{font-size:11.5px;padding:0}'
   /* NO SIDEWAYS SLIDING (Vishesh, 27 Nov): the stock table and the lists under a row fit the screen -- tight cells, words
    * that wrap, figures that stay whole. Child selectors, so the lists keep their own look. */
   + 'table.xl.gdx-inv>thead>tr>th,table.xl.gdx-inv>tbody>tr>td{padding:7px 4px;white-space:normal}'
-  + 'table.xl.gdx-inv>thead>tr>th{font-size:10px;line-height:1.25;letter-spacing:0}'
+  + 'table.xl.gdx-inv>thead>tr>th{font-size:11.5px;line-height:1.25;letter-spacing:0;color:var(--muted);text-transform:none}'
   + 'table.xl.gdx-inv>tbody>tr>td.frz{max-width:190px;padding-left:10px}table.xl.gdx-inv>tbody>tr>td.num>.cellbtn{white-space:nowrap}'
   + '.gdx-stack{display:flex;flex-direction:column;align-items:center;gap:4px}.gdx-stack .jw-btn{white-space:nowrap;padding:5px 11px;font-size:12px}'
-  + '.invdrop .ct th{position:static;text-align:left;font-size:10px;letter-spacing:0;padding:6px 5px;white-space:normal}'
+  + '.invdrop .ct th{position:static;text-align:left;font-size:11.5px;color:var(--muted);letter-spacing:0;padding:6px 5px;white-space:normal}'
   + '.invdrop .ct td{text-align:left;font-size:12px;padding:6px 5px;white-space:normal;overflow-wrap:anywhere}'
   + '.invdrop .ct th.num,.invdrop .ct td.num{text-align:right}.invdrop .ct td.num,.invdrop .ct td.gdx-keep{white-space:nowrap;overflow-wrap:normal}'
   + '.invdrop .ct td.gdx-wrap{min-width:130px}.invdrop .ct td .jw-btn{padding:4px 8px;font-size:11.5px;margin:1px 0;white-space:nowrap}'
@@ -4728,39 +5578,26 @@ function renderInv() {
           + INV_SHOW_LABEL[k] + ' <span class="n">' + shown(k).length + '</span></button>';
       }).join('') + '</div>' : '')
     + (INV_ACT[UI.invShow] ? '<span class="pill pill-sea">Showing: ' + esc(INV_SHOW_LABEL[UI.invShow]) + ' <button type="button" class="link" data-invshow="all" style="padding:0 0 0 4px" aria-label="Show all">✕</button></span>' : '')
-    + '<span style="margin-left:auto"></span>'
-    + (canLedgerEdit() ? '<button type="button" class="ghost" data-act="OPENING_RFD" title="RFD already on the floor: its own lot, so it is issued like any other and never counted as cloth back from a processor.">+ RFD opening stock</button>' : '')
-    + (isAdmin() && typeof ocsPick === 'function' ? '<button type="button" class="ghost" data-ocsload="1" title="Read the store\'s stock sheet and load the cut pieces on our shelf. You see what it would add before anything is saved.">Load opening cut stock</button>' : '')
-    + (withPpc ? '<button type="button" class="ghost" data-invview="custom" data-cukind="run" title="Every order waiting that goes straight to a printer">To printer</button>'
-      + '<button type="button" class="ghost" data-invview="custom" data-cukind="cut" title="Every order waiting that is cut first">To cutting</button>' : '')
-    + (withPpc ? '<button type="button" class="ghost" data-gdflow="drfd" title="Open the flow’s Demand → RFD">Demand → RFD</button>' : '')
-    + '</div>';
+    + '</div>';   /* AN OVERVIEW ONLY (Umesh, 31 Dec): sending is on the To printer page, opening stock on the Fabric ledger */
   var stockHeads = ['Greige ordered', 'Greige in store', 'At RFD processor', 'RFD on shelf', 'Cut to size'].concat(byCut ? ['In transit to printers'] : []);
   var group = '<tr><th class="frz"></th>' + (withPpc ? '<th></th>' : '') + '<th></th>'
     + '<th colspan="' + stockHeads.length + '" style="text-align:center;color:var(--muted);font-weight:600;border-bottom:0">Where the cloth is now →</th><th></th></tr>';
   var heads = th(withPpc ? ['Fabric', 'PPC need, covered by RFD', 'Next step'].concat(stockHeads, ['Total']) : ['Fabric', 'Next step'].concat(stockHeads, ['Total']),
     (withPpc ? [3, 4, 5, 6, 7, 8] : [2, 3, 4, 5, 6, 7]).concat(byCut ? [withPpc ? 9 : 8] : [])).replace('<thead>', '<thead>' + group);
-  if (UI.invView === 'custom' && withPpc && !loading) return cuHtml();
-  var table = INV_CSS + invTodoHtml(inView, withPpc, loading) + tools + '<div class="card"><div class="ff-grid"><table class="xl gdx-inv">' + heads
+  /* the filter and the to-dos share one row, so the table starts higher (Umesh, 31 Dec: no blank space above the table) */
+  var table = INV_CSS + '<div class="gd-invtop">' + tools + invTodoHtml(inView, withPpc, loading) + '</div><div class="card" style="padding:0;overflow:hidden"><div class="ff-grid" id="invBox" data-box="1"><table class="xl gdx-inv">' + heads
     + '<tbody>' + (rows.map(function (r) {
       var edge = invEdge(r);
-      return '<tr><td class="frz" style="text-align:left' + (edge ? ';box-shadow:inset 4px 0 0 ' + edge : '') + '">' + invFabricName(r.fabric)
-        + (r.greige ? '<div class="muted" style="font-size:10.5px">bought as ' + esc(r.greige) + '</div>' : '') + '</td>'
+      return '<tr class="gdx-r"><td class="frz" style="text-align:left' + (edge ? ';box-shadow:inset 4px 0 0 ' + edge : '') + '">' + invFabricName(r.fabric) + '</td>'
         + (withPpc ? invNeedCell(r, loading) : '') + invNextCell(r, loading)
-        + invCell(r, 'order', r.onOrder, 'color:var(--warn-ink)')
-        + invCell(r, 'store', r.inStoreGreige, '')
-        + invCell(r, 'proc', r.atProcessor, 'color:var(--proc-ink)')
-        + invRfdCell(r)
-        + invCutCell(r)
-        + (byCut ? invTransitCell(r) : '')
-        + '<td class="num" style="font-weight:700">' + dash(r.owned) + '</td></tr>'
+        + [invCell(r, 'order', r.onOrder, 'color:var(--warn-ink)'), invCell(r, 'store', r.inStoreGreige, ''), invCell(r, 'proc', r.atProcessor, 'color:var(--proc-ink)'), invRfdCell(r), invCutCell(r)]
+          .concat(byCut ? [invTransitCell(r)] : [], ['<td class="num" style="font-weight:700">' + dash(r.owned) + '</td>'])
+          .map(function (c, i) { return c.replace('<td', '<td data-l="' + esc(stockHeads[i] || 'Total') + '"'); }).join('') + '</tr>'   // on a phone each figure carries its heading
         + (UI.invOpen.indexOf(r.fabric + '|') === 0 ? invDetail(r, UI.invOpen.split('|')[1]) : '');
     }).join('') || emptyRow(UI.invCols, UI.invShow !== 'all' ? 'No fabric is ' + INV_SHOW_LABEL[UI.invShow].toLowerCase() + (UI.inv === 'all' ? '.' : ' in ' + UI.inv + '.')
       : 'Nothing on order or in stock' + (UI.inv === 'all' ? '.' : ' for ' + UI.inv + '.')))
     + '</tbody>'   /* no Total row (Ravi, 21 Nov): metres of different cloths added together told nobody anything */
-    + '</table></div></div>'
-    + (withPpc ? '<div class="lm-why">Metres. The bar shows how much of the PPC need the RFD free covers; Raise PO orders the greige with '
-      + Math.round((typeof GD_LOSS !== 'undefined' ? GD_LOSS : 0.05) * 100) + '% for what the processor takes.</div>' : '');
+    + '</table></div></div>';
   return table;
 }
 
@@ -4879,19 +5716,18 @@ function invDetail(r, col) {
 /* IN TRANSIT TO PRINTERS (Vishesh, 23 Nov: "dont add a new column but just add a small line under it, and when I click on the value
  * show against which order it is in transit"). Under RFD on shelf: the metres on RFD challans the printer has not yet marked
  * received. They are already off the shelf figure and not in the total; once received they are gone from our count. */
-/* SEND TO PRINTER UNDER THE SHELF (Ravi, 24 Nov): the RFD on the shelf is what goes to the printers, so its button is in this cell,
- * under the figure — with the "N waiting approval" note beside it. */
+/* NO SEND TO PRINTER HERE ANY MORE (Umesh, 31 Dec: "i want this just a overview of inventory"; it was under the figure since Ravi, 24 Nov): the
+ * To printer page sends. The "N waiting approval" note stays, as it is something to know, not to press. */
 function invRfdCell(r) {
-  var tr = invTransitM(r), send = invNeeds(r, 'send');
+  var tr = invTransitM(r), asks = typeof gdPrnWaitingPill === 'function' ? gdPrnWaitingPill(r.fabric) : '', held = invAtPrintersText(r.ppc);
   if (invTransitColumn()) tr = 0;   // it has its own column
   var yet = invYetM(r);
-  if (!(tr > 0.05) && !send && !(yet > 0)) return invCell(r, 'rfd', r.inStoreRfd, 'font-weight:700');
+  if (!(tr > 0.05) && !asks && !held && !(yet > 0)) return invCell(r, 'rfd', r.inStoreRfd, 'font-weight:700');
   return '<td class="num"><div class="gdx-stack">' + (r.inStoreRfd > 0.05 ? invCellBtn(r, 'rfd', r.inStoreRfd, 'font-weight:700') : '<span class="muted">&mdash;</span>')
     + (tr > 0.05 ? '<div style="font-size:10.5px;color:var(--warn-ink);font-weight:600;white-space:nowrap">+ ' + nf(tr) + ' m in transit to printers</div>' : '')
     + invYetHtml(r, yet)
-    + (invAtPrintersText(r.ppc) ? '<div style="font-size:10.5px;color:var(--brand-ink);font-weight:600;white-space:normal">' + esc(invAtPrintersText(r.ppc)) + '</div>' : '')
-    + (send ? '<button type="button" class="jw-btn jw-primary" data-gdsend="' + esc(r.fabric) + '" title="Make an RFD challan to a printer for the ' + plural(r.ppc.lines, 'line') + ' waiting">Send to printer</button>'
-      + (typeof gdPrnWaitingPill === 'function' ? gdPrnWaitingPill(r.fabric) : '') : '') + '</div></td>';
+    + (held ? '<div title="' + esc(held) + '" style="font-size:10.5px;color:var(--brand-ink);font-weight:600;white-space:nowrap">' + esc(held.split(' (')[0]) + '</div>' : '')
+    + asks + '</div></td>';
 }
 /* A COLUMN OF ITS OWN (Vishesh, 27 Nov): what is sent to a printer shows here, not under RFD on shelf,
  * until the printer marks it received. */
@@ -5340,7 +6176,10 @@ function renderLedger() {
     + kinds.filter(function (k) { return canLedgerEdit() && k !== 'RECEIVE_GREIGE' && k !== 'ISSUE_TO_RFD' && k !== 'RECEIVE_RFD' && k !== 'ISSUE_TO_CUTTING' && k !== 'CUT_TO_PRINTER'; }).map(function (k) {
       return '<button type="button" class="ghost" data-act="' + k + '" style="padding:6px 12px;font-size:12.5px">'
         + esc(FAB_LABEL[k]) + '</button>';
-    }).join('') + '<span class="muted" style="font-size:12px;align-self:center">Greige received, sent to RFD and RFD received back are done from each PO on Greige POs; to cutting from the RFD lot on Inventory.</span></div>'
+    }).join('')
+    /* moved here from the Inventory, which is an overview only (Umesh, 31 Dec) */
+    + (isAdmin() && typeof ocsPick === 'function' ? '<button type="button" class="ghost" data-ocsload="1" style="padding:6px 12px;font-size:12.5px" title="Read the store\'s stock sheet and load the cut pieces on our shelf. You see what it would add before anything is saved.">Load opening cut stock</button>' : '')
+    + '<span class="muted" style="font-size:12px;align-self:center">Greige and RFD: Greige POs. To cutting: To printer page.</span></div>'
     + tiles + filters
     + '<div class="card"><div class="ff-cap">' + count + ', newest first · '
     + '<b style="color:var(--ok-ink)">' + nf(inM) + ' m</b> in · <b style="color:var(--bad)">' + nf(outM) + ' m</b> out. '
@@ -6112,7 +6951,7 @@ function entryOpen(kind, row) {
   if (!row && kind === 'RECEIVE_GREIGE') { entryClose(); openDrawer(''); return; }
   if (!row && kind === 'ISSUE_TO_RFD') { entryClose(); UI.tab = 'po'; render(); lmSay('warn', 'Greige goes to RFD from its PO: press Issue to RFD on the PO.'); return; }
   if (!row && kind === 'RECEIVE_RFD') { entryClose(); UI.tab = 'po'; render(); lmSay('warn', 'RFD comes back on its PO: press Receive RFD on the PO.'); return; }
-  if (!row && kind === 'ISSUE_TO_CUTTING') { entryClose(); UI.tab = 'inv'; render(); lmSay('warn', 'RFD goes to cutting from Inventory: press Send to printer under RFD on shelf, then its Cut pieces tab.'); return; }
+  if (!row && kind === 'ISSUE_TO_CUTTING') { entryClose(); stSetKind('cut'); UI.tab = 'prn'; UI.invView = 'fab'; render(); lmSay('warn', 'RFD goes to cutting from this list.'); return; }
   if (!canLedgerEdit()) { lmSay('warn', meUser().name + ' may only view the fabric ledger.'); return; }
   EN_AUTO = {};
   EN_ID = row ? row.id : null;
@@ -6715,7 +7554,7 @@ function gdPpcMap() {
   /* Page registers on: the desk opens on the master alone, but PPC's figures are worked out from the order book and the factory registers.
    * Until all of them are in, the column says it is loading; the flow reads them (flowEnsureData waits for the whole set) and the screen is drawn again. */
   if (!gdFlowReady() || (typeof prOn === 'function' && prOn() && !ptHas(PTG_ALL))) {
-    if (typeof flowEnsureData === 'function' && !GD_FLOW_ASKED) { GD_FLOW_ASKED = true; flowEnsureData().then(function () { if (UI.tab === 'inv') render(); }, function () { /* the column says so */ }); }
+    if (typeof flowEnsureData === 'function' && !GD_FLOW_ASKED) { GD_FLOW_ASKED = true; flowEnsureData().then(function () { if (UI.tab === 'inv' || UI.tab === 'prn') render(); }, function () { /* the column says so */ }); }
     return { __loading: true };
   }
   gdPrinterStockRead();
@@ -6879,7 +7718,7 @@ function gdSendToPrinter(fabric) {
     if (GD_ROOT) return true;
     var host = window.document.getElementById('paneGdesk'); if (!host || !host.attachShadow) return false;
     GD_ROOT = host.attachShadow({ mode: 'open' });
-    GD_ROOT.innerHTML = '<style>' + GD_CSS + '</style><div class="gdroot">' + GD_HTML + '</div>';
+    GD_ROOT.innerHTML = '<style>' + GD_CSS + GD_FRAME_CSS + '</style><div class="gdroot">' + GD_HTML + '</div>';
     return true;
   }
   async function open(tab) {
@@ -6891,7 +7730,7 @@ function gdSendToPrinter(fabric) {
     if (GD_STATE !== 'ok') { $('lmPane').innerHTML = '<div class="card" style="color:#b91c1c">The Greige Desk could not be read just now (' + esc(GD_STATE.replace(/^err: /, '')) + '). Nothing was changed. Open it again in a moment.</div>'; return; }
     lmLoad();
     if (typeof gdLinkMasters === 'function') gdLinkMasters();   // the Master Data's fabrics and vendors, read fresh each time
-    if (!GD_WIRED) { GD_WIRED = true; wireShell(); wirePurchaseOrders(); wireInventory(); wireLedger(); wireMasterData(); wireEntry(); wireUsersRfd(); wireCutToSize(); wireDateAsks(); wireGd(); wireCustom(); }
+    if (!GD_WIRED) { GD_WIRED = true; wireShell(); wirePurchaseOrders(); wireInventory(); wireLedger(); wireMasterData(); wireEntry(); wireUsersRfd(); wireCutToSize(); wireDateAsks(); wireGd(); wireSteps(); wireCustom(); }
     render();
     /* the priorities for the cutting and transit lists; the desk redraws when they are in */
     if (typeof flowPriLoad === 'function') flowPriLoad().then(render);
