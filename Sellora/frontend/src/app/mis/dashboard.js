@@ -177,23 +177,24 @@ function drawStrip(){const T=PD.day,S=PER=='events'?null:stripTiles(T),w=$('stri
  $('strip').querySelectorAll('.st[data-a]').forEach(b=>b.onclick=()=>{if(PER!='custom')STRIP_FROM=PER;PER='custom';CUSTOM={a:b.dataset.a,e:b.dataset.e,label:b.dataset.l};
   $('per').querySelectorAll('button').forEach(x=>x.classList.remove('on'));draw()})}
 // Amazon's US shopping events (the same list as the live page). [first day, last day], Pacific dates.
+// Add a year only once Amazon announces it. Until then that event shows the year before's results, labelled with its year.
 const EVENTS=[{name:'Big Spring Sale',what:'7 days · open to all shoppers',d:{2025:['2025-03-25','2025-03-31'],2026:['2026-03-25','2026-03-31']}},
  {name:'Prime Day',what:'4 days · Prime members only',d:{2025:['2025-07-08','2025-07-11'],2026:['2026-06-23','2026-06-26']}},
  {name:'Prime Big Deal Days',what:'2 days · Prime members, early holiday deals',d:{2025:['2025-10-07','2025-10-08'],2026:['2026-10-06','2026-10-07']}},
  {name:'Black Friday Week & Cyber Monday',what:'12 days · Thanksgiving, Black Friday, Cyber Monday',d:{2025:['2025-11-20','2025-12-01'],2026:['2026-11-19','2026-11-30']}}];
 const dn=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric'});
 function drawEvents(){const T=PD.day,Y=+T.slice(0,4);
- const cards=EVENTS.map(ev=>{const[a,b]=ev.d[Y]||[],[la,lb]=ev.d[Y-1]||[];if(!a)return null;const all=days(a,b),n=all.length,done=all.filter(d=>d<=T),k=done.length,state=T<a?'soon':T>b?'done':'live';
+ const cards=EVENTS.map(ev=>{const y=ev.d[Y]?Y:Y-1,old=y<Y,[a,b]=ev.d[y]||[],[la,lb]=ev.d[y-1]||[];if(!a)return null;const all=days(a,b),n=all.length,done=all.filter(d=>d<=T),k=done.length,state=T<a?'soon':T>b?'done':'live';
   const lyd=la?days(la,lb):[],cmp=state=='live'?lyd.slice(0,k):lyd,ty=done.reduce((t,d)=>{const v=sum(d,d);t.s+=v.s;t.o+=v.o;return t},{s:0,o:0}),lt=cmp.reduce((t,d)=>t+sum(d,d).s,0),lall=lyd.reduce((t,d)=>t+sum(d,d).s,0);
   const base=sum(sh(a,-14),sh(a,-1)).s/14,perDay=k?ty.s/k:0,ad=ads(a,state=='done'?b:T),spend=ad.sp+ad.meta,g=gr(ty.s,lt),best=done.map(d=>[d,sum(d,d).s]).sort((p,q)=>q[1]-p[1])[0];
   const vals=all.map(d=>d<=T?sum(d,d).s:null),lv=lyd.map(d=>sum(d,d).s),mx=Math.max(1,...vals.filter(v=>v!=null),...lv),slots=Math.max(n,lyd.length),W=420,H=90,sl=W/slots,bw=Math.min(16,sl/2.6);
   let svg=`<svg viewBox="0 0 ${W} ${H+16}" style="width:100%;height:110px">`;for(let i=0;i<slots;i++){const x=sl*i+sl/2;if(lv[i]!=null)svg+=`<rect x=${x-bw-1} y=${H-lv[i]/mx*H} width=${bw} height=${lv[i]/mx*H} rx=3 fill="#e9c98d"><title>Last year day ${i+1}: ${m(lv[i])}</title></rect>`;if(vals[i]!=null)svg+=`<rect x=${x+1} y=${H-vals[i]/mx*H} width=${bw} height=${vals[i]/mx*H} rx=3 fill="#4867b5"><title>${dn(all[i])}: ${m(vals[i])}</title></rect>`;if(i<n&&n<=14)svg+=`<text x=${x} y=${H+13} text-anchor=middle font-size=10 fill="#64748b">${all[i].slice(8)}</text>`}svg+='</svg>';
-  const pill=state=='live'?`<span style="background:#fdecea;color:#cf5a4e" class="evp">Live · day ${k} of ${n}</span>`:state=='done'?'<span style="background:#eef1f6;color:#475569" class="evp">Finished</span>':`<span style="background:#eef2ff;color:#4867b5" class="evp">In ${Math.round((Date.parse(a)-Date.parse(T))/864e5)} days</span>`;
+  const pill=state=='live'?`<span style="background:#fdecea;color:#cf5a4e" class="evp">Live · day ${k} of ${n}</span>`:state=='done'?`<span style="background:#eef1f6;color:#475569" class="evp">Finished${old?' · '+y:''}</span>`:`<span style="background:#eef2ff;color:#4867b5" class="evp">In ${Math.round((Date.parse(a)-Date.parse(T))/864e5)} days</span>`;
   const nums=state=='soon'?[['Last year’s event',m(lall),la?dn(la)+' – '+dn(lb):''],['Last year per day',lyd.length?m(lall/lyd.length):'—',''],['Our normal day now',m(base),'average of the last 14 days'],['Starts',dn(a),n+' days']]
-   :[['Sales'+(state=='live'?' so far':''),m(ty.s),nn(ty.o)+' orders'],['vs last year',isFinite(g)?(g>=0?'+':'')+Math.round(g*100)+'%':'new','last year '+m(lt)],['Lift vs a normal day',base&&k?(perDay/base).toFixed(1)+'×':'—',m(perDay)+'/day vs '+m(base)+'/day'],['Ad spend · TACoS',spend?m(spend):'—',spend&&ty.s?'TACoS '+pc(spend/ty.s):'no ad figures']];
-  return{state,a,html:`<div class="card c6"><div class="hd"><div><h2>${ev.name}</h2><div class="s">${dn(a)} – ${dn(b)} · ${ev.what}</div></div>${pill}</div>
+   :[['Sales'+(state=='live'?' so far':''),m(ty.s),nn(ty.o)+' orders'],['vs '+(old?y-1:'last year'),isFinite(g)?(g>=0?'+':'')+Math.round(g*100)+'%':'new',(old?y-1:'last year')+' '+m(lt)],['Lift vs a normal day',base&&k?(perDay/base).toFixed(1)+'×':'—',m(perDay)+'/day vs '+m(base)+'/day'],['Ad spend · TACoS',spend?m(spend):'—',spend&&ty.s?'TACoS '+pc(spend/ty.s):'no ad figures']];
+  return{state,a,html:`<div class="card c6"><div class="hd"><div><h2>${ev.name}</h2><div class="s">${dn(a)} – ${dn(b)}${old?' '+y:''} · ${ev.what}${old?' · no '+Y+' dates on file yet':''}</div></div>${pill}</div>
    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${nums.map((x,i)=>`<div style="background:#f6f7fb;border-radius:12px;padding:9px 10px"><div class="s">${x[0]}</div><div style="font-size:19px;font-weight:800;${i==1&&state!='soon'?'color:'+(g>=0?'#3f9a6b':'#cf5a4e'):''}">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('')}</div>
-   ${state=='soon'?'':svg+`<div class="s">Blue = this year, yellow = last year (${la?dn(la)+' – '+dn(lb):'—'})${best?' · best day '+dn(best[0])+' '+m(best[1]):''}</div>`}</div>`}}).filter(Boolean);
+   ${state=='soon'?'':svg+`<div class="s">Blue = ${y}, yellow = ${y-1} (${la?dn(la)+' – '+dn(lb):'—'})${best?' · best day '+dn(best[0])+' '+m(best[1]):''}</div>`}</div>`}}).filter(Boolean);
  const ord={live:0,soon:1,done:2};cards.sort((p,q)=>ord[p.state]-ord[q.state]||(p.state=='done'?q.a.localeCompare(p.a):p.a.localeCompare(q.a)));$('evs').innerHTML=cards.map(c=>c.html).join('')}
 function ads(a,e,brs=BRS()){const t={i:0,c:0,sp:0,o:0,s:0,meta:0,mv:0,type:{sp:[0,0,0,0,0],sb:[0,0,0,0,0],sd:[0,0,0,0,0]}};
  days(a,e).forEach(d=>brs.forEach(b=>{const x=(HI.ads[b]||{})[d];if(x&&CH!='shopify'){t.i+=x[0];t.c+=x[1];t.sp+=x[2];t.o+=x[3];t.s+=x[4]}const A=(PD.ads||{})[b]||{};
@@ -364,9 +365,10 @@ function draw(){
  // ---- key takeaways / watch out (written from the numbers above) ----
  { const T7=sum(sh(Y,-6),Y).s,L7=sumLY(sh(Y,-6),Y).s,a7=ads(sh(Y,-6),Y),tac=T7?(a7.sp+a7.meta)/T7:NaN,ro=a7.sp?a7.s/a7.sp:NaN,mr=a7.meta?a7.mv/a7.meta:NaN;
   const R=[['Ridhi Amazon',['SP'],['amazon']],['Ridhi Shopify',['SP'],['shopify']],['CPC Amazon',['CPC'],['amazon']],['CPC Shopify',['CPC'],['shopify']]].map(r=>[r[0],sum(mon,T,r[1],r[2]).s-sumLY(mon,T,r[1],r[2]).s]).sort((p,q)=>q[1]-p[1]);
-  const shopShare=sum(mon,T,BRS(),['shopify']).s/(sum(mon,T).s||1),proj=mtd/(+T.slice(8,10))*(+endOf(mon,1).slice(8,10)),mgoal=sumLY(mon,endOf(mon,1)).s*2;
+  // Shopify's share is of both channels, whatever the channel switch says; last year's share only when there were sales then
+  const both=['amazon','shopify'],shopShare=sum(mon,T,BRS(),['shopify']).s/(sum(mon,T,BRS(),both).s||1),lyAll=lySum(mon,T,BRS(),both).s,lyShare=lyAll?lySum(mon,T,BRS(),['shopify']).s/lyAll:NaN,proj=mtd/(+T.slice(8,10))*(+endOf(mon,1).slice(8,10)),mgoal=sumLY(mon,endOf(mon,1)).s*2;
   const take=[`Sales ${PL}: ${m(y.s)}, ${isFinite(gr(y.s,yl.s))?(gr(y.s,yl.s)>=0?'up ':'down ')+Math.abs(Math.round(gr(y.s,yl.s)*100))+'%':'new'} on the same days last year (${pc(gS?y.s/gS:NaN)} of goal).`,`Most of this month’s growth came from <b>${R[0][0]}</b> (+${m(R[0][1])}), then ${R[1][0]} (+${m(R[1][1])}).`,
-   `Shopify is now <b>${pc(shopShare)}</b> of sales this month — it did not exist last year.`,`Amazon ads return <b>${isFinite(ro)?ro.toFixed(1)+'×':'—'}</b> on spend; Meta returns <b>${isFinite(mr)?mr.toFixed(1)+'×':'—'}</b>.`];
+   `Shopify is <b>${pc(shopShare)}</b> of sales this month${isFinite(lyShare)?' — '+pc(lyShare)+' on the same days last year':''}.`,`Amazon ads return <b>${isFinite(ro)?ro.toFixed(1)+'×':'—'}</b> on spend; Meta returns <b>${isFinite(mr)?mr.toFixed(1)+'×':'—'}</b>.`];
   const watch=[];if(mgoal&&proj<mgoal)watch.push(`Month heading for ${m(proj)} — ${m(mgoal-proj)} short of the ${m(mgoal)} goal.`);if(tac>.15)watch.push(`TACoS ${pc(tac)} over the last 7 days — above 15%.`);if(isFinite(mr)&&mr<2)watch.push(`Meta returns only ${mr.toFixed(1)}× — check those campaigns.`);
   const cpcT=sum(T,T,['CPC'],['amazon']).s,cpcL=lyToday(['CPC'],['amazon']).s;if(cpcL&&cpcT<cpcL)watch.push(`CPC Amazon is behind last year so far today (${m(cpcT)} vs ${m(cpcL)}).`);if(!watch.length)watch.push('Nothing urgent — all goals on pace.');
   $('take').innerHTML=take.map(x=>`<li>${x}</li>`).join('');$('watch').innerHTML=watch.slice(0,4).map(x=>`<li>${x}</li>`).join('')}
@@ -383,7 +385,7 @@ function draw(){
 // Overview = 4 cards + 6 charts + takeaways; the extra charts (funnel, heatmap, Shopify) show only on their own tab.
 function applyTab(){const ev=PER=='events';document.querySelectorAll('#mainG [data-tab]').forEach(c=>c.classList.toggle('hide',!c.dataset.tab.split(' ').includes(TAB)));
  $('takeW').classList.toggle('hide',TAB!='all'||ev);$('mainG').classList.toggle('hide',ev);$('tiles').classList.toggle('hide',ev);$('kpiH').classList.toggle('hide',ev);$('evs').classList.toggle('hide',!ev);
- $('perNote').innerHTML=ev?'Amazon’s shopping events this year against last year’s, on <b style="color:#1c2434">'+(BR=='all'?'Ridhi + CPC':BR=='SP'?'Ridhi':'CPC')+'</b>':'Every number below is for <b class="pname" style="color:#1c2434">'+rangeOf(PD.day).label+'</b>, against the same days last year';
+ $('perNote').innerHTML=ev?'Amazon’s shopping events, each against the year before, on <b style="color:#1c2434">'+(BR=='all'?'Ridhi + CPC':BR=='SP'?'Ridhi':'CPC')+'</b>':'Every number below is for <b class="pname" style="color:#1c2434">'+rangeOf(PD.day).label+'</b>, against the same days last year';
  }
 $('per').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('per').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x==b));PER=b.dataset.p;try{localStorage.setItem('mis.per',PER)}catch(e){}if(PD){if(PER=='events'){drawEvents();drawStrip();drawStand();applyTab()}else draw()}});
 // drawStrip() and drawStand() on the Events branch too: they are what hide the strip and the standing line on
@@ -451,7 +453,8 @@ const MISR={
   return grid2(box2('Cost to win a customer',isFinite(cac)?'$'+cac.toFixed(2):'—','Meta spend ÷ new customers'),box2('New customer order',t.n?'$'+(t.ns/t.n).toFixed(2):'—','first order value'),box2('Returning order',t.re?'$'+(t.rs/t.re).toFixed(2):'—','','#3f9a6b'),box2('First order ÷ cost',isFinite(cac)&&cac?(t.ns/t.n/cac).toFixed(1)+'×':'—','above 1× = first order pays for itself'))},
  'Shopify refunds by product':()=>{const r=mk('shop_refunds').sort((p,q)=>q.d.localeCompare(p.d));if(!r.length)return'';const v=r[0].v,prods={};r.forEach(x=>(x.v.products||[]).forEach(p=>prods[p.name]=(prods[p.name]||0)+p.amount));
   return `<div class="s" style="margin-bottom:4px">last 30 days · ${nn(r.reduce((t,x)=>t+x.v.refunds,0))} refunds · rate ${v.rate}% · ${m(r.reduce((t,x)=>t+x.v.amount,0))}</div>`+list(Object.entries(prods).sort((p,q)=>q[1]-p[1]).slice(0,6).map(([n2,a2])=>[n2,m(a2)]))},
- 'Orders to ship':()=>{const r=mk('shop_fulfil').sort((p,q)=>q.d.localeCompare(p.d)).filter(x=>x.v.ages);if(!r.length)return'';   // the first, wrong count (no age split) is never shownconst t=r.reduce((x,y)=>({w:x.w+y.v.waiting,l:x.l+y.v.late,f:x.f+y.v.fulfilledLast24h,o:Math.max(x.o,y.v.oldestHours)}),{w:0,l:0,f:0,o:0});
+ 'Orders to ship':()=>{const r=mk('shop_fulfil').sort((p,q)=>q.d.localeCompare(p.d)).filter(x=>x.v.ages);if(!r.length)return'';   // the first, wrong count (no age split) is never shown
+  const t=r.reduce((x,y)=>({w:x.w+y.v.waiting,l:x.l+y.v.late,f:x.f+y.v.fulfilledLast24h,o:Math.max(x.o,y.v.oldestHours)}),{w:0,l:0,f:0,o:0});
   // waiting split by age (orders placed in the last 30 days): 0–2 days is normal, 15+ days needs a look
   const A=r.reduce((x,y)=>{const g=y.v.ages||{};return{a:x.a+(g.d0_2||0),b:x.b+(g.d3_7||0),c:x.c+(g.d8_14||0),d:x.d+(g.d15||0)}},{a:0,b:0,c:0,d:0}),hasA=r.some(y=>y.v.ages);
   const od=t.o>=48?Math.round(t.o/24)+' days':t.o+' h';
