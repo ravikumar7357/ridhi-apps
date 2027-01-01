@@ -125,6 +125,21 @@ function vlCancelledStop(orders) {
   const o = (orders || []).find(x => x && String(x.status || '') === 'Cancelled');
   return o ? `Not accepted — ${o.orderNo || o.id} is Cancelled, so it takes no more goods. Ask whoever cancelled it, or press "Didn't arrive" if the goods never came. Nothing was saved.` : '';
 }
+const VL_EXTRA_NOT_YOURS = 'This is more than the printer recorded. Ask the printer to enter the extra, or ask Ravi or Deepak. Nothing was saved.';
+/** More than the printer recorded, and more than somebody with the right already accepted: kept, or kept and returned together. An earlier
+ *  acceptance of extra can so still be corrected downwards by anybody who accepts deliveries. */
+function vlIsExtra(d, kept, returned) {
+  const claimed = parseFloat(d && d.qty) || 0, prev = vlOk(d) || {}, n = x => parseFloat(x) || 0;
+  const wasKept = n(prev.qty) + n(prev.beyond), over = (now, was) => now - Math.max(claimed, was) > 1e-6;   // running metres carry decimals
+  return over(kept, wasKept) || over(kept + returned, wasKept + n(prev.rej));
+}
+/** TAKING IN MORE THAN THE PRINTER RECORDED IS FOR THOSE WHO MAY RECEIVE WITHOUT HIS ENTRY (Ravi, 1 Jan): the extra pieces are goods he never
+ *  entered. '' when every delivery may be accepted as asked; else what to say. */
+function vlExtraStop(rows, qtyFor, rejFor) {
+  if (mayBypassPrinter()) return '';
+  const extra = rows.some(r => { const f = vlFind(r); return !!f && vlIsExtra(f.d, qtyFor(r, f.d), rejFor ? rejFor(r, f.d) : 0); });
+  return extra ? VL_EXTRA_NOT_YOURS : '';
+}
 /** One order with these of its deliveries accepted, worked out and not saved: { found, next }, next null when none of them could be
  *  accepted; null when the delivery is gone. `items` (the server check's) is filled with what was asked, row by row. */
 function vlAcceptPlan(list, now, qtyFor, note, rejFor, ordersFor, items) {
@@ -211,6 +226,8 @@ async function vlAcceptWrite(rows, qtyFor, note, rejFor, ordersFor) {
    * before the first write, so a bulk accept never half-saves. "Didn't arrive" (vlNoWrite) still answers such a delivery. */
   const stop = vlCancelledStop([...byOrder.values()].map(list => (vlFind(list[0]) || {}).o).filter(Boolean));
   if (stop) return stop;
+  const extra = vlExtraStop(rows, qtyFor, rejFor);
+  if (extra) return extra;
   /* What would the server write for this acceptance? Compared and logged only (core/erp-server.js); the loop below works every order out again
    * and saves as before. One question for all the orders, because the server saves them together. A single accept is held by its window's
    * button; "Accept ticked" has no such hold, so its button is off while the server is asked. */
@@ -273,8 +290,9 @@ function vlAcceptOne(rowKey) {
       + 'Put in what you kept, and separately what you sent back. RETURNED is not the same as short: '
       + 'short means the pieces never arrived, returned means they did and were rejected. The printer '
       + 'is credited with what you kept, so anything returned stays owed and has to be made again.'
-      + ` If MORE arrived than the ${nf(claimed)} on the challan, put in what you actually took — say why `
-      + 'in the note. Nothing past the order is ever accepted: '
+      + (mayBypassPrinter() ? ` If MORE arrived than the ${nf(claimed)} on the challan, put in what you actually took — say why `
+      + 'in the note.' : ` If MORE arrived than the ${nf(claimed)} on the challan, ask the printer to enter the extra, or ask Ravi or Deepak.`)
+      + ' Nothing past the order is ever accepted: '
       + (claimed > roomOnOrder ? `the printer sent ${nf(claimed)} ${r.unit} and the order has room for ${nf(roomOnOrder)}, so `
         + `${nf(claimed - roomOnOrder)} ${r.unit} are recorded as delivered beyond the order and not credited.` : 'anything beyond it is recorded as delivered, not credited.')
       + (prev ? ` This was accepted as ${nf(wasQty)} kept${wasRej ? ' and ' + nf(wasRej) + ' returned' : ''} `
@@ -310,6 +328,8 @@ function vlAcceptOne(rowKey) {
        * note is the whole safeguard: it is what somebody reads in a month when the printer's bill is
        * two pieces bigger than the challan they were sent. */
       const over = q + rj - claimed;
+      const extra = vlExtraStop([r], () => q, () => rj);
+      if (extra) return extra;
       if (over > 0 && !note) return `${nf(q + rj)} ${r.unit} is ${nf(over)} more than the ${nf(claimed)} `
         + `the printer recorded. That is allowed — ${r.vendor} gets credited for it — but write the `
         + 'challan number or the reason in the note first.';

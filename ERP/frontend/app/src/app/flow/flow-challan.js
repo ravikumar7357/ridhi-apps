@@ -242,7 +242,10 @@ async function flowRecordEarlier(key, o) {
   const pcs = Math.round(+o.pcs || 0);
   if (!(pcs >= 1) || pcs > (pcsWise ? e.qty : e.pcs)) return `Type the pieces made from that cloth — at most ${nf(pcsWise ? e.qty : e.pcs)}.`;
   const pr = (p.printer && p.printer.code) ? p.printer : null; if (!pr) return 'This line has no printer planned — pick it with "edit plan" first.';
-  const metres = flowR2(+o.metres > 0 ? +o.metres : pcs * per), qty = pcsWise ? pcs : metres, now = new Date().toISOString(), date = o.date || dToday();
+  /* Cloth given in metres is received in metres, so more than the made pieces used would mark cloth still to print as received (1 Jan). */
+  const typedM = +o.metres > 0 ? +o.metres : 0;
+  if (!pcsWise && typedM > e.metres + 0.01) return `Type the metres those pieces were made from — at most ${nf(e.metres)} m.`;
+  const metres = flowR2(typedM || (pcsWise ? pcs * per : Math.min(pcs * per, e.metres))), qty = pcsWise ? pcs : metres, now = new Date().toISOString(), date = o.date || dToday();
   let no = await flowServerNo(flowChallanNo(dToday(), !!x.r.__t));
   const ch = { no, date, orderNo: x.r.orderNo, orders: [x.r.orderNo], vendor: { code: pr.code, name: pr.name }, at: now, by: ME.email || '',
     recordOnly: true, deduct: !!o.deduct, note: `Given earlier without a challan — record only. ${nf(pcs)} pcs made already${o.note ? ' · ' + o.note : ''}`,
@@ -268,7 +271,7 @@ function flowRecordEarlierOpen(key) {
     title: `Record cloth given earlier — ${x.r.orderNo} · ${obUC(x.r.sku)}`,
     subtitle: `${nf(e.pcs)} pcs of this line are made, but no challan says their cloth went to ${(p.printer && p.printer.name) || 'the printer'}. This records it — closed at once, the pieces being made — so only what is truly still owed stays in Demand.`,
     html: `<div class="ptgrid" style="grid-template-columns:1fr 1fr 1fr"><label>Pieces made from it<input id="flreP" type="number" min="1" step="1" value="${esc(e.pcs)}"></label>
-      <label>Metres of cloth<input id="flreM" type="number" min="0" step="0.01" value="${esc(e.metres)}"></label>
+      <label>Metres of cloth<input id="flreM" type="number" min="0"${pcsWise ? '' : ` max="${esc(e.metres)}"`} step="0.01" value="${esc(e.metres)}"></label>
       <label>Given on<input id="flreD" type="date" value="${esc(dToday())}"></label></div>
       <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input id="flreX" type="checkbox" style="width:auto"> Also take it off the RFD stock now (only if the store still counts that cloth)</label>
       <label style="display:block;margin-top:8px">Note<input id="flreN" placeholder="e.g. given on the old process"></label>`,

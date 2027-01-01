@@ -259,7 +259,7 @@ async function ordJourney(orderNo) {
     note: 'Each figure is the same one its own register shows — cutting, Base Data, QC, press, finished goods and the vendor orders. '
       + 'A vendor order names a SKU and not a sales order, so where several orders want the same SKU the vendor\'s pieces are shared '
       + 'out once between them: open orders first, oldest first.',
-    html: strip + `<div class="xlwrap" style="max-height:50vh;border:1px solid var(--line);border-radius:10px"><table class="xl"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` + sentHtml,
+    html: ojwBtn(no) + strip + `<div class="xlwrap" style="max-height:50vh;border:1px solid var(--line);border-radius:10px"><table class="xl"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` + sentHtml,
   });
 }
 

@@ -7,7 +7,8 @@
  *
  * WHERE: only on lines that rule holds back. A line it does not cover (a print order from before 15 Dec, or none known), or one the
  * printer has entered in full, has the ordinary Receive button alone.
- * WHO: the people who already receive, cut or issue on the boards (shpbMay). No new right. Never a vendor.
+ * WHO: the people named in core/access-owners.js and whoever is ticked "Receive without printer's entry" (mayBypassPrinter; Ravi, 1 Jan).
+ * Being an admin is not enough. "Printer receive" on the printer's view asks the same, and the save itself (flowDueRecvDo) asks it again.
  * WHAT IS SAVED: the ordinary receipt, by the ordinary save (flowDueRecvSave) — on the line's challan, or a record challan when no
  * RFD challan went. Only the "printer has not said it sent" check is skipped: whole pieces, never more than is still to come, the date
  * rules and the two-people-at-once guard all hold. The receipt carries noPrinterEntry = { at, by, why }, and its note says it too.
@@ -16,8 +17,6 @@
 
 const SHPB_BYPASS_WHY = [['here', 'Goods are here, the printer has not entered them'], ['portal', 'The printer cannot use the portal'],
   ['urgent', 'Urgent order, cannot wait for the entry'], ['other', 'Other (write it in the note)']];
-
-const shpbMayBypass = () => !(typeof spIsVendor === 'function' && spIsVendor()) && ['prcv', 'cut', 'issue'].some(shpbMay);
 
 /** Does the 15 Dec rule hold this line back? Read from the line's flow state, which the board already has. If it cannot be read the
  *  button stays: the window checks again before anything is saved. */
@@ -29,9 +28,9 @@ function shpbHeldByRule(r) {
   } catch (e) { console.warn('[board] the printer\'s entry was not read:', r && r.sku, (e && e.message) || e); return true; }
 }
 
-/** The second button of a Printer receive cell; '' when nothing waits there, the rule does not hold it, or the person does none of these steps. */
+/** The second button of a Printer receive cell; '' when nothing waits there, the rule does not hold it, or the person may not do this (mayBypassPrinter). */
 function shpbBypassBtn(r, key, waiting) {
-  if (!(waiting > 0) || !shpbMayBypass() || !shpbHeldByRule(r)) return '';
+  if (!(waiting > 0) || !mayBypassPrinter() || !shpbHeldByRule(r)) return '';
   return '<div><button type="button" class="ghost" data-shpb-act="bypass" data-key="' + esc(key) + '" style="width:auto;padding:0 7px;font-size:10.5px;line-height:18px;color:#b45309"'
     + ' title="The goods are here but the printer has not entered them as sent. Receive them, so the line can be cut and issued.">Not entered by printer</button></div>';
 }
@@ -44,7 +43,7 @@ function shpbBypassRow(r) {
 
 /** Checks what was typed, then saves the receipt. '' when saved, else what is wrong. */
 async function shpbBypassSave(r, v) {
-  if (!shpbMayBypass()) return 'You do not have the right for this step. Ask an admin.';
+  if (!mayBypassPrinter()) return BYPASS_NOT_YOURS;
   const x = shpbBypassRow(r); if (!x) return 'Nothing is still to come from the printer on this line. Press Refresh.';
   const q = +v.qty || 0, pick = SHPB_BYPASS_WHY.find(w => w[0] === v.why), note = String(v.note || '').trim();
   if (!(q > 0)) return 'Type how much came.';
@@ -59,7 +58,7 @@ async function shpbBypassSave(r, v) {
 function shpbBypassOpen(key) {
   const say = (t, bad) => { $('odMsg').className = bad ? 'err' : 'muted'; $('odMsg').textContent = t; };
   const r = shpbLineOf(key); if (!r) return;
-  if (!shpbMayBypass()) return say('You do not have the right for this step. Ask an admin.', true);
+  if (!mayBypassPrinter()) return say(BYPASS_NOT_YOURS, true);
   if (typeof FLOW === 'undefined' || !FLOW.ppc) return say('The printers\' orders are still being read. Try again in a moment.', true);
   const x = shpbBypassRow(r), who = (r.shopOrderNo || r.orderNo) + ' · ' + r.sku;
   if (!x) return say(who + ' has nothing still to come from a printer.', true);

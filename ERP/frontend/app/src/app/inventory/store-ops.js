@@ -547,26 +547,10 @@ function soViewOpen(r) {
     note: `Recorded ${nf(soNum(a.recorded))} ${r.unit} · ${soAccWords(a, r.unit) || 'nothing settled yet'}${a.note ? ' · ' + a.note : ''} · ${soWho(a.by)} · ${soAgo(a.at)}`,
     fields: [], saveLabel: 'Close', onSave: async () => '' });
 }
-/** Issue (a piece line): fills the Job Work form of the Job Work tab — in that same tab, no other screen. o: { orderNo, sku, pcs, custom }. */
-async function soIssueTo(o) {
-  if (!stJwOk()) return soSay('The Job Work Register is not open to this account.');
-  o = o || {};
-  try {
-    if (SOP.tab !== 'jobwork') { SOP.tab = 'jobwork'; SOP.jwFresh = true; renderFab(); }      // printed pieces of the shelf: the form lives in the Job Work tab
-    if (typeof flowEmbedOff === 'function') flowEmbedOff('pbase');
-    if (typeof flowOpenBox === 'function') await flowOpenBox('bwBox', 'bwToggle');
-    if (typeof ensureBdForm === 'function') await ensureBdForm();
-    if (o.custom) {
-      $('bwCustom').checked = true;
-      $('bwCustom').dispatchEvent(new Event('change', { bubbles: true }));
-    } else {
-      if (o.sku) { $('bwSku').value = obUC(o.sku); bdSkuTyped(); renderBdForm(); }
-      if (o.orderNo) { $('bwOrd').value = o.orderNo; renderBdForm(); }
-      if (o.pcs != null) $('bwPcs').value = Math.max(0, o.pcs);
-    }
-    if (typeof bdMatFill === 'function') bdMatFill();
-    if ($('bwBox') && $('bwBox').scrollIntoView) $('bwBox').scrollIntoView({ block: 'start', behavior: 'smooth' });
-  } catch (e) { soSay('The Job Work issue form is open, but it could not be filled in by itself (' + (e.message || e) + ') - type it in.'); }
+/** Issue pieces off the shelf: they go out against an order, so the Order Console opens, searched for the SKU (Ravi, 1 Jan). */
+function soIssueTo(sku) {
+  const why = ojwFindSku(sku);
+  if (why) soSay(why);
 }
 
 /* ---- TOLERANT FABRIC NAMES (Ravi, 30 Nov: '92 · Queen Blue' said "No article in the master uses this cloth", yet the quilts RQL510-T / -Q are made of it) ----
@@ -811,7 +795,7 @@ async function soAct(kind, key, act) {
   if (kind === 'print' || kind === 'cut') return soAcceptOpen(r, act);
   if (kind === 'stock') {
     if (r.unit === 'm') return soFabricIssue({ fabric: r.fabric, colour: r.colour });
-    return soIssueTo({ sku: r.sku });
+    return soIssueTo(r.sku);
   }
 }
 /* clicks on the tab bar, in the lists and on the shelf */
@@ -827,7 +811,7 @@ if ($('fbTable')) $('fbTable').addEventListener('click', e => {
   const f = e.target.closest ? e.target.closest('[data-so-fab]') : null;
   if (f) { const z = (soSource().stock || []).find(x => x.key === f.getAttribute('data-so-fab')); if (z) soFabricIssue({ fabric: z.fabric, colour: z.colour }); return; }
   const p = e.target.closest ? e.target.closest('[data-so-pcs]') : null;
-  if (p) soIssueTo({ sku: p.getAttribute('data-so-pcs') });
+  if (p) soIssueTo(p.getAttribute('data-so-pcs'));
 });
 if ($('soWrap')) {
   $('soWrap').addEventListener('click', e => {

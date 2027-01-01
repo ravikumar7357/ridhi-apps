@@ -167,7 +167,7 @@ const pinCanLink = code => { const v = voMasterRow(code); return !!(v && vmReal(
  * only the answer to "which vendor is this?", which the portal asks on every load.
  */
 async function pinLink(code) {
-  if (!ME.admin) return 'Only an admin can link a vendor’s login.';
+  if (!mayGiveAccess()) return ACCESS_NOT_YOURS;
   const v = voMasterRow(code);
   if (!v) return 'That vendor is not in the vendor master.';
   const email = String(v.email || '').trim().toLowerCase();
@@ -201,7 +201,7 @@ async function pinLink(code) {
 }
 
 async function pinGrant(code) {
-  if (!ME.admin) return 'Only an admin can set up a vendor’s login.';
+  if (!mayGiveAccess()) return ACCESS_NOT_YOURS;
   /* Checked here as well as on the button: a page left open while a vendor's cellphone is cleared
    * still has the old button drawn on it. */
   const why = pinWhyNoLogin(code);

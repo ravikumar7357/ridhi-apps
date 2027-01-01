@@ -21,6 +21,7 @@ const ASH = {
 /* The 19 extra rights, as the Access page names them (same keys as the perms record). */
 const ASH_RIGHTS = ['approve', 'replProj', 'soApprove', 'vreqApprove', 'rateApprove', 'rfdApprove', 'rfdSend', 'vlogAccept', 'shopAssign',
   'b2bAssign', 'prodEdit', 'attendMark', 'empEdit', 'fgiEntry', 'fgiEdit', 'accEntry', 'accEdit', 'mdbEdit', 'accessView'];
+/* NOT in the list: noEntryRecv (1 Jan). The new database does not know it, so comparing it would call every ticked person different. */
 /* ERP screens the new database does not carry on purpose: the admins' own dashboard (admins get everything anyway). */
 const ASH_NOT_CARRIED = ['dash'];
 
@@ -80,17 +81,20 @@ async function accessFromSupabase(user) {
     if (r.item_key.startsWith('erp:')) rec.replTabs.push(r.item_key.slice(4));
     else if (r.item_key.startsWith('right:')) rec[r.item_key.slice(6)] = true;
   });
-  if (!rec.admin && rec.replTabs.some(t => t === 'pmdb' || t === 'mst')) rec.setupScreens = await ashSetupScreens(user);
+  const kept = await ashFirebaseOnly(user);
+  rec.noEntryRecv = kept.noEntryRecv === true;
+  if (!rec.admin && rec.replTabs.some(t => t === 'pmdb' || t === 'mst')) rec.setupScreens = kept.setupScreens;
   return rec;
 }
 
-/** The Setup screens ticked one by one: only the Firebase record has them, so it is asked for a person who holds a Setup key
- *  (31 Dec). Not read: every screen of the key opens, as before, and the console says so. */
-async function ashSetupScreens(user) {
+/** What only the Firebase record knows: the Setup screens ticked one by one (31 Dec) and "Receive without printer's entry" (1 Jan), which
+ *  anybody may hold, so it is read once for everybody. Not read: every Setup screen of the key opens, as before, nobody is ticked to
+ *  receive without the printer's entry, and the console says so. */
+async function ashFirebaseOnly(user) {
   try {
     const s = await getDoc(doc(db, 'perms', String(user.email || '').toLowerCase()));
-    return s.exists() ? s.data().setupScreens : undefined;
-  } catch (e) { console.warn('[access] the ticked Setup screens could not be read, so all of them open:', e && e.message); return undefined; }
+    return s.exists() ? s.data() : {};
+  } catch (e) { console.warn('[access] the Firebase record could not be read, so every Setup screen opens and "Receive without printer\'s entry" counts as not ticked:', e && e.message); return {}; }
 }
 
 /** Called once after sign-in by core/auth.js with the perms record Firebase gave and how long that took. Never throws. */

@@ -572,6 +572,7 @@ function mobJwHtml() {
     const iss = ptNum(r.issuePieces), got = ptNum(r.receivedPieces), rej = ptNum(r.rejectionPieces), pend = ptNum(r.pendingPieces);
     const d = String(r.issueDate || '').split(/,\s*/)[0];
     const right = r.frozen ? '<span class="ml-pill ml-ok">Completed</span>'
+      : ojwIsOrderWork(r) ? `<span class="ml-act" data-ml-ojw="${mobEsc(r.id)}" role="button">Order Console</span>`
       : mobCan('jw') ? `<span class="ml-act" data-ml-recv="${mobEsc(r.id)}" role="button">Receive</span>` : '<span class="ml-pill">Open</span>';
     return `<div class="ml-row" data-ml-jw="${mobEsc(r.id)}" role="button" tabindex="0"><span class="ml-av">${mobEsc(mobInit(r.empName))}</span>`
       + `<span class="ml-m"><b>${mobEsc(r.empName || '')}</b><small>${mobEsc([r.sku, r.articleSubtype || r.articleType, [r.color, r.size].filter(Boolean).join(' • ')].filter(Boolean).join(' · '))}</small>`
@@ -683,13 +684,15 @@ function mobListClick(k, e) {
   const st = t.closest('[data-ml-step]'); if (st) { S.step = st.dataset.mlStep; S.cap = 50; return mobListDraw(k); }
   const rf = t.closest('[data-ml-rf]'); if (rf) { S.f = rf.dataset.mlRf; S.cap = 50; return mobListDraw(k); }
   const kp = t.closest('[data-ml-kpi]');
-  if (kp) { PT_BD_KPI = kp.dataset.mlKpi; PT_BD_KPI_DEFAULT = false; S.cap = 50; return renderPbase(); }
+  if (kp) { PT_BD_KPI = kp.dataset.mlKpi; S.cap = 50; return renderPbase(); }
   if (t.closest('[data-ml-new]')) {
     if ($('bwToggle')) $('bwToggle').click();
     setTimeout(() => { mobListDraw('pbase'); const b = $('bwBox'); if (b && !b.classList.contains('hide')) b.scrollIntoView({ block: 'start' }); }, 50);
     return;
   }
   const rc = t.closest('[data-ml-recv]'); if (rc) { e.stopPropagation(); return jwRecvOpen(rc.dataset.mlRecv); }
+  const oc = t.closest('[data-ml-ojw]');
+  if (oc) { const r = (PT.base || []).find(x => x && x.id === oc.dataset.mlOjw); return r && ojwGo(r.orderNo, r.sku).then(why => { if (why) alert(why); }); }
   const jw = t.closest('[data-ml-jw]'); if (jw) return jwView(jw.dataset.mlJw);
   const od = t.closest('[data-ml-ord]'); if (od) return ordJourney(od.dataset.mlOrd);
   const rp = t.closest('[data-ml-repl]'); if (rp) return mobReplDetail(rp.dataset.mlRepl);
@@ -763,7 +766,7 @@ function mobHomeAct(k) {
   if (k === 'scan') { go('pack'); if (typeof pksOpen === 'function') pksOpen(); return; }
   if (k === 'track') { go('pack'); if (typeof pksStart === 'function') pksStart('track'); else if (typeof pksOpen === 'function') pksOpen(); return; }
   if (k === 'newjw') { go('pbase'); setTimeout(() => { const b = $('bwBox'); if (b && b.classList.contains('hide') && $('bwToggle')) $('bwToggle').click(); setTimeout(() => mobListDraw('pbase'), 60); }, 120); return; }
-  if (k === 'receive') { PT_BD_KPI = 'pending'; PT_BD_KPI_DEFAULT = false; go('pbase'); return; }
+  if (k === 'receive') { PT_BD_KPI = 'pending'; go('pbase'); return; }
   if (k === 'stock') { go('fgi'); setTimeout(() => { if ($('fgEntry') && !$('fgEntry').classList.contains('hide')) $('fgEntry').click(); }, 150); return; }
   if (k === 'sales') { go('so'); setTimeout(() => { if ($('sxNew')) $('sxNew').click(); }, 150); return; }
   if (k === 'late') { MOBL.ord.step = 'late'; MOBL.ord.cap = 50; go('ord'); return; }
@@ -852,7 +855,7 @@ function mobSearchOpen(id) {
   if (k === 'ord') return ordJourney(v);
   if (k === 'shop') { showTab('shop'); setTimeout(() => { try { openShopOrder(v); } catch (e) { /* the list is open */ } }, 150); return; }
   if (k === 'pk') { showTab('pack'); setTimeout(() => { try { pkOpen(v); } catch (e) { /* the list is open */ } }, 150); return; }
-  if (k === 'kar') { MOBL.pbase.q = v; PT_BD_KPI = ''; PT_BD_KPI_DEFAULT = false; showTab('pbase'); return; }
+  if (k === 'kar') { MOBL.pbase.q = v; PT_BD_KPI = ''; showTab('pbase'); return; }
   if (k === 'ven') { showTab('vord'); setTimeout(() => { const q = $('voQ'); if (q) { q.value = v; q.dispatchEvent(new Event('input', { bubbles: true })); } }, 150); return; }
   if (k === 'sku') return mobSkuSheet(v);
 }
@@ -1585,11 +1588,11 @@ function mobSearchHint() {
   return w.length ? 'Search ' + w.join(', ') + '…' : 'Search';
 }
 
-/** May this account DO that, not only look? The same rules the computer screens use (ptCanEdit, fgiCanEntry…), so the
+/** May this account DO that, not only look? The same rules the computer screens use (the register, fgiCanEntry…), so the
  * phone never offers a button that would only answer "you cannot". Unknown on this page: yes (the save still checks). */
 function mobCan(k) {
   try {
-    if (k === 'jw') return typeof ptCanEdit !== 'function' || ptCanEdit();
+    if (k === 'jw') return mobMay('pbase');   // new and received Custom entries need the register only, as on the computer (Ravi, 1 Jan)
     if (k === 'fgi') return typeof fgiCanEntry !== 'function' || fgiCanEntry();
     if (k === 'so') return !$('sxNew') || !$('sxNew').classList.contains('hide');
   } catch (e) { /* the rule is not on this page */ }

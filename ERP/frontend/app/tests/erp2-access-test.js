@@ -47,7 +47,7 @@ const holds = (...keys) => keys.map(k => ({ item_key: k, is_admin: false }));
   let s = await signIn(holds('erp:pmdb', 'erp:ord'), { setupScreens: ['sku'] });
   ok('carries the ticked screens', JSON.stringify(s.rec.setupScreens) === '["sku"]' && s.asked.join() === 'perms/demo@example.com', JSON.stringify([s.rec, s.asked]));
   s = await signIn(holds('erp:ord'), { setupScreens: ['sku'] });
-  ok('nothing more is read for a person with no Setup page', s.asked.length === 0 && s.rec.replTabs.join() === 'ord');
+  ok('a person with no Setup page: the record is read once, its Setup screens are not carried', s.asked.length === 1 && s.rec.setupScreens === undefined && s.rec.replTabs.join() === 'ord');
   s = await signIn(holds('erp:mst'), new Error('no answer'));
   ok('unreadable: the sign-in goes on and the console says so', !!s.rec && s.rec.setupScreens === undefined && s.asked.includes('said so'));
 

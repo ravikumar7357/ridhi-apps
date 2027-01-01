@@ -462,7 +462,7 @@ const P1_ADD = [
   ['QC', 'QC check', 'qc', x => { try { return p1QcWaiting(x) > 0; } catch (e) { return false; } }],
   ['FG', 'Into Finished Goods', 'fgi', x => p1FgWaits(x) > 0],
   ['SHIP', 'Hand to shipping', 'ord', x => x.s.bucket === 'ship']];
-/** The Job Work issues still out with a karigar, per order line — indexed once (flowOpenIssues walks the whole register
+/** The Job Work issues still out with a karigar, per order line — indexed once (a walk over the whole register
  *  for every line, which on the real register made the page crawl). */
 let P1_ISS = { src: null, n: -1, map: new Map() };
 function p1OpenIss(r) {
@@ -514,8 +514,8 @@ function p1Do(k, xs) {
   if (k === 'PLAN') { flowPpcOpen(null, null, xs.map(y => y.s.key)); said('Nothing of this is waiting for a plan any more — press ↻ Refresh.'); }
   else if (k === 'RFD') { flowChallanForKeys(xs.map(y => y.s.key)); said('No challan to make for these lines — their cloth is not owed any more, or they need a printer on the plan first. Open Demand → RFD to check.'); }
   else if (k === 'CUT') leave(() => flowCutEntry(x.r, x.s));
-  else if (k === 'ISS') leave(() => flowIssueEntry(x.r, x.s));
-  else if (k === 'REC') flowRecvEntry(x.r);
+  else if (k === 'ISS') leave(() => flowJobWorkEntry(x.r));
+  else if (k === 'REC') flowJobWorkEntry(x.r);
   else if (k === 'QC') leave(() => showTab('qc'));
   else if (k === 'FG') leave(() => { if (typeof frFgView === 'function') frFgView('pending'); else showTab('fgi'); });
   else if (k === 'PRN') p1RecvPrinted(x);

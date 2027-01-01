@@ -203,3 +203,12 @@ choices, 3 now answered right. The gate checks against this record while MEERA_V
   - before: c-so-1779 · Order date — box on Sales Orders: The order date; required, and part of the order number (
   - after: c-so-1779 · Order date — box on Sales Orders: The order date; required. The order number is made from 
 
+## 2027-01-01 10:46 — Ordinary orders are issued and received in the Order Console since 1 Jan; the Job Work Register takes new entries for Custom orders only (Ravi)
+
+- answer `eval2|shop|if i tick rows and receive them all together, does it count any rejects`
+  - before: pr-jw-bulk-receive · This is on Job Work Register , not on this screen. Tick the rows in the first column, then
+  - after: pr-jw-bulk-receive · This is on Job Work Register , not on this screen. Tick the rows in the first column, then
+- answer `parts|pack|ye By kis kaam ka hai`
+  - before: pr-jw-issue · Ye Job Work Register par hai, is screen par nahi. Job Work Register kholiye, + New Job Wor
+  - after: pr-jw-issue · Ye Job Work Register par hai, is screen par nahi. Order Console ke order ke liye: Order Co
+

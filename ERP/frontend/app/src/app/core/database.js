@@ -24,7 +24,7 @@ const PT_URL = 'https://price-research-48ff3-default-rtdb.asia-southeast1.fireba
  * the order balance, the cutting cap, the weekly report and a worker's pay at once, and leaves no
  * trace of what the row said before. Deleting is stricter still and stays admin-only. */
 const ptCanEdit = () => !!(ME.admin || ME.prodEdit);
-const PT_NO_EDIT = 'Changing an entry needs permission. Ask an admin to switch on '
+const PT_NO_EDIT = 'Changing an entry needs permission. Ask Ravi or Deepak to switch on '
   + '"Can edit production entries" for your account — you can still add new entries.';
 
 /**
@@ -33,15 +33,15 @@ const PT_NO_EDIT = 'Changing an entry needs permission. Ask an admin to switch o
  */
 /* Accepting what a printer sent creates fabric stock and settles what they are paid for it. */
 const vlogCanAccept = () => !spIsVendor() && !!(ME.admin || ME.vlogAccept);
-const VLOG_NO_ACCEPT = 'Accepting a delivery needs permission. Ask an admin to switch on '
+const VLOG_NO_ACCEPT = 'Accepting a delivery needs permission. Ask Ravi or Deepak to switch on '
   + '"Can accept printer deliveries" for your account.';
 /* Approving a customer's order puts it on the floor; returning one takes it off again. */
 const soCanApprove = () => !spIsVendor() && !!(ME.admin || ME.soApprove);
-const SO_NO_APPROVE = 'Approving a sales order needs permission. Ask an admin to switch on '
+const SO_NO_APPROVE = 'Approving a sales order needs permission. Ask Ravi or Deepak to switch on '
   + '"Can approve sales orders" for your account.';
 /* Adding a SKU is how the catalogue grows; Change SKU rewrites a code across every record. */
 const mdbCanEdit = () => !spIsVendor() && !!(ME.admin || ME.mdbEdit);
-const MDB_NO_EDIT = 'Changing the master database needs permission. Ask an admin to switch on '
+const MDB_NO_EDIT = 'Changing the master database needs permission. Ask Ravi or Deepak to switch on '
   + '"Can edit the master database" for your account.';
 
 let PT = {

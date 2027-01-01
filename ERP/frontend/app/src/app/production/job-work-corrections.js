@@ -25,7 +25,9 @@ const jwCorrPending = () => Object.values(JWC.rows || {}).filter(q => q && q.sta
 const jwCorrOfRow = rowId => jwCorrPending().find(q => q.rowId === rowId) || null;
 /* Everybody on the Job Work Register except an admin may ASK — an editor too, for what the Edit box does not let them
  * change (a SKU, a date, a completed row). An admin just edits. */
-const jwCanAsk = () => (ME.tabs || []).includes('pbase') && !ME.admin;
+/* …and everybody on the Order Console, since ordinary orders are worked there (Ravi, 1 Jan). */
+const jwMayAsk = () => (ME.tabs || []).includes('pbase') || ojwMay();
+const jwCanAsk = () => jwMayAsk() && !ME.admin;
 
 /** What a row would become with these changes, checked the way the Edit box checks it. { err } or { next }.
  *  `by`: who is rejecting any newly rejected pieces, when it is not the person saving. */
@@ -96,7 +98,7 @@ function jwCorrDiff(r, change) {
 }
 
 async function jwCorrAsk(rowId, change, why, kind) {
-  if (!(ME.tabs || []).includes('pbase')) return 'This screen is not open to your account.';
+  if (!jwMayAsk()) return 'This screen is not open to your account.';
   const r = (PT.base || []).find(x => x && x.id === rowId);
   if (!r) return 'That entry is gone — press Refresh.';
   if (!String(why || '').trim()) return 'Say what is wrong — the person approving it has to know.';
@@ -271,7 +273,7 @@ function jwCorrAskOpen(rowId) {
     onSave: async v => {
       const change = { rejWhy: v.rejWhy, rejNote: v.rejNote }; JWC_FIELDS.forEach(([k]) => { if (v[k] !== undefined) change[k] = v[k]; });
       const err = await jwCorrAsk(rowId, change, v.why, v.act === 'delete' ? 'delete' : '');
-      if (!err) { renderPbase(); $('pbMsg').className = 'muted'; $('pbMsg').textContent = 'Sent for approval. The entry changes once it is approved.'; }
+      if (!err) jwSaid('Sent for approval. The entry changes once it is approved.');
       return err;
     },
   });
@@ -443,10 +445,7 @@ $('bdmSave').onclick = async () => {
     await ptPut('pt_baseData/' + next.id, next);
     PT.base = (PT.base || []).map(x => (x.id === next.id ? Object.assign({ _key: next.id }, next) : x));
     bdModalClose();
-    renderPbase();
-    $('pbMsg').className = 'muted';
-    $('pbMsg').textContent = `Updated ${obUC(next.sku)} · ${next.empName} — `
-      + (next.frozen ? 'complete, nothing pending.' : `${nf(pending)} still pending.`);
+    jwSaid(`Updated ${obUC(next.sku)} · ${next.empName} — ` + (next.frozen ? 'complete, nothing pending.' : `${nf(pending)} still pending.`));
   } catch (e) {
     bdModalMsg('Not saved: ' + (e.message || e), true);
   }
@@ -583,9 +582,7 @@ $('bdmDelete').onclick = async () => {
     await ptUnconsumeRuffle(r.id);
     PT.base = (PT.base || []).filter(x => x.id !== r.id);
     bdModalClose();
-    renderPbase();
-    $('pbMsg').className = 'muted';
-    $('pbMsg').textContent = `Deleted — ${what}.`;
+    jwSaid(`Deleted — ${what}.`);   // also deleted from the Order Console, which must not go on showing it
   } catch (e) {
     bdModalMsg('Not deleted: ' + (e.message || e), true);
   }

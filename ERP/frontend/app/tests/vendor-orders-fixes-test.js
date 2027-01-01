@@ -34,6 +34,25 @@ console.log('F17 — a Cancelled order takes no more goods');
   ok('vlAcceptWrite checks every order before its first write', w.indexOf('vlCancelledStop(') > 0 && w.indexOf('vlCancelledStop(') < w.indexOf('ptPut('));
 }
 
+console.log('Ravi, 1 Jan — more than the printer recorded is only for those who may receive without his entry');
+{
+  const part = AD.slice(AD.indexOf('const VL_EXTRA_NOT_YOURS'), AD.indexOf('/** One order with these of its deliveries accepted'));
+  const okOf = AD.slice(AD.indexOf('const vlOk ='), AD.indexOf('\n', AD.indexOf('const vlOk =')));
+  const stop = (may, d, kept, returned) => new Function('mayBypassPrinter', 'vlFind', okOf + '\n' + part + '\nreturn vlExtraStop;')(() => may, () => (d ? { d } : null))([{}], () => kept, returned === undefined ? null : () => returned);
+  const sent10 = { qty: 10 }, took12 = { qty: 10, ok: { qty: 11, beyond: 1, rej: 0 } };
+  ok('exactly what he recorded, and less, is accepted by anybody who accepts', !stop(false, sent10, 10) && !stop(false, sent10, 7, 2) && !stop(false, sent10, 0));
+  ok('one more kept is refused, in words that say what to do', /more than the printer recorded.*Ask the printer.*Ravi or Deepak/.test(stop(false, sent10, 11)));
+  ok('extra hidden in the returned pieces is refused too', !!stop(false, sent10, 10, 1) && !stop(false, sent10, 8, 2));
+  ok('with the right: accepted', !stop(true, sent10, 11) && !stop(true, sent10, 10, 3));
+  ok('extra accepted earlier can be corrected down by anybody, never up', !stop(false, took12, 12) && !stop(false, took12, 10, 2) && !!stop(false, took12, 13) && !!stop(false, took12, 12, 1));
+  ok('returned pieces accepted earlier do not turn into extra kept ones', !!stop(false, { qty: 10, ok: { qty: 10, rej: 2 } }, 12, 0));
+  ok('metres: 0.1 kept + 0.2 returned against 0.3 is not extra; 0.4 is', !stop(false, { qty: 0.3 }, 0.1, 0.2) && !!stop(false, { qty: 0.3 }, 0.4));
+  ok('a delivery recorded with no figure needs the right', !!stop(false, {}, 1) && !stop(false, {}, 0));
+  ok('a delivery that is gone is left to the save to say', !stop(false, null, 5));
+  const w = cut(AD, 'async function vlAcceptWrite('), at = w.indexOf('vlExtraStop(rows');
+  ok('the save itself asks, before the server is asked and before its first write', at > 0 && at < w.indexOf("srvOn('accept-printer-delivery')") && at < w.indexOf('ptPut(') && /if \(extra\) return extra;/.test(w));
+}
+
 console.log('F14 — the message says what was credited');
 {
   ok('over the challan: "credited for N of it", N = kept within the order − the challan', /is credited for \$\{nf\(Math\.max\(0, Math\.min\(q, roomOnOrder\) - claimed\)\)\} of it/.test(AD));

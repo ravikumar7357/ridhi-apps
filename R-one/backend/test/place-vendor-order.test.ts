@@ -53,7 +53,7 @@ test('good input: one order in the page\'s shape, numbered from the counter, ven
   assert.deepEqual([o.vendorCode, o.vendorName, o.service, o.channel, o.orderType, o.orderDate, o.status, o.notes, o.createdBy, o.demandSource, 'filler' in o],
     ['V1', 'Shree Prints Jaipur', 'Stitching', 'Amazon', 'cut', '03/12/2026', 'Placed', 'rush', 'boss@x.com', 'bulk', false]);
   assert.deepEqual([o.lines[0].sku, o.lines[0].forOrders, o.lines[1].forOrders], ['CUS-1', [{ orderNo: 'AMZ-1', qty: 6 }], undefined]);
-  assert.deepEqual(db.at('pt_vendorMap/V1'), { email: 'shree@mail.com', name: 'Shree Prints' });
+  assert.equal(db.at('pt_vendorMap/V1/name'), 'Shree Prints');   // never the email: only Ravi or Deepak link a login
   assert.equal(db.at('pt_customSkus/NEW-9').fromVendorOrder, true);
 });
 
@@ -105,7 +105,7 @@ test('an order the Production flow runs is not demand under the cap, as on the p
 });
 
 test('a changed record half-way (compare-and-set) undoes everything — the custom SKU is not left behind', async () => {
-  const db = fakeDb(START, { changedAt: 'pt_vendorMap/V1' });
+  const db = fakeDb(START, { changedAt: 'pt_vendorMap/V1/name' });
   // Stitching, as in the good-input test: the printer cap applies to printing only, so this run reaches the saves
   await assert.rejects(placeVendorOrder('boss@x.com', { ...base, service: 'Stitching', lines: [cut('NEW-9', 1, { customNew: true })] } as any, deps(db)), /changed by someone else — nothing was saved|changed by someone else just now — nothing was saved/);
   assert.equal(db.commits(), 0);

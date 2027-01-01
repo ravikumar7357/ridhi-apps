@@ -26,7 +26,7 @@ const CODE = [src('core/line-hold.js'),
   cut('core/lookups.js', /^let BASE_IX/m, ';'), cut('core/lookups.js', /^function obBaseIndex\(/m), ...SCRAP_COUNT,
   cut(J, /^function obIssueSums\(/m), cut(J, /^function obIssueOfOrder\(/m), cut(J, /^function obIssueOfCut\(/m), cut(J, /^function bdPrintedBackErr\(/m), cut(J, /^function bdCutReq\(/m), cut(J, /^function bdGuard\(/m), cut(J, /^function bdTwinOf\(/m), cut(J, /^function bdFormMsg\(/m, '\n'),
   cut(J, /^const BD_DRAFTS/m, ';'), cut(J, /^function bdSaveHeld\(/m), cut(J, /^async function bdWrite\(/m),
-  cut('orders/order-console-table.js', /^async function spIssueReal\(/m), cut('orders/shp-board.js', /^async function shpbIssueVendorSave\(/m), cut(J, /^\$\('bwSave'\)\.onclick/m, '\n};')].join('\n');
+  cut('orders/order-console-table.js', /^async function spIssueReal\(/m), cut('orders/shp-board.js', /^async function shpbIssueVendorSave\(/m), cut(J, /^async function bdIssueSave\(/m)].join('\n');
 
 /* the one date rule the forms ask before saving (fix 7, 26 Nov) */
 const DATE_RULE = [cut('core/helpers.js', /^const dDiff = /m, ';'), cut('core/helpers.js', /^const PT_DATE_BACK_DAYS/m, ';'),
@@ -90,7 +90,7 @@ function screen(db, o) {
     .forEach(([id, v]) => { box(id).value = v; });
   const orderConsole = (pcs, extra) => ctx.spIssueReal('OC-1', SKU, 'Karigar', 'Made-up Karigar', String(pcs), '2026-11-26', '', extra || '');
   const vendor = pcs => ctx.shpbIssueVendorSave({ orderNo: 'OC-1', sku: SKU }, { ven: 'Made-up Embroidery', pcs: String(pcs) });
-  return { ctx, sent, box, fill, orderConsole, vendor, press: async () => { await box('bwSave').onclick(); return box('bwMsg').textContent; } };
+  return { ctx, sent, box, fill, orderConsole, vendor, press: async () => { await ctx.bdIssueSave(); return box('bwMsg').textContent; } };
 }
 
 (async () => {

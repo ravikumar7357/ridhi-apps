@@ -584,26 +584,28 @@ async function voPlace(given) {
 
   /* What would the server write for this order? Compared and logged only (core/erp-server.js); the save below is the page's own. The form's
    * Save button stays off while it is asked, so a second press cannot place the order twice. The running-cloth question was asked above.
-   * The vendor's login row is listed only when it changes, as the server does. The quick Give from the Demand totals says no channel, and
+   * The vendor's name on the login list is listed only when it changes. The server still writes that whole row, sign-in address too, so a
+   * vendor with no login yet shows here as a difference: the page is right (only Ravi or Deepak link a login, 1 Jan). The quick Give from the Demand totals says no channel, and
    * the server takes no order without one: that is noted, not asked, until it is decided whose channel such an order has. */
   if (typeof srvOn === 'function' && srvOn('place-vendor-order') && !channel) srvNote('place-vendor-order', 'none', 'an order with no channel (given from the Demand totals): the server takes none without one');
   else if (typeof srvOn === 'function' && srvOn('place-vendor-order')) await srvTry('place-vendor-order',
     () => ({ vendorCode: code, channel, service: order.service, fillService: !!(svcRec && svcRec.fill), filler, kind: order.orderType, notes: order.notes,
       confirmDuplicate: order.orderType === 'running', lines: order.lines }),
     () => Object.assign({ ['pt_vendorOrders/' + code + '/' + order.id]: order },
-      vend.email && (m => !m || Object.keys(m).some(k => k !== 'email' && k !== 'name') || m.email !== String(vend.email).toLowerCase() || m.name !== (vend.name || code))((VO.map || {})[code])
-        ? { ['pt_vendorMap/' + code]: { email: String(vend.email).toLowerCase(), name: vend.name || code } } : {}),
-    { ids: /vpo_[^/]+$/, ignore: ['/id', '/orderNo', '/placeRequestId'] });   // the id and the number are made on the spot by each side
+      vend.email && ((VO.map || {})[code] || {}).name !== (vend.name || code) ? { ['pt_vendorMap/' + code + '/name']: vend.name || code } : {}),
+    { ids: /vpo_[^/]+$/, ignore: ['/id', '/orderNo', '/placeRequestId'],
+      before: p => (p === 'pt_vendorMap/' + code && VO.map ? VO.map[code] || null : undefined) });   // the id and the number are made on the spot by each side
 
   await ptPut('pt_vendorOrders/' + code + '/' + order.id, order);
-  /* The vendor list the portal reads is a separate node, and it only gets written when the master
-   * carries an email. No vendor in the master has one today — which is exactly why VND005 places
-   * orders but shows as an unknown code on the Vendor Orders screen. */
+  /* ONLY THE NAME goes on the portal's vendor list, so the Vendor Orders screen can say who the code is. The sign-in address is not
+   * written here: that links a login, which only Ravi or Deepak may do (1 Jan), and writing the row whole wiped the vendor's phone. */
   if (vend.email) {
-    try { await ptPut('pt_vendorMap/' + code, { email: String(vend.email).toLowerCase(), name: vend.name || code });
-      VO.map[code] = { email: String(vend.email).toLowerCase(), name: vend.name || code }; } catch (e) { /* the order is placed regardless */ }
+    try { await ptPut('pt_vendorMap/' + code + '/name', vend.name || code);
+      VO.map = Object.assign({}, VO.map, { [code]: Object.assign({}, (VO.map || {})[code], { name: vend.name || code }) });
+    } catch (e) { console.warn('[vendor order] placed, but the vendor\'s name was not saved on the portal list:', (e && e.message) || e); }
   }
-  VO.rows = (VO.rows || []).concat(Object.assign({ vendorCode: code }, order));
+  /* A list that is not read stays not read: this one order alone would pass for all of them, and the receive rule would let everything in. */
+  if (VO.rows) VO.rows = VO.rows.concat(Object.assign({ vendorCode: code }, order));
   VOF = { kind: VOF.kind, lines: [] };
   renderVo();
   $('voMsg').className = 'muted';

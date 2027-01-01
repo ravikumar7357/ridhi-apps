@@ -75,6 +75,7 @@ async function vmOpen() {
       + `<td>${(() => {
         const why = pinWhyNoLogin(v.code);
         if (why) return `<span class="muted" title="${esc(why)}">no cellphone or address</span>`;
+        if (!mayGiveAccess()) return '<span class="muted">Ravi or Deepak sets this up</span>';   // a portal login is access (1 Jan); the save refuses it too
         const bits = [];
         if (vpPhone(v.phone).length >= 10)
           bits.push(`<button class="ghost" data-pin="${esc(v.code)}" style="padding:2px 9px;font-size:12px" title="Builds a phone-and-PIN login from their cellphone.">Set up</button>`);

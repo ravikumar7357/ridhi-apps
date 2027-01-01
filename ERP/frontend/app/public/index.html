@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 239 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 241 files of src/ joined into one page.
      The real, grouped source: ERP/frontend/app/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, replenishment, masters, production, vendors, orders, shopify, flow, dashboard, people-pay, inventory, reports, shared, meera
@@ -4916,13 +4916,15 @@ html.mob #gdNudge{right:14px;left:14px;max-width:none;bottom:144px}
       <div class="card" id="bwCard" style="padding:0;border:0;box-shadow:none;background:transparent">
         <div id="bwBox" class="hide" style="margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:12px">
           <!-- One-off item with no existing SKU: colour and size become free text, no Order ID is
-               needed, and a disposable SKU is minted (or an existing match reused). -->
+               needed, and a disposable SKU is minted (or an existing match reused).
+               CUSTOM ORDERS ONLY since 1 Jan (Ravi): the tick is out of sight and always on here; the Order Console
+               takes it off while it saves an ordinary order through this same form (bdForOrder). -->
           <!-- Taken off the form on 2026-09-28 (Ravi: "remove the custom order"); BACK on 2026-10-24 (Ravi: "custom order entry
                pahle hum karte the kya wo abhi bhi aa sakta h" — "job work regester me"). -->
           <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:10px;
                         background:var(--hover,#f1f5f9);padding:8px 10px;border-radius:8px">
-            <input type="checkbox" id="bwCustom" style="width:auto">
-            <span><b>Custom Order</b> — one-off item with no existing SKU (colour &amp; size become free text, a disposable SKU is generated)</span>
+            <input type="checkbox" id="bwCustom" class="hide" checked style="width:auto">
+            <span><b>Custom orders only</b> — one-off items (colour &amp; size are typed, and a SKU is made if none matches). Every other order is issued and received in the <b>Order Console</b>.</span>
           </label>
           <div class="toolbar">
             <span id="bwOrdWrap" style="flex:0 0 240px">
@@ -6690,6 +6692,12 @@ function authSharedOn() { try { return localStorage.getItem('sharedDevice') === 
   }
 }
 
+/** The sections ticked for an account (perms.replTabs), retired screens included. */
+const sectionsChosen = d => (Array.isArray(d.replTabs) ? d.replTabs : []);
+/** An account from before sections could be ticked (repl, and nothing ever chosen) opens all of them. Somebody whose only ticks are screens
+ *  that no longer exist is not one of those: until 1 Jan they were taken for one, and a tick on a retired screen opened the whole ERP. */
+const opensEverySection = d => d.repl === true && !sectionsChosen(d).length;
+
 let AUTH_SEEN = false;
 let ASH_DOC = null, ASH_MS = null;   // access shadow test (core/access-shadow.js) — test ERP only
 onAuthStateChanged(auth, async user => {
@@ -6717,13 +6725,12 @@ onAuthStateChanged(auth, async user => {
     const s = ashSb ? null : await getDoc(doc(db, 'perms', ME.email));
     if (s) { ASH_DOC = s.exists() ? s.data() : null; ASH_MS = Math.round(performance.now() - ashT0); }
     if (ashSb || (s && s.exists())) { const d = ashSb || s.data(); ME.admin = d.admin === true; ME.repl = d.repl === true;
-      // Per-section access: perms.replTabs = ['repl','follow','top']. Empty but repl=true → all (legacy).
-      const rt = Array.isArray(d.replTabs) ? d.replTabs.filter(t => REPL_TABS.includes(t)) : [];
+      const rt = sectionsChosen(d).filter(t => REPL_TABS.includes(t));
       /* Whether these sections were CHOSEN for this account or inherited as "all of them". A tab that
        * somebody deliberately ticked should explain itself when it cannot work; one that arrived as
        * part of a blanket grant should just not be there. */
       ME.tabsExplicit = rt.length > 0;
-      ME.tabs = rt.length ? rt : (ME.repl ? REPL_TABS.slice() : []);
+      ME.tabs = opensEverySection(d) ? REPL_TABS.slice() : rt;
       ME.setupScreens = d.setupScreens;      // which new Setup screens the two keys open (masters/erp2-pages.js)
       ME.projEdit = d.replProj === true;     // separate right: may change the monthly projections
       // …and another: may CHANGE a production entry someone has already made. Entering is not editing.
@@ -6734,6 +6741,8 @@ onAuthStateChanged(auth, async user => {
       /* THE BOARDS' REPORT (Ravi, 25 Nov: "ye report har kisi ko show n ho, me jisko access du usi ko dikhe or report bhej sake"): its own right,
        * apart from the step buttons above — ticking it does not narrow what steps a person may do (orders/board-report.js brMay). */
       ME.bdReport = d.bdReport === true;
+      /* RECEIVE WITHOUT THE PRINTER'S ENTRY (Ravi, 1 Jan): ticked by Ravi or Deepak only, and never given by being an admin (core/access-owners.js). */
+      ME.noEntryRecv = d.noEntryRecv === true;
       /* …and another: may make a proposed VENDOR RATE count. A rate prices every order line it
        * matches, so proposing one and approving one are separate rights. */
       ME.rateApprove = d.rateApprove === true;
@@ -17772,7 +17781,7 @@ const PT_URL = 'https://price-research-48ff3-default-rtdb.asia-southeast1.fireba
  * the order balance, the cutting cap, the weekly report and a worker's pay at once, and leaves no
  * trace of what the row said before. Deleting is stricter still and stays admin-only. */
 const ptCanEdit = () => !!(ME.admin || ME.prodEdit);
-const PT_NO_EDIT = 'Changing an entry needs permission. Ask an admin to switch on '
+const PT_NO_EDIT = 'Changing an entry needs permission. Ask Ravi or Deepak to switch on '
   + '"Can edit production entries" for your account — you can still add new entries.';
 
 /**
@@ -17781,15 +17790,15 @@ const PT_NO_EDIT = 'Changing an entry needs permission. Ask an admin to switch o
  */
 /* Accepting what a printer sent creates fabric stock and settles what they are paid for it. */
 const vlogCanAccept = () => !spIsVendor() && !!(ME.admin || ME.vlogAccept);
-const VLOG_NO_ACCEPT = 'Accepting a delivery needs permission. Ask an admin to switch on '
+const VLOG_NO_ACCEPT = 'Accepting a delivery needs permission. Ask Ravi or Deepak to switch on '
   + '"Can accept printer deliveries" for your account.';
 /* Approving a customer's order puts it on the floor; returning one takes it off again. */
 const soCanApprove = () => !spIsVendor() && !!(ME.admin || ME.soApprove);
-const SO_NO_APPROVE = 'Approving a sales order needs permission. Ask an admin to switch on '
+const SO_NO_APPROVE = 'Approving a sales order needs permission. Ask Ravi or Deepak to switch on '
   + '"Can approve sales orders" for your account.';
 /* Adding a SKU is how the catalogue grows; Change SKU rewrites a code across every record. */
 const mdbCanEdit = () => !spIsVendor() && !!(ME.admin || ME.mdbEdit);
-const MDB_NO_EDIT = 'Changing the master database needs permission. Ask an admin to switch on '
+const MDB_NO_EDIT = 'Changing the master database needs permission. Ask Ravi or Deepak to switch on '
   + '"Can edit the master database" for your account.';
 
 let PT = {
@@ -19395,11 +19404,9 @@ function erp2SkuAction(id, ask) {
 /* ============================== FILE: src/app/production/job-work.js ============================== */
 /* ---------------- Base Data (issue → receive register) ---------------- */
 
-let PT_BD_KPI = 'open'; // '' | 'issued' | 'received' | 'rejected' | 'pending' | 'done' | 'open'
-/* OPEN ENTRIES FIRST (Ravi, 2026-10-01: "default me sirf open entries dikhao"). The register opens on the entries still
- * out; Completed and Entries are one click away on the cards. PT_BD_KPI_DEFAULT is true while that is the view nobody
- * chose — then a search looks through EVERY entry, so finding a completed one to correct needs no extra click. */
-let PT_BD_KPI_DEFAULT = true;
+/* EVERY ENTRY FIRST (Ravi, 1 Jan: "history should show all the job work history including the order console page"). It opened on the open
+ * entries from 1 Oct; now it opens on the whole history, newest first, and Open and Completed are one click away on the cards. */
+let PT_BD_KPI = ''; // '' | 'issued' | 'received' | 'rejected' | 'pending' | 'done' | 'open'
 const PT_BD_KPI_LABEL = { issued: 'Issued', received: 'Received', rejected: 'Rejected',
   pending: 'Pending pieces', done: 'Completed', open: 'Open' };
 
@@ -19511,8 +19518,7 @@ function renderPbase() {
    * your hand. Only the table narrows. */
   const base = pbaseApply(all, f);
   let rows = base;
-  const searchAll = PT_BD_KPI_DEFAULT && PT_BD_KPI === 'open' && !!String(($('pbQ') || {}).value || '').trim();
-  if (PT_BD_KPI === 'open' && !searchAll) rows = base.filter(r => !r.frozen);
+  if (PT_BD_KPI === 'open') rows = base.filter(r => !r.frozen);
   else if (PT_BD_KPI === 'done') rows = base.filter(r => r.frozen);
   else if (PT_BD_KPI === 'pending') rows = base.filter(r => ptNum(r.pendingPieces) > 0);
   else if (PT_BD_KPI === 'issued') rows = base.filter(r => ptNum(r.issuePieces) > 0);
@@ -19557,9 +19563,7 @@ function renderPbase() {
   $('pbMsg').className = 'muted';
   $('pbMsg').textContent = `${nf(rows.length)} of ${nf(all.length)} entr${all.length === 1 ? 'y' : 'ies'}`
     + (rows.length > PB_CAP ? ` · showing the first ${nf(PB_CAP)} · Export covers all of them` : '')
-    + (searchAll ? ' · searching every entry, completed ones too'
-      : PT_BD_KPI === 'open' && PT_BD_KPI_DEFAULT ? ' · open entries only — click Completed or Entries above for the rest'
-      : PT_BD_KPI_LABEL[PT_BD_KPI] ? ' · only entries with ' + PT_BD_KPI_LABEL[PT_BD_KPI] + ' — click the figure again to show all' : '');
+    + (PT_BD_KPI_LABEL[PT_BD_KPI] ? ' · only entries with ' + PT_BD_KPI_LABEL[PT_BD_KPI] + ' — click the figure again to show all' : '');
   $('pbMore').innerHTML = ptMoreBtn('data-pbmore', rows.length, PB_CAP);
   ptImgFill(shown.map(r => r.sku), false, ptIfTab('pbase', renderPbase));
 }
@@ -20424,7 +20428,7 @@ if ($('pbArchive')) $('pbArchive').onclick = async () => {
 };
 $('pbMore').addEventListener('click', e => { if (!e.target.closest('[data-pbmore]')) return; PB_CAP += PT_CAP_STEP; renderPbase(); });
 $('pcMore').addEventListener('click', e => { if (!e.target.closest('[data-pcmore]')) return; PC_CAP += PT_CAP_STEP; renderPcut(); });
-$('pbClear').onclick = () => { ['pbType', 'pbEmp', 'pbWho', 'pbArt', 'pbSub', 'pbCol', 'pbSz', 'pbStatus', 'pbQ', 'pbDBy', 'pbD1', 'pbD2'].forEach(id => $(id).value = ''); PT_BD_KPI = 'open'; PT_BD_KPI_DEFAULT = true; renderPbase(); };
+$('pbClear').onclick = () => { ['pbType', 'pbEmp', 'pbWho', 'pbArt', 'pbSub', 'pbCol', 'pbSz', 'pbStatus', 'pbQ', 'pbDBy', 'pbD1', 'pbD2'].forEach(id => $(id).value = ''); PT_BD_KPI = ''; renderPbase(); };
 $('pcClear').onclick = () => { ['pcPlat', 'pcArt', 'pcSub', 'pcCol', 'pcSz', 'pcOrd', 'pcWho', 'pcQ', 'pcD1', 'pcD2'].forEach(id => $(id).value = ''); renderPcut(); };
 
 /* REFRESH READS THE RECIPES TOO (2026-09-25). Ruffle, zip and cloth figures fall back to the recipe; a recipe
@@ -20456,7 +20460,6 @@ function pbKpiClick(e) {
   const k = el.getAttribute('data-kpi') || '';
   if (k === 'pending' && FLOW_ON && flowPendingToWip()) return;   // the WIP tab is this list now (flow-view.js flowDupViewsOff)
   PT_BD_KPI = (PT_BD_KPI === k) ? '' : k;
-  PT_BD_KPI_DEFAULT = false;
   renderPbase();
 }
 $('pbKpis').addEventListener('click', pbKpiClick);
@@ -20699,6 +20702,26 @@ async function ptAuthQuery() {
   }
 }
 
+/* ============================== FILE: src/app/core/access-owners.js ============================== */
+/* ================= CORE · WHO GIVES ACCESS =================
+ * Ravi, 1 Jan: only the two people below may give access, change it or take it away; every other admin sees the Access page and
+ * changes nothing. They must also be admins, because the database takes access changes from admins only.
+ * It covers the Access page (people, roles, parts of a page) and the vendors' portal logins.
+ * RECEIVING WITHOUT THE PRINTER'S ENTRY belongs to the same two, to BYPASS_ALSO, and to whoever the two tick "Receive without
+ * printer's entry" for (noEntryRecv). Being an admin does not give it.
+ * ERRORS: whoever asks here says the refusal on its own screen. This hides and refuses in the page; the database rules are the real lock. */
+
+/** Sign-ins in small letters, as ME.email is kept. */
+const ACCESS_OWNERS = ['ravi@thefabricrush.com', 'deepak@ridhihome.com'];
+/** These may also receive without the printer's entry, but give no access (Ravi, 1 Jan). */
+const BYPASS_ALSO = ['vikas.mahawar@thefabricrush.com'];
+const ACCESS_NOT_YOURS = 'Only Ravi or Deepak can give or change access.';
+const BYPASS_NOT_YOURS = 'You cannot receive without the printer\'s entry. Ask the printer to enter it, or ask Ravi or Deepak.';
+
+const signInIsOn = list => list.includes(String(ME.email || '').trim().toLowerCase());
+const mayGiveAccess = () => ME.admin === true && signInIsOn(ACCESS_OWNERS);
+/* No screen open means no access yet, or an address nobody has confirmed (core/auth.js empties the screens): the name alone is then not enough. */
+const mayBypassPrinter = () => (ME.tabs || []).length > 0 && (signInIsOn(ACCESS_OWNERS) || signInIsOn(BYPASS_ALSO) || ME.noEntryRecv === true);
 /* ============================== FILE: src/app/core/history.js ============================== */
 /* ================= WHO CHANGED WHAT, AND A RECYCLE BIN (2026-10-01) =================
  *
@@ -24052,6 +24075,20 @@ const BD_CUST_CHANNELS = ['ETSY', 'SHOPIFY', 'B2B', 'ONLINE'];
 const bdCustChannel = t => { const u = String(t || '').trim().toUpperCase();
   return BD_CUST_CHANNELS.find(c => u === c || u.startsWith(c + ' ') || u.startsWith(c + '-') || u.startsWith(c + '#'))
     || (/^SHP-/.test(u) ? 'SHOPIFY' : /^ONL-/.test(u) ? 'ONLINE' : /^B2B-/.test(u) ? 'B2B' : ''); };
+/** An order's name with its spaces, # and dashes left out, and a channel said in the book's own short form: "Shopify #8252" is SHP8252. */
+const bdBareOrderNo = t => obUC(t).replace(/^SHOPIFY/, 'SHP').replace(/^ONLINE/, 'ONL').replace(/^AMAZON/, 'AMZ').replace(/[^A-Z0-9]/g, '');
+/** Every way people write an order on the book: SHP-8252, Shopify 8252, #8252, 8252. */
+function bdOrderNames(line) {
+  const no = obUC(line.orderNo), shop = obUC(line.shopOrderNo);
+  return [no, no.replace(/^[A-Z][A-Z0-9]*-/, ''), shop, shop && 'SHP' + shop].map(bdBareOrderNo).filter(Boolean);
+}
+/** Why this Order ID cannot go out as a Custom order; '' when it can. An order on the book, typed in here in any spelling, would go out
+ *  past the order's own limits. With the order book not read that cannot be known, so nothing is saved. */
+function bdCustomRefusal(custOrder, sku) {
+  if (PTG.err || !PTG.ob) return `Not saved — the order book could not be read, so it is not known whether ${custOrder} is one of its orders. Refresh the page and try again.`;
+  const typed = bdBareOrderNo(custOrder), line = typed && ordLines().find(l => l.sku === obUC(sku) && bdOrderNames(l).includes(typed));
+  return line ? `${line.sku} is on order ${line.orderNo}. Issue it from the Order Console.` : '';
+}
 /** A typed value in the master's own spelling when the master has it under another case or spacing. */
 const bdMasterSpelling = (list, v) => { const t = String(v || '').trim(); if (!t) return ''; const k = ptNorm(t);
   return list.find(x => ptNorm(x) === k) || t; };
@@ -24194,7 +24231,7 @@ function renderBdForm() {
   /* An empty dropdown with nothing said beside it reads as an app still loading, not as an answer.
    * If the SKU is on no open order, say so — a fact about the order book, not a fault. */
   const bdNone = !!(bdOrds && !bdOrds.length);
-  $('bwLeft').textContent = custom ? 'Custom order — saves without an Order ID.'
+  $('bwLeft').textContent = custom ? 'Custom order: type its Order ID, or pick ETSY / SHOPIFY / B2B / ONLINE. It is not checked against the order book.'
     : o ? (o.byCut < o.byOrder
       ? `${nf(o.left)} issuable — held down by cutting: ${nf(o.cut)} cut so far, ${nf(o.cutUsed)} already issued or finished.`
       : `${nf(o.left)} issuable — ${nf(o.ordered)} ordered, ${nf(o.used)} already issued or finished.`)
@@ -24370,14 +24407,24 @@ async function ensureBdForm() {
 $('bwToggle').onclick = async () => {
   const box = $('bwBox');
   const open = box.classList.contains('hide');
+  $('bwCustom').checked = true;
   box.classList.toggle('hide', !open);
   $('bwToggle').textContent = open ? 'Close' : '+ New Job Work';
   if (open) await ensureBdForm();
 };
-/* Back to how the form opened — Custom Order included. bdClearForm alone does not untick it, and
- * must not: it also runs after a save, and a run of custom entries would re-tick it every time. */
-$('bwClear').onclick = () => {
+/* CUSTOM ORDERS ONLY (Ravi, 1 Jan: "on the jobwork register only the custom order entry can be done"). The form on the screen is always in
+ * Custom mode. An ordinary order is issued from the Order Console, which fills this same form out of sight and saves it with bdIssueSave,
+ * so there is still one set of checks. */
+const BD_CUSTOM_ONLY = 'The Job Work Register takes Custom orders only. Issue this order from the Order Console.';
+/** Runs an Order Console issue with the form in its ordinary-order mode, and gives the form back in Custom mode. */
+async function bdForOrder(work) {
   $('bwCustom').checked = false;
+  try { return await work(); }
+  finally { $('bwCustom').checked = true; renderBdForm(); bdFormMsg(''); }   // what the save said belongs to the Order Console's window
+}
+/* Back to how the form opened. bdClearForm alone keeps the custom Order ID and article: it also runs after a save. */
+$('bwClear').onclick = () => {
+  $('bwCustom').checked = true;
   ['bwCustOrd', 'bwAtTxt', 'bwSubTxt'].forEach(id => { if ($(id)) $(id).value = ''; });
   bdClearForm();
   bdFormMsg('Cleared — nothing was saved.');
@@ -24447,7 +24494,9 @@ async function bdWrite(entry) {
   return '';
 }
 
-$('bwSave').onclick = async () => {
+$('bwSave').onclick = () => (bdIsCustom() ? bdIssueSave() : bdFormMsg(BD_CUSTOM_ONLY, true));
+/** Checks and saves the issue in the form: a Custom order from the register, an ordinary one for the Order Console (bdForOrder). */
+async function bdIssueSave() {
   const custom = bdIsCustom();
   const type = $('bwType').value.trim();
   const name = $('bwEmp').value.trim();
@@ -24464,6 +24513,8 @@ $('bwSave').onclick = async () => {
   const sz = custom ? $('bwSzTxt').value.trim() : ($('bwSz').value || (cm ? cm.size : ''));
 
   if (custom && !custOrder) return bdFormMsg('Type the Order ID, or pick ETSY / SHOPIFY / B2B / ONLINE.', true);
+  const refusal = custom && sku ? bdCustomRefusal(custOrder, sku) : '';
+  if (refusal) return bdFormMsg(refusal, true);
   if (!type) return bdFormMsg('Select the employment type.', true);
   if (!name) return bdFormMsg('Enter the employee.', true);
   const emp = ptEmpsOfType(type).find(e => String(e[1]).trim().toLowerCase() === name.toLowerCase());
@@ -24491,7 +24542,7 @@ $('bwSave').onclick = async () => {
   if (lineHoldOn()) { const dateErr = ptDateErr(date, 'Issue date', 'done'); if (dateErr) return bdFormMsg(dateErr, true); }
   /* A PRINTER'S PIECES ARE ALWAYS ISSUED AGAINST AN ORDER (2026-10-03, Ravi: "order number base banao") — even on a path
    * that otherwise lets an order be left out — so the store by order number can account for every one of them. */
-  if (!orderNo && stPrinterSku(sku)) return bdFormMsg(`${obUC(sku)} comes from a printer — pick the Order ID it is for.`, true);
+  if (!orderNo && stPrinterSku(sku)) return bdFormMsg(`${obUC(sku)} comes from a printer — issue it from the Order Console, against the order it is for.`, true);
 
   if (!custom) {
     const m = cutSkuOf(sku);
@@ -24560,7 +24611,7 @@ This would be a SECOND, identical issue — and a second payment. OK saves it an
     bdFormMsg('Not saved: ' + (e.message || e), true);
   }
   $('bwSave').disabled = false;
-};
+}
 
 /* ============================== FILE: src/app/production/whatsapp.js ============================== */
 /* ================= WHATSAPP TO THE WORKER =================
@@ -24964,20 +25015,29 @@ function jwStatus(r) {
     + (r.receivingDate ? `<div class="jw-sub" title="Receiving date">${esc(r.receivingDate)}</div>` : '')
     + (r.remarks ? `<div class="jw-sub" style="font-style:italic;white-space:normal;max-width:200px" title="Remarks">${esc(r.remarks)}</div>` : '');
 }
-/** One row. The Edit / Ask / WhatsApp buttons live in the ⋯ menu, drawn with the row and shown on a click. */
-function jwRow(r) {
-  const [d, t] = String(r.issueDate || '').split(/,\s*/);
-  const menu = [`<button class="jw-mi" data-jw-view="${esc(r.id)}">View details</button>`, jwWaButtons(r)].filter(Boolean).join('');
+/** Edit, Correction or "Change asked" for an entry: the same in the register and in the Order Console (orders/order-job-work.js). */
+function jwFixButtons(r) {
   /* CORRECTING A ROW IS ON THE ROW, not behind ⋯ (Ravi, 2026-09-22: "entry krne wale se koi mistake ho gya to
    * wo apna correction add kar sake and admin can correct"). Whoever may edit gets Edit on an open row; an
    * admin gets it on a completed one too (the dialog re-opens a row if pieces are left pending); whoever
    * enters rows without that right gets Correction, which goes to an approver. */
   const ask = `<button class="jw-btn jw-fix" data-jw-ask="${esc(r.id)}" title="Wrong SKU, size, karigar, pieces or date? Ask for it to be corrected — an admin approves a SKU or date change">Correction</button>`;
-  const fix = jwCorrOfRow(r.id) ? '<button class="jw-btn" disabled title="A change to this entry is waiting for approval">Change asked</button>'
+  return jwCorrOfRow(r.id) ? '<button class="jw-btn" disabled title="A change to this entry is waiting for approval">Change asked</button>'
     : ME.admin ? `<button class="jw-btn" data-bd-edit="${esc(r.id)}" title="Correct this entry">Edit</button>`
     /* An editor: Edit on an open row, and Correction always — the SKU and dates are only changed that way. */
     : ptCanEdit() ? (!r.frozen ? `<button class="jw-btn" data-bd-edit="${esc(r.id)}" title="Correct this entry">Edit</button>` : '') + (jwCanAsk() ? ask : '')
     : jwCanAsk() ? ask : '';
+}
+/** What takes pieces back: a Custom order here, an ordinary one in the Order Console (Ravi, 1 Jan). */
+function jwRecvButton(r) {
+  if (r.frozen) return `<button class="jw-btn" data-jw-view="${esc(r.id)}">View</button>`;
+  return ojwIsOrderWork(r) ? `<button class="jw-btn" data-ojw-go="${esc(r.id)}" title="An ordinary order is received in the Order Console. This opens it there.">Order Console</button>`
+    : `<button class="jw-btn jw-primary" data-bd-recv="${esc(r.id)}" title="Take in pieces that came back, and any rejects">Receive</button>`;
+}
+/** One row. View and WhatsApp live in the ⋯ menu, drawn with the row and shown on a click. */
+function jwRow(r) {
+  const [d, t] = String(r.issueDate || '').split(/,\s*/);
+  const menu = [`<button class="jw-mi" data-jw-view="${esc(r.id)}">View details</button>`, jwWaButtons(r)].filter(Boolean).join('');
   return `<tr${JW_PICK.has(r.id) ? ' class="jw-on"' : ''}>`
     + `<td class="jw-ck"><input type="checkbox" class="jw-pick" data-id="${esc(r.id)}"${JW_PICK.has(r.id) ? ' checked' : ''}></td>`
     + `<td style="text-align:left"><div class="jw-d">${esc(d || '')}</div><div class="jw-t">${esc(t || '')}</div></td>`
@@ -24990,13 +25050,12 @@ function jwRow(r) {
     + `<td class="num">${nf(ptNum(r.receivedPieces))} <span class="jw-u">pcs</span></td>`
     + `<td>${jwRing(r)}</td>`
     + `<td style="text-align:left">${jwStatus(r)}</td>`
-    + `<td><div class="jw-acts">${r.frozen ? `<button class="jw-btn" data-jw-view="${esc(r.id)}">View</button>`
-      : `<button class="jw-btn jw-primary" data-bd-recv="${esc(r.id)}" title="Take in pieces that came back, and any rejects">Receive</button>`}${fix}`
+    + `<td><div class="jw-acts">${jwRecvButton(r)}${jwFixButtons(r)}`
     + `<span class="jw-mwrap"><button class="jw-btn jw-more" data-jw-more="${esc(r.id)}" title="More">⋯</button><div class="jw-menu hide">${menu}</div></span></div></td>`
     + whoCell(r) + '</tr>';
 }
 
-/** Everything on one row, read-only. */
+/** Everything on one row, and its correction: on the phone a tap on the row is the only way to ask for one. */
 function jwView(id) {
   const r = (PT.base || []).find(x => x.id === id);
   if (!r) return;
@@ -25012,7 +25071,7 @@ function jwView(id) {
       line('Entered by', r.addedBy), line('Last changed by', r.lastEditedBy ? r.lastEditedBy + (r.lastEditedAt ? ' · ' + ptIsoDate(r.lastEditedAt) : '') : ''),
       line('WhatsApp — issue', r.waIssueSentAt ? 'sent ' + (ptIsoDate(r.waIssueSentAt) || '') : ''),
       line('WhatsApp — receipt', r.waRecvSentAt ? 'sent ' + (ptIsoDate(r.waRecvSentAt) || '') : ''),
-    ].join('') + '</tbody></table>',
+    ].join('') + `</tbody></table><div style="margin-top:10px">${jwFixButtons(r)}</div>`,   // pressed: orders/order-job-work.js
   });
 }
 
@@ -25036,10 +25095,10 @@ function jwBulkShow() {
   const n = bar.querySelector && bar.querySelector('.jw-bn');
   if (n) n.textContent = JW_PICK.size === 1 ? '1 job selected' : nf(JW_PICK.size) + ' jobs selected';
 }
-/** What the picked rows still have out, if all of it came back good. */
+/** What the picked Custom rows still have out, if all of it came back good. An ordinary order is received in the Order Console. */
 function jwBulkPlan() {
   const rows = (PT.base || []).filter(r => JW_PICK.has(r.id));
-  const open = rows.filter(r => !r.frozen && ptNum(r.pendingPieces) > 0);
+  const open = rows.filter(r => !r.frozen && ptNum(r.pendingPieces) > 0 && !ojwIsOrderWork(r));
   return { rows, open, pcs: open.reduce((a, r) => a + ptNum(r.pendingPieces), 0) };
 }
 async function jwBulkReceive() {
@@ -25066,10 +25125,10 @@ function jwBulk(kind) {
     return;
   }
   const plan = jwBulkPlan();
-  if (!plan.open.length) { $('pbMsg').className = 'err'; $('pbMsg').textContent = 'Nothing is pending on the rows you picked.'; return; }
+  if (!plan.open.length) { $('pbMsg').className = 'err'; $('pbMsg').textContent = 'No Custom order is pending on the rows you picked. Ordinary orders are received in the Order Console.'; return; }
   ptOpenDialog({
     title: `Receive ${nf(plan.pcs)} pieces?`,
-    subtitle: `${nf(plan.open.length)} open row(s) of the ${nf(plan.rows.length)} picked`,
+    subtitle: `${nf(plan.open.length)} open Custom order row(s) of the ${nf(plan.rows.length)} picked`,
     note: 'Every piece still out on these rows is taken in as received, good. Rejects are not assumed — use Receive on a row for those.',
     html: '<div style="max-height:40vh;overflow:auto;font-size:12.5px">' + plan.open.map(r => `${esc(r.empName)} — ${esc(r.sku)}: <b>${nf(ptNum(r.pendingPieces))}</b> pcs`).join('<br>') + '</div>',
     saveLabel: 'Receive ' + nf(plan.pcs),
@@ -25125,6 +25184,14 @@ function jwWaButtons(r) {
   return btn('issue') + btn('receive');
 }
 
+/** An entry was saved: both lists are drawn again, and it is said on the screen the person is looking at. */
+function jwSaid(text) {
+  renderPbase();
+  $('pbMsg').className = 'muted'; $('pbMsg').textContent = text;
+  if (typeof TAB_NOW === 'undefined' || TAB_NOW !== 'ord') return;
+  renderOrd();
+  $('odMsg').className = 'muted'; $('odMsg').textContent = text;
+}
 /** The Receive form: pieces back now, and the rejects on the row — the same two rules the boxes had. */
 function jwRecvOpen(id) {
   const row = (PT.base || []).find(r => r.id === id);
@@ -25156,10 +25223,8 @@ function jwRecvOpen(id) {
       const waWin = told ? waPreOpen(told, 'receive') : null;
       try { await bdSaveRow(next); } catch (e) { waPreClose(waWin); return 'Not saved: ' + (e.message || e); }
       const waNote = told ? await waAfterSave(waWin, told, 'receive') : '';
-      $('pbMsg').className = 'muted';
-      $('pbMsg').textContent = (next.frozen ? `${obUC(row.sku)} · ${row.empName}: complete, nothing pending.`
-        : `${obUC(row.sku)} · ${row.empName}: ${nf(next.pendingPieces)} still pending.`) + waNote;
-      if (told) renderPbase();
+      jwSaid((next.frozen ? `${obUC(row.sku)} · ${row.empName}: complete, nothing pending.`
+        : `${obUC(row.sku)} · ${row.empName}: ${nf(next.pendingPieces)} still pending.`) + waNote);
       return '';
     },
   });
@@ -25178,7 +25243,7 @@ $('pbTable').addEventListener('change', async e => {
   if (!kind) return;
   const id = el.getAttribute('data-id');
   const row = (PT.base || []).find(r => r.id === id);
-  if (!row) return;
+  if (!row || ojwIsOrderWork(row)) return;
   if (row.frozen) { $('pbMsg').className = 'err'; $('pbMsg').textContent = 'That row is already complete.'; return; }
 
   const res = kind === 'recv' ? bdApplyRecv(row, el.value) : bdApplyRej(row, el.value);
@@ -25346,7 +25411,9 @@ const jwCorrPending = () => Object.values(JWC.rows || {}).filter(q => q && q.sta
 const jwCorrOfRow = rowId => jwCorrPending().find(q => q.rowId === rowId) || null;
 /* Everybody on the Job Work Register except an admin may ASK — an editor too, for what the Edit box does not let them
  * change (a SKU, a date, a completed row). An admin just edits. */
-const jwCanAsk = () => (ME.tabs || []).includes('pbase') && !ME.admin;
+/* …and everybody on the Order Console, since ordinary orders are worked there (Ravi, 1 Jan). */
+const jwMayAsk = () => (ME.tabs || []).includes('pbase') || ojwMay();
+const jwCanAsk = () => jwMayAsk() && !ME.admin;
 
 /** What a row would become with these changes, checked the way the Edit box checks it. { err } or { next }.
  *  `by`: who is rejecting any newly rejected pieces, when it is not the person saving. */
@@ -25417,7 +25484,7 @@ function jwCorrDiff(r, change) {
 }
 
 async function jwCorrAsk(rowId, change, why, kind) {
-  if (!(ME.tabs || []).includes('pbase')) return 'This screen is not open to your account.';
+  if (!jwMayAsk()) return 'This screen is not open to your account.';
   const r = (PT.base || []).find(x => x && x.id === rowId);
   if (!r) return 'That entry is gone — press Refresh.';
   if (!String(why || '').trim()) return 'Say what is wrong — the person approving it has to know.';
@@ -25592,7 +25659,7 @@ function jwCorrAskOpen(rowId) {
     onSave: async v => {
       const change = { rejWhy: v.rejWhy, rejNote: v.rejNote }; JWC_FIELDS.forEach(([k]) => { if (v[k] !== undefined) change[k] = v[k]; });
       const err = await jwCorrAsk(rowId, change, v.why, v.act === 'delete' ? 'delete' : '');
-      if (!err) { renderPbase(); $('pbMsg').className = 'muted'; $('pbMsg').textContent = 'Sent for approval. The entry changes once it is approved.'; }
+      if (!err) jwSaid('Sent for approval. The entry changes once it is approved.');
       return err;
     },
   });
@@ -25764,10 +25831,7 @@ $('bdmSave').onclick = async () => {
     await ptPut('pt_baseData/' + next.id, next);
     PT.base = (PT.base || []).map(x => (x.id === next.id ? Object.assign({ _key: next.id }, next) : x));
     bdModalClose();
-    renderPbase();
-    $('pbMsg').className = 'muted';
-    $('pbMsg').textContent = `Updated ${obUC(next.sku)} · ${next.empName} — `
-      + (next.frozen ? 'complete, nothing pending.' : `${nf(pending)} still pending.`);
+    jwSaid(`Updated ${obUC(next.sku)} · ${next.empName} — ` + (next.frozen ? 'complete, nothing pending.' : `${nf(pending)} still pending.`));
   } catch (e) {
     bdModalMsg('Not saved: ' + (e.message || e), true);
   }
@@ -25904,9 +25968,7 @@ $('bdmDelete').onclick = async () => {
     await ptUnconsumeRuffle(r.id);
     PT.base = (PT.base || []).filter(x => x.id !== r.id);
     bdModalClose();
-    renderPbase();
-    $('pbMsg').className = 'muted';
-    $('pbMsg').textContent = `Deleted — ${what}.`;
+    jwSaid(`Deleted — ${what}.`);   // also deleted from the Order Console, which must not go on showing it
   } catch (e) {
     bdModalMsg('Not deleted: ' + (e.message || e), true);
   }
@@ -30137,7 +30199,7 @@ const spCanAssign = () => !spIsVendor() && !!(ME.admin || ME.shopAssign);
  * Either grant is enough for somebody who does both; a vendor never has it.
  */
 const bkCanAssign = () => !spIsVendor() && !!(ME.admin || ME.b2bAssign);
-const BK_NO_ASSIGN = 'Giving a line to a printer needs permission. Ask an admin to switch on '
+const BK_NO_ASSIGN = 'Giving a line to a printer needs permission. Ask Ravi or Deepak to switch on '
   + '"Can assign printers on the order book" for your account.';
 
 /**
@@ -30146,7 +30208,7 @@ const BK_NO_ASSIGN = 'Giving a line to a printer needs permission. Ask an admin 
  */
 const spCanAssignOrder = orderNo => (obUC(orderNo).indexOf('SHP-') === 0 ? spCanAssign() : bkCanAssign());
 const spNoAssignFor = orderNo => (obUC(orderNo).indexOf('SHP-') === 0 ? SP_NO_ASSIGN : BK_NO_ASSIGN);
-const SP_NO_ASSIGN = 'Giving a line to a printer needs permission. Ask an admin to switch on '
+const SP_NO_ASSIGN = 'Giving a line to a printer needs permission. Ask Ravi or Deepak to switch on '
   + '"Can assign printers on Shopify orders" for your account.';
 
 /**
@@ -31316,7 +31378,7 @@ async function ordJourney(orderNo) {
     note: 'Each figure is the same one its own register shows — cutting, Base Data, QC, press, finished goods and the vendor orders. '
       + 'A vendor order names a SKU and not a sales order, so where several orders want the same SKU the vendor\'s pieces are shared '
       + 'out once between them: open orders first, oldest first.',
-    html: strip + `<div class="xlwrap" style="max-height:50vh;border:1px solid var(--line);border-radius:10px"><table class="xl"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` + sentHtml,
+    html: ojwBtn(no) + strip + `<div class="xlwrap" style="max-height:50vh;border:1px solid var(--line);border-radius:10px"><table class="xl"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` + sentHtml,
   });
 }
 
@@ -34978,6 +35040,9 @@ async function shpbFillSave(r, v) {
     rec: Object.assign({}, was.rec || {}, rq > 0 ? { [id + 'r']: { qty: rq, date: day, by, at: now } } : {}) };
   return shpbSetReady(key, { fill: next });
 }
+/** "Entries" under Issue, once something went to a karigar: who has it, and Edit / Correction (orders/order-job-work.js). */
+const shpbEntriesBtn = (r, key) => (+r.issued > 0
+  ? '<div><button type="button" class="ghost" data-shpb-act="entries" data-key="' + esc(key) + '" style="width:auto;padding:0 7px;font-size:10.5px;line-height:18px" title="The karigar entries of this line: see, receive, correct">Entries</button></div>' : '');
 function shpbCell(a, w, d, act, label, key, title, fmt, more) {   // more: a second button under the first
   const f = fmt || nf;
   if (!a && !d) return '<td class="num" style="' + SHPB_STAGE_BG + ';' + SHPB_PAD + '"><span class="muted">—</span></td>';
@@ -35075,7 +35140,7 @@ function shpbRow(r) {
     + (!shpbMay('print') ? '' : `<div><button type="button" class="ghost" data-shpb-act="print" data-key="${esc(k)}" style="width:auto;padding:0 7px;font-size:10.5px;line-height:18px" title="${shpbIsShp() ? 'The plan of this line: printer, fabric, accessories, dates — planned here, not in PPC' : 'The plan of this line — the same plan PPC raises; the line stays in PPC too'}">${shpbPlanOf(r) ? (prn ? 'Change' : 'Plan') : 'Plan'}</button></div>`) + '</td>'
     + shpbCell(s.prcA, s.prcW, s.prcD, 'prcv', 'Receive', k, tips.prcv, shpbPrcvFmt(r), shpbBypassBtn(r, k, s.prcW))
     + (!r.cutReq ? `<td class="num" style="${SHPB_STAGE_BG};${SHPB_PAD}"><span class="muted" style="font-size:11px">not needed</span></td>` : shpbCell(s.cutA, s.cutW, s.cutD, 'cut', 'Cut', k, tips.cut))
-    + shpbCell(s.issA, s.issW, s.issD, 'issue', 'Issue', k, tips.issue)
+    + shpbCell(s.issA, s.issW, s.issD, 'issue', 'Issue', k, tips.issue, null, shpbEntriesBtn(r, k))
     + shpbCell(s.recA, s.recW, s.recD, 'receive', 'Receive', k, tips.receive)
     + shpbCell(s.qcA, s.qcW, s.qcD, 'qc', 'QC pass', k, tips.qc)
     + (SHPB_FILLCOL ? shpbFillCell(r, k) : '')
@@ -35392,6 +35457,10 @@ function shpbExport() {
 async function shpbDrive(set, saveId, msgId) {
   Object.entries(set).forEach(([id, v]) => { const el = $(id); if (el) el.value = v; });
   await $(saveId).onclick();
+  return shpbFormErr(msgId);
+}
+/** What a form said when it refused; '' when it saved. */
+function shpbFormErr(msgId) {
   const m = $(msgId);
   return m && m.className === 'err' ? (m.textContent || 'Not saved.') : '';
 }
@@ -35521,14 +35590,17 @@ async function shpbIssueSave(r, v) {
   if (!(pcs > 0)) return 'Type how many pieces are being issued.';
   const emp = (PTE.emp || []).find(e => String(e[1]).trim().toLowerCase() === name.toLowerCase());
   if (!emp) return `"${name}" is not on the employee list.`;
-  await ensureBdForm();
-  $('bwSku').value = r.sku; $('bwSku').dataset.typed = '1';
-  $('bwType').value = String(emp[0] || '').trim(); renderBdForm(); bdSkuTyped();
-  $('bwType').value = String(emp[0] || '').trim();
-  $('bwEmp').value = String(emp[1]).trim();
-  $('bwOrd').value = r.orderNo; $('bwPcs').value = String(pcs); $('bwDate').value = v.date || shpbToday(); $('bwDate').dataset.auto = '';
-  if (typeof bdMatFill === 'function') bdMatFill();
-  return shpbDrive({}, 'bwSave', 'bwMsg');
+  return bdForOrder(async () => {
+    await ensureBdForm();
+    $('bwSku').value = r.sku; $('bwSku').dataset.typed = '1';
+    $('bwType').value = String(emp[0] || '').trim(); renderBdForm(); bdSkuTyped();
+    $('bwType').value = String(emp[0] || '').trim();
+    $('bwEmp').value = String(emp[1]).trim();
+    $('bwOrd').value = r.orderNo; $('bwPcs').value = String(pcs); $('bwDate').value = v.date || shpbToday(); $('bwDate').dataset.auto = '';
+    if (typeof bdMatFill === 'function') bdMatFill();
+    await bdIssueSave();
+    return shpbFormErr('bwMsg');
+  });
 }
 /** A press entry: the pressman, the pieces, the day. Never more than passed QC and is not yet pressed. */
 async function shpbPressSave(r, v) {
@@ -35553,7 +35625,8 @@ const shpbCanBack = () => typeof flowBackWrite === 'function' && !!(ME.admin || 
 function shpbDialog(act, key) {
   if (act === 'bypass') return shpbBypassOpen(key);   // orders/board-receive-bypass.js; it checks its own rights
   const r = shpbLineOf(key); if (!r) return;
-  if (!shpbMay(act)) { $('odMsg').className = 'err'; $('odMsg').textContent = 'You do not have the right for this step — ask an admin.'; return; }
+  if (act === 'entries') return ojwOpen(r.orderNo, r.sku);   // orders/order-job-work.js; each button there has its own right
+  if (!shpbMay(act)) { $('odMsg').className = 'err'; $('odMsg').textContent = 'You do not have the right for this step — ask Ravi or Deepak.'; return; }
   const s = shpbStages([r]), who = (r.shopOrderNo || r.orderNo) + ' · ' + r.sku;
   if (act === 'print' || act === 'plan') { if (typeof flowPpcOpen === 'function') flowPpcOpen(r.orderNo, r.sku); return; }
   if (act === 'mcf') {
@@ -35774,7 +35847,7 @@ function shpbJourneyOpen(orderNo) {
         return `<tr><td style="padding:2px 6px;width:22px"><span style="display:inline-block;min-width:18px;text-align:center;border-radius:9px;background:${d[0]};color:${d[1]}">${d[2]}</span></td>`
           + `<td style="padding:2px 6px;white-space:nowrap;font-weight:700">${esc(x.step)}</td><td style="padding:2px 6px;text-align:left">${esc(x.what)}</td><td style="padding:2px 6px;white-space:nowrap;color:#64748b">${esc(x.when)}</td></tr>`; }).join('') + '</table></div>';
   }).join('');
-  ptOpenDialog({ title: 'Order ' + (lines[0].shopOrderNo || no) + ' — flow', subtitle: nf(lines.length) + ' line(s). ✓ done · ◐ partly done · ● waiting here now · ○ not reached yet.', html, wide: true });
+  ptOpenDialog({ title: 'Order ' + (lines[0].shopOrderNo || no) + ' — flow', subtitle: nf(lines.length) + ' line(s). ✓ done · ◐ partly done · ● waiting here now · ○ not reached yet.', html: ojwBtn(no) + html, wide: true });
 }
 
 if (SHPB_ON && $('odView') && $('odView').insertAdjacentHTML) $('odView').insertAdjacentHTML('beforeend', Object.entries(SHPB_KINDS).map(([v, k]) => `<option value="${v}">${k[1]}</option>`).join(''));
@@ -35836,7 +35909,8 @@ if ($('odKpis') && $('odKpis').addEventListener) $('odKpis').addEventListener('c
  *
  * WHERE: only on lines that rule holds back. A line it does not cover (a print order from before 15 Dec, or none known), or one the
  * printer has entered in full, has the ordinary Receive button alone.
- * WHO: the people who already receive, cut or issue on the boards (shpbMay). No new right. Never a vendor.
+ * WHO: the people named in core/access-owners.js and whoever is ticked "Receive without printer's entry" (mayBypassPrinter; Ravi, 1 Jan).
+ * Being an admin is not enough. "Printer receive" on the printer's view asks the same, and the save itself (flowDueRecvDo) asks it again.
  * WHAT IS SAVED: the ordinary receipt, by the ordinary save (flowDueRecvSave) — on the line's challan, or a record challan when no
  * RFD challan went. Only the "printer has not said it sent" check is skipped: whole pieces, never more than is still to come, the date
  * rules and the two-people-at-once guard all hold. The receipt carries noPrinterEntry = { at, by, why }, and its note says it too.
@@ -35845,8 +35919,6 @@ if ($('odKpis') && $('odKpis').addEventListener) $('odKpis').addEventListener('c
 
 const SHPB_BYPASS_WHY = [['here', 'Goods are here, the printer has not entered them'], ['portal', 'The printer cannot use the portal'],
   ['urgent', 'Urgent order, cannot wait for the entry'], ['other', 'Other (write it in the note)']];
-
-const shpbMayBypass = () => !(typeof spIsVendor === 'function' && spIsVendor()) && ['prcv', 'cut', 'issue'].some(shpbMay);
 
 /** Does the 15 Dec rule hold this line back? Read from the line's flow state, which the board already has. If it cannot be read the
  *  button stays: the window checks again before anything is saved. */
@@ -35858,9 +35930,9 @@ function shpbHeldByRule(r) {
   } catch (e) { console.warn('[board] the printer\'s entry was not read:', r && r.sku, (e && e.message) || e); return true; }
 }
 
-/** The second button of a Printer receive cell; '' when nothing waits there, the rule does not hold it, or the person does none of these steps. */
+/** The second button of a Printer receive cell; '' when nothing waits there, the rule does not hold it, or the person may not do this (mayBypassPrinter). */
 function shpbBypassBtn(r, key, waiting) {
-  if (!(waiting > 0) || !shpbMayBypass() || !shpbHeldByRule(r)) return '';
+  if (!(waiting > 0) || !mayBypassPrinter() || !shpbHeldByRule(r)) return '';
   return '<div><button type="button" class="ghost" data-shpb-act="bypass" data-key="' + esc(key) + '" style="width:auto;padding:0 7px;font-size:10.5px;line-height:18px;color:#b45309"'
     + ' title="The goods are here but the printer has not entered them as sent. Receive them, so the line can be cut and issued.">Not entered by printer</button></div>';
 }
@@ -35873,7 +35945,7 @@ function shpbBypassRow(r) {
 
 /** Checks what was typed, then saves the receipt. '' when saved, else what is wrong. */
 async function shpbBypassSave(r, v) {
-  if (!shpbMayBypass()) return 'You do not have the right for this step. Ask an admin.';
+  if (!mayBypassPrinter()) return BYPASS_NOT_YOURS;
   const x = shpbBypassRow(r); if (!x) return 'Nothing is still to come from the printer on this line. Press Refresh.';
   const q = +v.qty || 0, pick = SHPB_BYPASS_WHY.find(w => w[0] === v.why), note = String(v.note || '').trim();
   if (!(q > 0)) return 'Type how much came.';
@@ -35888,7 +35960,7 @@ async function shpbBypassSave(r, v) {
 function shpbBypassOpen(key) {
   const say = (t, bad) => { $('odMsg').className = bad ? 'err' : 'muted'; $('odMsg').textContent = t; };
   const r = shpbLineOf(key); if (!r) return;
-  if (!shpbMayBypass()) return say('You do not have the right for this step. Ask an admin.', true);
+  if (!mayBypassPrinter()) return say(BYPASS_NOT_YOURS, true);
   if (typeof FLOW === 'undefined' || !FLOW.ppc) return say('The printers\' orders are still being read. Try again in a moment.', true);
   const x = shpbBypassRow(r), who = (r.shopOrderNo || r.orderNo) + ' · ' + r.sku;
   if (!x) return say(who + ' has nothing still to come from a printer.', true);
@@ -35915,6 +35987,115 @@ function shpbBypassOpen(key) {
     },
   });
 }
+/* ============================== FILE: src/app/orders/order-job-work.js ============================== */
+/* ================= ORDER CONSOLE · JOB WORK OF AN ORDER =================
+ * Ravi, 1 Jan: the Job Work Register takes Custom orders only. An ordinary order is issued to a karigar, received back and corrected from
+ * the Order Console, and the correction must be there "for all the orders".
+ *
+ * ONE WINDOW FOR EVERY ORDER, because the SHP / AMZ / B2B / SPY boards do not show them all (Shopify orders from before 28 Oct, older
+ * LEG- orders, ready-made lines), and pieces out with a karigar on those must still come back. It opens from "Entries" on a board row, from
+ * "Job Work entries" in an order's own window, and from "Order Console" on a row of the register.
+ *
+ * IT SAVES NOTHING ITSELF: Issue is the board's issue window, Receive is the register's receive window, Edit and Correction are the
+ * register's own, so every check and every right is the one already there. The rows are the register's rows (pt_baseData).
+ * ERRORS: said by those windows; a screen this account does not have is said where the button was pressed. */
+
+/** An entry made against an order on the book; a Custom order entry carries its own Order ID in custOrder instead. */
+const ojwIsOrderWork = r => !!String((r && r.orderNo) || '').trim();
+const ojwMay = () => ['ord', 'shopprod'].some(t => (ME.tabs || []).includes(t));   // shopprod: the Order Console with Shopify orders only
+const OJW_NO_SCREEN = 'This is issued and received in the Order Console, which is not open to your account. Ask Ravi or Deepak for it.';
+
+/** Every karigar entry of an order, newest first; of one SKU when it is given. */
+function ojwEntries(orderNo, sku) {
+  const no = obUC(orderNo), only = sku ? obUC(sku) : '';
+  return (PT.base || []).filter(r => r && obUC(r.orderNo) === no && (!only || obUC(r.sku) === only))
+    .sort((a, b) => ptDtMs(b.issueDate) - ptDtMs(a.issueDate));
+}
+
+/** The order's SKUs: its lines on the book, then any SKU that only an entry names (a line since removed, or an entry on a wrong SKU). */
+function ojwSkus(orderNo, sku) {
+  if (sku) return [obUC(sku)];
+  const no = obUC(orderNo);
+  return [...new Set(ordLines().filter(l => l.orderNo === no).map(l => l.sku).concat(ojwEntries(no).map(r => obUC(r.sku))))];
+}
+
+function ojwEntryRow(r) {
+  const n = k => nf(ptNum(r[k])), out = !r.frozen && ptNum(r.pendingPieces) > 0;
+  return '<tr>'
+    + `<td style="text-align:left">${esc(String(r.issueDate || '').split(',')[0])}</td>`
+    + `<td style="text-align:left"><b>${esc(r.empName || '')}</b><div class="muted" style="font-size:11px">${esc(r.remarks || '')}</div></td>`
+    + `<td class="num">${n('issuePieces')}</td><td class="num">${n('receivedPieces')}</td><td class="num">${n('rejectionPieces')}</td><td class="num">${n('pendingPieces')}</td>`
+    + `<td style="text-align:left">${esc(String(r.receivingDate || '').split(',')[0]) || '<span class="muted">—</span>'}</td>`
+    + `<td style="white-space:nowrap">${out && shpbMay('receive') ? `<button type="button" class="jw-btn jw-primary" data-shpb-recv="${esc(r.id)}">Receive</button> ` : ''}${jwFixButtons(r)}</td></tr>`;
+}
+
+/** One SKU of the order: what it is, Issue when pieces can go out, and its entries. */
+function ojwSkuHtml(orderNo, sku) {
+  const line = ordLines().find(l => l.orderNo === obUC(orderNo) && l.sku === sku), rows = ojwEntries(orderNo, sku);
+  const canGo = line && line.open && !obIsLegacy(orderNo) ? shpbStages([line]).issW : 0;   // a LEG- order takes no new work: the save refuses it
+  const what = line ? [line.articleSubtype || line.articleType || line.itemName, line.color, line.size].filter(Boolean).join(' · ') + ` · ${nf(line.qty)} pcs` : 'not on the order book now';
+  const head = ['Issued on', 'Karigar', 'Issued', 'Received', 'Rejected', 'Pending', 'Received on', ''].map((h, i) => `<th${i > 1 && i < 6 ? ' class="num"' : ''}>${h}</th>`).join('');
+  return '<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0 0 10px">'
+    + `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:6px"><div><b>${esc(sku)}</b> <span class="muted">${esc(what)}</span></div>`
+    + (canGo > 0 && shpbMay('issue') ? `<button type="button" data-ojw-issue="${esc(shpbKey(orderNo, sku))}" style="width:auto">Issue (${nf(canGo)} can go)</button>` : '') + '</div>'
+    + (rows.length ? `<div class="xlwrap"><table class="xl"><thead><tr>${head}</tr></thead><tbody>${rows.map(ojwEntryRow).join('')}</tbody></table></div>`
+      : '<div class="muted">Nothing issued to a karigar yet.</div>') + '</div>';
+}
+
+/** Says at once that the order is being read (the first read can take seconds, and the button would look dead), then reads it.
+ *  False when the person closed that window meanwhile, or opened another: it is not put back in front of them. */
+async function ojwReading(orderNo, read) {
+  const reading = { title: 'Job Work — ' + obUC(orderNo), html: '<div class="muted">Reading the order and its entries…</div>' };
+  ptOpenDialog(reading);
+  await read();
+  return PTD === reading;
+}
+
+/** Opens the window: a whole order, or one SKU of it. Correction requests are read first, so a change already asked for shows as asked. */
+async function ojwOpen(orderNo, sku) {
+  if (!ojwMay()) return ptOpenDialog({ title: 'Job Work — ' + obUC(orderNo), html: `<div class="muted">${esc(OJW_NO_SCREEN)}</div>` });
+  if (JWC.rows === null && !(await ojwReading(orderNo, jwCorrLoad))) return;
+  const skus = ojwSkus(orderNo, sku), rows = ojwEntries(orderNo, sku), sum = k => nf(rows.reduce((a, r) => a + ptNum(r[k]), 0));
+  ptOpenDialog({
+    title: 'Job Work — ' + obUC(orderNo) + (sku ? ' · ' + obUC(sku) : ''), wide: true,
+    subtitle: `${nf(rows.length)} entr${rows.length === 1 ? 'y' : 'ies'} · ${sum('issuePieces')} issued · ${sum('receivedPieces')} received · ${sum('pendingPieces')} still out`,
+    html: skus.map(s => ojwSkuHtml(orderNo, s)).join('') || '<div class="muted">This order has no line and no karigar entry.</div>',
+  });
+}
+
+/** From another screen: the Order Console comes to the front with the order's window open. '' when it opened, else the sentence to show. */
+async function ojwGo(orderNo, sku) {
+  if (!ojwMay()) return OJW_NO_SCREEN;
+  showTab('ord');
+  if (await ojwReading(orderNo, ensureOrd)) await ojwOpen(orderNo, sku);
+  return '';
+}
+
+/** From a screen that knows the SKU and not the order: the Order Console, searched for it. */
+function ojwFindSku(sku) {
+  if (!ojwMay()) return OJW_NO_SCREEN;
+  showTab('ord');
+  $('odQ').value = obUC(sku); renderOrd();
+  return '';
+}
+
+/** The button that opens the window from an order's own window. None without the Order Console: other screens open that window too. */
+const ojwBtn = orderNo => !ojwMay() ? '' : `<div style="margin-bottom:10px"><button type="button" class="ghost" data-ojw="${esc(orderNo)}" style="width:auto">Job Work entries: issue, receive, correct</button></div>`;
+
+if ($('ptDlgBody')) $('ptDlgBody').addEventListener('click', e => {
+  const hit = name => { const b = e.target.closest && e.target.closest('[' + name + ']'); return b ? b.getAttribute(name) : ''; };
+  const order = hit('data-ojw'), issue = hit('data-ojw-issue'), edit = hit('data-bd-edit'), ask = hit('data-jw-ask');
+  if (order) return ojwOpen(order);
+  if (issue) return shpbDialog('issue', issue);
+  if (edit) { ptDlgClose(); return bdEdit(edit); }
+  if (ask) return jwCorrAskOpen(ask);
+});
+if ($('pbTable')) $('pbTable').addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('[data-ojw-go]'); if (!b) return;
+  const r = (PT.base || []).find(x => x && x.id === b.getAttribute('data-ojw-go')); if (!r) return;
+  const why = await ojwGo(r.orderNo, r.sku);
+  if (why) { $('pbMsg').className = 'err'; $('pbMsg').textContent = why; }
+});
 /* ============================== FILE: src/app/orders/board-report.js ============================== */
 /* ================= BOARD REPORT — what is pending at each step, as a PDF to send on WhatsApp =================
  *
@@ -39604,7 +39785,10 @@ async function flowRecordEarlier(key, o) {
   const pcs = Math.round(+o.pcs || 0);
   if (!(pcs >= 1) || pcs > (pcsWise ? e.qty : e.pcs)) return `Type the pieces made from that cloth — at most ${nf(pcsWise ? e.qty : e.pcs)}.`;
   const pr = (p.printer && p.printer.code) ? p.printer : null; if (!pr) return 'This line has no printer planned — pick it with "edit plan" first.';
-  const metres = flowR2(+o.metres > 0 ? +o.metres : pcs * per), qty = pcsWise ? pcs : metres, now = new Date().toISOString(), date = o.date || dToday();
+  /* Cloth given in metres is received in metres, so more than the made pieces used would mark cloth still to print as received (1 Jan). */
+  const typedM = +o.metres > 0 ? +o.metres : 0;
+  if (!pcsWise && typedM > e.metres + 0.01) return `Type the metres those pieces were made from — at most ${nf(e.metres)} m.`;
+  const metres = flowR2(typedM || (pcsWise ? pcs * per : Math.min(pcs * per, e.metres))), qty = pcsWise ? pcs : metres, now = new Date().toISOString(), date = o.date || dToday();
   let no = await flowServerNo(flowChallanNo(dToday(), !!x.r.__t));
   const ch = { no, date, orderNo: x.r.orderNo, orders: [x.r.orderNo], vendor: { code: pr.code, name: pr.name }, at: now, by: ME.email || '',
     recordOnly: true, deduct: !!o.deduct, note: `Given earlier without a challan — record only. ${nf(pcs)} pcs made already${o.note ? ' · ' + o.note : ''}`,
@@ -39630,7 +39814,7 @@ function flowRecordEarlierOpen(key) {
     title: `Record cloth given earlier — ${x.r.orderNo} · ${obUC(x.r.sku)}`,
     subtitle: `${nf(e.pcs)} pcs of this line are made, but no challan says their cloth went to ${(p.printer && p.printer.name) || 'the printer'}. This records it — closed at once, the pieces being made — so only what is truly still owed stays in Demand.`,
     html: `<div class="ptgrid" style="grid-template-columns:1fr 1fr 1fr"><label>Pieces made from it<input id="flreP" type="number" min="1" step="1" value="${esc(e.pcs)}"></label>
-      <label>Metres of cloth<input id="flreM" type="number" min="0" step="0.01" value="${esc(e.metres)}"></label>
+      <label>Metres of cloth<input id="flreM" type="number" min="0"${pcsWise ? '' : ` max="${esc(e.metres)}"`} step="0.01" value="${esc(e.metres)}"></label>
       <label>Given on<input id="flreD" type="date" value="${esc(dToday())}"></label></div>
       <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input id="flreX" type="checkbox" style="width:auto"> Also take it off the RFD stock now (only if the store still counts that cloth)</label>
       <label style="display:block;margin-top:8px">Note<input id="flreN" placeholder="e.g. given on the old process"></label>`,
@@ -42393,7 +42577,8 @@ function flowVsOfKey(key, ruffle, unit, poNo, sumOf) {
  * Receive against a challan — a line offers what the printer put on its portal as sent, less what we have already taken in for that
  * line on any challan. The challan person may take in less (short, damaged) but never more; a line the printer has said nothing about
  * cannot be received until they enter it. A TEST line keeps the old free typing (the automated flow tests). */
-/* The automated flow tests take goods in on lines no printer ever wrote on; they set recvFree. The app never sets it. */
+/* The automated flow tests take goods in on lines no printer ever wrote on; they set recvFree. The app never sets it, and it counts only for the
+ * people who may receive without the printer's entry (core/access-owners.js): anybody can type a browser setting (1 Jan). */
 /* FROM TODAY ONLY (Ravi, 15 Dec: "can we do it from today's date"): the rule holds for vendor orders dated 15 Dec 2026 or later. Older orders keep
  * the free receiving they had, so what was already with the printers is not stopped for want of an entry nobody was asked to make. */
 const FLOW_VS_FROM = '2026-12-15';
@@ -42402,8 +42587,11 @@ function flowVsNewOrder(o) {
   const t = String((o && o.orderDate) || '').trim(), m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/) || null, iso = m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : (/^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : '');
   return !!iso && iso >= FLOW_VS_FROM;
 }
-function flowVsRuleOn() { try { return localStorage.getItem('recvFree') !== '1'; } catch (e) { return true; } }
+function flowVsRuleOn() { try { return localStorage.getItem('recvFree') !== '1' || !mayBypassPrinter(); } catch (e) { return true; } }
+/** What one line may take in. The printers' orders not read (never, dropped, or the read failed) is not the same as "no order for this line":
+ *  nobody can tell then what the printer sent, so the line is held (Ravi, 1 Jan: without the printer's entry only the bypass receives). */
 function flowVsPending(key, ruffle, unit, poNo) {
+  if (!VO.rows || VO.err) return { vs: 0, pending: 0, blocked: true, unread: true };
   const vs = flowVsOfKey(key, ruffle, unit, poNo);
   if (vs === null) return { vs: 0, pending: 0, blocked: false, free: true };   // no vendor order is known for this line, so there is nobody to say it sent: the rule does not apply
   if (!(vs > 0)) return { vs: 0, pending: 0, blocked: true };
@@ -42417,6 +42605,7 @@ function flowVsPending(key, ruffle, unit, poNo) {
 function flowVsRecvCell(attr, id, pv, unit, value, extra) {
   const box = `<input ${attr}="${esc(id)}" type="number" min="0" step="${unit === 'pcs' ? 1 : 0.01}" value="${esc(String(value || ''))}" placeholder="0" onfocus="this.select()" style="width:72px;padding:3px 6px;font-size:12px;text-align:right"${extra || ''}>`;
   if (pv.free) return box;   // no vendor order known: typed as before
+  if (pv.unread) return '<div style="font-size:10.5px;color:#b91c1c;white-space:normal">the printers\' orders could not be read — press Refresh</div>';
   /* 15 Dec: nothing sent (or all of it in) = no box at all, only the reason — there is nothing to take in */
   if (pv.blocked || !(pv.pending > 0)) return `<div style="font-size:10.5px;color:#b45309;white-space:normal">${pv.blocked ? 'waiting — the printer has not sent it yet' : 'all the printer sent is in'}</div>`;
   return `<label style="display:inline-flex;gap:4px;align-items:center;margin:0 6px 0 0;font-size:12px;white-space:nowrap" title="Take in what the printer says it sent"><input type="checkbox" data-flfill="${esc(String(pv.pending))}" style="width:auto;margin:0"${+value >= pv.pending ? ' checked' : ''}>${esc(flowQtyTxt(pv.pending, unit))}</label>`
@@ -42439,6 +42628,7 @@ function flowVsCheck(key, ruffle, unit, poNo, q, what) {
   if (!must) return '';
   const pv = flowVsPending(key, ruffle, unit, poNo);
   if (pv.free) return '';
+  if (pv.unread) return `${what}: the printers' orders could not be read, so what was sent is not known — press Refresh and try again`;
   if (pv.blocked) return `${what}: the printer has not said it sent this — ask them to enter it on their portal`;
   if (q > pv.pending + 1e-9) return `${what}: ${flowQtyTxt(q, unit)} is more than the ${flowQtyTxt(pv.pending, unit)} the printer says it sent and we have not taken in`;
   return '';
@@ -42577,13 +42767,25 @@ async function flowDueTry(typed, note, per, patch, ch, test) { try {
     { ignore: ['no'], ids: new RegExp('^pt_flowChallans/' + (nos.length ? '(?!(?:' + nos.join('|') + ')$)' : '') + '[^/]+$'),
       before: p => { const k = p.split('/'); return k.length === 2 ? (FLOW.ch || {})[k[1]] : null; } });   // a receipt or a closing is new
 } catch (e) { console.warn('[server check] due-receive was not asked:', e); } }
+/** The rule is on and the printers' orders are missing, so every line would be held. */
+const flowVsUnread = () => flowVsRuleOn() && !!flowVsPending('', false, 'm', null).unread;
+/** Reads the printers' orders again when they are missing, so an honest receipt is not held up by a dropped list or one failed read.
+ *  ERRORS: a read that fails again is logged here; the line itself then tells the user (flowVsPending). */
+async function flowVoReadIfMissing() {
+  if (!flowVsUnread()) return;
+  try { if (VO.err) VO.rows = null; await ensureVo(); }   // ensureVo reads only when there is no list, and a failed read leaves an empty one
+  catch (e) { console.warn('[receive] the printers\' orders were not read:', (e && e.message) || e); }
+}
 /** One receipt at a time (24 Dec): the box can be closed and opened again while a save is still going, and a second press must not take the
  *  same goods in twice. A save that never comes back stops blocking after two minutes. */
 async function flowDueRecvSave(key, got, o) {
   const S = flowDueRecvSave;
   if (S.busy && Date.now() - S.busy.at < 120000) return 'The last receipt is still being saved — wait a moment, then look at the list again.';
   const mine = S.busy = { at: Date.now() };
-  try { return await flowDueRecvDo(key, got, o); } finally { if (S.busy === mine) S.busy = null; }
+  try {
+    if (!(o && o.bypass)) await flowVoReadIfMissing();   // the bypass does not ask what the printer sent
+    return await flowDueRecvDo(key, got, o);
+  } finally { if (S.busy === mine) S.busy = null; }
 }
 async function flowDueRecvDo(key, got, o) {
   const rows = flowDueOf(key); if (!rows.length) return 'Nothing is owed by that printer any more — press Refresh.';
@@ -42593,6 +42795,7 @@ async function flowDueRecvDo(key, got, o) {
   /* RECEIVED WITHOUT THE PRINTER'S ENTRY (24 Dec, orders/board-receive-bypass.js): with a reason, only the "printer said it sent" check is
    * skipped, and the receipt says who did it and why. Every other check below holds. */
   const why = String((o && o.bypass && o.bypass.why) || '').trim(), noEntry = why ? { noPrinterEntry: { at: now, by: ME.email || '', why } } : {};
+  if (why && !mayBypassPrinter()) return BYPASS_NOT_YOURS;
   const per = new Map(), extra = [], bad = [];
   rows.forEach(x => {
     const q = flowR2(+got[x.l.key] || 0); if (!(q > 0)) return;
@@ -42659,7 +42862,9 @@ async function flowDueRecvDo(key, got, o) {
   flowDueRecvSave.said = `Received from ${rows[0].printer}${per.size ? ` on ${[...per.keys()].join(', ')}` : ''}${made.length ? `${per.size ? '; ' : ' — '}no RFD challan for some of it, recorded on ${made.join(', ')}` : ''}.`;
   return '';
 }
-function flowDueRecvOpen(key, only) {
+/** voTried: the printers' orders were just asked for again; the window opens either way, and says so on the lines if they are still missing. */
+function flowDueRecvOpen(key, only, voTried) {
+  if (!voTried && flowVsUnread()) return flowVoReadIfMissing().then(() => flowDueRecvOpen(key, only, true));
   /* ONE ORDER ONLY (Ravi, 16 Nov: "SHP board me yadi kisi printer se receive kare to only bahi order receive ho n ki sabhi orders show ho"):
    * opened from a board row, the dialog holds that order's lines from this printer — its own SKU first, else every line of the order. */
   let rows = flowDueOf(key);
@@ -42896,8 +43101,9 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
   if (b) { e.preventDefault(); flowRecvCross(+b.dataset.flrx); }
 });
 /** Printed fabric back from the printer against a challan: metres per line. Closes by itself when all of it is back. */
-function flowReceiveOpen(no) {
+function flowReceiveOpen(no, voTried) {   // voTried: as in flowDueRecvOpen
   const c = (FLOW.ch || {})[no]; if (!c) return;
+  if (!voTried && flowVsUnread()) return flowVoReadIfMissing().then(() => flowReceiveOpen(no, true));
   const recv = flowChRecv(c), test = /^T/.test(String(c.no)) || !!c.test || !flowVsRuleOn();
   FLOW_RX = new Set(); FLOW_RX_WAS.clear();
   /* the picture of each line (20 Oct), from wherever the app has it — master, Shopify, the B2B sheet */
@@ -42931,7 +43137,8 @@ function flowReceiveOpen(no) {
       if (!Object.keys(items).length) return 'Type what came back for at least one line.';
       if (frac.length) return `Pieces are whole: ${frac.join(', ')}.`;
       const typed = $('flrDate').value || dToday(), badDay = flowRecvDateErr(typed, c.date); if (badDay) return badDay;
-      if (!test) { const vb = (c.lines || []).filter(l => items[l.key] > 0).map(l => flowVsCheck(l.key, !!l.ruffleOnly, flowChUnit(l), null, items[l.key], l.sku)).filter(Boolean);
+      if (!test) { await flowVoReadIfMissing();
+        const vb = (c.lines || []).filter(l => items[l.key] > 0).map(l => flowVsCheck(l.key, !!l.ruffleOnly, flowChUnit(l), null, items[l.key], l.sku)).filter(Boolean);
         if (vb.length) return vb.join(' · '); }
       /* Pieces back are pieces given — never more. Cloth may come back a little over (shrinkage, roll ends): up to 10%. */
       const over = (c.lines || []).filter(l => (recv[l.key] || 0) + (items[l.key] || 0) > flowChSent(l) * (flowChUnit(l) === 'pcs' ? 1 : 1.1) + 1e-9).map(l => l.sku);
@@ -43435,9 +43642,9 @@ async function flowVoPrepare(local, patch, planOf) {
 const flowPoNosIn = patch => [...new Set(Object.keys(patch).filter(k => k.startsWith('pt_flowPrintOrders/')).map(k => k.split('/')[1]))];
 /** After a write: the vendor orders it placed or changed, into VO.rows — the Vendor Orders screen and the portal read those. */
 function flowVoAfter(placed) {
-  if (!placed.length) return;
+  if (!placed.length || !VO.rows) return;   // not read stays not read: a list of these alone would let Receive think the rest have no vendor order
   const byId = new Map(placed.map(o => [o.vendorCode + '/' + o.id, o]));
-  VO.rows = (VO.rows || []).filter(o => !(o && byId.has(o.vendorCode + '/' + o.id))).concat(placed);
+  VO.rows = VO.rows.filter(o => !(o && byId.has(o.vendorCode + '/' + o.id))).concat(placed);
 }
 
 /* ---- THE PAPERS OF A LINE (Ravi, 12 Oct: "isme hi vendor bhi add kar do, aur aise kitne aur bhi number bante hain — jo isse
@@ -44322,46 +44529,16 @@ async function flowCutEntry(r, s) {
     if ($('cwBox').scrollIntoView) $('cwBox').scrollIntoView({ block: 'start', behavior: 'smooth' });
   } catch (e) { flowSay('Cutting Data is open — the form could not be filled in by itself (' + (e.message || e) + '); type the line in.', true); }
 }
-/** Job Work Register → a new issue to a karigar for the line: SKU, order, the pieces to issue. The karigar is picked there. */
-async function flowIssueEntry(r, s) {
-  if (!flowMay('pbase')) return flowSay('The Job Work Register is not open to this account.', true);
-  try {
-    flowEmbedOff('pbase'); showTab('pbase'); await flowOpenBox('bwBox', 'bwToggle'); if (typeof ensureBdForm === 'function') await ensureBdForm();
-    $('bwSku').value = obUC(r.sku); bdSkuTyped(); renderBdForm();
-    $('bwOrd').value = r.orderNo; renderBdForm();
-    $('bwPcs').value = Math.max(0, flowIssuable(r, s));
-    if (typeof bdMatFill === 'function') bdMatFill();
-    if ($('bwBox').scrollIntoView) $('bwBox').scrollIntoView({ block: 'start', behavior: 'smooth' });
-  } catch (e) { flowSay('The Job Work Register is open — the issue could not be filled in by itself (' + (e.message || e) + '); type it in.', true); }
+/** The line's Job Work in the Order Console, to issue it to a karigar or take pieces back: the register takes Custom orders only (Ravi, 1 Jan). */
+async function flowJobWorkEntry(r) {
+  const why = await ojwGo(r.orderNo, r.sku);
+  if (why) flowSay(why, true);
 }
 /** What can go to a karigar now: what is cut (or back from the printer as pieces) less what is issued. A line with scrapped
  *  pieces is already counted by flowState (flowCountScrap), so both give the same figure. */
 /*  Whether cutting comes first is the line's state to say (s.cutReq): PPC's "Job Work" route skips it even for an item whose
  *  master says cut (28 Nov: such a custom item showed 0 to issue while PPC showed it in store). */
 const flowIssuable = (r, s) => s.recounted ? s.canIssue : Math.max(0, ((s.cutReq != null ? s.cutReq : r.cutReq) ? s.cut : (s.printed ? s.back : +r.qty || 0)) - (s.issuedNet != null ? s.issuedNet : (s.issued || 0)));
-/** The Job Work rows of this line still out with a karigar. */
-const flowOpenIssues = r => (PT.base || []).filter(b => b && obUC(b.sku) === obUC(r.sku) && obUC(b.orderNo) === obUC(r.orderNo) && !b.frozen
-  && (+b.issuePieces || 0) - (+b.receivedPieces || 0) - (+b.rejectionPieces || 0) > 0);
-/** Job Work → receive pieces back: the karigar's issue for this line (picked when there is more than one). */
-function flowRecvEntry(r) {
-  if (!flowMay('pbase')) return flowSay('The Job Work Register is not open to this account.', true);
-  const open = flowOpenIssues(r);
-  if (!open.length) return flowSay(`Nothing of ${obUC(r.sku)} on ${r.orderNo} is out with a karigar.`, true);
-  const go = id => { jwRecvOpen(id); flowAfterDialog(); };
-  if (open.length === 1) return go(open[0].id);
-  ptOpenDialog({
-    title: `Receive — ${r.orderNo} · ${obUC(r.sku)}`, subtitle: 'Which karigar\'s issue came back?',
-    html: open.map(b => `<button class="ghost" data-flrb="${esc(b.id)}" style="display:block;width:100%;text-align:left;margin:4px 0;padding:8px 10px">${esc(b.empName || '?')} · issued ${nf(b.issuePieces)} on ${esc(String(b.issueDate || '').slice(0, 10))} · ${nf((+b.issuePieces || 0) - (+b.receivedPieces || 0) - (+b.rejectionPieces || 0))} still out</button>`).join(''),
-    saveLabel: 'Close', onSave: () => '',
-  });
-  document.querySelectorAll('[data-flrb]').forEach(b => { b.onclick = () => { ptDlgClose(); go(b.dataset.flrb); }; });
-}
-/** When a dialog opened from here closes, the lines are worked out again — a receipt changes a row in place. */
-function flowAfterDialog() {
-  const d = $('ptDlg'); if (!d || typeof MutationObserver === 'undefined') return;
-  const mo = new MutationObserver(() => { if (d.classList.contains('hide')) { mo.disconnect(); try { ORD_IX.rows = null; } catch (e) { /* the cache is rebuilt anyway */ } renderFlow(); } });
-  mo.observe(d, { attributes: true, attributeFilter: ['class'] });
-}
 /** The store's balance of a SKU's cut pieces (Store Stock Balance, P|SKU); null while the store is not read. */
 const flowStorePcs = sku => flowPrintedStock({ kind: 'sku', code: obUC(sku) }, '');
 /* ============================== FILE: src/app/flow/flow-qcfg.js ============================== */
@@ -45798,7 +45975,7 @@ async function flowTableClick(e) {
   const sz = e.target.closest('[data-flszch]'); if (sz) { flowSizeChallanOpen(sz.dataset.flszch); return; }
   const qb = e.target.closest('[data-flqb]');
   if (qb) { const [what, key] = qb.dataset.flqb.split('|'), x = flowRows().find(y => y.s.key === key); if (!x) return;
-    if (what === 'qc') flowQcEntry(x.r); else if (what === 'fg') flowFgOpen(); else if (what === 'recv') flowRecvEntry(x.r); else if (what === 'issue') flowIssueEntry(x.r, x.s);
+    if (what === 'qc') flowQcEntry(x.r); else if (what === 'fg') flowFgOpen(); else if (what === 'recv') flowJobWorkEntry(x.r); else if (what === 'issue') flowJobWorkEntry(x.r);
     return; }
   const te = e.target.closest('[data-flte]');
   if (te) { const [what, no, sku] = te.dataset.flte.split('|');
@@ -45806,7 +45983,7 @@ async function flowTableClick(e) {
     return; }
   const en = e.target.closest('[data-flent]');
   if (en) { const [what, key] = en.dataset.flent.split('|'), x = flowRows().find(y => y.s.key === key); if (!x) return;
-    if (what === 'cut') flowCutEntry(x.r, x.s); else if (what === 'issue') flowIssueEntry(x.r, x.s); else if (what === 'recv') flowRecvEntry(x.r); else if (what === 'qc') flowQcEntry(x.r);
+    if (what === 'cut') flowCutEntry(x.r, x.s); else if (what === 'issue') flowJobWorkEntry(x.r); else if (what === 'recv') flowJobWorkEntry(x.r); else if (what === 'qc') flowQcEntry(x.r);
     return; }
   const pop = e.target.closest('[data-flpop]'); if (pop) { const er = flowPoPrint(pop.dataset.flpop); if (er) { $('flMsg').className = 'err'; $('flMsg').textContent = er; } return; }
   const cg = e.target.closest('[data-flchg]'); if (cg) { const grp = FLOW_GROUPS[+cg.dataset.flchg]; if (grp) flowChallanForKeys(grp.keys); return; }
@@ -60816,6 +60993,21 @@ function vlCancelledStop(orders) {
   const o = (orders || []).find(x => x && String(x.status || '') === 'Cancelled');
   return o ? `Not accepted — ${o.orderNo || o.id} is Cancelled, so it takes no more goods. Ask whoever cancelled it, or press "Didn't arrive" if the goods never came. Nothing was saved.` : '';
 }
+const VL_EXTRA_NOT_YOURS = 'This is more than the printer recorded. Ask the printer to enter the extra, or ask Ravi or Deepak. Nothing was saved.';
+/** More than the printer recorded, and more than somebody with the right already accepted: kept, or kept and returned together. An earlier
+ *  acceptance of extra can so still be corrected downwards by anybody who accepts deliveries. */
+function vlIsExtra(d, kept, returned) {
+  const claimed = parseFloat(d && d.qty) || 0, prev = vlOk(d) || {}, n = x => parseFloat(x) || 0;
+  const wasKept = n(prev.qty) + n(prev.beyond), over = (now, was) => now - Math.max(claimed, was) > 1e-6;   // running metres carry decimals
+  return over(kept, wasKept) || over(kept + returned, wasKept + n(prev.rej));
+}
+/** TAKING IN MORE THAN THE PRINTER RECORDED IS FOR THOSE WHO MAY RECEIVE WITHOUT HIS ENTRY (Ravi, 1 Jan): the extra pieces are goods he never
+ *  entered. '' when every delivery may be accepted as asked; else what to say. */
+function vlExtraStop(rows, qtyFor, rejFor) {
+  if (mayBypassPrinter()) return '';
+  const extra = rows.some(r => { const f = vlFind(r); return !!f && vlIsExtra(f.d, qtyFor(r, f.d), rejFor ? rejFor(r, f.d) : 0); });
+  return extra ? VL_EXTRA_NOT_YOURS : '';
+}
 /** One order with these of its deliveries accepted, worked out and not saved: { found, next }, next null when none of them could be
  *  accepted; null when the delivery is gone. `items` (the server check's) is filled with what was asked, row by row. */
 function vlAcceptPlan(list, now, qtyFor, note, rejFor, ordersFor, items) {
@@ -60902,6 +61094,8 @@ async function vlAcceptWrite(rows, qtyFor, note, rejFor, ordersFor) {
    * before the first write, so a bulk accept never half-saves. "Didn't arrive" (vlNoWrite) still answers such a delivery. */
   const stop = vlCancelledStop([...byOrder.values()].map(list => (vlFind(list[0]) || {}).o).filter(Boolean));
   if (stop) return stop;
+  const extra = vlExtraStop(rows, qtyFor, rejFor);
+  if (extra) return extra;
   /* What would the server write for this acceptance? Compared and logged only (core/erp-server.js); the loop below works every order out again
    * and saves as before. One question for all the orders, because the server saves them together. A single accept is held by its window's
    * button; "Accept ticked" has no such hold, so its button is off while the server is asked. */
@@ -60964,8 +61158,9 @@ function vlAcceptOne(rowKey) {
       + 'Put in what you kept, and separately what you sent back. RETURNED is not the same as short: '
       + 'short means the pieces never arrived, returned means they did and were rejected. The printer '
       + 'is credited with what you kept, so anything returned stays owed and has to be made again.'
-      + ` If MORE arrived than the ${nf(claimed)} on the challan, put in what you actually took — say why `
-      + 'in the note. Nothing past the order is ever accepted: '
+      + (mayBypassPrinter() ? ` If MORE arrived than the ${nf(claimed)} on the challan, put in what you actually took — say why `
+      + 'in the note.' : ` If MORE arrived than the ${nf(claimed)} on the challan, ask the printer to enter the extra, or ask Ravi or Deepak.`)
+      + ' Nothing past the order is ever accepted: '
       + (claimed > roomOnOrder ? `the printer sent ${nf(claimed)} ${r.unit} and the order has room for ${nf(roomOnOrder)}, so `
         + `${nf(claimed - roomOnOrder)} ${r.unit} are recorded as delivered beyond the order and not credited.` : 'anything beyond it is recorded as delivered, not credited.')
       + (prev ? ` This was accepted as ${nf(wasQty)} kept${wasRej ? ' and ' + nf(wasRej) + ' returned' : ''} `
@@ -61001,6 +61196,8 @@ function vlAcceptOne(rowKey) {
        * note is the whole safeguard: it is what somebody reads in a month when the printer's bill is
        * two pieces bigger than the challan they were sent. */
       const over = q + rj - claimed;
+      const extra = vlExtraStop([r], () => q, () => rj);
+      if (extra) return extra;
       if (over > 0 && !note) return `${nf(q + rj)} ${r.unit} is ${nf(over)} more than the ${nf(claimed)} `
         + `the printer recorded. That is allowed — ${r.vendor} gets credited for it — but write the `
         + 'challan number or the reason in the note first.';
@@ -64633,26 +64830,28 @@ async function voPlace(given) {
 
   /* What would the server write for this order? Compared and logged only (core/erp-server.js); the save below is the page's own. The form's
    * Save button stays off while it is asked, so a second press cannot place the order twice. The running-cloth question was asked above.
-   * The vendor's login row is listed only when it changes, as the server does. The quick Give from the Demand totals says no channel, and
+   * The vendor's name on the login list is listed only when it changes. The server still writes that whole row, sign-in address too, so a
+   * vendor with no login yet shows here as a difference: the page is right (only Ravi or Deepak link a login, 1 Jan). The quick Give from the Demand totals says no channel, and
    * the server takes no order without one: that is noted, not asked, until it is decided whose channel such an order has. */
   if (typeof srvOn === 'function' && srvOn('place-vendor-order') && !channel) srvNote('place-vendor-order', 'none', 'an order with no channel (given from the Demand totals): the server takes none without one');
   else if (typeof srvOn === 'function' && srvOn('place-vendor-order')) await srvTry('place-vendor-order',
     () => ({ vendorCode: code, channel, service: order.service, fillService: !!(svcRec && svcRec.fill), filler, kind: order.orderType, notes: order.notes,
       confirmDuplicate: order.orderType === 'running', lines: order.lines }),
     () => Object.assign({ ['pt_vendorOrders/' + code + '/' + order.id]: order },
-      vend.email && (m => !m || Object.keys(m).some(k => k !== 'email' && k !== 'name') || m.email !== String(vend.email).toLowerCase() || m.name !== (vend.name || code))((VO.map || {})[code])
-        ? { ['pt_vendorMap/' + code]: { email: String(vend.email).toLowerCase(), name: vend.name || code } } : {}),
-    { ids: /vpo_[^/]+$/, ignore: ['/id', '/orderNo', '/placeRequestId'] });   // the id and the number are made on the spot by each side
+      vend.email && ((VO.map || {})[code] || {}).name !== (vend.name || code) ? { ['pt_vendorMap/' + code + '/name']: vend.name || code } : {}),
+    { ids: /vpo_[^/]+$/, ignore: ['/id', '/orderNo', '/placeRequestId'],
+      before: p => (p === 'pt_vendorMap/' + code && VO.map ? VO.map[code] || null : undefined) });   // the id and the number are made on the spot by each side
 
   await ptPut('pt_vendorOrders/' + code + '/' + order.id, order);
-  /* The vendor list the portal reads is a separate node, and it only gets written when the master
-   * carries an email. No vendor in the master has one today — which is exactly why VND005 places
-   * orders but shows as an unknown code on the Vendor Orders screen. */
+  /* ONLY THE NAME goes on the portal's vendor list, so the Vendor Orders screen can say who the code is. The sign-in address is not
+   * written here: that links a login, which only Ravi or Deepak may do (1 Jan), and writing the row whole wiped the vendor's phone. */
   if (vend.email) {
-    try { await ptPut('pt_vendorMap/' + code, { email: String(vend.email).toLowerCase(), name: vend.name || code });
-      VO.map[code] = { email: String(vend.email).toLowerCase(), name: vend.name || code }; } catch (e) { /* the order is placed regardless */ }
+    try { await ptPut('pt_vendorMap/' + code + '/name', vend.name || code);
+      VO.map = Object.assign({}, VO.map, { [code]: Object.assign({}, (VO.map || {})[code], { name: vend.name || code }) });
+    } catch (e) { console.warn('[vendor order] placed, but the vendor\'s name was not saved on the portal list:', (e && e.message) || e); }
   }
-  VO.rows = (VO.rows || []).concat(Object.assign({ vendorCode: code }, order));
+  /* A list that is not read stays not read: this one order alone would pass for all of them, and the receive rule would let everything in. */
+  if (VO.rows) VO.rows = VO.rows.concat(Object.assign({ vendorCode: code }, order));
   VOF = { kind: VOF.kind, lines: [] };
   renderVo();
   $('voMsg').className = 'muted';
@@ -66847,7 +67046,7 @@ async function voSyncAccess() {
 }
 
 $('voSync').onclick = async () => {
-  if (!ME.admin) { $('voMsg').className = 'err'; $('voMsg').textContent = 'Only an admin can give a vendor portal access.'; return; }
+  if (!mayGiveAccess()) { $('voMsg').className = 'err'; $('voMsg').textContent = ACCESS_NOT_YOURS; return; }
   /* Page registers on: the master is read first, because the vendor orders are drawn with its names and pictures. */
   if (prOn()) await ptNeed(PTG_MASTER, { why: 'vendor-portal', has: 'masters' });
   if (VO.rows === null) await ensureVo();
@@ -67978,14 +68177,14 @@ function vprOpenPrinter(code) { flowVpLinkPrepare({ code }); showTab('vend'); }
  * "Printer receive" takes them in. The receipt is final and the line goes on as usual (cut, issue).
  *
  * WHERE: under the waiting note of a line the 15 Dec rule holds back, when nothing the printer entered is left to take in.
- * WHO: the people who already receive here (vprMay). Never a printer's own sign-in.
+ * WHO: whoever may receive without the printer's entry (mayBypassPrinter, core/access-owners.js) and can also receive here (vprMay).
  * WHAT IS SAVED: the ordinary receipt, by the ordinary save (flowDueRecvSave), marked noPrinterEntry = { at, by, why }, shared over the
  * line's SKUs the same way Receive shares it. No approval step, unless a day other than today is typed (the usual accounts approval).
  * IF THE PRINTER ENTERS IT LATER: only what it sent less what is already in is offered, so the same goods are not taken in twice.
  * ERRORS: each one is said in the window, and nothing is saved. */
 
-/** The button under the waiting note; '' for someone who may not receive here. */
-const vprNoEntryBtn = (v, id) => (vprMay() && v.most > 0
+/** The button under the waiting note; '' for anybody who may not do this. */
+const vprNoEntryBtn = (v, id) => (vprMay() && mayBypassPrinter() && v.most > 0
   ? `<div style="margin-top:4px"><button type="button" data-vprnoentry="${esc(id)}" style="width:auto;padding:5px 12px;font-size:12.5px;background:#b45309;border-color:#b45309" title="The goods are here but the printer has not entered them as sent. Receive them, so the line goes on.">Printer receive</button></div>`
   : '');
 
@@ -68003,7 +68202,8 @@ function vprNoEntryLeft(v) {
 
 /** Checks what was typed, then saves the receipt. '' when saved, else what is wrong. */
 async function vprNoEntrySave(id, f) {
-  if (!vprMay()) return 'You do not have the right for this step. Ask an admin.';
+  if (!mayBypassPrinter()) return BYPASS_NOT_YOURS;
+  if (!vprMay()) return 'You do not have the right for this step. Ask Ravi or Deepak.';
   if (VPR.saving) return 'Still saving the last receive — wait a moment.';
   const n = vprNoEntryLine(id); if (!n) return 'That line is not on screen any more — press Refresh.';
   const { v, what } = n, q = flowR2(+f.qty || 0), pick = SHPB_BYPASS_WHY.find(w => w[0] === f.why), note = String(f.note || '').trim();
@@ -68847,6 +69047,7 @@ async function vmOpen() {
       + `<td>${(() => {
         const why = pinWhyNoLogin(v.code);
         if (why) return `<span class="muted" title="${esc(why)}">no cellphone or address</span>`;
+        if (!mayGiveAccess()) return '<span class="muted">Ravi or Deepak sets this up</span>';   // a portal login is access (1 Jan); the save refuses it too
         const bits = [];
         if (vpPhone(v.phone).length >= 10)
           bits.push(`<button class="ghost" data-pin="${esc(v.code)}" style="padding:2px 9px;font-size:12px" title="Builds a phone-and-PIN login from their cellphone.">Set up</button>`);
@@ -69147,7 +69348,7 @@ const pinCanLink = code => { const v = voMasterRow(code); return !!(v && vmReal(
  * only the answer to "which vendor is this?", which the portal asks on every load.
  */
 async function pinLink(code) {
-  if (!ME.admin) return 'Only an admin can link a vendor’s login.';
+  if (!mayGiveAccess()) return ACCESS_NOT_YOURS;
   const v = voMasterRow(code);
   if (!v) return 'That vendor is not in the vendor master.';
   const email = String(v.email || '').trim().toLowerCase();
@@ -69181,7 +69382,7 @@ async function pinLink(code) {
 }
 
 async function pinGrant(code) {
-  if (!ME.admin) return 'Only an admin can set up a vendor’s login.';
+  if (!mayGiveAccess()) return ACCESS_NOT_YOURS;
   /* Checked here as well as on the button: a page left open while a vendor's cellphone is cleared
    * still has the old button drawn on it. */
   const why = pinWhyNoLogin(code);
@@ -86643,15 +86844,17 @@ async function vrqApprove(id, opts) {
   delete next._key;
   /* What would the server write for this approval? Compared and logged only (core/erp-server.js); every save below is the page's own, taken
    * together here. The window's button stays off while it is asked, and the order's id comes from the request, so a second press is the
-   * same order. The order number is each side's own, and the log line carries it. */
+   * same order. The order number is each side's own, and the log line carries it. The server still writes the vendor's whole login row,
+   * sign-in address too: that shows as a difference, and the page is right (only Ravi or Deepak link a login, 1 Jan). */
   if (typeof srvOn === 'function' && srvOn('approve-vendor-order')) {
     await srvTry('approve-vendor-order',
     () => ({ reqId: id, vendor: code, note, stampedLines: have ? undefined : order.lines }),
     () => { const up = { ['pt_vendorOrderReqs/' + id]: next };
       if (!have) { up['pt_vendorOrders/' + code + '/' + oid] = order;
-        if (vend.email && VO.map) up['pt_vendorMap/' + code] = { email: String(vend.email).toLowerCase(), name: vend.name || code }; }
+        if (vend.email && VO.map) up['pt_vendorMap/' + code + '/name'] = vend.name || code; }
       return up; },
-    { ignore: ['/orderNo', '/vendorOrderNo', 'approvedAt', '/log'] });
+    { ignore: ['/orderNo', '/vendorOrderNo', 'approvedAt', '/log'],
+      before: p => (p === 'pt_vendorMap/' + code && VO.map ? VO.map[code] || null : undefined) });
     const gone = await answered(); if (gone) return gone;   // rejected or withdrawn during the wait: nothing goes to the printer
   }
   if (!have) {
@@ -86666,10 +86869,12 @@ async function vrqApprove(id, opts) {
     }
     catch (e) { return 'Not sent: ' + (e.message || e); }
     if (vend.email && VO.map) {
-      try { await ptPut('pt_vendorMap/' + code, { email: String(vend.email).toLowerCase(), name: vend.name || code });
-        VO.map[code] = { email: String(vend.email).toLowerCase(), name: vend.name || code }; } catch (e) { /* the order is placed regardless */ }
+      /* Only the name: the sign-in address links a login, which only Ravi or Deepak may do, and the whole row wiped the phone (1 Jan). */
+      try { await ptPut('pt_vendorMap/' + code + '/name', vend.name || code);
+        VO.map[code] = Object.assign({}, VO.map[code], { name: vend.name || code });
+      } catch (e) { console.warn('[vendor request] sent, but the vendor\'s name was not saved on the portal list:', (e && e.message) || e); }
     }
-    VO.rows = (VO.rows || []).concat([Object.assign({ vendorCode: code }, put)]);
+    if (VO.rows) VO.rows = VO.rows.concat([Object.assign({ vendorCode: code }, put)]);   // not read stays not read, as in voPlace (orders/reserve.js)
   }
 
   try { const clash = await vrqWrite(id, next); if (clash) return `${order.orderNo} is with ${vname}, but the request was answered meanwhile: ${clash}`; }
@@ -92397,26 +92602,10 @@ function soViewOpen(r) {
     note: `Recorded ${nf(soNum(a.recorded))} ${r.unit} · ${soAccWords(a, r.unit) || 'nothing settled yet'}${a.note ? ' · ' + a.note : ''} · ${soWho(a.by)} · ${soAgo(a.at)}`,
     fields: [], saveLabel: 'Close', onSave: async () => '' });
 }
-/** Issue (a piece line): fills the Job Work form of the Job Work tab — in that same tab, no other screen. o: { orderNo, sku, pcs, custom }. */
-async function soIssueTo(o) {
-  if (!stJwOk()) return soSay('The Job Work Register is not open to this account.');
-  o = o || {};
-  try {
-    if (SOP.tab !== 'jobwork') { SOP.tab = 'jobwork'; SOP.jwFresh = true; renderFab(); }      // printed pieces of the shelf: the form lives in the Job Work tab
-    if (typeof flowEmbedOff === 'function') flowEmbedOff('pbase');
-    if (typeof flowOpenBox === 'function') await flowOpenBox('bwBox', 'bwToggle');
-    if (typeof ensureBdForm === 'function') await ensureBdForm();
-    if (o.custom) {
-      $('bwCustom').checked = true;
-      $('bwCustom').dispatchEvent(new Event('change', { bubbles: true }));
-    } else {
-      if (o.sku) { $('bwSku').value = obUC(o.sku); bdSkuTyped(); renderBdForm(); }
-      if (o.orderNo) { $('bwOrd').value = o.orderNo; renderBdForm(); }
-      if (o.pcs != null) $('bwPcs').value = Math.max(0, o.pcs);
-    }
-    if (typeof bdMatFill === 'function') bdMatFill();
-    if ($('bwBox') && $('bwBox').scrollIntoView) $('bwBox').scrollIntoView({ block: 'start', behavior: 'smooth' });
-  } catch (e) { soSay('The Job Work issue form is open, but it could not be filled in by itself (' + (e.message || e) + ') - type it in.'); }
+/** Issue pieces off the shelf: they go out against an order, so the Order Console opens, searched for the SKU (Ravi, 1 Jan). */
+function soIssueTo(sku) {
+  const why = ojwFindSku(sku);
+  if (why) soSay(why);
 }
 
 /* ---- TOLERANT FABRIC NAMES (Ravi, 30 Nov: '92 · Queen Blue' said "No article in the master uses this cloth", yet the quilts RQL510-T / -Q are made of it) ----
@@ -92661,7 +92850,7 @@ async function soAct(kind, key, act) {
   if (kind === 'print' || kind === 'cut') return soAcceptOpen(r, act);
   if (kind === 'stock') {
     if (r.unit === 'm') return soFabricIssue({ fabric: r.fabric, colour: r.colour });
-    return soIssueTo({ sku: r.sku });
+    return soIssueTo(r.sku);
   }
 }
 /* clicks on the tab bar, in the lists and on the shelf */
@@ -92677,7 +92866,7 @@ if ($('fbTable')) $('fbTable').addEventListener('click', e => {
   const f = e.target.closest ? e.target.closest('[data-so-fab]') : null;
   if (f) { const z = (soSource().stock || []).find(x => x.key === f.getAttribute('data-so-fab')); if (z) soFabricIssue({ fabric: z.fabric, colour: z.colour }); return; }
   const p = e.target.closest ? e.target.closest('[data-so-pcs]') : null;
-  if (p) soIssueTo({ sku: p.getAttribute('data-so-pcs') });
+  if (p) soIssueTo(p.getAttribute('data-so-pcs'));
 });
 if ($('soWrap')) {
   $('soWrap').addEventListener('click', e => {
@@ -102921,6 +103110,7 @@ const ASH = {
 /* The 19 extra rights, as the Access page names them (same keys as the perms record). */
 const ASH_RIGHTS = ['approve', 'replProj', 'soApprove', 'vreqApprove', 'rateApprove', 'rfdApprove', 'rfdSend', 'vlogAccept', 'shopAssign',
   'b2bAssign', 'prodEdit', 'attendMark', 'empEdit', 'fgiEntry', 'fgiEdit', 'accEntry', 'accEdit', 'mdbEdit', 'accessView'];
+/* NOT in the list: noEntryRecv (1 Jan). The new database does not know it, so comparing it would call every ticked person different. */
 /* ERP screens the new database does not carry on purpose: the admins' own dashboard (admins get everything anyway). */
 const ASH_NOT_CARRIED = ['dash'];
 
@@ -102980,17 +103170,20 @@ async function accessFromSupabase(user) {
     if (r.item_key.startsWith('erp:')) rec.replTabs.push(r.item_key.slice(4));
     else if (r.item_key.startsWith('right:')) rec[r.item_key.slice(6)] = true;
   });
-  if (!rec.admin && rec.replTabs.some(t => t === 'pmdb' || t === 'mst')) rec.setupScreens = await ashSetupScreens(user);
+  const kept = await ashFirebaseOnly(user);
+  rec.noEntryRecv = kept.noEntryRecv === true;
+  if (!rec.admin && rec.replTabs.some(t => t === 'pmdb' || t === 'mst')) rec.setupScreens = kept.setupScreens;
   return rec;
 }
 
-/** The Setup screens ticked one by one: only the Firebase record has them, so it is asked for a person who holds a Setup key
- *  (31 Dec). Not read: every screen of the key opens, as before, and the console says so. */
-async function ashSetupScreens(user) {
+/** What only the Firebase record knows: the Setup screens ticked one by one (31 Dec) and "Receive without printer's entry" (1 Jan), which
+ *  anybody may hold, so it is read once for everybody. Not read: every Setup screen of the key opens, as before, nobody is ticked to
+ *  receive without the printer's entry, and the console says so. */
+async function ashFirebaseOnly(user) {
   try {
     const s = await getDoc(doc(db, 'perms', String(user.email || '').toLowerCase()));
-    return s.exists() ? s.data().setupScreens : undefined;
-  } catch (e) { console.warn('[access] the ticked Setup screens could not be read, so all of them open:', e && e.message); return undefined; }
+    return s.exists() ? s.data() : {};
+  } catch (e) { console.warn('[access] the Firebase record could not be read, so every Setup screen opens and "Receive without printer\'s entry" counts as not ticked:', e && e.message); return {}; }
 }
 
 /** Called once after sign-in by core/auth.js with the perms record Firebase gave and how long that took. Never throws. */
@@ -106960,6 +107153,7 @@ function mobJwHtml() {
     const iss = ptNum(r.issuePieces), got = ptNum(r.receivedPieces), rej = ptNum(r.rejectionPieces), pend = ptNum(r.pendingPieces);
     const d = String(r.issueDate || '').split(/,\s*/)[0];
     const right = r.frozen ? '<span class="ml-pill ml-ok">Completed</span>'
+      : ojwIsOrderWork(r) ? `<span class="ml-act" data-ml-ojw="${mobEsc(r.id)}" role="button">Order Console</span>`
       : mobCan('jw') ? `<span class="ml-act" data-ml-recv="${mobEsc(r.id)}" role="button">Receive</span>` : '<span class="ml-pill">Open</span>';
     return `<div class="ml-row" data-ml-jw="${mobEsc(r.id)}" role="button" tabindex="0"><span class="ml-av">${mobEsc(mobInit(r.empName))}</span>`
       + `<span class="ml-m"><b>${mobEsc(r.empName || '')}</b><small>${mobEsc([r.sku, r.articleSubtype || r.articleType, [r.color, r.size].filter(Boolean).join(' • ')].filter(Boolean).join(' · '))}</small>`
@@ -107071,13 +107265,15 @@ function mobListClick(k, e) {
   const st = t.closest('[data-ml-step]'); if (st) { S.step = st.dataset.mlStep; S.cap = 50; return mobListDraw(k); }
   const rf = t.closest('[data-ml-rf]'); if (rf) { S.f = rf.dataset.mlRf; S.cap = 50; return mobListDraw(k); }
   const kp = t.closest('[data-ml-kpi]');
-  if (kp) { PT_BD_KPI = kp.dataset.mlKpi; PT_BD_KPI_DEFAULT = false; S.cap = 50; return renderPbase(); }
+  if (kp) { PT_BD_KPI = kp.dataset.mlKpi; S.cap = 50; return renderPbase(); }
   if (t.closest('[data-ml-new]')) {
     if ($('bwToggle')) $('bwToggle').click();
     setTimeout(() => { mobListDraw('pbase'); const b = $('bwBox'); if (b && !b.classList.contains('hide')) b.scrollIntoView({ block: 'start' }); }, 50);
     return;
   }
   const rc = t.closest('[data-ml-recv]'); if (rc) { e.stopPropagation(); return jwRecvOpen(rc.dataset.mlRecv); }
+  const oc = t.closest('[data-ml-ojw]');
+  if (oc) { const r = (PT.base || []).find(x => x && x.id === oc.dataset.mlOjw); return r && ojwGo(r.orderNo, r.sku).then(why => { if (why) alert(why); }); }
   const jw = t.closest('[data-ml-jw]'); if (jw) return jwView(jw.dataset.mlJw);
   const od = t.closest('[data-ml-ord]'); if (od) return ordJourney(od.dataset.mlOrd);
   const rp = t.closest('[data-ml-repl]'); if (rp) return mobReplDetail(rp.dataset.mlRepl);
@@ -107151,7 +107347,7 @@ function mobHomeAct(k) {
   if (k === 'scan') { go('pack'); if (typeof pksOpen === 'function') pksOpen(); return; }
   if (k === 'track') { go('pack'); if (typeof pksStart === 'function') pksStart('track'); else if (typeof pksOpen === 'function') pksOpen(); return; }
   if (k === 'newjw') { go('pbase'); setTimeout(() => { const b = $('bwBox'); if (b && b.classList.contains('hide') && $('bwToggle')) $('bwToggle').click(); setTimeout(() => mobListDraw('pbase'), 60); }, 120); return; }
-  if (k === 'receive') { PT_BD_KPI = 'pending'; PT_BD_KPI_DEFAULT = false; go('pbase'); return; }
+  if (k === 'receive') { PT_BD_KPI = 'pending'; go('pbase'); return; }
   if (k === 'stock') { go('fgi'); setTimeout(() => { if ($('fgEntry') && !$('fgEntry').classList.contains('hide')) $('fgEntry').click(); }, 150); return; }
   if (k === 'sales') { go('so'); setTimeout(() => { if ($('sxNew')) $('sxNew').click(); }, 150); return; }
   if (k === 'late') { MOBL.ord.step = 'late'; MOBL.ord.cap = 50; go('ord'); return; }
@@ -107240,7 +107436,7 @@ function mobSearchOpen(id) {
   if (k === 'ord') return ordJourney(v);
   if (k === 'shop') { showTab('shop'); setTimeout(() => { try { openShopOrder(v); } catch (e) { /* the list is open */ } }, 150); return; }
   if (k === 'pk') { showTab('pack'); setTimeout(() => { try { pkOpen(v); } catch (e) { /* the list is open */ } }, 150); return; }
-  if (k === 'kar') { MOBL.pbase.q = v; PT_BD_KPI = ''; PT_BD_KPI_DEFAULT = false; showTab('pbase'); return; }
+  if (k === 'kar') { MOBL.pbase.q = v; PT_BD_KPI = ''; showTab('pbase'); return; }
   if (k === 'ven') { showTab('vord'); setTimeout(() => { const q = $('voQ'); if (q) { q.value = v; q.dispatchEvent(new Event('input', { bubbles: true })); } }, 150); return; }
   if (k === 'sku') return mobSkuSheet(v);
 }
@@ -107973,11 +108169,11 @@ function mobSearchHint() {
   return w.length ? 'Search ' + w.join(', ') + '…' : 'Search';
 }
 
-/** May this account DO that, not only look? The same rules the computer screens use (ptCanEdit, fgiCanEntry…), so the
+/** May this account DO that, not only look? The same rules the computer screens use (the register, fgiCanEntry…), so the
  * phone never offers a button that would only answer "you cannot". Unknown on this page: yes (the save still checks). */
 function mobCan(k) {
   try {
-    if (k === 'jw') return typeof ptCanEdit !== 'function' || ptCanEdit();
+    if (k === 'jw') return mobMay('pbase');   // new and received Custom entries need the register only, as on the computer (Ravi, 1 Jan)
     if (k === 'fgi') return typeof fgiCanEntry !== 'function' || fgiCanEntry();
     if (k === 'so') return !$('sxNew') || !$('sxNew').classList.contains('hide');
   } catch (e) { /* the rule is not on this page */ }
@@ -109386,6 +109582,8 @@ const RIGHTS = [
   ['bdCut', 'Board — Cut'], ['bdIssue', 'Board — Issue'], ['bdRecv', 'Board — Receive'], ['bdQc', 'Board — QC pass'], ['bdPress', 'Board — Press'], ['bdFill', 'Board — Filler vendor (quilts)'],
   /* THE BOARDS' REPORT (25 Nov): the Report button — what is pending per step and printer, as a PDF to WhatsApp or mail — only for whoever is given it */
   ['bdReport', 'Board — Report (see and send)'],
+  /* THE PRINTER BYPASS (Ravi, 1 Jan): "Not entered by printer" on the boards and "Printer receive" on the printer's view (core/access-owners.js) */
+  ['noEntryRecv', 'Receive without printer\'s entry'],
 ];
 
 /* TWO PAGES, ONE CODE (Ravi, 4 Nov: "sellora access ko replenish app me shift — sellora me sirf amazon ke access rahe"). This file is the same
@@ -109424,12 +109622,15 @@ const ALL_ERP = ERP_GROUPS.flatMap(g => g.items.map(i => i[0]));
  * `limit` is shown on the card; it is not something the boxes can enforce. */
 const DEPARTMENTS = ACX_DEPTS;
 
+/* AN ADMIN HAS EVERY RIGHT BUT ONE: receiving without the printer's entry is never part of being an admin (core/access-owners.js), so an
+ * admin shows it only when the record itself carries the tick. */
+const adminRights = p => RIGHTS.map(r => r[0]).filter(k => k !== 'noEntryRecv' || (!!p && p[k] === true));
 /* What a role grants, as plain lists. */
 function roleAccess(role) {
   const sv = ACX_ROLES_DOC && ACX_ROLES_DOC.roles && ACX_ROLES_DOC.roles[role.key];
   if (sv && sv.access) return ticksOfRole(sv.access);
   if (role.access) return ticksOfRole(role.access);
-  if (role.admin) return { admin: true, sellora: ALL_SELLORA.slice(), erp: ALL_ERP.slice(), rights: RIGHTS.map(r => r[0]) };
+  if (role.admin) return { admin: true, sellora: ALL_SELLORA.slice(), erp: ALL_ERP.slice(), rights: adminRights(null) };
   const sellora = role.sellora === 'all' ? ALL_SELLORA.slice() : (role.sellora || []).slice();
   const erp = role.erp === 'director' ? ALL_ERP.filter(k => !['shopprod', 'shopret', 'vend', 'gdappr', 'gdcut', 'gdpoappr'].includes(k)) : ticksOf((role.erp || []).slice());
   return { admin: false, sellora, erp, rights: (role.rights || []).slice() };
@@ -109438,7 +109639,7 @@ function roleAccess(role) {
 /* A person's access record (perms/<email>) as the same plain lists. An old record with the whole ERP ticked
  * (repl: true and no sections chosen) is read the way the ERP reads it: every section. */
 function personAccess(p) {
-  if (p.admin || (p.email || '').toLowerCase() === OWNER_EMAIL) return { admin: true, sellora: ALL_SELLORA.slice(), erp: ALL_ERP.slice(), rights: RIGHTS.map(r => r[0]) };
+  if (p.admin || (p.email || '').toLowerCase() === OWNER_EMAIL) return { admin: true, sellora: ALL_SELLORA.slice(), erp: ALL_ERP.slice(), rights: adminRights(p) };
   const sellora = (Array.isArray(p.tabs) ? p.tabs : []).filter(t => !SELLORA_HIDDEN.includes(t) && ALL_SELLORA.includes(t));
   let erp = ticksOf(Array.isArray(p.replTabs) ? p.replTabs : [], p.setupScreens).filter(t => ALL_ERP.includes(t));
   if (!erp.length && p.repl === true) erp = ALL_ERP.filter(k => !['shopprod', 'shopret'].includes(k));
@@ -109600,34 +109801,49 @@ function acxRecord(old, a, roleKey) {
 }
 /** Nothing left anywhere: no screen in either app, no right, not admin. */
 const acxBare = rec => !rec.admin && !(rec.tabs || []).length && !(rec.replTabs || []).length && !rec.repl && !RIGHTS.some(([k]) => rec[k] === true);
-const acxCanEdit = () => !!(ME && ME.admin);
-async function acxWrite(email, a, roleKey) {
-  if (!acxCanEdit()) throw new Error('view only — only an admin can change access');
-  if (SIDE === 'erp' && email === String(ME.email || '').toLowerCase() && !a.admin) throw new Error('you cannot take away your own admin rights');
-  const rec = acxRecord(acxOld(email), a, roleKey);
+/* THE ERP'S ACCESS IS CHANGED BY TWO PEOPLE ONLY (Ravi, 1 Jan; core/access-owners.js). Sellora's page keeps its own rule. */
+const acxCanEdit = () => (SIDE === 'erp' ? mayGiveAccess() : !!(ME && ME.admin));
+const ACX_VIEW_ONLY = 'view only — ' + (SIDE === 'erp' ? 'only Ravi or Deepak can change access' : 'only an admin can change access');
+/** The record and its copy in the production database, always the two together. */
+async function acxStore(email, rec) {
   await fsSetDoc(doc(db, 'perms', email), Object.assign({}, rec, { at: serverTimestamp(), by: ME.email }));
   try { await permMirror(email, rec); } catch (e) { throw new Error('saved, but NOT in the production database copy (' + (e.message || e) + ') — do it again'); }
 }
+async function acxWrite(email, a, roleKey) {
+  if (!acxCanEdit()) throw new Error(ACX_VIEW_ONLY);
+  /* an admin has no boxes on this page: saving "their boxes" would save none and take everything away */
+  if (roleKey === '__special' && !a.admin && (acxOld(email) || {}).admin === true) throw new Error(email + ' is an admin and has no boxes of their own — move them to a role instead');
+  if (SIDE === 'erp' && email === String(ME.email || '').toLowerCase() && !a.admin) throw new Error('you cannot take away your own admin rights');
+  const rec = acxRecord(acxOld(email), a, roleKey);
+  await acxStore(email, rec);
+}
+/** "Receive without printer's entry" for an admin: that one tick is changed and the rest of the record is written back as it was. */
+async function acxTickBypass(email, on) {
+  if (!acxCanEdit()) throw new Error(ACX_VIEW_ONLY);
+  const old = acxOld(email);
+  if (!old || old.admin !== true) throw new Error(email + ' is not an admin — tick it among their boxes');
+  const { email: _listedAs, ...record } = old;   // the address is the record's name, not a field of it
+  await acxStore(email, Object.assign(record, { noEntryRecv: on }));
+}
 /** Remove: this side's half only. When nothing is left anywhere, the record goes too. */
 async function acxRemoveSide(email) {
-  if (!acxCanEdit()) throw new Error('view only — only an admin can change access');
+  if (!acxCanEdit()) throw new Error(ACX_VIEW_ONLY);
   if (email === String(ME.email || '').toLowerCase()) throw new Error('you cannot remove your own access');
   const old = acxOld(email) || {};
   if (old.admin === true && SIDE !== 'erp') throw new Error(email + ' is an admin — that is changed in the ERP Access page');
   const rec = acxRecord(old, { admin: false, sellora: [], erp: [], rights: [] }, '');
   if (acxBare(rec)) return acxDel(email);
-  await fsSetDoc(doc(db, 'perms', email), Object.assign({}, rec, { at: serverTimestamp(), by: ME.email }));
-  try { await permMirror(email, rec); } catch (e) { throw new Error('saved, but NOT in the production database copy (' + (e.message || e) + ') — do it again'); }
+  await acxStore(email, rec);
 }
 async function acxDel(email) {
-  if (!acxCanEdit()) throw new Error('view only — only an admin can change access');
+  if (!acxCanEdit()) throw new Error(ACX_VIEW_ONLY);
   if (email === String(ME.email || '').toLowerCase()) throw new Error('you cannot remove your own access');
   await fsDeleteDoc(doc(db, 'perms', email));
   try { await permMirror(email, null); } catch (e) { throw new Error('removed, but their copy in the production database is still there (' + (e.message || e) + ') — remove again'); }
 }
 /** The roles as they stand — their boxes, and roles added here — into config/accessRoles. */
 async function acxSaveRoles() {
-  if (!acxCanEdit()) throw new Error('view only — only an admin can change access');
+  if (!acxCanEdit()) throw new Error(ACX_VIEW_ONLY);
   const out = {};
   ROLES.forEach(r => { out[r.key] = { access: savedRole(S.roles[r.key]) }; });
   (S.customRoles || []).forEach(r => { out[r.key] = Object.assign({}, out[r.key], { custom: { name: r.name, dept: r.dept, group: r.group, limit: r.limit || '', cannot: r.cannot || '' } }); });
@@ -109716,7 +109932,7 @@ function renderNav() {
     + item('special', null, IC.star, 'Special cases', specials().length, 'special-nav')
     + item('people', null, IC.people, 'All people', S.people.length)
     + (acxCanEdit() ? '<p class="nav-note">Changes here are real: they change what people can open in ' + SIDE_NAME + '. ' + (SIDE === 'erp' ? 'Sellora screens are given in Sellora → Access.' : 'ERP screens, admins and deleting a login are in the ERP → Access.') + ' Each one asks first.</p>'
-      : '<p class="nav-note">View only. You can see who can open what; changing it needs an admin.</p>');
+      : '<p class="nav-note">View only. You can see who can open what; changing it needs ' + (SIDE === 'erp' ? 'Ravi or Deepak' : 'an admin') + '.</p>');
 }
 
 /* ---------- main area ---------- */
@@ -109837,7 +110053,7 @@ function render() { renderSource(); renderNav(); renderMain(); if (D) renderDraw
 
 /* ---------- access list: every page of each app, ticked or not ---------- */
 function accessBlocks(a, { editing = false, onlyGranted = true, base = null } = {}) {
-  if (a.admin) return `<div class="callout limit">${IC.lock}<div><b>Everything.</b> Every page in Sellora and Fabricrush, every right, pay and rates, and the Access page itself.</div></div>`;
+  if (a.admin) return `<div class="callout limit">${IC.lock}<div><b>Everything.</b> Every page in Sellora and Fabricrush, every right, pay and rates.${SIDE === 'erp' ? ' The Access page is view only, except for Ravi and Deepak, and receiving without the printer\'s entry is not part of being an admin.' : ' And the Access page itself.'}</div></div>`;
   if (!editing && isEmptyAccess(a)) return `<div class="callout info">${IC.info}<div>Nothing granted in ${SIDE_NAME}.</div></div>`;
   return APPS.map(app => {
     const keys = a[app.kind];
@@ -110047,6 +110263,27 @@ function openAddRole(deptKey, w) {
   setTimeout(() => { if (!w.name) $('arName').focus(); }, 30);
 }
 
+/* THE ONE RIGHT BEING AN ADMIN DOES NOT BRING (Ravi, 1 Jan): an admin has no boxes here, so this tick is shown by itself. The people who
+ * hold it by email (core/access-owners.js) see it ticked and locked, because unticking would take nothing away. */
+const bypassByEmail = email => SIDE === 'erp' && ACCESS_OWNERS.concat(BYPASS_ALSO).includes(email);
+const bypassCanTick = p => SIDE === 'erp' && accessOf(p).admin && !bypassByEmail(p.email) && acxCanEdit();
+function bypassBlock(p) {
+  const byEmail = bypassByEmail(p.email);
+  if (!byEmail && !(SIDE === 'erp' && accessOf(p).admin)) return '';   // anybody else has it among their boxes
+  const ticked = byEmail || (acxOld(p.email) || {}).noEntryRecv === true;
+  return `<div style="height:12px"></div><label class="only-toggle"><input type="checkbox" id="acx-bypassTick" ${ticked ? 'checked' : ''} ${bypassCanTick(p) ? '' : 'disabled'}> ${esc(LABEL.rights.noEntryRecv)}</label>`
+    + (byEmail ? '<p class="muted">Always on for this person: it goes with their email address, whatever is ticked on this page.</p>' : '');
+}
+function wireBypass(p) {
+  if (!bypassCanTick(p)) return;
+  const box = $('bypassTick'), name = LABEL.rights.noEntryRecv;
+  box.onchange = async () => {
+    const on = box.checked;
+    box.disabled = true;
+    await acxDo(on ? `Let ${p.email} receive goods the printer has not entered?` : `Take "${name}" away from ${p.email}?`, () => acxTickBypass(p.email, on), `${p.email}: "${name}" ${on ? 'given' : 'taken away'}`);
+    if (D) renderDrawer();   // shows what is saved, also after Cancel or a failed save
+  };
+}
 function renderPersonDrawer() {
   const p = personBy(D.email);
   if (!p) { closeDrawer(); return; }
@@ -110060,7 +110297,8 @@ function renderPersonDrawer() {
   if (p.role) {
     const r = p.role === 'owner' ? null : roleByKey(p.role);
     body.innerHTML = `<div class="callout info">${IC.info}<div>${p.role === 'owner' ? 'The owner always has everything.' : `This person gets exactly what <b>${esc(r.name)}</b> has. To change it for everyone in the role, edit the role; to give only this person something different, move them to Special cases.`}</div></div><div style="height:12px"></div>`
-      + accessBlocks(a) + (r ? roleNotes(r) : '');
+      + accessBlocks(a) + bypassBlock(p) + (r ? roleNotes(r) : '');
+    wireBypass(p);
     foot.innerHTML = p.role === 'owner' ? '' : `<select class="sm" id="acx-pMove" aria-label="Change role">${roleOptions(p.role, true)}</select><button class="btn sm" type="button" data-move>Change</button>
       <span class="left"></span><button class="btn sm ghost" type="button" data-role>Open role</button><button class="btn sm danger" type="button" data-remove>Remove</button>`;
     if (p.role !== 'owner') {
@@ -110078,8 +110316,8 @@ function renderPersonDrawer() {
   }
 
   const near = isEmptyAccess(p.special) ? null : closestRole(p.special);
-  if (D.editing) {
-    body.innerHTML = accessBlocks(p.special, { editing: true, base: p.special });
+  if (D.editing && !a.admin) {
+    body.innerHTML = bypassBlock(p) + accessBlocks(p.special, { editing: true, base: p.special });
     foot.innerHTML = `<span class="left">Only this person gets these boxes</span><button class="btn ghost" type="button" data-cancel>Cancel</button><button class="btn primary" type="button" data-save>Save</button>`;
     body.onchange = () => body.querySelectorAll('label.page').forEach(l => {
       const i = l.querySelector('input'); l.classList.toggle('changed', p.special[i.dataset.kind].includes(i.value) !== i.checked);
@@ -110093,20 +110331,22 @@ function renderPersonDrawer() {
     return;
   }
   const chip = (cls, [k, key], sign) => `<span class="pill ${cls}">${sign} ${esc(LABEL[k][key])}</span>`;
-  body.innerHTML = accessBlocks(p.special)
+  body.innerHTML = accessBlocks(p.special) + bypassBlock(p)
     + (near ? `<div class="compare"><h3>Compared with ${esc(near.role.name)}</h3>
         ${near.diff.plus.length ? '<p class="muted" style="margin:4px 0 6px">Has, but the role does not</p><div class="diff-row">' + near.diff.plus.map(x => chip('plus', x, '+')).join('') + '</div>' : ''}
         ${near.diff.minus.length ? '<p class="muted" style="margin:10px 0 6px">The role has, but this person does not</p><div class="diff-row">' + near.diff.minus.map(x => chip('minus', x, '−')).join('') + '</div>' : ''}
       </div>` : '')
     + `<div class="move-box"><select id="acx-pMove" aria-label="Move to a role"><option value="">Move to a role…</option>${roleOptions('', false)}</select><button class="btn" type="button" data-move>Move</button></div>`;
+  wireBypass(p);
   if (near) $('pMove').value = near.role.key;
-  foot.innerHTML = `<button class="btn sm danger" type="button" data-remove>Remove</button><span class="left"></span><button class="btn primary" type="button" data-edit>${IC.edit} Edit boxes</button>`;
+  foot.innerHTML = '<button class="btn sm danger" type="button" data-remove>Remove</button>' + (a.admin ? '<span class="left">Full Admin: no boxes to edit. Move them to a role to change that.</span>'
+    : `<span class="left"></span><button class="btn primary" type="button" data-edit>${IC.edit} Edit boxes</button>`);
   body.querySelector('[data-move]').onclick = () => {
     const to = $('pMove').value;
     if (!to) { toast('Pick a role first'); return; }
     acxDo(`Give ${p.email} exactly what ${roleByKey(to).name} has? Their access changes now.`, () => acxWrite(p.email, S.roles[to], to), p.email + ' moved to ' + roleByKey(to).name);
   };
-  foot.querySelector('[data-edit]').onclick = () => { D.editing = true; renderDrawer(); };
+  if (!a.admin) foot.querySelector('[data-edit]').onclick = () => { D.editing = true; renderDrawer(); };
   wireRemove(foot.querySelector('[data-remove]'), p);
 }
 function wireRemove(btn, p) {
@@ -110280,7 +110520,7 @@ const ACP_PERSON_STATES = [['default', 'Role default'], ['on', 'On'], ['off', 'O
 /* What the editor holds: the chosen page / role / person, the saved switches read so far, and whether a preview is showing. */
 const ACP = { people: [], page: '', role: '', person: '', roleDoc: null, personDoc: null, readError: '', personError: '', previewRole: '' };
 
-const acpCanEdit = () => ME.admin === true;
+const acpCanEdit = () => mayGiveAccess();
 const acpCanSee = () => apxSwitchOn() && (ME.admin === true || ME.accessView === true);
 const acpReason = e => String((e && (e.code || e.message)) || e);
 const acpRoleDoc = () => doc(db, 'config', 'accessParts');
@@ -110329,7 +110569,7 @@ function acpRemove() {
 /** Run one save for one control: refuse non-admins first, disable the control while saving, say Saved or Not saved, and put the
  *  control back (restore) when the save failed. Returns true when saved. */
 async function acpApply(control, write, restore) {
-  if (!acpCanEdit()) { acpSay('Not saved: view only, only an admin can change these. Try again as an admin.'); restore(); return false; }
+  if (!acpCanEdit()) { acpSay('Not saved: view only. ' + ACCESS_NOT_YOURS); restore(); return false; }
   control.disabled = true;
   try { await write(); }
   catch (e) { acpSay('Not saved: ' + acpReason(e) + '. Try again.'); restore(); return false; }
@@ -110415,7 +110655,7 @@ function acpRender() {
   const status = acpEl('div', '', 'muted'); status.id = 'acp-status'; status.setAttribute('role', 'status');
   const head = acpKids(acpEl('div', '', 'card-head'), [acpKids(acpEl('div'), [acpEl('h2', 'Parts of a page'),
     acpEl('p', ACP_NOTE_WHEN, 'muted'), acpEl('p', ACP_NOTE_SECURITY, 'muted'),
-    acpEl('p', acpCanEdit() ? ACP_NOTE_PREVIEW : 'View only: only an admin can change these.', 'muted')])]);
+    acpEl('p', acpCanEdit() ? ACP_NOTE_PREVIEW : 'View only. ' + ACCESS_NOT_YOURS, 'muted')])]);
   const body = ACP.readError ? acpEl('div', ACP.readError, 'callout cannot') : acpKids(acpEl('div'), [acpPagePicker(), acpRoleCard(), acpPersonCard()]);
   root.replaceChildren(acpKids(acpEl('div', '', 'card'), [head, acpKids(acpEl('div'), [body, status])]));
 }
@@ -110772,9 +111012,10 @@ const GUIDE_TOURS = {
   pbase: [
     { en: "This is the <b>Job Work Register</b> \u2014 pieces given to karigars, and what came back.", hi: "\u092F\u0939 <b>\u091C\u0949\u092C \u0935\u0930\u094D\u0915 \u0930\u091C\u093F\u0938\u094D\u091F\u0930</b> \u0939\u0948 \u2014 \u0915\u093E\u0930\u0940\u0917\u0930\u094B\u0902 \u0915\u094B \u0926\u093F\u090F \u0917\u090F \u092A\u0940\u0938, \u0914\u0930 \u0915\u094D\u092F\u093E \u0935\u093E\u092A\u0938 \u0906\u092F\u093E\u0964" },
     { sel: "#bwToggle", en: "<b>+ New Job Work</b> opens the form to give out work.", hi: "<b>+ New Job Work</b> \u0938\u0947 \u0915\u093E\u092E \u0926\u0947\u0928\u0947 \u0915\u093E \u092B\u093C\u0949\u0930\u094D\u092E \u0916\u0941\u0932\u0924\u093E \u0939\u0948\u0964" },
-    { sel: "#bwOrd", en: "Every issue is against an order \u2014 pick the Order ID first.", hi: "\u0939\u0930 \u0915\u093E\u092E \u0915\u093F\u0938\u0940 \u0911\u0930\u094D\u0921\u0930 \u0915\u0947 \u0932\u093F\u090F \u0939\u094B\u0924\u093E \u0939\u0948 \u2014 \u092A\u0939\u0932\u0947 Order ID \u091A\u0941\u0928\u0947\u0902\u0964" },
+    { en: "New entries here are for <b>Custom orders</b> only. Ordinary orders are issued and received from the <b>Order Console</b>.", hi: "\u092F\u0939\u093E\u0901 \u0928\u0908 \u090F\u0902\u091F\u094D\u0930\u0940 \u0938\u093F\u0930\u094D\u092B\u093C <b>Custom order</b> \u0915\u0940 \u0939\u094B\u0924\u0940 \u0939\u0948\u0964 \u092C\u093E\u0915\u0940 \u0911\u0930\u094D\u0921\u0930 <b>Order Console</b> \u0938\u0947 issue \u0914\u0930 receive \u0939\u094B\u0924\u0947 \u0939\u0948\u0902\u0964" },
+    { sel: "#bwCustOrd", en: "Type the Order ID first, or pick ETSY, SHOPIFY, B2B or ONLINE.", hi: "\u092A\u0939\u0932\u0947 Order ID \u0932\u093F\u0916\u0947\u0902, \u092F\u093E ETSY, SHOPIFY, B2B, ONLINE \u092E\u0947\u0902 \u0938\u0947 \u091A\u0941\u0928\u0947\u0902\u0964" },
     { sel: "#bwEmp", en: "Then the worker type and the karigar\u2019s name, from the list.", hi: "\u092B\u093F\u0930 \u0915\u093E\u0930\u0940\u0917\u0930 \u0915\u093E \u091F\u093E\u0907\u092A \u0914\u0930 \u0928\u093E\u092E, \u0932\u093F\u0938\u094D\u091F \u0938\u0947\u0964" },
-    { sel: "#bwPcs", en: "How many pieces. It cannot be more than what is left on the order.", hi: "\u0915\u093F\u0924\u0928\u0947 \u092A\u0940\u0938\u0964 \u092F\u0939 \u0911\u0930\u094D\u0921\u0930 \u092E\u0947\u0902 \u092C\u091A\u0947 \u092A\u0940\u0938 \u0938\u0947 \u091C\u093C\u094D\u092F\u093E\u0926\u093E \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0924\u093E\u0964" },
+    { sel: "#bwPcs", en: "How many pieces you are giving.", hi: "\u0915\u093F\u0924\u0928\u0947 \u092A\u0940\u0938 \u0926\u0947 \u0930\u0939\u0947 \u0939\u0948\u0902\u0964" },
     { sel: "#bwSave", en: "<b>Issue</b> saves it. If something is missing, the red line beside it says what.", hi: "<b>Issue</b> \u0938\u0947 \u0938\u0947\u0935 \u0939\u094B\u0924\u093E \u0939\u0948\u0964 \u0915\u0941\u091B \u091B\u0942\u091F\u093E \u0939\u094B \u0924\u094B \u092A\u093E\u0938 \u0915\u0940 \u0932\u093E\u0932 \u0932\u093E\u0907\u0928 \u092C\u0924\u093E\u090F\u0917\u0940\u0964" },
     { sel: "#pbQ", en: "Search the register by karigar, item, SKU or order.", hi: "\u0915\u093E\u0930\u0940\u0917\u0930, \u0906\u0907\u091F\u092E, SKU \u092F\u093E \u0911\u0930\u094D\u0921\u0930 \u0938\u0947 \u0930\u091C\u093F\u0938\u094D\u091F\u0930 \u092E\u0947\u0902 \u0922\u0942\u0901\u0922\u0947\u0902\u0964" },
     { sel: "#pbTable", en: "The register itself.", hi: "\u092F\u0939 \u0930\u091C\u093F\u0938\u094D\u091F\u0930 \u0939\u0948\u0964" }
@@ -112772,17 +113013,18 @@ const GUIDE_TASKS = [
     need: ["karigar", "job"],
     all: ["issue"],
     avoid: ["receive"],
-    title: { en: "Give job work to a karigar", hi: "\u0915\u093E\u0930\u0940\u0917\u0930 \u0915\u094B \u0915\u093E\u092E \u0926\u0947\u0928\u093E", hg: "Karigar ko kaam dena" },
+    title: { en: "Give a Custom order to a karigar", hi: "Custom order \u0915\u093E \u0915\u093E\u092E \u0915\u093E\u0930\u0940\u0917\u0930 \u0915\u094B \u0926\u0947\u0928\u093E", hg: "Custom order ka kaam karigar ko dena" },
     steps: [
-      { tab: "pbase", en: "Let's give work to a karigar. I'll light up each box \u2014 you fill it in, and I move on when it's done.", hi: "\u091A\u0932\u093F\u090F \u0915\u093E\u0930\u0940\u0917\u0930 \u0915\u094B \u0915\u093E\u092E \u0926\u0947\u0924\u0947 \u0939\u0948\u0902\u0964 \u092E\u0948\u0902 \u0939\u0930 \u092C\u0949\u0915\u094D\u0938 \u0926\u093F\u0916\u093E\u090A\u0901\u0917\u0940 \u2014 \u0906\u092A \u092D\u0930\u0947\u0902, \u092D\u0930\u0924\u0947 \u0939\u0940 \u092E\u0948\u0902 \u0906\u0917\u0947 \u092C\u0922\u093C\u0942\u0901\u0917\u0940\u0964" },
+      { tab: "pbase", en: "Let's give a <b>Custom order</b> to a karigar. I'll light up each box \u2014 you fill it in, and I move on when it's done.", hi: "\u091A\u0932\u093F\u090F <b>Custom order</b> \u0915\u093E \u0915\u093E\u092E \u0915\u093E\u0930\u0940\u0917\u0930 \u0915\u094B \u0926\u0947\u0924\u0947 \u0939\u0948\u0902\u0964 \u092E\u0948\u0902 \u0939\u0930 \u092C\u0949\u0915\u094D\u0938 \u0926\u093F\u0916\u093E\u090A\u0901\u0917\u0940 \u2014 \u0906\u092A \u092D\u0930\u0947\u0902, \u092D\u0930\u0924\u0947 \u0939\u0940 \u092E\u0948\u0902 \u0906\u0917\u0947 \u092C\u0922\u093C\u0942\u0901\u0917\u0940\u0964" },
+      { tab: "pbase", en: "This form is for Custom orders only. Ordinary orders are issued and received from the <b>Order Console</b>.", hi: "\u092F\u0939 \u092B\u093C\u0949\u0930\u094D\u092E \u0938\u093F\u0930\u094D\u092B\u093C Custom order \u0915\u0947 \u0932\u093F\u090F \u0939\u0948\u0964 \u092C\u093E\u0915\u0940 \u0911\u0930\u094D\u0921\u0930 <b>Order Console</b> \u0938\u0947 issue \u0914\u0930 receive \u0939\u094B\u0924\u0947 \u0939\u0948\u0902\u0964" },
       { tab: "pbase", sel: "#bwToggle", wait: "click", skip: "#bwBox", en: "Press <b>+ New Job Work</b> to open the form.", hi: "\u092B\u093C\u0949\u0930\u094D\u092E \u0916\u094B\u0932\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F <b>+ New Job Work</b> \u0926\u092C\u093E\u090F\u0901\u0964" },
-      { tab: "pbase", sel: "#bwOrd", wait: "value", en: "Pick the <b>Order ID</b> these pieces are for.", hi: "\u091C\u093F\u0938 \u0911\u0930\u094D\u0921\u0930 \u0915\u0947 \u092F\u0947 \u092A\u0940\u0938 \u0939\u0948\u0902, \u0935\u094B <b>Order ID</b> \u091A\u0941\u0928\u0947\u0902\u0964" },
+      { tab: "pbase", sel: "#bwCustOrd", wait: "value", en: "Type the <b>Order ID</b>, or pick ETSY, SHOPIFY, B2B or ONLINE.", hi: "<b>Order ID</b> \u0932\u093F\u0916\u0947\u0902, \u092F\u093E ETSY, SHOPIFY, B2B, ONLINE \u092E\u0947\u0902 \u0938\u0947 \u091A\u0941\u0928\u0947\u0902\u0964" },
       { tab: "pbase", sel: "#bwType", wait: "value", en: "Choose the <b>worker type</b>.", hi: "\u0915\u093E\u0930\u0940\u0917\u0930 \u0915\u093E <b>\u091F\u093E\u0907\u092A</b> \u091A\u0941\u0928\u0947\u0902\u0964" },
       { tab: "pbase", sel: "#bwEmp", wait: "value", en: "Type or pick the <b>karigar's name</b> from the list.", hi: "\u0932\u093F\u0938\u094D\u091F \u0938\u0947 <b>\u0915\u093E\u0930\u0940\u0917\u0930 \u0915\u093E \u0928\u093E\u092E</b> \u0932\u093F\u0916\u0947\u0902 \u092F\u093E \u091A\u0941\u0928\u0947\u0902\u0964" },
-      { tab: "pbase", sel: "#bwAt", wait: "value", en: "Choose the <b>article</b> \u2014 or type the SKU in the SKU box.", hi: "<b>\u0906\u0930\u094D\u091F\u093F\u0915\u0932</b> \u091A\u0941\u0928\u0947\u0902 \u2014 \u092F\u093E SKU \u092C\u0949\u0915\u094D\u0938 \u092E\u0947\u0902 SKU \u0932\u093F\u0916\u0947\u0902\u0964" },
-      { tab: "pbase", sel: "#bwSub", wait: "value", en: "Choose the <b>subtype</b>. If this article has none, press Skip.", hi: "<b>\u0938\u092C\u091F\u093E\u0907\u092A</b> \u091A\u0941\u0928\u0947\u0902\u0964 \u0907\u0938 \u0906\u0930\u094D\u091F\u093F\u0915\u0932 \u0915\u093E \u0928 \u0939\u094B \u0924\u094B Skip \u0926\u092C\u093E\u090F\u0901\u0964" },
-      { tab: "pbase", sel: "#bwCol", wait: "value", en: "Choose the <b>colour</b>.", hi: "<b>\u0930\u0902\u0917</b> \u091A\u0941\u0928\u0947\u0902\u0964" },
-      { tab: "pbase", sel: "#bwSz", wait: "value", en: "Choose the <b>size</b>. The SKU box then fills itself.", hi: "<b>\u0938\u093E\u0907\u091C\u093C</b> \u091A\u0941\u0928\u0947\u0902\u0964 \u092B\u093F\u0930 SKU \u092C\u0949\u0915\u094D\u0938 \u0905\u092A\u0928\u0947 \u0906\u092A \u092D\u0930 \u091C\u093E\u0924\u093E \u0939\u0948\u0964" },
+      { tab: "pbase", sel: "#bwAtTxt", wait: "value", en: "Pick or type the <b>article</b> \u2014 or type the SKU in the SKU box.", hi: "<b>\u0906\u0930\u094D\u091F\u093F\u0915\u0932</b> \u091A\u0941\u0928\u0947\u0902 \u092F\u093E \u0932\u093F\u0916\u0947\u0902 \u2014 \u092F\u093E SKU \u092C\u0949\u0915\u094D\u0938 \u092E\u0947\u0902 SKU \u0932\u093F\u0916\u0947\u0902\u0964" },
+      { tab: "pbase", sel: "#bwSubTxt", wait: "value", en: "Pick or type the <b>subtype</b>. If this article has none, press Skip.", hi: "<b>\u0938\u092C\u091F\u093E\u0907\u092A</b> \u091A\u0941\u0928\u0947\u0902 \u092F\u093E \u0932\u093F\u0916\u0947\u0902\u0964 \u0907\u0938 \u0906\u0930\u094D\u091F\u093F\u0915\u0932 \u0915\u093E \u0928 \u0939\u094B \u0924\u094B Skip \u0926\u092C\u093E\u090F\u0901\u0964" },
+      { tab: "pbase", sel: "#bwColTxt", wait: "value", en: "Type the <b>colour</b>, or pick it from the list.", hi: "<b>\u0930\u0902\u0917</b> \u0932\u093F\u0916\u0947\u0902, \u092F\u093E \u0932\u093F\u0938\u094D\u091F \u0938\u0947 \u091A\u0941\u0928\u0947\u0902\u0964" },
+      { tab: "pbase", sel: "#bwSzTxt", wait: "value", en: "Type the <b>size</b>, or pick it from the list. If no SKU matches, one is made for you.", hi: "<b>\u0938\u093E\u0907\u091C\u093C</b> \u0932\u093F\u0916\u0947\u0902, \u092F\u093E \u0932\u093F\u0938\u094D\u091F \u0938\u0947 \u091A\u0941\u0928\u0947\u0902\u0964 \u0915\u094B\u0908 SKU \u0928 \u092E\u093F\u0932\u0947 \u0924\u094B \u0928\u092F\u093E \u092C\u0928 \u091C\u093E\u0924\u093E \u0939\u0948\u0964" },
       { tab: "pbase", sel: "#bwPcs", wait: "value", en: "How many <b>pieces</b> are you giving?", hi: "\u0915\u093F\u0924\u0928\u0947 <b>\u092A\u0940\u0938</b> \u0926\u0947 \u0930\u0939\u0947 \u0939\u0948\u0902?" },
       { tab: "pbase", sel: "#bwDate", en: "Today's date is filled in. Change it only if the work went out on another day.", hi: "\u0906\u091C \u0915\u0940 \u0924\u093E\u0930\u0940\u0916 \u092D\u0930\u0940 \u0939\u0948\u0964 \u0915\u093E\u092E \u0915\u093F\u0938\u0940 \u0914\u0930 \u0926\u093F\u0928 \u0926\u093F\u092F\u093E \u0939\u094B \u0924\u092D\u0940 \u092C\u0926\u0932\u0947\u0902\u0964" },
       { tab: "pbase", sel: "#bwSave", wait: "click", save: true, en: "Check it all, then press <b>Issue</b>. This saves it for real.", hi: "\u0938\u092C \u091A\u0947\u0915 \u0915\u0930\u0947\u0902, \u092B\u093F\u0930 <b>Issue</b> \u0926\u092C\u093E\u090F\u0901\u0964 \u092F\u0939 \u0905\u0938\u0932\u0940 \u092E\u0947\u0902 \u0938\u0947\u0935 \u0939\u094B\u0924\u093E \u0939\u0948\u0964" },
@@ -116532,7 +116774,7 @@ const P1_ADD = [
   ['QC', 'QC check', 'qc', x => { try { return p1QcWaiting(x) > 0; } catch (e) { return false; } }],
   ['FG', 'Into Finished Goods', 'fgi', x => p1FgWaits(x) > 0],
   ['SHIP', 'Hand to shipping', 'ord', x => x.s.bucket === 'ship']];
-/** The Job Work issues still out with a karigar, per order line — indexed once (flowOpenIssues walks the whole register
+/** The Job Work issues still out with a karigar, per order line — indexed once (a walk over the whole register
  *  for every line, which on the real register made the page crawl). */
 let P1_ISS = { src: null, n: -1, map: new Map() };
 function p1OpenIss(r) {
@@ -116584,8 +116826,8 @@ function p1Do(k, xs) {
   if (k === 'PLAN') { flowPpcOpen(null, null, xs.map(y => y.s.key)); said('Nothing of this is waiting for a plan any more — press ↻ Refresh.'); }
   else if (k === 'RFD') { flowChallanForKeys(xs.map(y => y.s.key)); said('No challan to make for these lines — their cloth is not owed any more, or they need a printer on the plan first. Open Demand → RFD to check.'); }
   else if (k === 'CUT') leave(() => flowCutEntry(x.r, x.s));
-  else if (k === 'ISS') leave(() => flowIssueEntry(x.r, x.s));
-  else if (k === 'REC') flowRecvEntry(x.r);
+  else if (k === 'ISS') leave(() => flowJobWorkEntry(x.r));
+  else if (k === 'REC') flowJobWorkEntry(x.r);
   else if (k === 'QC') leave(() => showTab('qc'));
   else if (k === 'FG') leave(() => { if (typeof frFgView === 'function') frFgView('pending'); else showTab('fgi'); });
   else if (k === 'PRN') p1RecvPrinted(x);
