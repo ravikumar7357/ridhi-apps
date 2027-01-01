@@ -2947,7 +2947,7 @@ html.mob .sx-filters>#sxQ{flex-basis:100%}
 html.mob .sx-chips{flex-wrap:nowrap;overflow-x:auto;width:100%}
 html.mob .sx-due{grid-template-columns:auto auto;justify-content:start}
 /* NEW PRINTER, RECEIVER AND GATE PAGES (31 Dec 2026). Every rule of a page starts with its pane's id, in its own part below. */
-#paneVend.vend-new>:not(.vend-newpane){display:none}
+#paneVend.vend-new>:not(.vend-newpane){display:none!important}   /* !important: the old printer picker box sets its own display */
 /* ---- printer's page: #vpgPane ---- */
 #vpgPane{--blue:#47689a;--red:#8b0f14;--amber:#80500b;--ink:#1d2733;--mute:#5d6b7b;--line:#dde3ea;--soft:#eef3fa;--bg:#f3f5f9;color:var(--ink);font:500 14px/1.45 "Plus Jakarta Sans","Segoe UI",sans-serif}
 #vpgPane *{box-sizing:border-box}
@@ -72941,7 +72941,7 @@ function rcvOn() { return pswOn('receiverPageNew'); }
 
 const RCV_RETRY_MS = 60e3;   // a failed first read is tried again on a later draw, at most once a minute
 const RCV = {
-  tab: 'receive', reqTab: 'extra', printer: '', kind: '', by: 'printer', sort: 'late', box: '', search: '', only: '', result: '',
+  tab: 'orders', reqTab: 'extra', printer: '', kind: '', by: 'printer', sort: 'late', box: '', search: '', only: '', result: '',
   filters: {}, dateOn: 'ordered', from: '', to: '', gie: 0, gieText: '', gieSaid: '', shut: new Set(), chosen: new Set(),
   rejecting: new Set(), take: {}, answers: {}, pop: '', slip: '', reminder: null, said: '', saidBad: false,
   gates: null, issues: null, photos: {}, err: '', reading: false, saving: false, readAt: 0, triedAt: 0, link: null, bound: false,
@@ -72963,7 +72963,7 @@ function rcvFollowLink() {
   if (typeof FLOW_VP_AS === 'undefined' || !FLOW_VP_AS || FLOW_VP_AS === RCV.link) return;
   RCV.link = FLOW_VP_AS;
   const late = VP.dueOnly === 'late';
-  Object.assign(RCV, { printer: FLOW_VP_AS.code, tab: late ? 'orders' : 'receive', box: late ? 'late' : '', search: '', only: '' });
+  Object.assign(RCV, { printer: FLOW_VP_AS.code, tab: 'orders', box: late ? 'late' : '', search: '', only: '' });
 }
 
 /* ---- reading ---- */

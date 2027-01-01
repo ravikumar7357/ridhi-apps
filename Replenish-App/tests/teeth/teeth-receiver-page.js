@@ -5,6 +5,8 @@ const APP = path.join(__dirname, '..', '..', 'src', 'app');
 const PAGE = n => `vendors/portal/receiver-page${n}.js`, PR = 'vendors/portal/printer-receive.js', FR = 'flow/flow-receive.js';
 /* [suite, file, what breaks, from, to] */
 const breaks = [
+  ['look', PAGE(''), 'the page opens on another tab', "tab: 'orders', reqTab", "tab: 'receive', reqTab"],
+  ['look', PAGE(''), 'a printer\'s link opens on another tab', "tab: 'orders', box", "tab: 'receive', box"],
   ['save', PAGE('-save'), 'a second press saves again', '!p || pending < flowR2(row.seen - before) - 0.001 || rcvLeftOnDelivery(row) < row.onDelivery - 0.001', '!p'],
   ['save', PAGE('-save'), 'more than was sent can be received', "if (total > pending + 0.001) return", 'if (false) return'],
   ['save', PAGE('-save'), 'a double click saves twice', 'async function rcvSaveTakes(plan) {\n  if (RCV.saving) return;', 'async function rcvSaveTakes(plan) {'],

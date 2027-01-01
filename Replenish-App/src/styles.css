@@ -2892,7 +2892,7 @@ html.mob .sx-filters>#sxQ{flex-basis:100%}
 html.mob .sx-chips{flex-wrap:nowrap;overflow-x:auto;width:100%}
 html.mob .sx-due{grid-template-columns:auto auto;justify-content:start}
 /* NEW PRINTER, RECEIVER AND GATE PAGES (31 Dec 2026). Every rule of a page starts with its pane's id, in its own part below. */
-#paneVend.vend-new>:not(.vend-newpane){display:none}
+#paneVend.vend-new>:not(.vend-newpane){display:none!important}   /* !important: the old printer picker box sets its own display */
 /* ---- printer's page: #vpgPane ---- */
 #vpgPane{--blue:#47689a;--red:#8b0f14;--amber:#80500b;--ink:#1d2733;--mute:#5d6b7b;--line:#dde3ea;--soft:#eef3fa;--bg:#f3f5f9;color:var(--ink);font:500 14px/1.45 "Plus Jakarta Sans","Segoe UI",sans-serif}
 #vpgPane *{box-sizing:border-box}

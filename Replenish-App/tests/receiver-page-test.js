@@ -4,10 +4,23 @@ const { app, makeDb, checks } = require('./receiver-page-harness');
 const { ok, same, done } = checks();
 
 (async () => {
+  /* ---- the screen opens on the orders, for the printer a link names (Ravi, 1 Jan 2027) ---- */
+  {
+    const a = app();
+    await a.rcvRead(a.rcvReadAgain);
+    ok('the page opens on Orders with printers', a.RCV.tab === 'orders' && a.html().includes('still to come from printers'));
+  }
+  {
+    const a = app({ viewAs: { code: 'VND001', name: 'Sample Printer' } });
+    a.rcvRender();
+    ok('a link naming a printer opens that printer\'s orders', a.RCV.tab === 'orders' && a.RCV.printer === 'VND001', [a.RCV.tab, a.RCV.printer]);
+  }
+
   /* ---- goods only against a gate number ---- */
   {
     const a = app();
     await a.rcvRead(a.rcvReadAgain);
+    a.RCV.tab = 'receive';
     const closed = a.html();
     ok('before a GIE number is opened there is nothing to receive', closed.includes('GIE 0001') && !closed.includes('data-rcv-act="receive"'));
     const said = t => a.rcvGieJudge(t).problem || 'ok';
