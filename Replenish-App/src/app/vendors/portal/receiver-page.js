@@ -9,7 +9,7 @@ function rcvOn() { return pswOn('receiverPageNew'); }
 
 const RCV_RETRY_MS = 60e3;   // a failed first read is tried again on a later draw, at most once a minute
 const RCV = {
-  tab: 'receive', reqTab: 'extra', printer: '', kind: '', by: 'printer', sort: 'late', box: '', search: '', only: '', result: '',
+  tab: 'orders', reqTab: 'extra', printer: '', kind: '', by: 'printer', sort: 'late', box: '', search: '', only: '', result: '',
   filters: {}, dateOn: 'ordered', from: '', to: '', gie: 0, gieText: '', gieSaid: '', shut: new Set(), chosen: new Set(),
   rejecting: new Set(), take: {}, answers: {}, pop: '', slip: '', reminder: null, said: '', saidBad: false,
   gates: null, issues: null, photos: {}, err: '', reading: false, saving: false, readAt: 0, triedAt: 0, link: null, bound: false,
@@ -31,7 +31,7 @@ function rcvFollowLink() {
   if (typeof FLOW_VP_AS === 'undefined' || !FLOW_VP_AS || FLOW_VP_AS === RCV.link) return;
   RCV.link = FLOW_VP_AS;
   const late = VP.dueOnly === 'late';
-  Object.assign(RCV, { printer: FLOW_VP_AS.code, tab: late ? 'orders' : 'receive', box: late ? 'late' : '', search: '', only: '' });
+  Object.assign(RCV, { printer: FLOW_VP_AS.code, tab: 'orders', box: late ? 'late' : '', search: '', only: '' });
 }
 
 /* ---- reading ---- */

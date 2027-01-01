@@ -63,12 +63,12 @@ function makeDb() {
 }
 
 /** The app as a signed-in office account sees it. faults.patch(updates) may return 'lost' (written, answer lost) or 'fail'. */
-function app({ db = makeDb(), me = { admin: true, tabs: [], email: 'office@example.com' }, faults = {} } = {}) {
+function app({ db = makeDb(), me = { admin: true, tabs: [], email: 'office@example.com' }, faults = {}, viewAs = null } = {}) {
   const writes = [], reads = [], dialogs = [], els = {};
   const element = () => ({ innerHTML: '', classList: { contains: () => false, add() {}, remove() {} }, open: false, close() {}, showModal() {}, contains: () => false,
     addEventListener() {}, querySelector: () => element(), querySelectorAll: () => [] });
   const ctx = {
-    FLOW: { ppc: null, ch: null, po: {}, rev: {}, cloth: null, err: '' }, VO: { rows: null, err: '' }, VP: { code: '', name: '', rows: null, dueOnly: '' }, FLOW_ON: true, FLOW_VP_AS: null, ME: me,
+    FLOW: { ppc: null, ch: null, po: {}, rev: {}, cloth: null, err: '' }, VO: { rows: null, err: '' }, VP: { code: '', name: '', rows: null, dueOnly: '' }, FLOW_ON: true, FLOW_VP_AS: viewAs, ME: me,
     $: id => els[id] || (els[id] = element()), document: { activeElement: null, addEventListener() {} }, window: { scrollTo() {} }, console: { warn() {} }, localStorage: { getItem: () => null },
     navigator: {}, CSS: { escape: s => s },
     esc: s => String(s == null ? '' : s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c])), nf: String, voName: c => 'Printer ' + c,
@@ -106,7 +106,7 @@ function app({ db = makeDb(), me = { admin: true, tabs: [], email: 'office@examp
   const receipts = () => Object.values(db.pt_flowChallans['RFD-1'].receipts || {});
   return Object.assign(made, { db, ctx, writes, reads, dialogs, receipts, html: () => made.rcvPageNow(),
     /** Read the page's figures and open GIE 1, as the receiver does. */
-    async open(gie = '1') { await made.rcvRead(made.rcvReadAgain); made.RCV.gieText = gie; made.rcvGieFind(); return this; },
+    async open(gie = '1') { await made.rcvRead(made.rcvReadAgain); made.RCV.tab = 'receive'; made.RCV.gieText = gie; made.rcvGieFind(); return this; },
     type(sku, fields) { made.RCV.take[`DC-1~o1|${sku === 'A' ? 0 : 1}`] = fields; } });
 }
 
