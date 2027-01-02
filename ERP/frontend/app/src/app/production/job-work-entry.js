@@ -326,6 +326,20 @@ const BD_CUST_CHANNELS = ['ETSY', 'SHOPIFY', 'B2B', 'ONLINE'];
 const bdCustChannel = t => { const u = String(t || '').trim().toUpperCase();
   return BD_CUST_CHANNELS.find(c => u === c || u.startsWith(c + ' ') || u.startsWith(c + '-') || u.startsWith(c + '#'))
     || (/^SHP-/.test(u) ? 'SHOPIFY' : /^ONL-/.test(u) ? 'ONLINE' : /^B2B-/.test(u) ? 'B2B' : ''); };
+/** An order's name with its spaces, # and dashes left out, and a channel said in the book's own short form: "Shopify #8252" is SHP8252. */
+const bdBareOrderNo = t => obUC(t).replace(/^SHOPIFY/, 'SHP').replace(/^ONLINE/, 'ONL').replace(/^AMAZON/, 'AMZ').replace(/[^A-Z0-9]/g, '');
+/** Every way people write an order on the book: SHP-8252, Shopify 8252, #8252, 8252. */
+function bdOrderNames(line) {
+  const no = obUC(line.orderNo), shop = obUC(line.shopOrderNo);
+  return [no, no.replace(/^[A-Z][A-Z0-9]*-/, ''), shop, shop && 'SHP' + shop].map(bdBareOrderNo).filter(Boolean);
+}
+/** Why this Order ID cannot go out as a Custom order; '' when it can. An order on the book, typed in here in any spelling, would go out
+ *  past the order's own limits. With the order book not read that cannot be known, so nothing is saved. */
+function bdCustomRefusal(custOrder, sku) {
+  if (PTG.err || !PTG.ob) return `Not saved — the order book could not be read, so it is not known whether ${custOrder} is one of its orders. Refresh the page and try again.`;
+  const typed = bdBareOrderNo(custOrder), line = typed && ordLines().find(l => l.sku === obUC(sku) && bdOrderNames(l).includes(typed));
+  return line ? `${line.sku} is on order ${line.orderNo}. Issue it from the Order Console.` : '';
+}
 /** A typed value in the master's own spelling when the master has it under another case or spacing. */
 const bdMasterSpelling = (list, v) => { const t = String(v || '').trim(); if (!t) return ''; const k = ptNorm(t);
   return list.find(x => ptNorm(x) === k) || t; };
@@ -468,7 +482,7 @@ function renderBdForm() {
   /* An empty dropdown with nothing said beside it reads as an app still loading, not as an answer.
    * If the SKU is on no open order, say so — a fact about the order book, not a fault. */
   const bdNone = !!(bdOrds && !bdOrds.length);
-  $('bwLeft').textContent = custom ? 'Custom order — saves without an Order ID.'
+  $('bwLeft').textContent = custom ? 'Custom order: type its Order ID, or pick ETSY / SHOPIFY / B2B / ONLINE. It is not checked against the order book.'
     : o ? (o.byCut < o.byOrder
       ? `${nf(o.left)} issuable — held down by cutting: ${nf(o.cut)} cut so far, ${nf(o.cutUsed)} already issued or finished.`
       : `${nf(o.left)} issuable — ${nf(o.ordered)} ordered, ${nf(o.used)} already issued or finished.`)
@@ -644,14 +658,24 @@ async function ensureBdForm() {
 $('bwToggle').onclick = async () => {
   const box = $('bwBox');
   const open = box.classList.contains('hide');
+  $('bwCustom').checked = true;
   box.classList.toggle('hide', !open);
   $('bwToggle').textContent = open ? 'Close' : '+ New Job Work';
   if (open) await ensureBdForm();
 };
-/* Back to how the form opened — Custom Order included. bdClearForm alone does not untick it, and
- * must not: it also runs after a save, and a run of custom entries would re-tick it every time. */
-$('bwClear').onclick = () => {
+/* CUSTOM ORDERS ONLY (Ravi, 1 Jan: "on the jobwork register only the custom order entry can be done"). The form on the screen is always in
+ * Custom mode. An ordinary order is issued from the Order Console, which fills this same form out of sight and saves it with bdIssueSave,
+ * so there is still one set of checks. */
+const BD_CUSTOM_ONLY = 'The Job Work Register takes Custom orders only. Issue this order from the Order Console.';
+/** Runs an Order Console issue with the form in its ordinary-order mode, and gives the form back in Custom mode. */
+async function bdForOrder(work) {
   $('bwCustom').checked = false;
+  try { return await work(); }
+  finally { $('bwCustom').checked = true; renderBdForm(); bdFormMsg(''); }   // what the save said belongs to the Order Console's window
+}
+/* Back to how the form opened. bdClearForm alone keeps the custom Order ID and article: it also runs after a save. */
+$('bwClear').onclick = () => {
+  $('bwCustom').checked = true;
   ['bwCustOrd', 'bwAtTxt', 'bwSubTxt'].forEach(id => { if ($(id)) $(id).value = ''; });
   bdClearForm();
   bdFormMsg('Cleared — nothing was saved.');
@@ -721,7 +745,9 @@ async function bdWrite(entry) {
   return '';
 }
 
-$('bwSave').onclick = async () => {
+$('bwSave').onclick = () => (bdIsCustom() ? bdIssueSave() : bdFormMsg(BD_CUSTOM_ONLY, true));
+/** Checks and saves the issue in the form: a Custom order from the register, an ordinary one for the Order Console (bdForOrder). */
+async function bdIssueSave() {
   const custom = bdIsCustom();
   const type = $('bwType').value.trim();
   const name = $('bwEmp').value.trim();
@@ -738,6 +764,8 @@ $('bwSave').onclick = async () => {
   const sz = custom ? $('bwSzTxt').value.trim() : ($('bwSz').value || (cm ? cm.size : ''));
 
   if (custom && !custOrder) return bdFormMsg('Type the Order ID, or pick ETSY / SHOPIFY / B2B / ONLINE.', true);
+  const refusal = custom && sku ? bdCustomRefusal(custOrder, sku) : '';
+  if (refusal) return bdFormMsg(refusal, true);
   if (!type) return bdFormMsg('Select the employment type.', true);
   if (!name) return bdFormMsg('Enter the employee.', true);
   const emp = ptEmpsOfType(type).find(e => String(e[1]).trim().toLowerCase() === name.toLowerCase());
@@ -765,7 +793,7 @@ $('bwSave').onclick = async () => {
   if (lineHoldOn()) { const dateErr = ptDateErr(date, 'Issue date', 'done'); if (dateErr) return bdFormMsg(dateErr, true); }
   /* A PRINTER'S PIECES ARE ALWAYS ISSUED AGAINST AN ORDER (2026-10-03, Ravi: "order number base banao") — even on a path
    * that otherwise lets an order be left out — so the store by order number can account for every one of them. */
-  if (!orderNo && stPrinterSku(sku)) return bdFormMsg(`${obUC(sku)} comes from a printer — pick the Order ID it is for.`, true);
+  if (!orderNo && stPrinterSku(sku)) return bdFormMsg(`${obUC(sku)} comes from a printer — issue it from the Order Console, against the order it is for.`, true);
 
   if (!custom) {
     const m = cutSkuOf(sku);
@@ -834,5 +862,5 @@ This would be a SECOND, identical issue — and a second payment. OK saves it an
     bdFormMsg('Not saved: ' + (e.message || e), true);
   }
   $('bwSave').disabled = false;
-};
+}
 

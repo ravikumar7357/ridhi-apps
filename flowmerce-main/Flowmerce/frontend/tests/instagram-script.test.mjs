@@ -1,5 +1,5 @@
 // Run with: node --test tests/instagram-script.test.mjs   (from the frontend folder; no packages needed)
-// A post's script and shot plan (owner, 22 Dec 2026; docs/plans/instagram-content-engine.md, part B). What the server
+// A post's script and shot plan (owner, 22 Dec 2026; docs/plans/instagram/content-engine.md, part B). What the server
 // writes, checks and stores is pinned in tests/unit/instagram/test_script*.py; these pin the screen's own rules.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -244,7 +244,7 @@ test('the shoot view can be read and pressed on a phone', () => {
     assert.match(css, /\.ig-shoot-nav \.btn \{ min-height: 44px/);
 });
 
-// Gemini's script as plain text (owner, 24 Dec 2026; docs/plans/instagram-gemini-script.md).
+// Gemini's script as plain text (owner, 24 Dec 2026; docs/plans/instagram/gemini-script.md).
 test('the camera angles stand right under the script at the Script step, only for a Gemini script', () => {
     const asked = peekFields('script', { format: 'reel' }).ask;
     const seen = withAngles(asked, 'script', { as_text: true });

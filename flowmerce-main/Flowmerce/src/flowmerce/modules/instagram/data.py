@@ -59,7 +59,7 @@ IDEA_COLUMNS = (
 HELD_COLUMNS = "id,store_id,idea_id,title,format,publish_day,version,archived"
 MAX_ROWS = 500
 # Every step of a step's post, read beside it only for the step dots of the new look
-# (docs/plans/instagram-look.md, 2.2): the due day says whether the post's current step is late.
+# (docs/plans/instagram/look.md, 2.2): the due day says whether the post's current step is late.
 POST_STEP_DOTS = f"steps:{STEP}(step,state,due_on)"
 # What Shoot days (shoot_days.py) reads of a step's post on top: the rest of the words its shot plan
 # fills, and the plan itself as `written`.
@@ -172,7 +172,7 @@ def post_of_idea(idea_id: str, c: SupabaseClient | None = None) -> dict[str, Any
 
 def posts_made_by(by: str, c: SupabaseClient | None = None) -> list[dict[str, Any]]:
     """The posts one maker put in the calendar (the content-calendar import), with the boxes the
-    Notes move fills (owner, 18 Dec 2026; docs/plans/instagram-calendar-sheet-gaps.md)."""
+    Notes move fills (owner, 18 Dec 2026; docs/plans/instagram/calendar-sheet-gaps.md)."""
     columns = "id,store_id,title,format,notes,props,pinned_comment,story_frames,version,created_by"
     return (
         _client(c)

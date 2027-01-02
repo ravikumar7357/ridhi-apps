@@ -1,5 +1,5 @@
 """Move the imported calendar posts' Props, Pinned comment and Story frames out of Notes into their
-own boxes (owner, 18 Dec 2026: "Build as recommended"; plan: docs/plans/instagram-calendar-sheet-gaps.md;
+own boxes (owner, 18 Dec 2026: "Build as recommended"; plan: docs/plans/instagram/calendar-sheet-gaps.md;
 rules: modules/instagram/content_calendars.py, notes_moves). Run from the Flowmerce folder, after
 new-database-sql/instagram_post_extras.sql:
 

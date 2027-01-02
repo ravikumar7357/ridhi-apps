@@ -1,5 +1,5 @@
 // Run with: node --test tests/cro-checkout-why.test.mjs   (from the frontend folder; no packages needed)
-// CRO "Why checkouts are left" (owner, 17 Dec 2026; docs/plans/cro-checkout-why.md): the words (lib/cro.js), the card
+// CRO "Why checkouts are left" (owner, 17 Dec 2026; docs/plans/cro/checkout-why.md): the words (lib/cro.js), the card
 // asking nothing until opened, the switch, text 15 px or more, and the demo answer in the shape of /api/cro/checkout-why.
 // "Why payments fail" (owner, 17 Dec 2026): ways to pay and Shopify's reasons for failed tries, in plain words.
 import assert from 'node:assert/strict';

@@ -142,7 +142,7 @@ const accept = (rows, change) => () => {
     { lineId: 'l2', kind: 'cut', sku: 'NAP-RED-18', qty: 5, deliveries: [{ qty: 5, date: '2026-12-21' }] }] };
   const b = { id: 'vpo_b', orderNo: 'VPO-2', vendorCode: 'VND9', orderType: 'running', status: 'Placed', lines: [{ lineId: 'l3', kind: 'running', color: 'Red', meters: 100, deliveries: [{ qty: 60, date: '2026-12-21' }] }] };
   if (change) change(a, b);
-  return { own: { VO: { rows: copy([a, b]) }, vlCanAccept: () => true, VLOG_NO_ACCEPT: 'no right', flowVoIsFlow: () => false, vlOrderPlan: (o, l, q) => [{ orderNo: 'AMZ-TEST-1', qty: q, need: q }, { orderNo: 'AMZ-TEST-2', qty: 0, need: 0 }], ROWS: rows },
+  return { own: { VO: { rows: copy([a, b]) }, vlCanAccept: () => true, mayBypassPrinter: () => true, VLOG_NO_ACCEPT: 'no right', flowVoIsFlow: () => false, vlOrderPlan: (o, l, q) => [{ orderNo: 'AMZ-TEST-1', qty: q, need: q }, { orderNo: 'AMZ-TEST-2', qty: 0, need: 0 }], ROWS: rows },
     els: { vlAccept: {} }, db: { pt_vendorOrders: { VND9: { vpo_a: a, vpo_b: b } } } };
 };
 const ROW = (id, li, di) => ({ vendorCode: 'VND9', id, li, di });

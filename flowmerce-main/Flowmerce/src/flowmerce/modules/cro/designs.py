@@ -1,4 +1,4 @@
-"""Matching designs for CRO > Products (owner, 16 Dec 2026; docs/plans/cro-basket-analysis.md
+"""Matching designs for CRO > Products (owner, 16 Dec 2026; docs/plans/cro/basket-analysis.md
 phase 2): how often shoppers buy two products of one design (one print or colourway) in the same
 order, used only with CRO_BASKET_RULES on.
 

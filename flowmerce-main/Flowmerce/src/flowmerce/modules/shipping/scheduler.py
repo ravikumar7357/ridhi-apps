@@ -53,9 +53,3 @@ def start_refresher() -> bool:
     _thread = threading.Thread(target=_loop, args=(cfg.refresh_minutes,), name="shipping-refresh", daemon=True)
     _thread.start()
     return True
-
-
-def stop_refresher() -> None:
-    _stop.set()
-    fedex.stop()
-    dhl.stop()

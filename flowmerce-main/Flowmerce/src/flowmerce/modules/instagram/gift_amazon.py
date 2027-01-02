@@ -1,4 +1,4 @@
-"""What Gift orders asks Amazon (owner, 22 Dec 2026; plan: docs/plans/instagram-gift-go-live.md):
+"""What Gift orders asks Amazon (owner, 22 Dec 2026; plan: docs/plans/instagram/gift-go-live.md):
 stock now, today's listed price, a fee quote per speed, placing a gift, looking one up, cancelling.
 Everything goes through sync/amazon_sp.py, whose guard refuses any write that is not a gift's.
 

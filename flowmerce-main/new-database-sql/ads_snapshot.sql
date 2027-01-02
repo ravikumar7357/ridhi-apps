@@ -9,7 +9,7 @@
 --   * per ad: Meta's quality, engagement-rate and conversion-rate rankings;
 --   * per active ad set: Meta's learning status (LEARNING, SUCCESS, FAIL = "learning limited").
 -- The Diagnosis page (Ads → Diagnosis) uses them for audience saturation, learning-limited ad sets,
--- video hold rate and creative fatigue (docs/plans/ads-root-cause.md, phase 3). Until this file is run the
+-- video hold rate and creative fatigue (docs/plans/ads/root-cause.md, phase 3). Until this file is run the
 -- page works as before and says these checks are waiting for it.
 -- About 350 rows a day per brand; rows older than 120 days are removed by the sync.
 -- Changes no existing table or data. The last statement prints a short report.

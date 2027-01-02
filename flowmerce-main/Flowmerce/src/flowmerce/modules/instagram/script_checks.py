@@ -1,4 +1,4 @@
-"""The plain checks on a shot plan (owner, 22 Dec 2026; docs/plans/instagram-content-engine.md,
+"""The plain checks on a shot plan (owner, 22 Dec 2026; docs/plans/instagram/content-engine.md,
 section 4). No Claude, no database, no clock: everything a check needs is passed in.
 
 They run three times: on what Claude wrote (a failed check goes back to it once), each time the post

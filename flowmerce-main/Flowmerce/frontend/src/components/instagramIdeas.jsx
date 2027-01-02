@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram > Ideas (owner, 17 Dec 2026; docs/plans/instagram-calendar.md): the idea bank the team writes, edits and
+ * Instagram > Ideas (owner, 17 Dec 2026; docs/plans/instagram/calendar.md): the idea bank the team writes, edits and
  * archives themselves. 15 a page (owner, 21 Dec 2026), newest change first (GET /api/instagram/ideas, one request).
  * IdeaBank draws the card, so the Content board's Ideas column shows the same one. An idea is for one brand
  * or both. The starting ideas from the Instagram playbook are marked "from playbook" and edit like any other.

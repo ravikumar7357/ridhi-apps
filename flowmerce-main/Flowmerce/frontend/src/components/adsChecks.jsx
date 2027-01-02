@@ -5,7 +5,7 @@
  * ads built but not live yet get the same checks ("Not live yet"), plus a vertical version, page loads, a video and
  * still mix and enough ads in each scaling campaign and ad set, and a new ad per product line. Wrong ones first, then
  * by the money spent on them. Once the team fixes an ad in Ads Manager it moves to "Clear" on the next read. With
- * ADS_CHECK_FIX on (owner, 17 Dec 2026; docs/plans/ads-check-fixed.md), people with Full access to Ads can also "Mark
+ * ADS_CHECK_FIX on (owner, 17 Dec 2026; docs/plans/ads/check-fixed.md), people with Full access to Ads can also "Mark
  * fixed" (the row waits under Clear until the next Meta read, and comes back if Meta still finds it), take a mark back
  * ("Not fixed") and, on the live copy, "Read again now" one ad from Meta. One request when the page opens
  * (/api/ads/checks); the buttons send one each, only when pressed. A part the server could not check is under Updates.

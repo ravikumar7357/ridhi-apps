@@ -1,5 +1,5 @@
 """Instagram > Creators: the research list, saves and Forget (owner, 17 Dec 2026; plan:
-docs/plans/instagram-creators.md, 2.2 and 2.7, approved "as recommended": phase A, numbers typed by
+docs/plans/instagram/creators.md, 2.2 and 2.7, approved "as recommended": phase A, numbers typed by
 hand).
 
 A creator is one Instagram account shared by both brands. The team types the numbers, marks four
@@ -96,7 +96,7 @@ def creators_page(
         extra=cdata.GIFTED_COUNT if look else cdata.NO_EXTRA,
     )
     rows = [_creator_view(c, frame) for c in found.rows]
-    if look:  # the creator ring of the new look (docs/plans/instagram-look.md, 2.5)
+    if look:  # the creator ring of the new look (docs/plans/instagram/look.md, 2.5)
         counts = [_gifted_rounds(c) for c in found.rows]
         rows = [{**r, "gifted_rounds": n} for r, n in zip(rows, counts, strict=True)]
     total = found.total or len(rows)

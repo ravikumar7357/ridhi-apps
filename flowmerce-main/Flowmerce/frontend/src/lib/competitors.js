@@ -1,5 +1,5 @@
 /*
- * Competitors (owner, 10 Dec 2026; docs/plans/competitors.md): plain helpers for CRO > Competitors and Creative
+ * Competitors (owner, 10 Dec 2026; docs/plans/general/competitors.md): plain helpers for CRO > Competitors and Creative
  * Strategist > Competitor ads, kept apart from the screens so node tests can check them.
  */
 import { fmtVital } from './cro.js';

@@ -1,5 +1,5 @@
 """The frame and the Lists of Instagram > Creators and Collaborations (owner, 17 Dec 2026; plan:
-docs/plans/instagram-creators.md): what every creator page needs besides its rows (the team's
+docs/plans/instagram/creators.md): what every creator page needs besides its rows (the team's
 creator lists, score weights, red-flag cut-offs, timings, message templates, days off, people and
 today in team time), the Lists save for them, and the input helpers both pages share.
 

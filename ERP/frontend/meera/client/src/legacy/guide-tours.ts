@@ -56,9 +56,10 @@ const GUIDE_TOURS = {
   pbase: [
     { en: 'This is the <b>Job Work Register</b> — pieces given to karigars, and what came back.', hi: 'यह <b>जॉब वर्क रजिस्टर</b> है — कारीगरों को दिए गए पीस, और क्या वापस आया।' },
     { sel: '#bwToggle', en: '<b>+ New Job Work</b> opens the form to give out work.', hi: '<b>+ New Job Work</b> से काम देने का फ़ॉर्म खुलता है।' },
-    { sel: '#bwOrd', en: 'Every issue is against an order — pick the Order ID first.', hi: 'हर काम किसी ऑर्डर के लिए होता है — पहले Order ID चुनें।' },
+    { en: 'New entries here are for <b>Custom orders</b> only. Ordinary orders are issued and received from the <b>Order Console</b>.', hi: 'यहाँ नई एंट्री सिर्फ़ <b>Custom order</b> की होती है। बाकी ऑर्डर <b>Order Console</b> से issue और receive होते हैं।' },
+    { sel: '#bwCustOrd', en: 'Type the Order ID first, or pick ETSY, SHOPIFY, B2B or ONLINE.', hi: 'पहले Order ID लिखें, या ETSY, SHOPIFY, B2B, ONLINE में से चुनें।' },
     { sel: '#bwEmp', en: 'Then the worker type and the karigar’s name, from the list.', hi: 'फिर कारीगर का टाइप और नाम, लिस्ट से।' },
-    { sel: '#bwPcs', en: 'How many pieces. It cannot be more than what is left on the order.', hi: 'कितने पीस। यह ऑर्डर में बचे पीस से ज़्यादा नहीं हो सकता।' },
+    { sel: '#bwPcs', en: 'How many pieces you are giving.', hi: 'कितने पीस दे रहे हैं।' },
     { sel: '#bwSave', en: '<b>Issue</b> saves it. If something is missing, the red line beside it says what.', hi: '<b>Issue</b> से सेव होता है। कुछ छूटा हो तो पास की लाल लाइन बताएगी।' },
     { sel: '#pbQ', en: 'Search the register by karigar, item, SKU or order.', hi: 'कारीगर, आइटम, SKU या ऑर्डर से रजिस्टर में ढूँढें।' },
     { sel: '#pbTable', en: 'The register itself.', hi: 'यह रजिस्टर है।' }

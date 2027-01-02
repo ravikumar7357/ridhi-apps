@@ -12,7 +12,7 @@ until Amazon has the order, 30 days at most.
 
 ## Rationale
 The owner wants gifts sent from Flowmerce without a manager's approval and without a Shopify order, tracked where the
-creator work is done (`docs/plans/instagram-gift-go-live.md`, approved 22 Dec 2026, L1, L2 and L4).
+creator work is done (`docs/plans/instagram/gift-go-live.md`, approved 22 Dec 2026, L1, L2 and L4).
 
 ## Alternatives considered
 - A Shopify order that Amazon fulfils: writes to Shopify, which stays read-only, and mixes gifts into sales.

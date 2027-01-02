@@ -1,5 +1,5 @@
 """The week's study, shared by both stores (owner, 22 Dec 2026;
-docs/plans/instagram-content-engine.md, sections 2 and 11): what is current in the United States and
+docs/plans/instagram/content-engine.md, sections 2 and 11): what is current in the United States and
 how similar brands build their posts, kept only as far as a page Flowmerce opened itself proves it.
 
 Four steps: one web search call for trends; one of its own for similar brands (in the sample a

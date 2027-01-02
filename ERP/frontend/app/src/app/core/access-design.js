@@ -883,6 +883,8 @@ const RIGHTS = [
   ['bdCut', 'Board — Cut'], ['bdIssue', 'Board — Issue'], ['bdRecv', 'Board — Receive'], ['bdQc', 'Board — QC pass'], ['bdPress', 'Board — Press'], ['bdFill', 'Board — Filler vendor (quilts)'],
   /* THE BOARDS' REPORT (25 Nov): the Report button — what is pending per step and printer, as a PDF to WhatsApp or mail — only for whoever is given it */
   ['bdReport', 'Board — Report (see and send)'],
+  /* THE PRINTER BYPASS (Ravi, 1 Jan): "Not entered by printer" on the boards and "Printer receive" on the printer's view (core/access-owners.js) */
+  ['noEntryRecv', 'Receive without printer\'s entry'],
 ];
 
 /* TWO PAGES, ONE CODE (Ravi, 4 Nov: "sellora access ko replenish app me shift — sellora me sirf amazon ke access rahe"). This file is the same
@@ -921,12 +923,15 @@ const ALL_ERP = ERP_GROUPS.flatMap(g => g.items.map(i => i[0]));
  * `limit` is shown on the card; it is not something the boxes can enforce. */
 const DEPARTMENTS = ACX_DEPTS;
 
+/* AN ADMIN HAS EVERY RIGHT BUT ONE: receiving without the printer's entry is never part of being an admin (core/access-owners.js), so an
+ * admin shows it only when the record itself carries the tick. */
+const adminRights = p => RIGHTS.map(r => r[0]).filter(k => k !== 'noEntryRecv' || (!!p && p[k] === true));
 /* What a role grants, as plain lists. */
 function roleAccess(role) {
   const sv = ACX_ROLES_DOC && ACX_ROLES_DOC.roles && ACX_ROLES_DOC.roles[role.key];
   if (sv && sv.access) return ticksOfRole(sv.access);
   if (role.access) return ticksOfRole(role.access);
-  if (role.admin) return { admin: true, sellora: ALL_SELLORA.slice(), erp: ALL_ERP.slice(), rights: RIGHTS.map(r => r[0]) };
+  if (role.admin) return { admin: true, sellora: ALL_SELLORA.slice(), erp: ALL_ERP.slice(), rights: adminRights(null) };
   const sellora = role.sellora === 'all' ? ALL_SELLORA.slice() : (role.sellora || []).slice();
   const erp = role.erp === 'director' ? ALL_ERP.filter(k => !['shopprod', 'shopret', 'vend', 'gdappr', 'gdcut', 'gdpoappr'].includes(k)) : ticksOf((role.erp || []).slice());
   return { admin: false, sellora, erp, rights: (role.rights || []).slice() };
@@ -935,7 +940,7 @@ function roleAccess(role) {
 /* A person's access record (perms/<email>) as the same plain lists. An old record with the whole ERP ticked
  * (repl: true and no sections chosen) is read the way the ERP reads it: every section. */
 function personAccess(p) {
-  if (p.admin || (p.email || '').toLowerCase() === OWNER_EMAIL) return { admin: true, sellora: ALL_SELLORA.slice(), erp: ALL_ERP.slice(), rights: RIGHTS.map(r => r[0]) };
+  if (p.admin || (p.email || '').toLowerCase() === OWNER_EMAIL) return { admin: true, sellora: ALL_SELLORA.slice(), erp: ALL_ERP.slice(), rights: adminRights(p) };
   const sellora = (Array.isArray(p.tabs) ? p.tabs : []).filter(t => !SELLORA_HIDDEN.includes(t) && ALL_SELLORA.includes(t));
   let erp = ticksOf(Array.isArray(p.replTabs) ? p.replTabs : [], p.setupScreens).filter(t => ALL_ERP.includes(t));
   if (!erp.length && p.repl === true) erp = ALL_ERP.filter(k => !['shopprod', 'shopret'].includes(k));
@@ -1097,34 +1102,49 @@ function acxRecord(old, a, roleKey) {
 }
 /** Nothing left anywhere: no screen in either app, no right, not admin. */
 const acxBare = rec => !rec.admin && !(rec.tabs || []).length && !(rec.replTabs || []).length && !rec.repl && !RIGHTS.some(([k]) => rec[k] === true);
-const acxCanEdit = () => !!(ME && ME.admin);
-async function acxWrite(email, a, roleKey) {
-  if (!acxCanEdit()) throw new Error('view only — only an admin can change access');
-  if (SIDE === 'erp' && email === String(ME.email || '').toLowerCase() && !a.admin) throw new Error('you cannot take away your own admin rights');
-  const rec = acxRecord(acxOld(email), a, roleKey);
+/* THE ERP'S ACCESS IS CHANGED BY TWO PEOPLE ONLY (Ravi, 1 Jan; core/access-owners.js). Sellora's page keeps its own rule. */
+const acxCanEdit = () => (SIDE === 'erp' ? mayGiveAccess() : !!(ME && ME.admin));
+const ACX_VIEW_ONLY = 'view only — ' + (SIDE === 'erp' ? 'only Ravi or Deepak can change access' : 'only an admin can change access');
+/** The record and its copy in the production database, always the two together. */
+async function acxStore(email, rec) {
   await fsSetDoc(doc(db, 'perms', email), Object.assign({}, rec, { at: serverTimestamp(), by: ME.email }));
   try { await permMirror(email, rec); } catch (e) { throw new Error('saved, but NOT in the production database copy (' + (e.message || e) + ') — do it again'); }
 }
+async function acxWrite(email, a, roleKey) {
+  if (!acxCanEdit()) throw new Error(ACX_VIEW_ONLY);
+  /* an admin has no boxes on this page: saving "their boxes" would save none and take everything away */
+  if (roleKey === '__special' && !a.admin && (acxOld(email) || {}).admin === true) throw new Error(email + ' is an admin and has no boxes of their own — move them to a role instead');
+  if (SIDE === 'erp' && email === String(ME.email || '').toLowerCase() && !a.admin) throw new Error('you cannot take away your own admin rights');
+  const rec = acxRecord(acxOld(email), a, roleKey);
+  await acxStore(email, rec);
+}
+/** "Receive without printer's entry" for an admin: that one tick is changed and the rest of the record is written back as it was. */
+async function acxTickBypass(email, on) {
+  if (!acxCanEdit()) throw new Error(ACX_VIEW_ONLY);
+  const old = acxOld(email);
+  if (!old || old.admin !== true) throw new Error(email + ' is not an admin — tick it among their boxes');
+  const { email: _listedAs, ...record } = old;   // the address is the record's name, not a field of it
+  await acxStore(email, Object.assign(record, { noEntryRecv: on }));
+}
 /** Remove: this side's half only. When nothing is left anywhere, the record goes too. */
 async function acxRemoveSide(email) {
-  if (!acxCanEdit()) throw new Error('view only — only an admin can change access');
+  if (!acxCanEdit()) throw new Error(ACX_VIEW_ONLY);
   if (email === String(ME.email || '').toLowerCase()) throw new Error('you cannot remove your own access');
   const old = acxOld(email) || {};
   if (old.admin === true && SIDE !== 'erp') throw new Error(email + ' is an admin — that is changed in the ERP Access page');
   const rec = acxRecord(old, { admin: false, sellora: [], erp: [], rights: [] }, '');
   if (acxBare(rec)) return acxDel(email);
-  await fsSetDoc(doc(db, 'perms', email), Object.assign({}, rec, { at: serverTimestamp(), by: ME.email }));
-  try { await permMirror(email, rec); } catch (e) { throw new Error('saved, but NOT in the production database copy (' + (e.message || e) + ') — do it again'); }
+  await acxStore(email, rec);
 }
 async function acxDel(email) {
-  if (!acxCanEdit()) throw new Error('view only — only an admin can change access');
+  if (!acxCanEdit()) throw new Error(ACX_VIEW_ONLY);
   if (email === String(ME.email || '').toLowerCase()) throw new Error('you cannot remove your own access');
   await fsDeleteDoc(doc(db, 'perms', email));
   try { await permMirror(email, null); } catch (e) { throw new Error('removed, but their copy in the production database is still there (' + (e.message || e) + ') — remove again'); }
 }
 /** The roles as they stand — their boxes, and roles added here — into config/accessRoles. */
 async function acxSaveRoles() {
-  if (!acxCanEdit()) throw new Error('view only — only an admin can change access');
+  if (!acxCanEdit()) throw new Error(ACX_VIEW_ONLY);
   const out = {};
   ROLES.forEach(r => { out[r.key] = { access: savedRole(S.roles[r.key]) }; });
   (S.customRoles || []).forEach(r => { out[r.key] = Object.assign({}, out[r.key], { custom: { name: r.name, dept: r.dept, group: r.group, limit: r.limit || '', cannot: r.cannot || '' } }); });
@@ -1213,7 +1233,7 @@ function renderNav() {
     + item('special', null, IC.star, 'Special cases', specials().length, 'special-nav')
     + item('people', null, IC.people, 'All people', S.people.length)
     + (acxCanEdit() ? '<p class="nav-note">Changes here are real: they change what people can open in ' + SIDE_NAME + '. ' + (SIDE === 'erp' ? 'Sellora screens are given in Sellora → Access.' : 'ERP screens, admins and deleting a login are in the ERP → Access.') + ' Each one asks first.</p>'
-      : '<p class="nav-note">View only. You can see who can open what; changing it needs an admin.</p>');
+      : '<p class="nav-note">View only. You can see who can open what; changing it needs ' + (SIDE === 'erp' ? 'Ravi or Deepak' : 'an admin') + '.</p>');
 }
 
 /* ---------- main area ---------- */
@@ -1334,7 +1354,7 @@ function render() { renderSource(); renderNav(); renderMain(); if (D) renderDraw
 
 /* ---------- access list: every page of each app, ticked or not ---------- */
 function accessBlocks(a, { editing = false, onlyGranted = true, base = null } = {}) {
-  if (a.admin) return `<div class="callout limit">${IC.lock}<div><b>Everything.</b> Every page in Sellora and Fabricrush, every right, pay and rates, and the Access page itself.</div></div>`;
+  if (a.admin) return `<div class="callout limit">${IC.lock}<div><b>Everything.</b> Every page in Sellora and Fabricrush, every right, pay and rates.${SIDE === 'erp' ? ' The Access page is view only, except for Ravi and Deepak, and receiving without the printer\'s entry is not part of being an admin.' : ' And the Access page itself.'}</div></div>`;
   if (!editing && isEmptyAccess(a)) return `<div class="callout info">${IC.info}<div>Nothing granted in ${SIDE_NAME}.</div></div>`;
   return APPS.map(app => {
     const keys = a[app.kind];
@@ -1544,6 +1564,27 @@ function openAddRole(deptKey, w) {
   setTimeout(() => { if (!w.name) $('arName').focus(); }, 30);
 }
 
+/* THE ONE RIGHT BEING AN ADMIN DOES NOT BRING (Ravi, 1 Jan): an admin has no boxes here, so this tick is shown by itself. The people who
+ * hold it by email (core/access-owners.js) see it ticked and locked, because unticking would take nothing away. */
+const bypassByEmail = email => SIDE === 'erp' && ACCESS_OWNERS.concat(BYPASS_ALSO).includes(email);
+const bypassCanTick = p => SIDE === 'erp' && accessOf(p).admin && !bypassByEmail(p.email) && acxCanEdit();
+function bypassBlock(p) {
+  const byEmail = bypassByEmail(p.email);
+  if (!byEmail && !(SIDE === 'erp' && accessOf(p).admin)) return '';   // anybody else has it among their boxes
+  const ticked = byEmail || (acxOld(p.email) || {}).noEntryRecv === true;
+  return `<div style="height:12px"></div><label class="only-toggle"><input type="checkbox" id="acx-bypassTick" ${ticked ? 'checked' : ''} ${bypassCanTick(p) ? '' : 'disabled'}> ${esc(LABEL.rights.noEntryRecv)}</label>`
+    + (byEmail ? '<p class="muted">Always on for this person: it goes with their email address, whatever is ticked on this page.</p>' : '');
+}
+function wireBypass(p) {
+  if (!bypassCanTick(p)) return;
+  const box = $('bypassTick'), name = LABEL.rights.noEntryRecv;
+  box.onchange = async () => {
+    const on = box.checked;
+    box.disabled = true;
+    await acxDo(on ? `Let ${p.email} receive goods the printer has not entered?` : `Take "${name}" away from ${p.email}?`, () => acxTickBypass(p.email, on), `${p.email}: "${name}" ${on ? 'given' : 'taken away'}`);
+    if (D) renderDrawer();   // shows what is saved, also after Cancel or a failed save
+  };
+}
 function renderPersonDrawer() {
   const p = personBy(D.email);
   if (!p) { closeDrawer(); return; }
@@ -1557,7 +1598,8 @@ function renderPersonDrawer() {
   if (p.role) {
     const r = p.role === 'owner' ? null : roleByKey(p.role);
     body.innerHTML = `<div class="callout info">${IC.info}<div>${p.role === 'owner' ? 'The owner always has everything.' : `This person gets exactly what <b>${esc(r.name)}</b> has. To change it for everyone in the role, edit the role; to give only this person something different, move them to Special cases.`}</div></div><div style="height:12px"></div>`
-      + accessBlocks(a) + (r ? roleNotes(r) : '');
+      + accessBlocks(a) + bypassBlock(p) + (r ? roleNotes(r) : '');
+    wireBypass(p);
     foot.innerHTML = p.role === 'owner' ? '' : `<select class="sm" id="acx-pMove" aria-label="Change role">${roleOptions(p.role, true)}</select><button class="btn sm" type="button" data-move>Change</button>
       <span class="left"></span><button class="btn sm ghost" type="button" data-role>Open role</button><button class="btn sm danger" type="button" data-remove>Remove</button>`;
     if (p.role !== 'owner') {
@@ -1575,8 +1617,8 @@ function renderPersonDrawer() {
   }
 
   const near = isEmptyAccess(p.special) ? null : closestRole(p.special);
-  if (D.editing) {
-    body.innerHTML = accessBlocks(p.special, { editing: true, base: p.special });
+  if (D.editing && !a.admin) {
+    body.innerHTML = bypassBlock(p) + accessBlocks(p.special, { editing: true, base: p.special });
     foot.innerHTML = `<span class="left">Only this person gets these boxes</span><button class="btn ghost" type="button" data-cancel>Cancel</button><button class="btn primary" type="button" data-save>Save</button>`;
     body.onchange = () => body.querySelectorAll('label.page').forEach(l => {
       const i = l.querySelector('input'); l.classList.toggle('changed', p.special[i.dataset.kind].includes(i.value) !== i.checked);
@@ -1590,20 +1632,22 @@ function renderPersonDrawer() {
     return;
   }
   const chip = (cls, [k, key], sign) => `<span class="pill ${cls}">${sign} ${esc(LABEL[k][key])}</span>`;
-  body.innerHTML = accessBlocks(p.special)
+  body.innerHTML = accessBlocks(p.special) + bypassBlock(p)
     + (near ? `<div class="compare"><h3>Compared with ${esc(near.role.name)}</h3>
         ${near.diff.plus.length ? '<p class="muted" style="margin:4px 0 6px">Has, but the role does not</p><div class="diff-row">' + near.diff.plus.map(x => chip('plus', x, '+')).join('') + '</div>' : ''}
         ${near.diff.minus.length ? '<p class="muted" style="margin:10px 0 6px">The role has, but this person does not</p><div class="diff-row">' + near.diff.minus.map(x => chip('minus', x, '−')).join('') + '</div>' : ''}
       </div>` : '')
     + `<div class="move-box"><select id="acx-pMove" aria-label="Move to a role"><option value="">Move to a role…</option>${roleOptions('', false)}</select><button class="btn" type="button" data-move>Move</button></div>`;
+  wireBypass(p);
   if (near) $('pMove').value = near.role.key;
-  foot.innerHTML = `<button class="btn sm danger" type="button" data-remove>Remove</button><span class="left"></span><button class="btn primary" type="button" data-edit>${IC.edit} Edit boxes</button>`;
+  foot.innerHTML = '<button class="btn sm danger" type="button" data-remove>Remove</button>' + (a.admin ? '<span class="left">Full Admin: no boxes to edit. Move them to a role to change that.</span>'
+    : `<span class="left"></span><button class="btn primary" type="button" data-edit>${IC.edit} Edit boxes</button>`);
   body.querySelector('[data-move]').onclick = () => {
     const to = $('pMove').value;
     if (!to) { toast('Pick a role first'); return; }
     acxDo(`Give ${p.email} exactly what ${roleByKey(to).name} has? Their access changes now.`, () => acxWrite(p.email, S.roles[to], to), p.email + ' moved to ' + roleByKey(to).name);
   };
-  foot.querySelector('[data-edit]').onclick = () => { D.editing = true; renderDrawer(); };
+  if (!a.admin) foot.querySelector('[data-edit]').onclick = () => { D.editing = true; renderDrawer(); };
   wireRemove(foot.querySelector('[data-remove]'), p);
 }
 function wireRemove(btn, p) {

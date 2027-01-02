@@ -1,9 +1,9 @@
 'use client';
 /*
- * Instagram: a post's script and shot plan (owner, 22 Dec 2026: "Build part B"; docs/plans/instagram-content-engine.md,
+ * Instagram: a post's script and shot plan (owner, 22 Dec 2026: "Build part B"; docs/plans/instagram/content-engine.md,
  * section 4), shown on the post's panel while INSTAGRAM_CONTENT_ENGINE is on. It comes with the post's own request.
  *
- * With INSTAGRAM_GEMINI_SCRIPT on (owner, 24 Dec 2026; docs/plans/instagram-gemini-script.md) Google Gemini writes it as plain
+ * With INSTAGRAM_GEMINI_SCRIPT on (owner, 24 Dec 2026; docs/plans/instagram/gemini-script.md) Google Gemini writes it as plain
  * text in the post's own boxes instead (`script.as_text`): only the button and what to check stand here, no plan.
  *
  *   ScriptPart      "Write the script", "Flowmerce is writing" (asked again every 15 seconds; the person can leave),

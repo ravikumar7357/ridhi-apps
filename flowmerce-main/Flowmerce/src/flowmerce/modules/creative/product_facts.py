@@ -1,6 +1,6 @@
 """Creative Strategist > To make: what a designer needs to know about the product of a brief: price,
 sizes, up to 6 store photos and how many were sold (Creative redesign step 4, part B, owner 22 Dec
-2026; behind CREATIVE_FOOTAGE; docs/plans/creative-material.md).
+2026; behind CREATIVE_FOOTAGE; docs/plans/creative/material.md).
 
 Price, sizes and photos are read from Shopify (read-only) for one product, when a person chooses it
 or presses Read again, and kept in creative_product.facts with their date. Units come from the Sync

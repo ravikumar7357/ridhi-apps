@@ -34,7 +34,7 @@ Flowmerce/
 │   ├── public/               static files (favicon)
 │   └── src/
 │       ├── app/              App Router: layout.jsx, page.jsx (Home), not-found.jsx, one folder per route, globals.css
-│       ├── views/            page implementations (Home, Overview, Blogs, ArticleEditor, ...; Login/Planned/Users are not mounted)
+│       ├── views/            page implementations (Home, ArticleEditor, ...)
 │       ├── components/       Providers, Shell, ui, overlays, charts, home, metrics, publish, Icon
 │       └── lib/              api (calls /api/...), app (context), nav (Next.js routing helpers), routes (navigation), home, format, ...
 ├── tests/
@@ -43,7 +43,9 @@ Flowmerce/
 │   └── fixtures/seo.py       shared fixtures for the seo suites
 ├── scripts/                  run_flowmerce.py (one-command launcher), run_seo.py / run_seo.bat (compatible entry points), ci_smoke.py
 ├── docs/
-│   ├── architecture/  development/  operations/  decisions/
+│   ├── architecture/  development/  operations/  decisions/  product/
+│   ├── database/             the move to the paid database: plans, table maps, what the shared database still needs
+│   ├── plans/                one folder per module: ads/ creative/ cro/ instagram/ shipping/, and general/ for the rest
 │   ├── FILE_REGISTRY.md
 │   └── 01-architecture.md 02-connectors-and-apis.md 03-data-model.md   (planning v0.1, pre-existing)
 ├── logs/                     runtime logs (contents git-ignored)
@@ -60,12 +62,14 @@ Flowmerce/
 |---|---|
 | A business feature (ads, seo, ship, ...) | `src/flowmerce/modules/<module>/` with tests in `tests/unit/<module>/` |
 | A connection to Shopify, Meta, etc. | `src/flowmerce/integrations/<platform>/` for new platforms (create when needed); SEO-specific clients currently live in `modules/seo/integrations/` |
-| UI code | `frontend/` (JavaScript/JSX only, no TypeScript; ADR 0006). A new page: implementation in `src/views/`, a route folder with `page.jsx` in `src/app/`, its entry in `src/lib/routes.js` (only when it works), reusable parts in `src/components/` |
+| UI code | `frontend/` (JavaScript/JSX only, no TypeScript; ADR 0006). A new page: implementation in `src/views/`, a route folder with `page.jsx` in `src/app/`, its entry in `src/lib/routes.mjs` (only when it works), reusable parts in `src/components/` |
 | Settings or new environment variables | `src/flowmerce/config/`, plus `.env.example` and setup docs |
 | Logging, error types, base services | `src/flowmerce/core/` |
 | Code used by 2+ modules | `src/flowmerce/shared/` (create when the second user appears) |
 | Small generic helpers | `src/flowmerce/utilities/` (create when needed) |
 | A repeatable Python maintenance script | `scripts/` (register in FILE_REGISTRY) |
 | Database schema SQL | `db/` only (see ADR 0002) |
+| A feature plan | `docs/plans/<module>/`, named without the module (`docs/plans/cro/journey.md`) |
+| A note about the database or its move | `docs/database/` |
 
 Folders `shared/`, `integrations/` and `utilities/` are intentionally not created yet, to avoid empty placeholders.

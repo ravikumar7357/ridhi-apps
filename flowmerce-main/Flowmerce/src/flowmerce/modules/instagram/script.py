@@ -1,5 +1,5 @@
 """Writing a post's script and shot plan (owner, 22 Dec 2026: "Build part B";
-docs/plans/instagram-content-engine.md, section 4). An approved idea starts it (engine_ideas.py), or
+docs/plans/instagram/content-engine.md, section 4). An approved idea starts it (engine_ideas.py), or
 somebody presses "Write the script" on a post of their own; a request ("make it 15 seconds") or
 words changed while the engine was off rewrite it.
 

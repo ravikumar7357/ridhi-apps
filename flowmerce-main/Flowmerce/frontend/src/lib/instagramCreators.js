@@ -1,5 +1,5 @@
 /**
- * Instagram > Creators and Collaborations (owner, 17 Dec 2026; docs/plans/instagram-creators.md): the plain helpers
+ * Instagram > Creators and Collaborations (owner, 17 Dec 2026; docs/plans/instagram/creators.md): the plain helpers
  * behind the two pages, kept out of the JSX so node tests can check them. The rules (score, gates, red flags, reminder
  * dates, code windows) are the server's (backend modules/instagram/vetting.py and collabs.py); these only shape what
  * it sends for the screen, and mirror the one gate rule so the decision list can follow the gates while typing.

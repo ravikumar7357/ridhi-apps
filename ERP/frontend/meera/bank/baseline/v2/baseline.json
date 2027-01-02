@@ -1,5 +1,5 @@
 {
- "made": "2026-12-31",
+ "made": "2027-01-01",
  "scores": {
   "eval": {
    "right": 116,
@@ -52,8 +52,8 @@
  },
  "sizes": {
   "meera-bank.json": {
-   "raw": 8344589,
-   "gzip": 2067277
+   "raw": 8346601,
+   "gzip": 2067773
   },
   "meera-words.bin": {
    "raw": 1591833,
@@ -64,13 +64,13 @@
    "gzip": 118316
   },
   "code in the page": {
-   "raw": 480040,
-   "gzip": 202584,
+   "raw": 496565,
+   "gzip": 206384,
    "files": 11
   }
  },
  "timing": {
-  "loadMs": 2138,
-  "msPerAnswer": 95.1
+  "loadMs": 1527,
+  "msPerAnswer": 43.9
  }
 }

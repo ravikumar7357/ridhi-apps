@@ -1,4 +1,4 @@
-"""CRO > Action plan > Decisions (owner, 18 Dec 2026; docs/plans/cro-decisions.md): each of the five
+"""CRO > Action plan > Decisions (owner, 18 Dec 2026; docs/plans/cro/decisions.md): each of the five
 checks fires on the stores' real case of that week and stays quiet at its edge; the message; the
 reading, its days and its missing sources; the switch. No network: every source is a stand-in."""
 

@@ -1,5 +1,5 @@
 """Reads and writes of a post's final pack (new-database-sql/instagram_final_pack.sql: ig_pack, at
-most one row a post; owner, 22 Dec 2026, part C of docs/plans/instagram-content-engine.md).
+most one row a post; owner, 22 Dec 2026, part C of docs/plans/instagram/content-engine.md).
 
 How the row is claimed and changed safely is written_row.py, shared with the script. Until the SQL
 is run every function raises SupabaseError (engine_data.not_set_up tells that case), but `owed_usd`:

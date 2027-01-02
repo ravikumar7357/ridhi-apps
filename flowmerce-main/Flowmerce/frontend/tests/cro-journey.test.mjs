@@ -1,5 +1,5 @@
 // Run with: node --test tests/cro-journey.test.mjs   (from the frontend folder; no packages needed)
-// CRO 2026-12-11 (docs/plans/cro-journey.md): Page attention and the Visitor journey. The words and formats the two views
+// CRO 2026-12-11 (docs/plans/cro/journey.md): Page attention and the Visitor journey. The words and formats the two views
 // use (lib/cro.js), and the demo answers they read, in the same shape as /api/cro/page-attention and /api/cro/journey.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

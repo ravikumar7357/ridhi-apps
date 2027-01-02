@@ -1,5 +1,5 @@
 """What happens in an ad's video (Creative redesign step 4, part A, owner 22 Dec 2026; behind
-CREATIVE_VIDEO_DETAILS; docs/plans/creative-material.md): each shot, the words on screen, what is
+CREATIVE_VIDEO_DETAILS; docs/plans/creative/material.md): each shot, the words on screen, what is
 said, the music and the opening.
 
 A person chooses the ad's file (video_files.py) and presses Read; Google Gemini then watches it once

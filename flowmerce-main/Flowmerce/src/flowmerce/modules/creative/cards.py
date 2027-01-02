@@ -1,5 +1,5 @@
 """Creative Strategist > To make: the cards people started, read and saved (owner, 22 Dec 2026;
-behind CREATIVE_TO_MAKE; rules in board.py, docs/plans/creative-winners-and-to-make.md).
+behind CREATIVE_TO_MAKE; rules in board.py, docs/plans/creative/winners-and-to-make.md).
 
 Kept in flowmerce.creative_card and creative_card_history (new-database-sql/creative_cards.sql). A
 card keeps its brief as it was when started and its own words, so a change of the winner or of the

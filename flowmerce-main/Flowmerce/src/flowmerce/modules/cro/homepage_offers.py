@@ -1,4 +1,4 @@
-"""CRO Offers calendar, phase 1 (owner, 12 Dec 2026; docs/plans/cro-offers-calendar.md): the offers
+"""CRO Offers calendar, phase 1 (owner, 12 Dec 2026; docs/plans/cro/offers-calendar.md): the offers
 each homepage shows, read from the sections the weekly homepage read already stores.
 
 * `offers(sections)` (pure) reads the words of one homepage: the biggest "% off" and "up to %",

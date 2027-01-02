@@ -430,9 +430,9 @@ async function flowVoPrepare(local, patch, planOf) {
 const flowPoNosIn = patch => [...new Set(Object.keys(patch).filter(k => k.startsWith('pt_flowPrintOrders/')).map(k => k.split('/')[1]))];
 /** After a write: the vendor orders it placed or changed, into VO.rows — the Vendor Orders screen and the portal read those. */
 function flowVoAfter(placed) {
-  if (!placed.length) return;
+  if (!placed.length || !VO.rows) return;   // not read stays not read: a list of these alone would let Receive think the rest have no vendor order
   const byId = new Map(placed.map(o => [o.vendorCode + '/' + o.id, o]));
-  VO.rows = (VO.rows || []).filter(o => !(o && byId.has(o.vendorCode + '/' + o.id))).concat(placed);
+  VO.rows = VO.rows.filter(o => !(o && byId.has(o.vendorCode + '/' + o.id))).concat(placed);
 }
 
 /* ---- THE PAPERS OF A LINE (Ravi, 12 Oct: "isme hi vendor bhi add kar do, aur aise kitne aur bhi number bante hain — jo isse

@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram > Calendar (owner, 17 Dec 2026; docs/plans/instagram-calendar.md): one month at a time
+ * Instagram > Calendar (owner, 17 Dec 2026; docs/plans/instagram/calendar.md): one month at a time
  * (GET /api/instagram/calendar?month=YYYY-MM, one request; the month is in the address so Back returns to it).
  *
  *   Posts     each post on its post date (the store's own day), coloured by purpose, a red edge when a step is late.
@@ -12,11 +12,11 @@
  * Under the grid: the month's purpose mix and, per brand, the share of posts with AI-made media (organic first).
  * Full access adds "New post" and a "+" on each day; View only sees the same calendar without them. For one brand with
  * a weekly series, Full access also has "Fill month" (instagramWeekSeries.jsx; owner, 18 Dec 2026).
- * Calmer cards (owner, 18 Dec 2026; docs/plans/instagram-post-panel.md, phase B), while INSTAGRAM_STAGE_PANEL is on:
+ * Calmer cards (owner, 18 Dec 2026; docs/plans/instagram/post-panel.md, phase B), while INSTAGRAM_STAGE_PANEL is on:
  * each card shows the format, a short title, the stage (word and colour) and the initials of who has it, a red mark
  * only when late, the brand dot on All; colour means the stage, purpose and pillar stay filters. A day shows three
  * cards, then "+N more", which opens that day in place. On a phone the calendar opens as the list. Off: as before.
- * The Flowmerce look (owner, 21 Dec 2026; docs/plans/instagram-look.md, phase B), while INSTAGRAM_NEW_LOOK is on too:
+ * The Flowmerce look (owner, 21 Dec 2026; docs/plans/instagram/look.md, phase B), while INSTAGRAM_NEW_LOOK is on too:
  * cards also show the post's six step dots; the five filters sit behind one "Filters" button and show as chips once
  * chosen (one click clears one); "Late only" is a chip; in this month, past weeks with nothing open fold into one line;
  * a third view, Feed (instagramFeed.jsx), shows the month's feed as a profile grid; "This month" counts formats as

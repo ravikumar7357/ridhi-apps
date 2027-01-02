@@ -5,14 +5,14 @@
  * "Printer receive" takes them in. The receipt is final and the line goes on as usual (cut, issue).
  *
  * WHERE: under the waiting note of a line the 15 Dec rule holds back, when nothing the printer entered is left to take in.
- * WHO: the people who already receive here (vprMay). Never a printer's own sign-in.
+ * WHO: whoever may receive without the printer's entry (mayBypassPrinter, core/access-owners.js) and can also receive here (vprMay).
  * WHAT IS SAVED: the ordinary receipt, by the ordinary save (flowDueRecvSave), marked noPrinterEntry = { at, by, why }, shared over the
  * line's SKUs the same way Receive shares it. No approval step, unless a day other than today is typed (the usual accounts approval).
  * IF THE PRINTER ENTERS IT LATER: only what it sent less what is already in is offered, so the same goods are not taken in twice.
  * ERRORS: each one is said in the window, and nothing is saved. */
 
-/** The button under the waiting note; '' for someone who may not receive here. */
-const vprNoEntryBtn = (v, id) => (vprMay() && v.most > 0
+/** The button under the waiting note; '' for anybody who may not do this. */
+const vprNoEntryBtn = (v, id) => (vprMay() && mayBypassPrinter() && v.most > 0
   ? `<div style="margin-top:4px"><button type="button" data-vprnoentry="${esc(id)}" style="width:auto;padding:5px 12px;font-size:12.5px;background:#b45309;border-color:#b45309" title="The goods are here but the printer has not entered them as sent. Receive them, so the line goes on.">Printer receive</button></div>`
   : '');
 
@@ -30,7 +30,8 @@ function vprNoEntryLeft(v) {
 
 /** Checks what was typed, then saves the receipt. '' when saved, else what is wrong. */
 async function vprNoEntrySave(id, f) {
-  if (!vprMay()) return 'You do not have the right for this step. Ask an admin.';
+  if (!mayBypassPrinter()) return BYPASS_NOT_YOURS;
+  if (!vprMay()) return 'You do not have the right for this step. Ask Ravi or Deepak.';
   if (VPR.saving) return 'Still saving the last receive — wait a moment.';
   const n = vprNoEntryLine(id); if (!n) return 'That line is not on screen any more — press Refresh.';
   const { v, what } = n, q = flowR2(+f.qty || 0), pick = SHPB_BYPASS_WHY.find(w => w[0] === f.why), note = String(f.note || '').trim();

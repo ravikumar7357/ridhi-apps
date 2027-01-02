@@ -1,5 +1,5 @@
 """The month's focus on Instagram > Content (owner, 22 Dec 2026: "Approve as recommended, build
-phase A"; docs/plans/instagram-content-planner-fixes.md, section 3.1): what a store has coming, the
+phase A"; docs/plans/instagram/content-planner-fixes.md, section 3.1): what a store has coming, the
 products to push and how many posts to film a week. One row per store and month
 (new-database-sql/instagram_month_plan.sql); everything in it is optional.
 

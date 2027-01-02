@@ -426,7 +426,8 @@ function flowVsOfKey(key, ruffle, unit, poNo, sumOf) {
  * Receive against a challan — a line offers what the printer put on its portal as sent, less what we have already taken in for that
  * line on any challan. The challan person may take in less (short, damaged) but never more; a line the printer has said nothing about
  * cannot be received until they enter it. A TEST line keeps the old free typing (the automated flow tests). */
-/* The automated flow tests take goods in on lines no printer ever wrote on; they set recvFree. The app never sets it. */
+/* The automated flow tests take goods in on lines no printer ever wrote on; they set recvFree. The app never sets it, and it counts only for the
+ * people who may receive without the printer's entry (core/access-owners.js): anybody can type a browser setting (1 Jan). */
 /* FROM TODAY ONLY (Ravi, 15 Dec: "can we do it from today's date"): the rule holds for vendor orders dated 15 Dec 2026 or later. Older orders keep
  * the free receiving they had, so what was already with the printers is not stopped for want of an entry nobody was asked to make. */
 const FLOW_VS_FROM = '2026-12-15';
@@ -435,8 +436,11 @@ function flowVsNewOrder(o) {
   const t = String((o && o.orderDate) || '').trim(), m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/) || null, iso = m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : (/^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : '');
   return !!iso && iso >= FLOW_VS_FROM;
 }
-function flowVsRuleOn() { try { return localStorage.getItem('recvFree') !== '1'; } catch (e) { return true; } }
+function flowVsRuleOn() { try { return localStorage.getItem('recvFree') !== '1' || !mayBypassPrinter(); } catch (e) { return true; } }
+/** What one line may take in. The printers' orders not read (never, dropped, or the read failed) is not the same as "no order for this line":
+ *  nobody can tell then what the printer sent, so the line is held (Ravi, 1 Jan: without the printer's entry only the bypass receives). */
 function flowVsPending(key, ruffle, unit, poNo) {
+  if (!VO.rows || VO.err) return { vs: 0, pending: 0, blocked: true, unread: true };
   const vs = flowVsOfKey(key, ruffle, unit, poNo);
   if (vs === null) return { vs: 0, pending: 0, blocked: false, free: true };   // no vendor order is known for this line, so there is nobody to say it sent: the rule does not apply
   if (!(vs > 0)) return { vs: 0, pending: 0, blocked: true };
@@ -450,6 +454,7 @@ function flowVsPending(key, ruffle, unit, poNo) {
 function flowVsRecvCell(attr, id, pv, unit, value, extra) {
   const box = `<input ${attr}="${esc(id)}" type="number" min="0" step="${unit === 'pcs' ? 1 : 0.01}" value="${esc(String(value || ''))}" placeholder="0" onfocus="this.select()" style="width:72px;padding:3px 6px;font-size:12px;text-align:right"${extra || ''}>`;
   if (pv.free) return box;   // no vendor order known: typed as before
+  if (pv.unread) return '<div style="font-size:10.5px;color:#b91c1c;white-space:normal">the printers\' orders could not be read — press Refresh</div>';
   /* 15 Dec: nothing sent (or all of it in) = no box at all, only the reason — there is nothing to take in */
   if (pv.blocked || !(pv.pending > 0)) return `<div style="font-size:10.5px;color:#b45309;white-space:normal">${pv.blocked ? 'waiting — the printer has not sent it yet' : 'all the printer sent is in'}</div>`;
   return `<label style="display:inline-flex;gap:4px;align-items:center;margin:0 6px 0 0;font-size:12px;white-space:nowrap" title="Take in what the printer says it sent"><input type="checkbox" data-flfill="${esc(String(pv.pending))}" style="width:auto;margin:0"${+value >= pv.pending ? ' checked' : ''}>${esc(flowQtyTxt(pv.pending, unit))}</label>`
@@ -472,6 +477,7 @@ function flowVsCheck(key, ruffle, unit, poNo, q, what) {
   if (!must) return '';
   const pv = flowVsPending(key, ruffle, unit, poNo);
   if (pv.free) return '';
+  if (pv.unread) return `${what}: the printers' orders could not be read, so what was sent is not known — press Refresh and try again`;
   if (pv.blocked) return `${what}: the printer has not said it sent this — ask them to enter it on their portal`;
   if (q > pv.pending + 1e-9) return `${what}: ${flowQtyTxt(q, unit)} is more than the ${flowQtyTxt(pv.pending, unit)} the printer says it sent and we have not taken in`;
   return '';
@@ -610,13 +616,25 @@ async function flowDueTry(typed, note, per, patch, ch, test) { try {
     { ignore: ['no'], ids: new RegExp('^pt_flowChallans/' + (nos.length ? '(?!(?:' + nos.join('|') + ')$)' : '') + '[^/]+$'),
       before: p => { const k = p.split('/'); return k.length === 2 ? (FLOW.ch || {})[k[1]] : null; } });   // a receipt or a closing is new
 } catch (e) { console.warn('[server check] due-receive was not asked:', e); } }
+/** The rule is on and the printers' orders are missing, so every line would be held. */
+const flowVsUnread = () => flowVsRuleOn() && !!flowVsPending('', false, 'm', null).unread;
+/** Reads the printers' orders again when they are missing, so an honest receipt is not held up by a dropped list or one failed read.
+ *  ERRORS: a read that fails again is logged here; the line itself then tells the user (flowVsPending). */
+async function flowVoReadIfMissing() {
+  if (!flowVsUnread()) return;
+  try { if (VO.err) VO.rows = null; await ensureVo(); }   // ensureVo reads only when there is no list, and a failed read leaves an empty one
+  catch (e) { console.warn('[receive] the printers\' orders were not read:', (e && e.message) || e); }
+}
 /** One receipt at a time (24 Dec): the box can be closed and opened again while a save is still going, and a second press must not take the
  *  same goods in twice. A save that never comes back stops blocking after two minutes. */
 async function flowDueRecvSave(key, got, o) {
   const S = flowDueRecvSave;
   if (S.busy && Date.now() - S.busy.at < 120000) return 'The last receipt is still being saved — wait a moment, then look at the list again.';
   const mine = S.busy = { at: Date.now() };
-  try { return await flowDueRecvDo(key, got, o); } finally { if (S.busy === mine) S.busy = null; }
+  try {
+    if (!(o && o.bypass)) await flowVoReadIfMissing();   // the bypass does not ask what the printer sent
+    return await flowDueRecvDo(key, got, o);
+  } finally { if (S.busy === mine) S.busy = null; }
 }
 async function flowDueRecvDo(key, got, o) {
   const rows = flowDueOf(key); if (!rows.length) return 'Nothing is owed by that printer any more — press Refresh.';
@@ -626,6 +644,7 @@ async function flowDueRecvDo(key, got, o) {
   /* RECEIVED WITHOUT THE PRINTER'S ENTRY (24 Dec, orders/board-receive-bypass.js): with a reason, only the "printer said it sent" check is
    * skipped, and the receipt says who did it and why. Every other check below holds. */
   const why = String((o && o.bypass && o.bypass.why) || '').trim(), noEntry = why ? { noPrinterEntry: { at: now, by: ME.email || '', why } } : {};
+  if (why && !mayBypassPrinter()) return BYPASS_NOT_YOURS;
   const per = new Map(), extra = [], bad = [];
   rows.forEach(x => {
     const q = flowR2(+got[x.l.key] || 0); if (!(q > 0)) return;
@@ -692,7 +711,9 @@ async function flowDueRecvDo(key, got, o) {
   flowDueRecvSave.said = `Received from ${rows[0].printer}${per.size ? ` on ${[...per.keys()].join(', ')}` : ''}${made.length ? `${per.size ? '; ' : ' — '}no RFD challan for some of it, recorded on ${made.join(', ')}` : ''}.`;
   return '';
 }
-function flowDueRecvOpen(key, only) {
+/** voTried: the printers' orders were just asked for again; the window opens either way, and says so on the lines if they are still missing. */
+function flowDueRecvOpen(key, only, voTried) {
+  if (!voTried && flowVsUnread()) return flowVoReadIfMissing().then(() => flowDueRecvOpen(key, only, true));
   /* ONE ORDER ONLY (Ravi, 16 Nov: "SHP board me yadi kisi printer se receive kare to only bahi order receive ho n ki sabhi orders show ho"):
    * opened from a board row, the dialog holds that order's lines from this printer — its own SKU first, else every line of the order. */
   let rows = flowDueOf(key);
@@ -929,8 +950,9 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
   if (b) { e.preventDefault(); flowRecvCross(+b.dataset.flrx); }
 });
 /** Printed fabric back from the printer against a challan: metres per line. Closes by itself when all of it is back. */
-function flowReceiveOpen(no) {
+function flowReceiveOpen(no, voTried) {   // voTried: as in flowDueRecvOpen
   const c = (FLOW.ch || {})[no]; if (!c) return;
+  if (!voTried && flowVsUnread()) return flowVoReadIfMissing().then(() => flowReceiveOpen(no, true));
   const recv = flowChRecv(c), test = /^T/.test(String(c.no)) || !!c.test || !flowVsRuleOn();
   FLOW_RX = new Set(); FLOW_RX_WAS.clear();
   /* the picture of each line (20 Oct), from wherever the app has it — master, Shopify, the B2B sheet */
@@ -964,7 +986,8 @@ function flowReceiveOpen(no) {
       if (!Object.keys(items).length) return 'Type what came back for at least one line.';
       if (frac.length) return `Pieces are whole: ${frac.join(', ')}.`;
       const typed = $('flrDate').value || dToday(), badDay = flowRecvDateErr(typed, c.date); if (badDay) return badDay;
-      if (!test) { const vb = (c.lines || []).filter(l => items[l.key] > 0).map(l => flowVsCheck(l.key, !!l.ruffleOnly, flowChUnit(l), null, items[l.key], l.sku)).filter(Boolean);
+      if (!test) { await flowVoReadIfMissing();
+        const vb = (c.lines || []).filter(l => items[l.key] > 0).map(l => flowVsCheck(l.key, !!l.ruffleOnly, flowChUnit(l), null, items[l.key], l.sku)).filter(Boolean);
         if (vb.length) return vb.join(' · '); }
       /* Pieces back are pieces given — never more. Cloth may come back a little over (shrinkage, roll ends): up to 10%. */
       const over = (c.lines || []).filter(l => (recv[l.key] || 0) + (items[l.key] || 0) > flowChSent(l) * (flowChUnit(l) === 'pcs' ? 1 : 1.1) + 1e-9).map(l => l.sku);

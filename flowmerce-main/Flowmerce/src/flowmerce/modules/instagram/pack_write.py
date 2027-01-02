@@ -1,5 +1,5 @@
 """One post's final pack: what Claude is given and the form it answers in (owner, 22 Dec 2026;
-docs/plans/instagram-content-engine.md, section 6). pack_checks.py marks what is wrong with the
+docs/plans/instagram/content-engine.md, section 6). pack_checks.py marks what is wrong with the
 answer; nothing here is trusted.
 
 Claude writes no link: the Amazon links are built from Amazon's own product numbers

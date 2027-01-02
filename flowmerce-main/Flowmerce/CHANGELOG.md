@@ -2,6 +2,59 @@
 
 Format: newest first. Types: Added, Changed, Fixed, Removed, Architecture.
 
+## 2027-01-01 (CRO > Products and Customer interest: one thing at a time)
+
+### Changed
+- Products has four tabs: What to do (product groups and the pages to fix first), Refunds and prices, Bought together, All products.
+  Same single request. Pressing a group opens its products.
+- Plain names: Best sellers (Stars), Seen, not bought (Leaky), Slow sellers (Dead weight). The server's keys stay.
+- A range too short for the product groups shows one button, "Show last 28 days".
+- Bought together: ideas on top; matching designs, pairs and sets of three are one line each until opened.
+- Customer interest has tabs: Push these, Send more visitors, Fix the page, We don't sell, All figures. Each line is a bar that opens to its
+  figures: share of pieces sold against the 4 weeks before, or sold per 1,000 views against the whole store. The dates are said once.
+- Nothing misleads while data is short: no rise or fall while weeks are missing, All products says how many days its views cover, and a part
+  of the website shows no 0 while a report is not read. A part with two or more problems shows their money together again.
+- Text on both pages and on the Action plan's tabs is 15 px or more. Way back: revert the change. No SQL, no setting, no server change.
+
+### Fixed
+- Price bands: the headings stand over their own columns when there is no conversion rate, and each share stands beside its bar, not on it.
+
+## 2027-01-01 (CRO > Action plan: two short lists, filters and tabs)
+
+### Changed
+- Every problem is one line (title, one reason, money or "Ask manager"); pressing it opens its steps and buttons.
+- "What to do now" is "Quick fixes": the first three show, and every payment alert; the rest behind "Show more".
+- "Do these first" and the six parts are one list, "Most extra sales", with filters: Top 5 and the six parts with their number of proven problems. A problem shows once.
+- Tabs: To do, Claude's ideas (his plan and the store notes), Results ("Did our fixes work?" and the morning brief), History.
+- Results asks for its data when it is opened, so the page's first request reads three things, not five. In Results a failed read is said, not hidden.
+- Way back: revert the change. No SQL, no setting, no server change.
+
+### Removed
+- The six tiles (`firstPlace`, `DECISIONS_OPEN`). A part's money total shows when that part is chosen and has two or more problems.
+
+## 2026-12-31 (Dead code removed)
+
+### Removed
+- Code nothing uses, not even a test: 15 Python names (`leaky_for`, `create_session`, `destroy_session`, `stop_refresher`, `set_api` of DHL and
+  FedEx, ...), the unused screen parts `SalesDashboard`, `AdsKpi` and `ImagePromptPanel`, `lib/routes.js` with the test that only read it,
+  unused imports, and 139 style rules whose class names appear nowhere. No screen or rule changes. Way back: revert the change.
+
+## 2026-12-31 (Notes put in one place)
+
+### Changed
+- All notes are in `docs/`: the database notes from the outer folder in `docs/database/`, the plans in one folder per module without the
+  module in the name (`docs/plans/cro/journey.md`). Every mention, also in code comments, has the new path. No code changed.
+
+## 2026-12-31 (Unused files removed)
+
+### Removed
+- 64 files nothing in the app uses (owner's yes): `design-mockups/`, `supabase/` (older copy of `db/central/`), five notes in the outer `docs/`
+  that are also in `Flowmerce/docs/`, `render.yaml`, `.do/app.yaml`, `READ_ME_FIRST.md`, `image-prompt-trial.md`, and the unopened
+  `views/` Blogs, Login, Overview, Planned and Workspace, `components/BlogScenes.jsx` and `lib/types.js`. Way back: the Git history.
+
+### Fixed
+- Shipping's "ops.flow_board is missing" message and the notes name the SQL files in `db/central/`.
+
 ## 2026-12-31 (CRO > Action plan: six buckets by part of the website)
 
 ### Fixed
@@ -203,7 +256,7 @@ Format: newest first. Types: Added, Changed, Fixed, Removed, Architecture.
 ## 2026-12-24 (Instagram: Google Gemini writes the script)
 
 ### Added
-- **Write the script** on a post, by Google Gemini (owner, 24 Dec 2026; `docs/plans/instagram-gemini-script.md`), behind
+- **Write the script** on a post, by Google Gemini (owner, 24 Dec 2026; `docs/plans/instagram/gemini-script.md`), behind
   `INSTAGRAM_GEMINI_SCRIPT` (off): script, camera angles, voice and on-screen words, shot by shot, as plain text in the post's own
   boxes. At most $10 a week on Google. It does not need the content engine. Not yet tried with the real Google service.
 
@@ -273,7 +326,7 @@ at the next release. No SQL. Way back: revert the commit; remove `SHIPPING_MCF_S
 ## 2026-12-22 (Instagram posts: bio reminder, link advice, fewer boxes at Script; INSTAGRAM_CONTENT_ENGINE, off)
 
 ### Added
-- **Bio link** at the Post step (owner, 22 Dec 2026: "Build phase D"; `docs/plans/instagram-content-planner-fixes.md`, 3.5): what the
+- **Bio link** at the Post step (owner, 22 Dec 2026: "Build phase D"; `docs/plans/instagram/content-planner-fixes.md`, 3.5): what the
   store's bio link was last set to, when and by whom, and the link this post needs, with Copy and **Bio changed**. Shown only
   while the two differ. Flowmerce cannot see or change the bio itself.
 - A second ready reply without a link, for the public comment: "We have just sent you the link."
@@ -292,7 +345,7 @@ the commit.
 ## 2026-12-22 (Instagram > Shoot days and filming places; INSTAGRAM_CONTENT_ENGINE, off)
 
 ### Added
-- **Instagram > Shoot days** (owner, 22 Dec 2026: "Build phase C"; `docs/plans/instagram-content-planner-fixes.md`, 3.4): late
+- **Instagram > Shoot days** (owner, 22 Dec 2026: "Build phase C"; `docs/plans/instagram/content-planner-fixes.md`, 3.4): late
   shoots first, then one card a day for the next four weeks with one list of what to have ready (each store's products apart)
   and the posts place by place. The day is the date of the post's Shoot step, so nothing new is kept up to date. A post whose
   script is not ready is grey with the reason.
@@ -313,7 +366,7 @@ everywhere) or revert the commit; moved shoot dates and chosen places stay on th
 
 ### Added
 - **Who usually does it** on Instagram > Lists (owner, 22 Dec 2026: "Build phase B";
-  `docs/plans/instagram-content-planner-fixes.md`, 3.3): one person for each of the six steps, per store, saved with Save lists.
+  `docs/plans/instagram/content-planner-fixes.md`, 3.3): one person for each of the six steps, per store, saved with Save lists.
 - Every new post starts with them: from New post, Fill month and an approved idea. The person can be changed on the post as before.
 - **Give open steps to these people** counts first, then asks. It only gives steps that are To do, have nobody and belong to
   a post that is not archived. A second press changes nothing, and a person chosen meanwhile is never replaced.
@@ -364,7 +417,7 @@ Not checked: a real phone, a real Claude answer. Way back: switch `CREATIVE_FADE
 
 ### Added
 - **Month's focus** on Instagram > Content (owner, 22 Dec 2026: "Approve as recommended, build phase A";
-  `docs/plans/instagram-content-planner-fixes.md`, 3.1): what each store has coming, up to 10 products to push and how many
+  `docs/plans/instagram/content-planner-fixes.md`, 3.1): what each store has coming, up to 10 products to push and how many
   posts the team films a week. An idea may rest on it only when it shows one of those products.
 - **Write ideas again** for one store, from the study already paid for that week: about $0.40, asked first. Ideas somebody
   changed stay, and so do the other store's.
@@ -387,7 +440,7 @@ Not checked: a real read with Claude, a real phone. Way back: switch `INSTAGRAM_
 
 ### Added
 - **Totals on Gift orders** (owner, 22 Dec 2026: "build part 4, the totals and Attribution";
-  `docs/plans/instagram-gift-go-live.md`, 2.5 and 2.6): gifts sent in 30, 90 or 365 days, products, Amazon's fees and the worth.
+  `docs/plans/instagram/gift-go-live.md`, 2.5 and 2.6): gifts sent in 30, 90 or 365 days, products, Amazon's fees and the worth.
   Costs typed by hand on older rounds stand beside them. A cancelled or never shipped gift counts as nothing; a lost one counts.
 - **Each gift's Amazon link.** The round's panel keeps the tagged Attribution link, with Copy Amazon link and Copy number, and
   says when a gift shipped without one.
@@ -412,7 +465,7 @@ Way back: switch `INSTAGRAM_GIFT_RESULTS` off.
 ## 2026-12-22 (Instagram content engine part C: final pack, Amazon links, fewer clicks; behind INSTAGRAM_CONTENT_ENGINE, off)
 
 ### Added
-- **Flowmerce writes the final pack** (owner, 22 Dec 2026: "Build part C"; `docs/plans/instagram-content-engine.md`, section 14):
+- **Flowmerce writes the final pack** (owner, 22 Dec 2026: "Build part C"; `docs/plans/instagram/content-engine.md`, section 14):
   caption, at most 5 hashtags, alt text, the mood of the music and a ready reply, each with a Copy button. It never replaces words
   a person wrote; its own stand beside them. About $0.10, at most three a post.
 - **Two links instead of five boxes** at Shoot and Editing: the raw clips' folder and the final cut.
@@ -440,7 +493,7 @@ Way back: switch off `INSTAGRAM_CONTENT_ENGINE`; the words stay in the post's bo
 ## 2026-12-22 (Creative > Customer words, redesign step 4 part C; CREATIVE_REVIEWS, off)
 
 ### Added
-- **Customer words** (owner, 22 Dec 2026: "Approve as listed"; `docs/plans/creative-material.md`). Why people buy, what worries them
+- **Customer words** (owner, 22 Dec 2026: "Approve as listed"; `docs/plans/creative/material.md`). Why people buy, what worries them
   and how they say it, by product type, with how many reviews say it and how many of those were imported.
 - Reviews are read from Judge.me when a person asks, at no cost, and kept without the customer's name, email or phone. Claude
   sorts one product type at a time for at most $1, inside the shared Claude limit.
@@ -453,7 +506,7 @@ database, a real Claude sorting. Way back: switch `CREATIVE_REVIEWS` off.
 ## 2026-12-22 (Creative: footage and product facts on a brief, redesign step 4 part B; CREATIVE_FOOTAGE, off)
 
 ### Added
-- **Footage** (owner, 22 Dec 2026: "Approve as listed"; `docs/plans/creative-material.md`). A To make brief finds pictures and
+- **Footage** (owner, 22 Dec 2026: "Approve as listed"; `docs/plans/creative/material.md`). A To make brief finds pictures and
   videos in Dropbox by name and keeps up to 30 of them as links. The files stay in Dropbox.
 - **Product.** A brief can be given a product, and shows its price, sizes, up to 6 store photos and how many were sold in the last
   90 store days. Price, sizes and photos are read from Shopify when a person asks, with the date shown. No spend, no revenue.
@@ -465,7 +518,7 @@ time. Not checked: a real phone, the SQL on the real database. Way back: switch 
 ## 2026-12-22 (Creative: what happens in a winner's video, redesign step 4 part A; CREATIVE_VIDEO_DETAILS, off)
 
 ### Added
-- **What happens in the video** (owner, 22 Dec 2026: "Approve as listed"; `docs/plans/creative-material.md`). From a Winners card
+- **What happens in the video** (owner, 22 Dec 2026: "Approve as listed"; `docs/plans/creative/material.md`). From a Winners card
   a person confirms the ad's finished file in Dropbox and presses Read; Google Gemini notes each shot, the words on screen, what
   is said, the music and the opening. At most $0.10 a video and $3 a week. The notes say "not checked" until a person checks them.
 - Winners shows the shots on screen where viewers left; a brief shows the original shot by shot; Claude's plans and packs get
@@ -482,7 +535,7 @@ Not checked: a real phone. Way back: switch `CREATIVE_VIDEO_DETAILS` off.
 
 ### Added
 - **Shipping > Shipments > Gift items** (owner, 22 Dec 2026: "build part 3, the Shipping gift items filter";
-  `docs/plans/instagram-gift-go-live.md`, 2.4): gifts to creators on their way, with creator, items, state, and each
+  `docs/plans/instagram/gift-go-live.md`, 2.4): gifts to creators on their way, with creator, items, state, and each
   parcel's carrier, tracking and last scan. Delivered gifts leave the list. No money and no address is shown.
 - Overview > Find an order finds gifts by gift or tracking number, in a table of their own.
 
@@ -496,7 +549,7 @@ Gift orders asking Amazon), or revert this one commit. No SQL.
 
 ### Added
 - **Edit brief** on a Reel at Shoot, Editing and in the full post (owner, 22 Dec 2026: "Build the button";
-  `docs/plans/instagram-edit-brief.md`): a person ticks the raw clips in the post's Dropbox folder, confirms everyone in
+  `docs/plans/instagram/edit-brief.md`): a person ticks the raw clips in the post's Dropbox folder, confirms everyone in
   them agreed to be filmed, and gets a frame-by-frame plan with words, music and beat drops to copy, download or print.
 - Gemini 3.8 Flash watches the clips and looks closely at their key moments, Claude chooses the shots, Flowmerce works out
   every frame and checks the rules in code. Google's copies are deleted. (A second timing of the key moments by Gemini
@@ -516,7 +569,7 @@ revert this one commit; `instagram_edit_brief_rollback.sql` removes the tables.
 ## 2026-12-22 (Instagram content engine part B: script and shot plan; behind INSTAGRAM_CONTENT_ENGINE, off)
 
 ### Added
-- **Flowmerce writes the script** (owner, 22 Dec 2026: "Build part B"; `docs/plans/instagram-content-engine.md`, section 13): approving
+- **Flowmerce writes the script** (owner, 22 Dec 2026: "Build part B"; `docs/plans/instagram/content-engine.md`, section 13): approving
   an idea starts it, or "Write the script" on any post at Idea or Script. Big Idea, theme, three opening lines, and one row a
   shot with seconds, camera, movement, action, product, light, words, voice and sound; what to have ready; a draft caption.
 - **Checked before anybody sees it** (seconds, products in that store's catalogue, claims, season, protected names, lengths). A failed
@@ -536,7 +589,7 @@ revert this one commit; `instagram_edit_brief_rollback.sql` removes the tables.
 ## 2026-12-22 (Creative Strategist > To make, redesign step 3 part B; behind CREATIVE_TO_MAKE, off)
 
 ### Added
-- **To make** (owner, 22 Dec 2026: "Approve as listed"; `docs/plans/creative-winners-and-to-make.md`): a board from Idea to
+- **To make** (owner, 22 Dec 2026: "Approve as listed"; `docs/plans/creative/winners-and-to-make.md`): a board from Idea to
   Brief, Making, Review and Live. Idea shows the weekly plan, saved ideas and one next version of each winner; only what
   somebody starts goes further. Open to everyone with My creatives; no money on it.
 - **One-page brief** per card: the ad to work from, the one change, the first 3 seconds, words, what they may claim, product
@@ -550,7 +603,7 @@ revert this one commit; `instagram_edit_brief_rollback.sql` removes the tables.
 ## 2026-12-22 (Creative Strategist > Winners, redesign step 3 part A; behind CREATIVE_WINNERS, off)
 
 ### Added
-- **Winners** (owner, 22 Dec 2026: "Approve as listed"; `docs/plans/creative-winners-and-to-make.md`): a picture card per
+- **Winners** (owner, 22 Dec 2026: "Approve as listed"; `docs/plans/creative/winners-and-to-make.md`): a picture card per
   creative with purchases, spend, ROAS and cost per purchase, its tags and who checked them, and for videos the quarter
   where viewers left and what to fix. Copies count together. Filters for video or static, and winners, average or losers.
 
@@ -562,7 +615,7 @@ revert this one commit; `instagram_edit_brief_rollback.sql` removes the tables.
 
 ### Added
 - **Copy address link** on a gift round (owner, 22 Dec 2026: "build part 2, the private address link";
-  `docs/plans/instagram-gift-go-live.md` 2.2): the creator opens a private link, without signing in, and types their own
+  `docs/plans/instagram/gift-go-live.md` 2.2): the creator opens a private link, without signing in, and types their own
   delivery address. The round then says Address received and the gift form fills itself. A link works once, for 14 days; New
   link replaces it.
 - The received address is encrypted, given only to people who may send gifts, and deleted once Amazon has the gift, on
@@ -575,7 +628,7 @@ revert this one commit; `instagram_edit_brief_rollback.sql` removes the tables.
 ## 2026-12-22 (Instagram > Gift orders: real gifts through Amazon, part 1; behind two switches, off)
 
 ### Added
-- **Send gift to Amazon** (owner, 22 Dec 2026: "Approve, build part 1"; `docs/plans/instagram-gift-go-live.md`), behind
+- **Send gift to Amazon** (owner, 22 Dec 2026: "Approve, build part 1"; `docs/plans/instagram/gift-go-live.md`), behind
   `INSTAGRAM_GIFT_AMAZON` and `INSTAGRAM_GIFT_SEND`: Amazon's stock now, Compare speeds (fee and arrival per speed), a last
   check with the full cost, then one order at Amazon under the gift's own number. The list shows its state, tracking and
   worth (Amazon's listed price plus Amazon's fee); a gift can be cancelled until Amazon packs it.
@@ -617,7 +670,7 @@ revert this one commit; `instagram_edit_brief_rollback.sql` removes the tables.
 
 ### Added
 - **This week's ideas on Instagram > Content** (owner, 22 Dec 2026: "Yes, build part A"; plan
-  `docs/plans/instagram-content-engine.md`), behind `INSTAGRAM_CONTENT_ENGINE`, off everywhere. Every Monday from 8:00
+  `docs/plans/instagram/content-engine.md`), behind `INSTAGRAM_CONTENT_ENGINE`, off everywhere. Every Monday from 8:00
   India time Flowmerce studies US trends and similar brands with Claude's web search and writes 8 ideas a store, each
   with who it is for, why now with its links, our own figure, what similar brands do, how ours differs, real products and
   a free posting day. One press on Approve makes the post, its Idea step done and the reasons in its notes. Change, Add a
@@ -710,7 +763,7 @@ No SQL, no stored data changed. Way back: revert this one commit.
 
 ### Added
 - **Instagram > Gift orders, TEST ONLY** (owner, 21 Dec 2026: "Make the page for MCF order ... make it for testing
-  first"; plan approved with "Approve as recommended, build it"; `docs/plans/instagram-gift-orders.md`), behind
+  first"; plan approved with "Approve as recommended, build it"; `docs/plans/instagram/gift-orders.md`), behind
   `INSTAGRAM_GIFT_ORDERS` (on locally only, needs `INSTAGRAM_CREATOR_WORK`): a Gift orders page after Collaborations
   and a "Send a gift" button on each open round (Full access only). The team picks up to 5 sizes of the round's prints
   (3 of each at most, only sizes Amazon holds by Flowmerce's last stock read), the shipping speed, the packing-slip note
@@ -725,7 +778,7 @@ No SQL, no stored data changed. Way back: revert this one commit.
 
 ### Added
 - **Instagram > Content** (owner, 21 Dec 2026: "all the pipeline of the content making ... in one tab named Content",
-  approved with "Start step 1"; `docs/plans/instagram-content-board.md`), behind `INSTAGRAM_CONTENT_PAGE` (on locally
+  approved with "Start step 1"; `docs/plans/instagram/content-board.md`), behind `INSTAGRAM_CONTENT_PAGE` (on locally
   only): Ideas, Script, Shoot & edit and Verification as four columns of one board, with the same buttons as their old
   pages. Opening it is one request (`GET /api/instagram/content`, the shared settings read once and the four lists side
   by side); each column pages on its own. The four old sidebar items step aside, and their old links open Content at
@@ -742,7 +795,7 @@ No SQL, no stored data changed. Way back: revert this one commit.
 
 ### Added
 - **"Sales from our own links"** on Instagram > Sales (owner, 21 Dec 2026: "Plan a format read", then "Build it now";
-  `docs/plans/instagram-look.md`, phase D), behind `INSTAGRAM_NEW_LOOK` (on locally only), read only when opened:
+  `docs/plans/instagram/look.md`, phase D), behind `INSTAGRAM_NEW_LOOK` (on locally only), read only when opened:
   orders and net sales from our tracked links by post format, and the top 5 links (a post's short name, the bio or
   Story link). Counts orders whose first visit came through a Flowmerce link (utm_source=instagram, utm_medium=social);
   test, cancelled and fully refunded orders left out; money hidden from View only and not added across currencies.
@@ -758,7 +811,7 @@ No SQL, no stored data changed. Way back: revert this one commit.
 
 ### Added
 - **Creators and Collaborations in the new look** (owner, 21 Dec 2026: "Build phase D"; plan
-  `docs/plans/instagram-look.md`, 2.5), behind `INSTAGRAM_NEW_LOOK` (on locally only). Creators: each row starts with
+  `docs/plans/instagram/look.md`, 2.5), behind `INSTAGRAM_NEW_LOOK` (on locally only). Creators: each row starts with
   the creator's initials in a ring, warm in the theme's peach and blue once we have sent them a gift, plain otherwise;
   followers with a short bar; engagement with a dot by the owner's cut-offs (good from 2.5%, usual from 1.2%, low
   under); one quiet "Not read yet" where no numbers were typed. Collaborations: the four results as tiles, with posts
@@ -774,7 +827,7 @@ No SQL, no stored data changed. Way back: revert this one commit.
 ## 2026-12-21 (Instagram: the Flowmerce look, phase C)
 
 ### Added
-- **Post preview** on the full post (owner, 21 Dec 2026: "Build phase C"; plan `docs/plans/instagram-look.md`, 2.4),
+- **Post preview** on the full post (owner, 21 Dec 2026: "Build phase C"; plan `docs/plans/instagram/look.md`, 2.4),
   behind `INSTAGRAM_NEW_LOOK` (on locally only): a phone-shaped card in a column beside the fields (under them on a
   phone), held in view while they scroll. Feed pictures and carousels are drawn 4:5 and Reels 9:16, in the pillar's
   Lists colour, with the hook and on-screen text on the frame; under it the caption as a follower first sees it (cut at
@@ -788,7 +841,7 @@ No SQL, no stored data changed. Way back: revert this one commit.
 ## 2026-12-21 (Instagram: the Flowmerce look, phase B)
 
 ### Added
-- **Calendar, new look** (owner, 21 Dec 2026: "Build phase B"; plan `docs/plans/instagram-look.md`, 2.3), behind
+- **Calendar, new look** (owner, 21 Dec 2026: "Build phase B"; plan `docs/plans/instagram/look.md`, 2.3), behind
   `INSTAGRAM_NEW_LOOK` with `INSTAGRAM_STAGE_PANEL` (on locally only): each card shows the post's six step dots and a
   larger format icon; one "Filters" button holds purpose, format, pillar, step and person, and each chosen filter
   shows as a chip that clears with one click; "Late only" is a chip; in the current month, past weeks that show nothing
@@ -807,7 +860,7 @@ No SQL, no stored data changed. Way back: revert this one commit.
 ## 2026-12-21 (Instagram: the Flowmerce look, phase A)
 
 ### Added
-- **Today's plan** on Instagram > Today (owner, 21 Dec 2026: "Build phase A"; plan `docs/plans/instagram-look.md`):
+- **Today's plan** on Instagram > Today (owner, 21 Dec 2026: "Build phase A"; plan `docs/plans/instagram/look.md`):
   a plan card in the Ads style with three figures (Late, Due today, Posts this week) counted from the Today answer
   already loaded, one plain line and a stripe (red while anything is late, amber while something is due today). Late
   shows its 5 most recent until "Show all late".
@@ -838,7 +891,7 @@ No SQL, no stored data changed. Way back: revert this one commit.
 
 ### Added
 - **Home: the shopper journey** under the day strip (owner, 19 Dec 2026: "Haan, banao"; plan
-  `docs/plans/cro-overview-home-meta.md`): impressions, sessions, add to cart, checkout and purchases for the period's
+  `docs/plans/cro/overview-home-meta.md`): impressions, sessions, add to cart, checkout and purchases for the period's
   complete days, both stores added on All, with a full funnel link per store. Today shows one line instead, since
   Shopify gives sessions for complete days only. Someone without Ads sees it without Impressions. `GET /api/cro/home-period` carries `journey` and `seen`.
 - CRO Overview: "See full funnel" on the journey opens the Conversion tab on the same days.
@@ -862,7 +915,7 @@ Undo: revert the commit. No SQL, no setting.
 
 ### Added
 - **Three boxes on a post** the brands' calendar sheets keep (owner, 18 Dec 2026: "Build as recommended"; plan
-  `docs/plans/instagram-calendar-sheet-gaps.md`): Props for the shoot (asked at Shoot), the Pinned comment (written at
+  `docs/plans/instagram/calendar-sheet-gaps.md`): Props for the shoot (asked at Shoot), the Pinned comment (written at
   Script, shown at Post; a new Story does not ask for it) and Story frames, a list of at most 10 frames, each with its
   words, sticker and picture (written at Script, shown at Editing, Verification and Post; a Story whose Script is
   skipped is asked for them at Editing). Both post panels show them.
@@ -895,7 +948,7 @@ behind `INSTAGRAM_CALENDAR`.
 ## 2026-12-18 (Instagram: Stories start without Script; Send back says what to change)
 
 ### Added
-- **Two workflow rules** (owner, 18 Dec 2026: "Build part C"; plan `docs/plans/instagram-post-panel.md`, phase C,
+- **Two workflow rules** (owner, 18 Dec 2026: "Build part C"; plan `docs/plans/instagram/post-panel.md`, phase C,
   decisions 4 and 5), on the server, behind the same `INSTAGRAM_STAGE_PANEL` switch:
   - a new Story, from New post or Fill month, starts with its Script step Skipped (no script, voiceover or caption to
     write); the step keeps its due date, so the team can set it back to To do. Other formats keep all six steps, and
@@ -912,7 +965,7 @@ steps. Stories created while it was on keep Script Skipped until the team sets i
 
 ### Added
 - **Calendar cards that say where each post is** (owner, 18 Dec 2026: "Build part B"; plan
-  `docs/plans/instagram-post-panel.md`, phase B, decision 3: colour shows the stage). Behind the same
+  `docs/plans/instagram/post-panel.md`, phase B, decision 3: colour shows the stage). Behind the same
   `INSTAGRAM_STAGE_PANEL` switch. Each card shows the format icon, a short title, the stage word in its colour, the
   initials of who has that step and a red "Late" only when late; the brand dot only on All. Purpose and pillar stay
   filters. A day shows three cards, then "+N more", which opens the rest of that day in place ("Show less" folds it).
@@ -928,7 +981,7 @@ unchanged (checked in the browser). No SQL.
 
 ### Added
 - **A calmer post panel** (owner, 18 Dec 2026: the side panel was "too much cluttered"; plan
-  `docs/plans/instagram-post-panel.md`, phase A, approved with the five recommended decisions). Behind
+  `docs/plans/instagram/post-panel.md`, phase A, approved with the five recommended decisions). Behind
   `INSTAGRAM_STAGE_PANEL` (off by default; on locally only). A post opens on its current stage: six labelled dots,
   this step's person, due date and Done (Skip under "…", Send back at Verification), the Move to offer while at risk,
   the checks still to read folded to one line, and only that stage's fields (at Shoot: 3 inputs and 9 buttons, against
@@ -1009,7 +1062,7 @@ the content-file rollback SQL only after the revert is live.
   days; no test, cancelled, fully refunded or re-shipped orders), each with Add; first for Ridhi's 30 Dec story.
   `instagram/best_sellers.py`, `instagramBestSellers.jsx`.
 - `new-database-sql/instagram_series_best_sellers.sql` (run on the ERP database 18 Dec 2026 at the owner's "Run the SQL"): allows the `week_series` setting and adds the
-  read-only `ig_best_sellers` function. Plan: `docs/plans/instagram-calendar.md` 9.4. Undo: revert the commit, and
+  read-only `ig_best_sellers` function. Plan: `docs/plans/instagram/calendar.md` 9.4. Undo: revert the commit, and
   `instagram_series_best_sellers_rollback.sql` once the SQL is run.
 
 ## 2026-12-18 (Instagram: the brands' content calendars)
@@ -1020,7 +1073,7 @@ the content-file rollback SQL only after the revert is live.
   pages and Ridhi's December 2026 Notion table, and `scripts/import_content_calendars.py` rehearses (counts) or, with
   `--write` after the owner's yes, adds one post per planned day from today on, with Idea and Script done, CPC's shoot
   dates, two new pillars (Festive and seasonal, Brand story and trust), no order-by wording (the shared list the post
-  warnings use) and the blanks flagged. Rehearsal: 61 posts (Ridhi 16, CPC 45; 11 arrive with steps already late). Plan: `docs/plans/instagram-calendar.md`, section 9, with what is still
+  warnings use) and the blanks flagged. Rehearsal: 61 posts (Ridhi 16, CPC 45; 11 arrive with steps already late). Plan: `docs/plans/instagram/calendar.md`, section 9, with what is still
   missing (weekly series template, story plan per post, pinned comment and props boxes, format counts, daily brief).
   Tests: `tests/unit/instagram/test_content_calendars.py`. Run with `--write` on 18 Dec 2026 at the owner's
   yes ("Write them"): 61 posts, 366 steps and the two pillars are in the calendar; a second run adds nothing. Undo: revert the
@@ -1076,7 +1129,7 @@ the content-file rollback SQL only after the revert is live.
 ## 2026-12-18 (Instagram: past creators from the outreach sheets)
 
 ### Added
-- **Past-creators import** (owner, 18 Dec 2026: "Build it"; plan `docs/plans/instagram-creator-suggestions.md`,
+- **Past-creators import** (owner, 18 Dec 2026: "Build it"; plan `docs/plans/instagram/creator-suggestions.md`,
   4a): `scripts/import_past_creators.py` turns the team's two outreach workbooks into Instagram creators (handle,
   name, country, followers, likes and comments on a typical post; a creator we worked with is "conditional", the most
   the app allows before the four gates are marked) and gift rounds (one per creator, brand and ship day; Posted from
@@ -1131,7 +1184,7 @@ the content-file rollback SQL only after the revert is live.
 
 ### Changed
 - **Ads, the owner's answers to the tester review** (owner, 18 Dec 2026: "Go with suggestions";
-  `docs/plans/ads-module.md`, "Tester review"). No switch, no SQL, no new outside call.
+  `docs/plans/ads/module.md`, "Tester review"). No switch, no SQL, no new outside call.
   - Today: a Stop card wins over an Add card for the same ad. An ad with its own rule gets the losing-ad Stop card
     only when its own rule says Stop.
   - Campaigns / Today: an ABO → CBO move never pauses an ad added in the last 72 hours, and holds its budget raise
@@ -1153,7 +1206,7 @@ the content-file rollback SQL only after the revert is live.
 
 ### Added
 - **Plan for suggested home-and-living creators** (owner, 18 Dec 2026: "Write the plan", while the Instagram token
-  is awaited): `docs/plans/instagram-creator-suggestions.md`. A daily read on the Droplet of the posts that tag us
+  is awaited): `docs/plans/instagram/creator-suggestions.md`. A daily read on the Droplet of the posts that tag us
   and the captions of brands the team watches, through Meta's official access only; at most 60 profiles read and
   20 new suggestions a day; Approve, Not for us, Message and I sent it on Instagram > Creators. Reviewer PASS on
   the second read. Revised the same day after the owner's answers: the system finds creators itself (brands like
@@ -1165,7 +1218,7 @@ the content-file rollback SQL only after the revert is live.
 
 ### Added
 - **Instagram module, part 3, phase A** (owner, 18 Dec 2026: "approve the plan as recommended, build phase A";
-  `docs/plans/instagram-sales-and-creator-finder.md`), behind `INSTAGRAM_SALES` (off; works only while
+  `docs/plans/instagram/sales-and-creator-finder.md`), behind `INSTAGRAM_SALES` (off; works only while
   `INSTAGRAM_CALENDAR` is on). No new access, no outside call, no background job.
   - **Instagram > Sales** (new sidebar page, before Creators): orders and net sales Instagram brought over 7, 30 or 90
     days against the days before, each brand on its own store day. Counted from the buyer's first visit as Shopify
@@ -1196,7 +1249,7 @@ the content-file rollback SQL only after the revert is live.
 ### Fixed
 Found by a workflow test of the whole Meta Ads module (owner, 18 Dec 2026: "fix all those which can be done without
 my decision"). No switch, no new request when a page opens, no database change. The points that need an owner
-decision are listed in `docs/plans/ads-module.md` (Tester review) and were not changed.
+decision are listed in `docs/plans/ads/module.md` (Tester review) and were not changed.
 - **Meta read problems show.** Overview's account line warns when the last read failed (with Meta's reason), when an
   account was never read, or when Meta figures are more than 3 hours old; an expired sign-in now says "has expired", and one with only hours left "expires within a day".
 - **Campaigns headline** adds only the campaigns the filters show, keeps Meta and Google apart (no Google ROAS judged
@@ -1283,7 +1336,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 ## 2026-12-17 (Ads Checks: Mark fixed and Read again now, switched off)
 
 ### Added
-- **Mark fixed and Read again now on Ads > Checks** (owner, 17 Dec 2026; `docs/plans/ads-check-fixed.md`), behind
+- **Mark fixed and Read again now on Ads > Checks** (owner, 17 Dec 2026; `docs/plans/ads/check-fixed.md`), behind
   `ADS_CHECK_FIX` (off). A person with Full access to Ads can mark a problem fixed: it moves to Clear at once ("waiting
   for Meta to confirm") and comes back to To fix, with who marked it, if a Meta read that started after the mark still
   finds it. "Not fixed" takes a mark back. "Read again" reads one ad from Meta now (1-2 calls, once per ad every 5
@@ -1300,7 +1353,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 ## 2026-12-17 (Instagram: creators and barter gifting, switched off)
 
 ### Added
-- **Instagram module, part 2, phase A** (owner, 17 Dec 2026; `docs/plans/instagram-creators.md`, built as
+- **Instagram module, part 2, phase A** (owner, 17 Dec 2026; `docs/plans/instagram/creators.md`, built as
   recommended), behind `INSTAGRAM_CREATOR_WORK` (off; works only while `INSTAGRAM_CALENDAR` is on). Two new sidebar
   pages, **Creators** and **Collaborations**, and a creators part on Lists. Barter only: no fees, nothing paid.
   - **Creators**: one record per Instagram handle (shared by both brands). The team types the numbers read on the
@@ -1337,7 +1390,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 ## 2026-12-17 (Instagram: the post calendar, switched off)
 
 ### Added
-- **Instagram module, part 1** (owner, 17 Dec 2026; `docs/plans/instagram-calendar.md`, approved as recommended),
+- **Instagram module, part 1** (owner, 17 Dec 2026; `docs/plans/instagram/calendar.md`, approved as recommended),
   behind `INSTAGRAM_CALENDAR` (off). A new sidebar module with Today, Calendar, Ideas, Scripting, Shoot & edit,
   Verification and Lists (Advanced).
   - Every post goes **Idea → Script → Shoot → Editing → Verification → Post**. Each step has an owner and a due date
@@ -1371,7 +1424,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 ## 2026-12-18 (CRO: payment alerts in What to do now)
 
 ### Added
-- Two red cards, first in "What to do now" (owner, 18 Dec 2026; `docs/plans/cro-decisions.md`, section 4): "Check the
+- Two red cards, first in "What to do now" (owner, 18 Dec 2026; `docs/plans/cro/decisions.md`, section 4): "Check the
   checkout now" when the orders that usually come do not (12 at Ridhi, 8 at Cotton Print Club), and "Find out why payments
   failed" when 5 or more tries, and 10 or more for every 100 shoppers, failed on one day. Shopify's payment report is about
   a day late, so the second one is too. Same switch (`CRO_DECISIONS`, off), no SQL, no email, no new request from the page.
@@ -1380,7 +1433,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 
 ### Added
 - "What to do now" also lists the nine gaps the competitor report found and its first checks did not cover (owner, 18 Dec
-  2026; `docs/plans/cro-decisions.md`, section 3). Flowmerce checks two from what it already stores (two chat tools,
+  2026; `docs/plans/cro/decisions.md`, section 3). Flowmerce checks two from what it already stores (two chat tools,
   product pages Google's phone test cannot finish). The team checks seven and presses **Fixed**; each says how to check it
   in a minute and can be opened again. Five cards stand open, the rest behind "Show more"; large changes say "Start in
   January". Same switch (`CRO_DECISIONS`, off), no SQL, no Claude, no new request from the page.
@@ -1391,7 +1444,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 ## 2026-12-18 (CRO: Action plan, What to do now)
 
 ### Added
-- Action plan: "What to do now" (owner, 18 Dec 2026; `docs/plans/cro-decisions.md`), the first card. Flowmerce decides
+- Action plan: "What to do now" (owner, 18 Dec 2026; `docs/plans/cro/decisions.md`), the first card. Flowmerce decides
   from the store's own figures and says what to do, why, who does it, whether the manager must say yes, and gives a
   message to copy. Five checks: old codes still running, a spend offer far above the average order, a second store-wide
   discount, more discount without more sales per visit, and past-season or "worldwide shipping" words on the homepage.
@@ -1406,7 +1459,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 
 ### Added
 - Quick fixes for our homepage: "last checked" with the date and time, and "Check again now" (owner, 18 Dec 2026;
-  `docs/plans/cro-homepage-ideas.md` section 19). It reads our own homepage at once (about 2 seconds, no Claude cost),
+  `docs/plans/cro/homepage-ideas.md` section 19). It reads our own homepage at once (about 2 seconds, no Claude cost),
   so a fix shows without waiting for Tuesday. A read that does not work keeps the last good one and says why.
 - **Route:** `POST /api/cro/homepage-ideas/check`.
 
@@ -1420,7 +1473,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 
 ### Added
 - Site health: "Us against the benchmark" (manager's request of 17 Dec 2026, "site health : metrics benchmark";
-  `docs/plans/cro-speed-benchmark.md`), the first card of the tab. One line with the answer ("5 of 6 main figures are
+  `docs/plans/cro/speed-benchmark.md`), the first card of the tab. One line with the answer ("5 of 6 main figures are
   good. Fix first: on phones, the page reacts to a tap in 228 ms; good is 200 ms or less."), then per figure, phones
   first: ours, Google's good limit, the best compared competitor by name, our place ("5th of 6") and the result, with
   one line of advice under a figure that is not good. Ours and theirs are both Google's Chrome UX Report, so the
@@ -1438,7 +1491,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 
 ### Added
 - Page attention: Got worse / Got better (manager's request of 17 Dec 2026, "clarity - filter page increase decrease";
-  `docs/plans/cro-attention-changes.md`). This week (the 7 days before today) against the week before, per page and
+  `docs/plans/cro/attention-changes.md`). This week (the 7 days before today) against the week before, per page and
   device: quick backs, rage and dead clicks are judged with a two-proportion test corrected for the tests within the
   device view shown, each needing 30 sessions in both weeks. A filter "All pages · Got worse · Got better" (worst
   change first), each figure's move under it ("▲ 5 pts", red or green only when beyond chance; scroll and time shown,
@@ -1485,7 +1538,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
   Product names keep a readable width on phones. `verdictWords`, `VERDICT_KEY`, `CHECKOUT_TABLES` in `lib/cro.js`.
 
 ### Added
-- CRO > Cart & checkout > "Why checkouts are left" (owner's "Haan, banao" 17 Dec 2026; `docs/plans/cro-checkout-why.md`
+- CRO > Cart & checkout > "Why checkouts are left" (owner's "Haan, banao" 17 Dec 2026; `docs/plans/cro/checkout-why.md`
   Phase A, read only), behind `CRO_CHECKOUT_WHY` (off by default). One card, loaded only when "Show" is pressed (1
   request, `GET /api/cro/checkout-why`): checkouts left and their value, bought later, and each product, basket size,
   discount code, card brand and card country compared with the rest of the store (two-proportion test, Bonferroni over
@@ -1598,7 +1651,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 ## 2026-12-17 (Ads: rules for specific ads, switched off)
 
 ### Added
-- **Rules for specific ads** (owner, 17 Dec 2026; `docs/plans/ads-ad-rules.md`), behind `ADS_AD_RULES` (off). Ads >
+- **Rules for specific ads** (owner, 17 Dec 2026; `docs/plans/ads/ad-rules.md`), behind `ADS_AD_RULES` (off). Ads >
   Rules gets "Rules for specific ads": a person with Full access to Ads can add, change, switch off and delete a rule for
   one ad, an ad set, a campaign or a product line. A rule holds its own numbers (they replace the brand rules for those
   ads: verdicts, fair tests, proven bench, move to CBO, a campaign's size and budget calls; the most specific rule wins)
@@ -1646,7 +1699,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 ## 2026-12-17 (Meta Ads phase 3: the offer and claims guard, switched off)
 
 ### Added
-- **The offer and claims guard** (owner, 17 Dec 2026; `docs/plans/ads-claims-guard.md`), behind `ADS_CLAIMS_GUARD`
+- **The offer and claims guard** (owner, 17 Dec 2026; `docs/plans/ads/claims-guard.md`), behind `ADS_CLAIMS_GUARD`
   (off). One list of claims from the owner's notes (`ads/claims_guard.py`): hand-quilted, a customer count, free
   shipping, no customs fees, 46% / 45% off, reviews and ratings, a delivery-date promise. Ads > Rules gets "Claims our
   ads may make", ticked per brand (a date promise can never be ticked; each save is in the audit log). A live ad whose
@@ -1673,7 +1726,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 ### Changed
 - **Competitors, phase 2: no paid system** (owner, 16 Dec 2026). The paid traffic tools compared on 10 Dec
   (Similarweb, Semrush, SE Ranking, Ahrefs, Attention Insight) are not bought or trialled; the plan
-  `docs/plans/competitors.md` records the decision. No code changed.
+  `docs/plans/general/competitors.md` records the decision. No code changed.
 
 ## 2026-12-16 (CRO Homepage ideas: no order-by date or Christmas delivery promise)
 
@@ -1691,7 +1744,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 
 ### Added
 - **"Why taps are slow on phones" on CRO > Site health** (owner, 16 Dec 2026: "can we have these changes into
-  flowmerce so that the team can see those there and fix them"; plan `docs/plans/cro-tap-checks.md`, approved "Yes, as
+  flowmerce so that the team can see those there and fix them"; plan `docs/plans/cro/tap-checks.md`, approved "Yes, as
   recommended"), behind the new switch `CRO_TAP_CHECKS` (off by default). Our phone tap figure against Google's 200 ms
   and the competitors we track; what slows taps (heavy tools, two chats, two Meta pixels, two Tag Manager containers,
   Meta automatic events, scripts run twice, two session recorders, two affiliate apps, too many page elements), each
@@ -1780,7 +1833,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 ## 2026-12-16 (CRO Products: sets of three, behind CRO_BASKET_RULES)
 
 ### Added
-- **Sets of three on CRO › Products › Bundles** (owner, 16 Dec 2026; phase 3 of `docs/plans/cro-basket-analysis.md`),
+- **Sets of three on CRO › Products › Bundles** (owner, 16 Dec 2026; phase 3 of `docs/plans/cro/basket-analysis.md`),
   below the pairs: three products bought together in 5+ orders, each set as one rule "orders with the first two that
   also had the third" (the one of its three rules with the highest confidence), with orders together, that share, how
   many times chance and the trust label, corrected (Bonferroni) over every set counted. Counted the Apriori way (only
@@ -1805,7 +1858,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 ## 2026-12-16 (CRO Products: matching designs, behind CRO_BASKET_RULES)
 
 ### Added
-- **Matching designs on CRO › Products › Bundles** (owner, 16 Dec 2026; phase 2 of `docs/plans/cro-basket-analysis.md`):
+- **Matching designs on CRO › Products › Bundles** (owner, 16 Dec 2026; phase 2 of `docs/plans/cro/basket-analysis.md`):
   of the orders with 2+ products, the share holding two or more products of one design (one print or colour), and the
   15 designs bought that way most, each with its orders, usual combination of product types (for example Pillow covers
   + Quilts) and revenue. The design is read from product titles (`cro/designs.py`): mixed sets, plain pillow inserts and
@@ -1879,7 +1932,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 
 ### Added
 - CRO › Page clicks › **"We changed this page"** under each weak product page and collection, and a **"Did our changes
-  work?"** card (owner's "Yes, build it", 16 Dec 2026; `docs/plans/cro-page-clicks.md`, phase 2). A mark is one CRO
+  work?"** card (owner's "Yes, build it", 16 Dec 2026; `docs/plans/cro/page-clicks.md`, phase 2). A mark is one CRO
   change-log line that starts with the page ("[/collections/all] Sorted by best selling"; the owner chose this over a
   new column, so no SQL). Each page marked in the last 120 days (newest 10) shows the 28 days before the change against
   the days since. GA4 is read day by day, US visitors, and the change day is left out. The result allows for the whole
@@ -1946,7 +1999,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 
 ### Added
 - `modules/sync/webhooks.py`, `webhook_setup.py`, `api.py`: Shopify's webhooks of the closing Firebase backend
-  (`docs/plans/sync-backend-move.md` section 5e). `POST /api/hooks/shopify` checks Shopify's signature, keeps each
+  (`docs/plans/general/sync-backend-move.md` section 5e). `POST /api/hooks/shopify` checks Shopify's signature, keeps each
   message once and saves the changed order again within seconds, through the same database functions as Firebase.
   The webhook job points the app's 12 webhooks at `SYNC_WEBHOOK_URL`. Off until `NEW_DB_FLOWMERCE_FILLS` lists
   `shopify.webhooks`; the webhook job also needs `SYNC_WEBHOOK_URL`, which changes the live stores' settings (owner's
@@ -1971,7 +2024,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 
 ### Added
 - `modules/sync/analytics.py`, `analytics_map.py`: the Shopify reports job of the closing Firebase backend
-  (`docs/plans/sync-backend-move.md` section 5d). Shopify's own reports (ShopifyQL) into the 10 `sq_*` tables, with
+  (`docs/plans/general/sync-backend-move.md` section 5d). Shopify's own reports (ShopifyQL) into the 10 `sq_*` tables, with
   the same questions, row shapes and database function (`sq_ingest`) as Firebase, carrying on from its cursor (all
   tables done to 10 Dec 2026). Off until `NEW_DB_FLOWMERCE_FILLS` lists `shopify.analytics` and the sync-app keys
   are set; round length `SYNC_ANALYTICS_MINUTES` (default 5). No SQL to run.
@@ -1985,7 +2038,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 
 ### Added
 - CRO › **Page clicks**, its own sidebar page after Customer interest (owner, 14 Dec 2026: "each page tracking click rate
-  product page landing page … more reliable and scalable"; `docs/plans/cro-page-clicks.md`). For the last 28 days GA4 has
+  product page landing page … more reliable and scalable"; `docs/plans/cro/page-clicks.md`). For the last 28 days GA4 has
   finished (US visitors): each product page's Add to cart clicks per 100 views against products of its own kind (a quilt
   against quilts), each collection's product pages opened per 100 views against all collections, the homepage and search,
   phone against computer per kind, and about what the weak product pages cost (Shopify orders per add-to-cart x price).
@@ -2002,7 +2055,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 
 ### Added
 - `modules/sync/amazon.py`, `amazon_sp.py`, `amazon_map.py`: the Amazon jobs of the closing Firebase backend
-  (`docs/plans/sync-backend-move.md` section 5c). `amazon.mcf` every round (orders, items, parcels, tracking) and
+  (`docs/plans/general/sync-backend-move.md` section 5c). `amazon.mcf` every round (orders, items, parcels, tracking) and
   `amazon.fba` every 6 hours (stock per SKU), through the same database functions, carrying on from Firebase's
   cursors. Off until `NEW_DB_FLOWMERCE_FILLS` lists them and the store's new `AMAZON_RBP_*` / `AMAZON_CPC_*` keys
   are set; round length `SYNC_AMAZON_MINUTES` (default 5). No SQL to run.
@@ -2058,7 +2111,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 
 ### Added
 - CRO › **Customer interest**, its own sidebar page after Homepage ideas (owner, 14 Dec 2026: "pata lage customer ka
-  interest kisme hai"; `docs/plans/cro-customer-interest.md`). What shoppers look at (GA4 product views, US
+  interest kisme hai"; `docs/plans/cro/customer-interest.md`). What shoppers look at (GA4 product views, US
   visitors), want (add-to-carts), buy (our orders) and search for (our search box and Google), grouped by category,
   tablecloth shape, edge, colour and print, the last four whole weeks against the four before. Groups are compared
   by their share of views and of pieces sold, so a store-wide rise such as Black Friday does not make everything look
@@ -2088,7 +2141,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 
 ### Added
 - CRO › Homepage ideas › **Quick fixes for our homepage**, first on the page (owner's "Haan, box ke saath", 14 Dec
-  2026; `docs/plans/cro-homepage-ideas.md` section 18). Flowmerce checks our own newest read three ways, with no Claude
+  2026; `docs/plans/cro/homepage-ideas.md` section 18). Flowmerce checks our own newest read three ways, with no Claude
   and no cost:
   - the main photo (the first part below the strip at the top) has words or a button;
   - one offer, not several (each "N% off" in the strip and the headings once; "$N off" amounts count as one ladder);
@@ -2123,7 +2176,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 ## 2026-12-14 (CRO Bundles: a trust check on every pair, switched off on the Droplet)
 
 ### Added
-- **Trust check on CRO > Products > Bundles** (owner, 14 Dec 2026; phase 1 of `docs/plans/cro-basket-analysis.md`;
+- **Trust check on CRO > Products > Bundles** (owner, 14 Dec 2026; phase 1 of `docs/plans/cro/basket-analysis.md`;
   behind `CRO_BASKET_RULES`, off by default, on in the local `.env` only). Every pair bought together now carries a
   label: Real link (5+ orders together, and so unlikely to be luck that we are 95% sure not even one listed real link
   is luck), Looks linked, could be luck (passes on its own, not after that strict allowance), Could be chance, or Too
@@ -2170,7 +2223,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
   phones or street addresses are passed on. **Off** until `NEW_DB_FLOWMERCE_FILLS` lists `shopify.orders`; needs
   `FLOWMERCE_RBP_CLIENT_ID` / `_SECRET` and `FLOWMERCE_CPC_CLIENT_ID` / `_SECRET` on the Droplet. Checked on 50 real
   orders (read only, nothing saved): the rows match what Firebase saved, field for field.
-- Plan for the whole move: `docs/plans/sync-backend-move.md` (steps 2-5: refunds, catalog, Amazon MCF and FBA,
+- Plan for the whole move: `docs/plans/general/sync-backend-move.md` (steps 2-5: refunds, catalog, Amazon MCF and FBA,
   analytics, instant updates).
 
 ## 2026-12-14 (the public GitHub Pages demo removed)
@@ -2240,7 +2293,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 
 ### Added
 - CRO › Homepage ideas › **Ideas for this week**: at most 5 ideas a week for our homepage from Claude (owner's "Haan,
-  (a) banao", 14 Dec 2026; `docs/plans/cro-homepage-ideas.md` section 17). Each idea shows:
+  (a) banao", 14 Dec 2026; `docs/plans/cro/homepage-ideas.md` section 17). Each idea shows:
   - what to change and where;
   - why, with our figures;
   - the brands' own words;
@@ -2275,7 +2328,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 
 ### Added
 - CRO › Homepage ideas › **"We did this" / "Not for us"** on each idea of "What other brands do that we don't", and a
-  **"Changes we made"** card (owner's "Haan, banao", 14 Dec 2026; `docs/plans/cro-homepage-ideas.md` section 16).
+  **"Changes we made"** card (owner's "Haan, banao", 14 Dec 2026; `docs/plans/cro/homepage-ideas.md` section 16).
   "We did this" asks the day the change went live, writes one CRO change-log line and starts one 14-day check of the
   homepage's order rate in CRO › Experiments; the card shows how far the check is ("Checking: day 5 of 14"), links to
   the result, and GA4's weekly homepage order rate before and after. `POST /api/cro/homepage-ideas/mark`.
@@ -2357,13 +2410,13 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
   `setup_checks.py`, `service.py`, `metrics.py`, `today.py`, `adsChecks.jsx`, `lib/ads.js`, the demo, the four test
   files there), delete `tests/unit/ads/test_ad_media.py`, and run `new-database-sql/ads_media_rollback.sql` if
   `ads_media.sql` was run. For the docs, delete this entry and the point-7 words in `docs/FILE_REGISTRY.md` and
-  `docs/plans/ads-module.md`.
+  `docs/plans/ads/module.md`.
 
 ## 2026-12-12 (CRO Homepage ideas: "Where our homepage visitors go")
 
 ### Added
 - CRO › Homepage ideas › **Where our homepage visitors go** (owner's "Haan, phase 1 banao", 12 Dec 2026;
-  `docs/plans/cro-homepage-ideas.md` section 15): GA4's 8 most-opened pages after our homepage, each with the parts of
+  `docs/plans/cro/homepage-ideas.md` section 15): GA4's 8 most-opened pages after our homepage, each with the parts of
   our homepage that link to it, the parts whose links lead to none of them, Clarity's average scroll in words, and
   the links to Clarity's own heatmap. Phones and computers apart; large plain text. New `cro/homepage_attention.py`.
 - Tests: `tests/unit/cro/test_homepage_attention.py`, more in `test_homepage_read.py`, `test_homepage_ideas.py` and
@@ -2416,7 +2469,7 @@ decision are listed in `docs/plans/ads-module.md` (Tester review) and were not c
 - Restore the code saved in `backups/ads-account-audiences-2026-12-12/` (`audiences.py`, `service.py`, `today.py`,
   `today_service.py`, `adsAudiences.jsx`, the demo, `test_audiences.py`, `demo-ads.test.mjs`), and remove the additions
   at the end of `tests/unit/ads/test_today.py` and `test_today_service.py` (and the `no_audience_read` fixture there).
-  For the docs, delete this entry and the point-6 words in `docs/FILE_REGISTRY.md` and `docs/plans/ads-module.md`
+  For the docs, delete this entry and the point-6 words in `docs/FILE_REGISTRY.md` and `docs/plans/ads/module.md`
   instead of restoring their copies: other work has changed those files since. No SQL to undo.
 
 ## 2026-12-12 (Ads: Audiences, who buys each product, where, and what to remake)
@@ -2623,7 +2676,7 @@ change; the four `production_*` columns can stay, nothing else reads them.
 
 ### Added
 - CRO › Homepage ideas › **They do it, we don't** (owner's "Haan, phase A banao", 12 Dec 2026;
-  `docs/plans/cro-homepage-ideas.md` section 14), from the competitor research of the same day: ten things a homepage
+  `docs/plans/cro/homepage-ideas.md` section 14), from the competitor research of the same day: ten things a homepage
   can do to sell (order-by date for delivery, gift card, gift guide, shop the look, heading on the first screen, craft
   near the top, store rating, loyalty, free gift over an amount, press), ours against the watched brands read this
   week, what they show and we don't first. Each tick keeps the words it came from ("See the words"). Same answer as
@@ -2740,7 +2793,7 @@ change; the four `production_*` columns can stay, nothing else reads them.
 ## 2026-12-12 (CRO Offers calendar, phase 1; committed 12 Dec 2026)
 
 ### Added
-- CRO › Homepage ideas › **Offers calendar** (owner, 12 Dec 2026; `docs/plans/cro-offers-calendar.md`): what each
+- CRO › Homepage ideas › **Offers calendar** (owner, 12 Dec 2026; `docs/plans/cro/offers-calendar.md`): what each
   homepage offered week by week for the last 12 weeks, newest first, ours first. Each cell shows the biggest store-wide
   discount, the free-shipping threshold, events, a deadline and codes. Above it, one line compares ours with the
   watched brands (biggest discount; free shipping: ours, and how many of theirs offer it with their lowest
@@ -2985,7 +3038,7 @@ parcels, so a parcel moving fine appeared there beside its sister parcel that ha
 
 ### Added
 - CRO › **Homepage ideas**, its own sidebar page after Page attention (owner, 11 Dec 2026;
-  `docs/plans/cro-homepage-ideas.md`). Nobody can see another brand's clicks, so the page shows what each watched brand
+  `docs/plans/cro/homepage-ideas.md`). Nobody can see another brand's clicks, so the page shows what each watched brand
   puts on its homepage, top to bottom (sections, headings, buttons, prices, marked New or Changed since the week before,
   and what is gone), next to our own homepage's figures per device: how often visits that start on the homepage order
   against the whole store, where visitors go next (GA4, US visitors, 28 days), and scroll, quick-backs and script errors
@@ -3096,7 +3149,7 @@ parcels, so a parcel moving fine appeared there beside its sister parcel that ha
 - The daily GA4 page report behind Drop points' GA4 votes (`cro/behaviour.py`, `GA4_COUNTRY`) asks for visitors in
   the United States only (owner, 11 Dec 2026), as the Visitor journey already does: GA4 kept bot visits from abroad
   that Shopify leaves out. GA4 rows stored before the change still count every country; removing and reading them
-  again waits for the live server to run this code (`docs/plans/cro-drop-points.md` section 7).
+  again waits for the live server to run this code (`docs/plans/cro/drop-points.md` section 7).
 
 ### Fixed
 - Drop points read stored GA4 and Clarity rows 1,000 at a time ordered by day alone, so past 1,000 rows a row could
@@ -3108,14 +3161,14 @@ parcels, so a parcel moving fine appeared there beside its sister parcel that ha
 - The Visitor journey's "viewed a product" step (GA4) counts visitors in the United States only (owner, 11 Dec 2026;
   `cro/journey.py` `GA4_COUNTRY`). CPC's GA4 counted about 20,000 bot visits from Singapore, Brazil and other countries
   that Shopify leaves out, so it showed 27,678 computer visitors against Shopify's 7,894; with the filter it is 8,558
-  against 7,686. The screen says "US people". Findings in `docs/plans/cro-journey.md` section 5.
+  against 7,686. The screen says "US people". Findings in `docs/plans/cro/journey.md` section 5.
 
 ## 2026-12-11 (Ads: the pages Today replaced are deleted)
 
 ### Removed
 - **Ads > Actions, Search terms, Funnel, Tests and the media buyer's plan pages** (Start here and steps 1 to 6), with
   their routes (`/api/ads/actions`, `/search-terms`, `/tests`, `/plan`, `/plan/tests`, `/plan/items/...`,
-  `/plan/facts`), demo answers and tests (owner, 11 Dec 2026: "Yes, delete them"; `docs/plans/ads-today.md`, step 2).
+  `/plan/facts`), demo answers and tests (owner, 11 Dec 2026: "Yes, delete them"; `docs/plans/ads/today.md`, step 2).
   Deleted files: `modules/ads/buyer_service.py`, `frontend/src/components/adsPlan.jsx`, `adsTests.jsx`,
   `tests/unit/ads/test_buyer_copy_tests.py`. Every changed file was first copied to
   `backups/ads-old-pages-2026-12-11/` (local only), which is the way back.
@@ -3134,7 +3187,7 @@ parcels, so a parcel moving fine appeared there beside its sister parcel that ha
 ## 2026-12-11 (Ads > Today: one list of what to change, ranked by money)
 
 ### Added
-- **Ads > Today** (owner, 11 Dec 2026; `docs/plans/ads-today.md`), behind `ADS_TODAY` (off; on in the local `.env`).
+- **Ads > Today** (owner, 11 Dec 2026; `docs/plans/ads/today.md`), behind `ADS_TODAY` (off; on in the local `.env`).
   The media buyer's one list a day for the brand in the top bar: first the store's sales per $1 of all ads above, at
   or below the break-even (new Rules setting "Break-even MER", 3.0), with Meta's and Google's claims shown apart,
   then every change the existing rules call for (stop,
@@ -3198,7 +3251,7 @@ parcels, so a parcel moving fine appeared there beside its sister parcel that ha
 ## 2026-12-11 (CRO Page attention, Open in Clarity and the Visitor journey; pushed 11 Dec 2026)
 
 ### Added
-- CRO › Landing pages › **7. Page attention** (managers' meeting of 10 Dec 2026; `docs/plans/cro-journey.md`): each
+- CRO › Landing pages › **7. Page attention** (managers' meeting of 10 Dec 2026; `docs/plans/cro/journey.md`): each
   landing page's Clarity figures over the last 7 stored days (quick backs, rage and dead clicks, script errors, scroll,
   time on page) per device, worst first; pages under 30 Clarity visits are counted, not ranked. Built from the stored
   Clarity rows only (`cro/attention.py`, `GET /api/cro/page-attention`): no extra Clarity call.
@@ -3223,7 +3276,7 @@ parcels, so a parcel moving fine appeared there beside its sister parcel that ha
 ## 2026-12-10 (CRO Site health in plain words, with Google's lab tests and visitor report)
 
 ### Added
-- CRO › Site health shows every speed measurement in plain words (owner, 10 Dec 2026; `docs/plans/cro-site-health.md`):
+- CRO › Site health shows every speed measurement in plain words (owner, 10 Dec 2026; `docs/plans/cro/site-health.md`):
   "Main content shows in", "Page reacts to a tap in", "Page jumps while loading", "First text or picture shows in",
   "Store starts answering in", each with Google's full name and limits, a Good / Needs work / Poor mark and a line on
   what it means for shoppers; phones and computers side by side, phones first; the typical (median) visit below.
@@ -3305,7 +3358,7 @@ The Creative half of this entry (work lists, briefs, versions) comes with the Cr
 - **Every work-list table sorts** by clicking a column (again to reverse); card lists (copy tests, briefs) get "Sort
   by". **Hooks tested** (different opening lines tried by ads that spent) on copy tests and briefs. Money shows as
   $ with ₹ at the day's rate and its % change against the period before of the same length.
-- **Briefs, part B of `docs/plans/ads-work-lists.md`** (behind `CREATIVE_VERSION_BRIEFS`): a winner is the creative
+- **Briefs, part B of `docs/plans/ads/work-lists.md`** (behind `CREATIVE_VERSION_BRIEFS`): a winner is the creative
   as a whole, its paused copies added up (10+ purchases at ROAS 2.2+, decision 6), shown through its live copy; CR43-3
   is a creative of its own and ads without a code go by name; "Brief this ad" puts any ad on by its Ad ID (and Take
   off removes it); each winner shows its Ad ID, Ads Manager link and landing page; ads made for the sale (BFS, Black
@@ -3366,7 +3419,7 @@ The Creative half of this entry (work lists, briefs, versions) comes with the Cr
 ## 2026-12-10 (Competitors: speed comparison and competitor ads log)
 
 ### Added
-- **CRO > Competitors** (owner, 10 Dec 2026; plan `docs/plans/competitors.md`), behind `CRO_COMPETITORS` (off): our
+- **CRO > Competitors** (owner, 10 Dec 2026; plan `docs/plans/general/competitors.md`), behind `CRO_COMPETITORS` (off): our
   store(s) beside the competitors ticked "compare speed", with phone and desktop loading time (LCP), response (INP)
   and layout shift (CLS) from Google's Chrome UX Report, measured the same way for everyone, and the phone loading time
   by week. The answer comes first ("On phones, Ridhi loads in 2.3 s; 1 of 3 competitors with figures is faster").
@@ -3389,7 +3442,7 @@ The Creative half of this entry (work lists, briefs, versions) comes with the Cr
 ### Changed
 - The Google helper signs in with an API key when one is given, and a 404 answer is now `not_found` instead of
   `error` (no existing caller depended on it).
-- Undo (order matters, `docs/plans/competitors.md`): switch both settings off; revert the files listed in
+- Undo (order matters, `docs/plans/general/competitors.md`): switch both settings off; revert the files listed in
   `docs/FILE_REGISTRY.md` under "Competitors" (the three hook types first: no switch hides them) and restart; then run
   `competitors_rollback.sql` if the SQL was run, and empty and delete the `competitor-ads` bucket by hand. Nothing is
   committed.
@@ -3397,7 +3450,7 @@ The Creative half of this entry (work lists, briefs, versions) comes with the Cr
 ## 2026-12-10 (CRO: team tasks)
 
 ### Added
-- **Team tasks** (managers, 10 Dec 2026; plan `docs/plans/cro-team-tasks.md`), behind `CRO_TEAM_TASKS` (off):
+- **Team tasks** (managers, 10 Dec 2026; plan `docs/plans/cro/team-tasks.md`), behind `CRO_TEAM_TASKS` (off):
   - **Assign** on each Action plan card: role (Developer, Graphic designer, Listing, Pricing, Other), person, due date.
     The task keeps the card's page, evidence, suggested fix and money at stake. Assigning again changes only the
     assignment.
@@ -3421,7 +3474,7 @@ The Creative half of this entry (work lists, briefs, versions) comes with the Cr
 ## 2026-12-10 (SEO & Blog: article scorecard)
 
 ### Added
-- **Article scorecard** (owner, managers' meeting 10 Dec 2026; plan `docs/plans/article-scorecard.md`). The old
+- **Article scorecard** (owner, managers' meeting 10 Dec 2026; plan `docs/plans/general/article-scorecard.md`). The old
   "Traffic by article" page is now **SEO & Blog > Article scorecard**, in the everyday list under Articles. Each published
   article shows what it is made of and what it earns:
   - picture: the featured picture and the pictures in the text, as AI banner, AI lifestyle, catalogue photo or "Not
@@ -3496,13 +3549,13 @@ The Creative half of this entry (work lists, briefs, versions) comes with the Cr
   and counted in a note. If the call fails, the card says so and still shows every other figure, and the call is
   tried again at most every 10 minutes. The first open in an hour takes 3-6 s longer (measured 10 Dec: Ridhi 5.7 s,
   Cotton Print Club 3.1 s; later opens 0.6-0.7 s). Memory: under 1 MB for both stores' kept lists.
-- Plan only, not built: counting codes the checkout refused (`docs/plans/cro-failed-discount-codes.md`); needs the
+- Plan only, not built: counting codes the checkout refused (`docs/plans/cro/failed-discount-codes.md`); needs the
   owner's and Ravi's approval and a development store test.
 - Undo: set `CRO_CODE_HEALTH=false` (or remove it) and restart; the card is exactly as before.
 
 
 ### Added
-- **The Ads plan is one work list in the sheet's order** (owner approved part A of `docs/plans/ads-work-lists.md`,
+- **The Ads plan is one work list in the sheet's order** (owner approved part A of `docs/plans/ads/work-lists.md`,
   10 Dec 2026, with the proposed answers to its decisions). Behind `ADS_BUYER_PLAN`, as before:
   - Start here lists all six steps with what waits and when, the live offer questions answered on the page, and the
     sheet's six golden rules.
@@ -3547,7 +3600,7 @@ The Creative half of this entry (work lists, briefs, versions) comes with the Cr
 
 ### Changed
 - **CRO › Products and Ads diagnosis read the product list from the database, not Shopify** (owner, 10 Dec 2026: pages
-  never call Shopify when opened; plan `docs/plans/pages-read-from-database.md`, step 1). Titles, types and "from $X"
+  never call Shopify when opened; plan `docs/plans/general/pages-read-from-database.md`, step 1). Titles, types and "from $X"
   prices come from `flowmerce.product` and `flowmerce.variant`, which the shared sync refreshes every hour; removed
   products and variants are left out (`modules/cro/data.py` `product_catalog`). Checked on 10 Dec: the same 1,060 Ridhi
   and 504 Cotton Print Club products and prices as Shopify's own list.
@@ -3854,7 +3907,7 @@ every other page are unchanged for now.
 ## 2026-12-09 (CRO Drop points: the Why of each page on the screen)
 
 ### Added
-- **Drop points phase 4** (owner, 9 Dec 2026, "Yes, build it"; `docs/plans/cro-drop-points.md` sections 4, 5 and 10): the
+- **Drop points phase 4** (owner, 9 Dec 2026, "Yes, build it"; `docs/plans/cro/drop-points.md` sections 4, 5 and 10): the
   phase 3 rules now reach the screen.
   - **Page list:** two new columns for the 15 pages shown: "At stake" (orders lost x the store's average order) and "Why"
     (three small marks for Shopify, GA4 and Clarity: red worse, green better, grey as usual, hollow too little data;
@@ -3938,7 +3991,7 @@ The owner approved the next two steps after the Apple motion set; the iPhone che
 ## 2026-12-08 (CRO Drop points: the rules for votes, money at stake and causes)
 
 ### Added
-- **Drop points' rules (phase 3)** (owner, 8 Dec 2026; `docs/plans/cro-drop-points.md` section 4), as plain
+- **Drop points' rules (phase 3)** (owner, 8 Dec 2026; `docs/plans/cro/drop-points.md` section 4), as plain
   functions in `cro/drop_points.py`. Not on the screen yet: phase 4 wires them in.
   - Three witnesses vote on a page and device against its own usual 28 days, with the funnel's 95% test: Shopify
     (orders out of visits), GA4 (add-to-carts out of sessions) and Clarity (visits with rage clicks, dead clicks or
@@ -3989,7 +4042,7 @@ From the phone work (owner, 8 Dec 2026: the CEO reads Flowmerce mostly on a phon
   - `cro/industry.py` (new): the fixed table and `lines`; `cro/drop_funnel.build` adds `store.industry` and
     `industry_source`. Frontend: `industryText` (`lib/cro.js`), `IndustryLine` (`croDropPoints.jsx`), the heading
     link (`views/Cro.jsx`), demo figures (`demo/modules/cro.js`).
-  - The 16 direct competitors from the owner's competitor playbook are in `docs/plans/cro-drop-points.md`
+  - The 16 direct competitors from the owner's competitor playbook are in `docs/plans/cro/drop-points.md`
     (open question 5) as the competitors to watch.
   - 12 new tests (`tests/unit/cro/test_industry.py`, 4 in `frontend/tests/cro-drop-points.test.mjs`). Browser check
     on live Ridhi data, desktop and 390 px.
@@ -4237,7 +4290,7 @@ text and broken pictures (owner, 8 Dec 2026).
   (`behaviour.DailyRead`), and both remove old rows by the read's own time instead of the clock. Behind
   `CRO_GSC_PAGE_READ` (off); needs `new-database-sql/cro_search_pages.sql` (undo: `cro_search_pages_rollback.sql`).
   35 unit tests, 2 screen tests.
-- **CRO > Drop points: where visitors drop, as a funnel** (owner, 8 Dec 2026; `docs/plans/cro-drop-points.md`). A new
+- **CRO > Drop points: where visitors drop, as a funnel** (owner, 8 Dec 2026; `docs/plans/cro/drop-points.md`). A new
   CRO tab shows step cards Seen → Visits → Viewed product → Added to cart → Reached checkout → Bought for the chosen
   dates and device, each against our usual 28 days before and the same days last year ("348 fewer carts than usual"),
   with the biggest drop marked. Below, the 15 landing pages losing the most orders against their own usual, each step
@@ -4248,7 +4301,7 @@ text and broken pictures (owner, 8 Dec 2026).
   now passed on by `ads/service.ad_spend_with_links`, and `seo/services/analytics.search_pages` is new. 40 unit tests
   (`tests/unit/cro/test_drop_funnel.py`) and 8 screen tests (`frontend/tests/cro-drop-points.test.mjs`); checked in the
   browser on demo data and on live data for both stores.
-- **CRO drop points, phase 2: GA4's page report** (owner, 8 Dec 2026; `docs/plans/cro-drop-points.md`). Once per
+- **CRO drop points, phase 2: GA4's page report** (owner, 8 Dec 2026; `docs/plans/cro/drop-points.md`). Once per
   store's local day the CRO round reads the last 3 GA4 days per page, per page x device and per page x channel:
   page views, sessions, engaged sessions, engagement time, users, 90% scrolls, add to carts, checkouts and
   purchases. Rows go to `flowmerce.cro_behaviour_daily` as `source='ga4'`, one per GA4 day in the GA4 property's own
@@ -4335,7 +4388,7 @@ text and broken pictures (owner, 8 Dec 2026).
 ## 2026-12-07 (CRO: plan for "Where visitors drop", and phase 1: the daily Clarity read)
 
 ### Added
-- **Daily Microsoft Clarity read** (owner approved phase 1 of `docs/plans/cro-drop-points.md`, 7 Dec 2026), off
+- **Daily Microsoft Clarity read** (owner approved phase 1 of `docs/plans/cro/drop-points.md`, 7 Dec 2026), off
   until `CRO_CLARITY_READ=true`. From the first CRO round after each store's midnight, it reads Clarity's last 24
   hours (pages, pages x device, pages x channel) into the new table `flowmerce.cro_behaviour_daily`, and logs every
   call in `flowmerce.cro_clarity_call`. A read counts as done only once its rows are saved, so a failed read is
@@ -4352,7 +4405,7 @@ text and broken pictures (owner, 8 Dec 2026).
   visits; a figure with no rule is left out and logged. 60 unit tests.
   The 3,009 rows saved per web address that morning were rebuilt as 627 page rows on the owner's yes (backup
   and dry run first; one-off script kept outside the project).
-- `docs/plans/cro-drop-points.md`: plan (phase 1 built, see above) to find where shoppers leave each page, using Shopify, GA4
+- `docs/plans/cro/drop-points.md`: plan (phase 1 built, see above) to find where shoppers leave each page, using Shopify, GA4
   and Microsoft Clarity as three witnesses (a page counts only when two agree), with Meta ads and Search Console as
   context, a fixed table of causes and a page-specific fix. Waits for the owner's yes, phase by phase.
 
@@ -5900,7 +5953,7 @@ passed, ruff and mypy --strict on both modules, and in the browser on real data 
 
 ## 2026-11-24 (Ads module, phase 2: Meta data, database and routes; not yet run live)
 
-Owner approved phase 2 of `docs/plans/ads-module.md` on 2026-11-24. Verified: the 48 new Ads unit tests and the full
+Owner approved phase 2 of `docs/plans/ads/module.md` on 2026-11-24. Verified: the 48 new Ads unit tests and the full
 Python suite (848 passed; 4 SEO tests about the live-publishing switch fail, not related to Ads), ruff and mypy
 --strict on the new module, and read-only runs against both real Meta accounts: the sync and every page answer worked
 on real Meta data and real `cro.orders`, with schema `ads` stood in by an in-memory copy (nothing was written). Ridhi's
@@ -5929,7 +5982,7 @@ views, 1,824 carts, 591 checkouts). Not done: `115_ads.sql` has not been run (no
 
 ## 2026-11-24 (Ads module, phase 1: the screens, on sample numbers)
 
-Owner approved phase 1 of `docs/plans/ads-module.md` on 2026-11-24: the Ads screens, run on sample numbers before the
+Owner approved phase 1 of `docs/plans/ads/module.md` on 2026-11-24: the Ads screens, run on sample numbers before the
 live Meta and Google data is connected. Verified: the frontend tests (110 passed: 93 before, 17 new), the frontend
 JavaScript-only check, and in the browser on the demo copy: every tab for both brands and all three platform choices,
 expanding campaigns and ads, marking a suggestion done, saving the rules, a layout check of each tab for sections that
@@ -7124,7 +7177,7 @@ Verified: 349 backend tests (reship rules, including "a split shipment is not a 
 - **Added** the **Reshipped** section (Shipping > Checks, the "Reshipped" filter and an Overview tile): a parcel, or a not-dispatched order, that never arrived but was sent again is taken out of every delay figure and listed with the next step "close the old fulfilment in Shopify (or cancel the Amazon MCF order)". Signals: a replacement order whose note says "replacement for #NNNN" (same store); a later parcel of the same order with the same Shopify items (`ops.shipments.items`); the order note says reshipped / resent and a later parcel exists. First live run: 17 old parcels (11 Ridhi, 6 CPC), all through replacement orders. Notes are read only for orders that mention replacement or reshipping, and only the order number they refer to is kept.
 - **Changed** the "note says DONE" list wording: DONE is the team's internal note that the shipping team handled the order, not proof of an Amazon shipment.
 - **Checked** MCF tracking in Shopify: of the hub's Amazon packages with a tracking number, 99 have it in the Shopify order, 16 have no Shopify fulfilment, 3 have a different number. Of 2,071 Amazon / MCF parcels in Shopify, 764 got a delivery update and 1,283 never had any.
-- **Added** `docs/plans/amazon-mcf-direct-read.md`: reading Amazon MCF through the Selling Partner API so that an order Amazon delivered is shown as delivered (matched by tracking number), with what to set up in Seller Central.
+- **Added** `docs/plans/shipping/amazon-mcf-direct-read.md`: reading Amazon MCF through the Selling Partner API so that an order Amazon delivered is shown as delivered (matched by tracking number), with what to set up in Seller Central.
 
 ## 2026-11-17 (Shipping: Amazon MCF status from the hub)
 

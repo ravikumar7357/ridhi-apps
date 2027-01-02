@@ -73,7 +73,7 @@ export const NAV = [
             // Their own pages, next to Drop points (owner, 11 Dec 2026); they were views 7 and 8 of Landing pages.
             { to: '/cro', tab: 'journey', label: 'Visitor journey', icon: 'users' },
             { to: '/cro', tab: 'attention', label: 'Page attention', icon: 'eye' },
-            // Click rates of product and listing pages, each against pages of its own kind (owner, 14 Dec 2026; docs/plans/cro-page-clicks.md).
+            // Click rates of product and listing pages, each against pages of its own kind (owner, 14 Dec 2026; docs/plans/cro/page-clicks.md).
             { to: '/cro', tab: 'clicks', label: 'Page clicks', icon: 'analytics' },
             { to: '/cro', tab: 'landing', label: 'Landing pages', icon: 'link' },
             { to: '/cro', tab: 'checkout', label: 'Cart & checkout', icon: 'store' },
@@ -82,13 +82,13 @@ export const NAV = [
             { to: '/cro', tab: 'conversion', label: 'Conversion', icon: 'target' },
             { to: '/cro', tab: 'sales', label: 'Sales', icon: 'trend' },
             { to: '/cro', tab: 'products', label: 'Products', icon: 'library' },
-            // What shoppers look at, want, buy and search for (owner, 14 Dec 2026; docs/plans/cro-customer-interest.md).
+            // What shoppers look at, want, buy and search for (owner, 14 Dec 2026; docs/plans/cro/customer-interest.md).
             { to: '/cro', tab: 'interest', label: 'Customer interest', icon: 'star' },
         ] },
         { id: 'ideas', label: 'Ideas', icon: 'sparkle', items: [
             // Our homepage against the brands we watch, read once a week (owner, 11 Dec 2026).
             { to: '/cro', tab: 'homepage', label: 'Homepage ideas', icon: 'home' },
-            // Our speed beside named competitors' (owner, 10 Dec 2026; docs/plans/competitors.md); hidden while CRO_COMPETITORS is off.
+            // Our speed beside named competitors' (owner, 10 Dec 2026; docs/plans/general/competitors.md); hidden while CRO_COMPETITORS is off.
             { to: '/cro', tab: 'competitors', label: 'Competitors', icon: 'flag', switch: 'croCompetitors' },
         ] },
     ], advanced: [
@@ -96,7 +96,7 @@ export const NAV = [
         { to: '/cro', tab: 'changes', label: 'Change log', icon: 'history' },
     ] },
     // Meta and Google Ads in one module (owner decision 2026-11-24); a tab for one platform only shows that platform.
-    // Today leads (owner, 11 Dec 2026, docs/plans/ads-today.md): it replaced Actions, Tests, Search terms, Funnel (now a
+    // Today leads (owner, 11 Dec 2026, docs/plans/ads/today.md): it replaced Actions, Tests, Search terms, Funnel (now a
     // box on Home, in the Home change) and the media buyer's numbered plan pages, which were deleted. Overview stays the page's default tab,
     // so /ads opens as before.
     { id: 'ads', kind: 'module', label: 'Ads', to: '/ads', icon: 'trend', blurb: 'Meta and Google Ads', items: [
@@ -139,25 +139,25 @@ export const NAV = [
         // designer can be given only this page. Hidden while CREATIVE_CREATORS is off.
         { to: '/creative', tab: 'creators', label: 'My creatives', icon: 'users', switch: 'creativeCreators', section: 'creators' },
     ] },
-    // Instagram (owner, 17 Dec 2026; docs/plans/instagram-calendar.md): every post goes Idea → Script → Shoot → Editing →
+    // Instagram (owner, 17 Dec 2026; docs/plans/instagram/calendar.md): every post goes Idea → Script → Shoot → Editing →
     // Verification → Post. The whole module, its entry included (`switch`), is hidden while INSTAGRAM_CALENDAR is off.
     { id: 'instagram', kind: 'module', label: 'Instagram', to: '/instagram', icon: 'calendar', blurb: 'Post calendar and the work behind it', switch: 'instagramCalendar', items: [
         { to: '/instagram', tab: 'today', label: 'Today', icon: 'tasks', switch: 'instagramCalendar' },
         { to: '/instagram', tab: 'calendar', label: 'Calendar', icon: 'calendar', switch: 'instagramCalendar' },
-        // Owner, 21 Dec 2026 (docs/plans/instagram-content-board.md): one Content board in place of the four below.
+        // Owner, 21 Dec 2026 (docs/plans/instagram/content-board.md): one Content board in place of the four below.
         { to: '/instagram', tab: 'content', label: 'Content', icon: 'workspace', switch: 'instagramContent' },
         { to: '/instagram', tab: 'ideas', label: 'Ideas', icon: 'star', switch: 'instagramCalendar', retiredBy: 'instagramContent' },
         { to: '/instagram', tab: 'scripting', label: 'Scripting', icon: 'edit', switch: 'instagramCalendar', retiredBy: 'instagramContent' },
         { to: '/instagram', tab: 'shoot', label: 'Shoot & edit', icon: 'video', switch: 'instagramCalendar', retiredBy: 'instagramContent' },
         { to: '/instagram', tab: 'verification', label: 'Verification', icon: 'checkCircle', switch: 'instagramCalendar', retiredBy: 'instagramContent' },
-        // Owner, 22 Dec 2026 (docs/plans/instagram-content-planner-fixes.md, 3.4): what is filmed on which day, for the phone.
+        // Owner, 22 Dec 2026 (docs/plans/instagram/content-planner-fixes.md, 3.4): what is filmed on which day, for the phone.
         { to: '/instagram', tab: 'shoot-days', label: 'Shoot days', icon: 'video', switch: 'instagramShootDays' },
-        // Part 3 phase A (owner, 18 Dec 2026; docs/plans/instagram-sales-and-creator-finder.md): what Instagram sold.
+        // Part 3 phase A (owner, 18 Dec 2026; docs/plans/instagram/sales-and-creator-finder.md): what Instagram sold.
         { to: '/instagram', tab: 'sales', label: 'Sales', icon: 'trend', switch: 'instagramSales' },
-        // Part 2 (owner, 17 Dec 2026; docs/plans/instagram-creators.md): influencer research and barter gifting.
+        // Part 2 (owner, 17 Dec 2026; docs/plans/instagram/creators.md): influencer research and barter gifting.
         { to: '/instagram', tab: 'creators', label: 'Creators', icon: 'users', switch: 'instagramCreatorWork' },
         { to: '/instagram', tab: 'collabs', label: 'Collaborations', icon: 'send', switch: 'instagramCreatorWork' },
-        // Owner, 21 Dec 2026 (docs/plans/instagram-gift-orders.md): gift orders through Amazon MCF, TEST ONLY for now.
+        // Owner, 21 Dec 2026 (docs/plans/instagram/gift-orders.md): gift orders through Amazon MCF, TEST ONLY for now.
         { to: '/instagram', tab: 'gifts', label: 'Gift orders', icon: 'truck', switch: 'instagramGifts' },
     ], advanced: [
         { to: '/instagram', tab: 'lists', label: 'Lists', icon: 'settings', switch: 'instagramCalendar' },

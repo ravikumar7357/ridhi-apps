@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Instagram, a creator's private address link (part 2 of the gift go-live)
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 22 Dec 2026 (plan approved: Flowmerce/docs/plans/instagram-gift-go-live.md, 2.2 and 4.4; "build part 2").
+-- Owner, 22 Dec 2026 (plan approved: Flowmerce/docs/plans/instagram/gift-go-live.md, 2.2 and 4.4; "build part 2").
 -- Needs instagram_creator_work.sql first. Adds ONE NEW table and changes nothing that exists:
 --   ig_gift_address   the one address link a gift round can have at a time. A new link replaces the row, and with it any
 --                     address already received.

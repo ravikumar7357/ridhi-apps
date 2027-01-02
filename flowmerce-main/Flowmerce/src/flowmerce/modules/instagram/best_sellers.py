@@ -1,5 +1,5 @@
 """A brand's best-sellers, for a post that shows real figures (owner, 18 Dec 2026: "Build both";
-docs/plans/instagram-calendar.md, section 9.3 item 6; first for Ridhi's 30 Dec "best-sellers of
+docs/plans/instagram/calendar.md, section 9.3 item 6; first for Ridhi's 30 Dec "best-sellers of
 2026" story).
 
 The post's Products box opens a list of the brand's products by units sold over a period (this year,

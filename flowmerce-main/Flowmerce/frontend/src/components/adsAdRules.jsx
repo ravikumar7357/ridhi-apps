@@ -1,5 +1,5 @@
 'use client';
-/* Ads > Rules · Rules for specific ads (owner, 17 Dec 2026; docs/plans/ads-ad-rules.md). A rule is for one ad, an ad
+/* Ads > Rules · Rules for specific ads (owner, 17 Dec 2026; docs/plans/ads/ad-rules.md). A rule is for one ad, an ad
  * set, a campaign or a product line, and holds its own numbers (they replace the brand's for those ads: verdicts,
  * ABO → CBO, CBO budgets), its own conditions with an action (cards on Today and Checks), or both. Rules can be added,
  * changed, switched off and on, and deleted; each change is in the audit log. Shown only while ADS_AD_RULES is on (the

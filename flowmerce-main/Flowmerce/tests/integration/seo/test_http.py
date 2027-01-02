@@ -92,7 +92,7 @@ def test_instagram_sales_shows_only_with_its_switch_and_the_calendar(app, monkey
 @pytest.mark.parametrize(("calendar", "panel", "old_panel"), [("on", "", True), ("on", "off", True), ("", "on", True),
                                                               ("on", "on", False)])
 def test_the_calmer_post_panel_shows_only_with_its_switch_and_the_calendar(app, monkeypatch, calendar, panel, old_panel):
-    # Owner, 18 Dec 2026 (docs/plans/instagram-post-panel.md): a post opens on its current stage only once
+    # Owner, 18 Dec 2026 (docs/plans/instagram/post-panel.md): a post opens on its current stage only once
     # INSTAGRAM_STAGE_PANEL is on; until then the screen keeps today's panel.
     monkeypatch.setenv("INSTAGRAM_CALENDAR", calendar)
     monkeypatch.setenv("INSTAGRAM_STAGE_PANEL", panel)
@@ -103,7 +103,7 @@ def test_the_calmer_post_panel_shows_only_with_its_switch_and_the_calendar(app, 
 @pytest.mark.parametrize(("calendar", "look", "old_look"), [("on", "", True), ("on", "off", True), ("", "on", True),
                                                              ("on", "on", False)])
 def test_the_new_instagram_look_shows_only_with_its_switch_and_the_calendar(app, monkeypatch, calendar, look, old_look):
-    # Owner, 21 Dec 2026 (docs/plans/instagram-look.md): Today's plan card, format icons and step dots wait for
+    # Owner, 21 Dec 2026 (docs/plans/instagram/look.md): Today's plan card, format icons and step dots wait for
     # INSTAGRAM_NEW_LOOK; until then the pages keep today's look.
     monkeypatch.setenv("INSTAGRAM_CALENDAR", calendar)
     monkeypatch.setenv("INSTAGRAM_NEW_LOOK", look)
@@ -114,7 +114,7 @@ def test_the_new_instagram_look_shows_only_with_its_switch_and_the_calendar(app,
 @pytest.mark.parametrize(("calendar", "content", "four_pages"), [("on", "", True), ("on", "off", True), ("", "on", True),
                                                                   ("on", "on", False)])
 def test_the_content_board_shows_only_with_its_switch_and_the_calendar(app, monkeypatch, calendar, content, four_pages):
-    # Owner, 21 Dec 2026 (docs/plans/instagram-content-board.md): Ideas, Scripting, Shoot & edit and Verification
+    # Owner, 21 Dec 2026 (docs/plans/instagram/content-board.md): Ideas, Scripting, Shoot & edit and Verification
     # become one Content page once INSTAGRAM_CONTENT_PAGE is on; until then the sidebar keeps the four pages.
     monkeypatch.setenv("INSTAGRAM_CALENDAR", calendar)
     monkeypatch.setenv("INSTAGRAM_CONTENT_PAGE", content)
@@ -125,7 +125,7 @@ def test_the_content_board_shows_only_with_its_switch_and_the_calendar(app, monk
 @pytest.mark.parametrize(("content", "engine", "hidden"), [("on", "", True), ("on", "off", True), ("", "on", True),
                                                            ("on", "on", False)])
 def test_shoot_days_show_only_with_the_content_engine(app, monkeypatch, content, engine, hidden):
-    # Owner, 22 Dec 2026 (docs/plans/instagram-content-planner-fixes.md, 3.4): Instagram > Shoot days has no switch of
+    # Owner, 22 Dec 2026 (docs/plans/instagram/content-planner-fixes.md, 3.4): Instagram > Shoot days has no switch of
     # its own; it waits for INSTAGRAM_CONTENT_ENGINE, which needs the Content page and the calmer post panel.
     monkeypatch.setenv("INSTAGRAM_CALENDAR", "on")
     monkeypatch.setenv("INSTAGRAM_STAGE_PANEL", "on")
@@ -138,7 +138,7 @@ def test_shoot_days_show_only_with_the_content_engine(app, monkeypatch, content,
 @pytest.mark.parametrize(("work", "gifts", "hidden"), [("on", "", True), ("on", "off", True), ("", "on", True),
                                                        ("on", "on", False)])
 def test_gift_orders_show_only_with_their_switch_and_creator_work(app, monkeypatch, work, gifts, hidden):
-    # Owner, 21 Dec 2026 (docs/plans/instagram-gift-orders.md): Instagram > Gift orders, test only, waits for
+    # Owner, 21 Dec 2026 (docs/plans/instagram/gift-orders.md): Instagram > Gift orders, test only, waits for
     # INSTAGRAM_GIFT_ORDERS, and needs INSTAGRAM_CREATOR_WORK because every gift belongs to a round.
     monkeypatch.setenv("INSTAGRAM_CALENDAR", "on")
     monkeypatch.setenv("INSTAGRAM_CREATOR_WORK", work)
@@ -149,7 +149,7 @@ def test_gift_orders_show_only_with_their_switch_and_creator_work(app, monkeypat
 
 @pytest.mark.parametrize(("amazon", "results", "hidden"), [("on", "", True), ("", "on", True), ("on", "on", False)])
 def test_gift_results_show_only_with_their_switch_and_real_gifts(app, monkeypatch, amazon, results, hidden):
-    # Owner, 22 Dec 2026 (docs/plans/instagram-gift-go-live.md, part 4): what gifts cost and brought in waits for
+    # Owner, 22 Dec 2026 (docs/plans/instagram/gift-go-live.md, part 4): what gifts cost and brought in waits for
     # INSTAGRAM_GIFT_RESULTS, and needs INSTAGRAM_GIFT_AMAZON because only real gifts have a cost.
     for name in ("CALENDAR", "CREATOR_WORK", "GIFT_ORDERS"):
         monkeypatch.setenv(f"INSTAGRAM_{name}", "on")

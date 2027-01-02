@@ -1,4 +1,4 @@
-"""CRO > Action plan > the two payment alerts (owner, 18 Dec 2026; docs/plans/cro-decisions.md,
+"""CRO > Action plan > the two payment alerts (owner, 18 Dec 2026; docs/plans/cro/decisions.md,
 section 4): the silence rule at its limit, at night, after a busy season and over a clock change;
 the failed-payments rule at its limits and on a late report; the cards' words and place; the two
 reads. No network: every source is a stand-in and the time is passed in."""

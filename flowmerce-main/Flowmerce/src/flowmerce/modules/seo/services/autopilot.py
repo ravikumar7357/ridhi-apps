@@ -33,7 +33,6 @@ log = logging.getLogger(__name__)
 Row = dict[str, Any]
 AUTO_NAME = "Flowmerce (auto)"
 DEADLINE_HOURS = 6
-ACTIVE_STEPS = ("research", "draft", "revise")
 
 
 # ---------------------------------------------------------------- automatic approvals (recorded as such)

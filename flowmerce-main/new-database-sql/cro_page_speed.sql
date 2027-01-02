@@ -2,7 +2,7 @@
 -- Flowmerce · new database · CRO Site health: Google's lab tests and visitor report
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Adds ONE table (docs/plans/cro-site-health.md, owner approved 10 Dec 2026):
+-- Adds ONE table (docs/plans/cro/site-health.md, owner approved 10 Dec 2026):
 --   * flowmerce.cro_page_speed: one row per website, source, day, page and device.
 --       - source 'lab':   Google PageSpeed Insights, once a day for the store's top landing pages
 --                         (CRO_LAB_TEST_READ=true): the score, the lab timings and the top fixes.

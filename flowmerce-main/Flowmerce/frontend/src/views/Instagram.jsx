@@ -1,19 +1,19 @@
 'use client';
-/* Instagram (owner, 17 Dec 2026; docs/plans/instagram-calendar.md): the post calendar and the work behind each post,
+/* Instagram (owner, 17 Dec 2026; docs/plans/instagram/calendar.md): the post calendar and the work behind each post,
  * Idea → Script → Shoot → Editing → Verification → Post. No tab bar: the sidebar opens Today / Calendar / Ideas /
  * Scripting / Shoot & edit / Verification, and Lists under Advanced (?tab=); the title names the open one. Both brands
  * on All (each post tagged), one brand when the top bar says so. A post opens over any of these pages from the
  * address (?post=<id>), so a step's link lands on its own page with that post open, and Back returns.
- * Part 2 (owner, 17 Dec 2026; docs/plans/instagram-creators.md): Creators and Collaborations, with a creator (?creator=)
+ * Part 2 (owner, 17 Dec 2026; docs/plans/instagram/creators.md): Creators and Collaborations, with a creator (?creator=)
  * or a gift round (?collab=) opening over the page the same way; hidden while INSTAGRAM_CREATOR_WORK is off.
- * Part 3 phase A (owner, 18 Dec 2026; docs/plans/instagram-sales-and-creator-finder.md): Sales, and the Tracked links on
+ * Part 3 phase A (owner, 18 Dec 2026; docs/plans/instagram/sales-and-creator-finder.md): Sales, and the Tracked links on
  * Lists; hidden while INSTAGRAM_SALES is off.
- * Content (owner, 21 Dec 2026; docs/plans/instagram-content-board.md): with INSTAGRAM_CONTENT_PAGE on, Ideas,
+ * Content (owner, 21 Dec 2026; docs/plans/instagram/content-board.md): with INSTAGRAM_CONTENT_PAGE on, Ideas,
  * Scripting, Shoot & edit and Verification are the columns of one board; their old addresses open it at that column
  * (the address is rewritten in place, so Back is not doubled).
- * Shoot days (owner, 22 Dec 2026; docs/plans/instagram-content-planner-fixes.md, 3.4): hidden while
+ * Shoot days (owner, 22 Dec 2026; docs/plans/instagram/content-planner-fixes.md, 3.4): hidden while
  * INSTAGRAM_CONTENT_ENGINE is off.
- * Gift orders (owner, 21 Dec 2026; docs/plans/instagram-gift-orders.md), TEST ONLY: hidden while INSTAGRAM_GIFT_ORDERS
+ * Gift orders (owner, 21 Dec 2026; docs/plans/instagram/gift-orders.md), TEST ONLY: hidden while INSTAGRAM_GIFT_ORDERS
  * is off; a round's Send a gift opens it with that round's form (?tab=gifts&gift_round=<id>).
  * The whole module is hidden while INSTAGRAM_CALENDAR is off; the server answers "switched off" if opened anyway. */
 import { useEffect, useRef, useState } from 'react';
@@ -59,7 +59,7 @@ export default function Instagram() {
     const { me } = useApp();
     const creatorWorkOn = !(me?.pagesOff ?? []).includes('instagramCreatorWork');
     const salesOn = !(me?.pagesOff ?? []).includes('instagramSales');
-    // The calmer post panel (owner, 18 Dec 2026; docs/plans/instagram-post-panel.md), while INSTAGRAM_STAGE_PANEL is on.
+    // The calmer post panel (owner, 18 Dec 2026; docs/plans/instagram/post-panel.md), while INSTAGRAM_STAGE_PANEL is on.
     const stagePanelOn = !(me?.pagesOff ?? []).includes('instagramStagePanel');
     const contentOn = !(me?.pagesOff ?? []).includes('instagramContent');
     const { tab, column: oldPage } = pageFor(sp.get('tab'), contentOn);

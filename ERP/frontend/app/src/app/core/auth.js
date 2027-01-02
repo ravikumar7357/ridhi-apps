@@ -48,6 +48,12 @@ function authSharedOn() { try { return localStorage.getItem('sharedDevice') === 
   }
 }
 
+/** The sections ticked for an account (perms.replTabs), retired screens included. */
+const sectionsChosen = d => (Array.isArray(d.replTabs) ? d.replTabs : []);
+/** An account from before sections could be ticked (repl, and nothing ever chosen) opens all of them. Somebody whose only ticks are screens
+ *  that no longer exist is not one of those: until 1 Jan they were taken for one, and a tick on a retired screen opened the whole ERP. */
+const opensEverySection = d => d.repl === true && !sectionsChosen(d).length;
+
 let AUTH_SEEN = false;
 let ASH_DOC = null, ASH_MS = null;   // access shadow test (core/access-shadow.js) — test ERP only
 onAuthStateChanged(auth, async user => {
@@ -75,13 +81,12 @@ onAuthStateChanged(auth, async user => {
     const s = ashSb ? null : await getDoc(doc(db, 'perms', ME.email));
     if (s) { ASH_DOC = s.exists() ? s.data() : null; ASH_MS = Math.round(performance.now() - ashT0); }
     if (ashSb || (s && s.exists())) { const d = ashSb || s.data(); ME.admin = d.admin === true; ME.repl = d.repl === true;
-      // Per-section access: perms.replTabs = ['repl','follow','top']. Empty but repl=true → all (legacy).
-      const rt = Array.isArray(d.replTabs) ? d.replTabs.filter(t => REPL_TABS.includes(t)) : [];
+      const rt = sectionsChosen(d).filter(t => REPL_TABS.includes(t));
       /* Whether these sections were CHOSEN for this account or inherited as "all of them". A tab that
        * somebody deliberately ticked should explain itself when it cannot work; one that arrived as
        * part of a blanket grant should just not be there. */
       ME.tabsExplicit = rt.length > 0;
-      ME.tabs = rt.length ? rt : (ME.repl ? REPL_TABS.slice() : []);
+      ME.tabs = opensEverySection(d) ? REPL_TABS.slice() : rt;
       ME.setupScreens = d.setupScreens;      // which new Setup screens the two keys open (masters/erp2-pages.js)
       ME.projEdit = d.replProj === true;     // separate right: may change the monthly projections
       // …and another: may CHANGE a production entry someone has already made. Entering is not editing.
@@ -92,6 +97,8 @@ onAuthStateChanged(auth, async user => {
       /* THE BOARDS' REPORT (Ravi, 25 Nov: "ye report har kisi ko show n ho, me jisko access du usi ko dikhe or report bhej sake"): its own right,
        * apart from the step buttons above — ticking it does not narrow what steps a person may do (orders/board-report.js brMay). */
       ME.bdReport = d.bdReport === true;
+      /* RECEIVE WITHOUT THE PRINTER'S ENTRY (Ravi, 1 Jan): ticked by Ravi or Deepak only, and never given by being an admin (core/access-owners.js). */
+      ME.noEntryRecv = d.noEntryRecv === true;
       /* …and another: may make a proposed VENDOR RATE count. A rate prices every order line it
        * matches, so proposing one and approving one are separate rights. */
       ME.rateApprove = d.rateApprove === true;

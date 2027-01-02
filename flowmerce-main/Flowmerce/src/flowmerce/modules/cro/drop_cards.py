@@ -1,6 +1,6 @@
 """CRO Drop points, phase 4 (owner, 9 Dec 2026): the "Why" of a landing page, put together from the
 figures already read for it. Pure: it reads and writes nothing; the rules are in drop_points.py and
-the reads in service.py. docs/plans/cro-drop-points.md sections 4 and 5.
+the reads in service.py. docs/plans/cro/drop-points.md sections 4 and 5.
 
 For one page and device it gives the verdict (drop point, watch, disagree or no drop), each
 witness's vote with the figures behind it, the money at stake and the likely cause. The page's

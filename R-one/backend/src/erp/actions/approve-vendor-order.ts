@@ -57,7 +57,7 @@ export function pickLines(reqLines: any[], stamped: any[] | undefined): any[] {
   return same ? stamped.map(l => ({ ...l })) : mine.map(l => ({ ...l }));
 }
 
-export interface PlanOut { order: any | null; request: any; map: { email: string; name: string } | null; orderNo: string; vname: string }
+export interface PlanOut { order: any | null; request: any; mapName: string | null; orderNo: string; vname: string }
 
 /** Every record of the approval, or a plain reason. Pure: works on what was read. */
 export function planVoApproval(r: any, vendors: any[], existingOrder: any, x: ApproveVoInput, by: string, nowIso: string, dmy: string, newNo: string)
@@ -89,8 +89,9 @@ export function planVoApproval(r: any, vendors: any[], existingOrder: any, x: Ap
       what: 'Approved and sent to ' + vname + ' as ' + orderNo + (moved ? ' (asked for ' + (r.vendorName || r.vendorCode || '') + ')' : '') + (note ? ' — ' + note : '') }]),
   };
   delete (request as any)._key;
-  const map = !existingOrder && vend.email ? { email: String(vend.email).toLowerCase(), name: String(vend.name || code) } : null;
-  return { order, request, map, orderNo, vname };
+  /* Only the printer's NAME. Its email is what opens the Vendor Portal, and only Ravi or Deepak link a login (Ravi, 1 Jan). */
+  const mapName = !existingOrder && vend.email ? String(vend.name || code) : null;
+  return { order, request, mapName, orderNo, vname };
 }
 
 export interface ApproveVoDeps {
@@ -136,13 +137,13 @@ export async function approveVendorOrder(email: string, x: ApproveVoInput, d: Ap
 
     const changes: Change[] = [];
     if (plan.order) changes.push({ k: 'put', p: orderPath, v: plan.order, t: nowIso });
-    if (plan.map) changes.push({ k: 'put', p: 'pt_vendorMap/' + code, v: plan.map, t: nowIso });
+    if (plan.mapName) changes.push({ k: 'put', p: `pt_vendorMap/${code}/name`, v: plan.mapName, t: nowIso });
     changes.push({ k: 'put', p: reqPath, v: plan.request, t: nowIso });
     if (d.beforeSave) await d.beforeSave(changes);
     const again = 'nothing was saved. Press Refresh and try again.';
     if (plan.order && await t.cas(orderPath, null, plan.order) === CHANGED) throw new Error('This order was just sent by someone else — ' + again);
     if (await t.cas(reqPath, r, plan.request) === CHANGED) throw new Error('This request was changed by someone else just now — ' + again);
-    if (plan.map) await t.save([changes.find(c => c.p === 'pt_vendorMap/' + code)!], 'server · approve vendor order');
+    if (plan.mapName) await t.save([changes.find(c => c.p === `pt_vendorMap/${code}/name`)!], 'server · approve vendor order');
     return { ok: true as const, orderNo: plan.orderNo, vendor: plan.vname, sentBefore: !!existing };
   }, email);
 }

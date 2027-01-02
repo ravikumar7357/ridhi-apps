@@ -1,5 +1,5 @@
 /**
- * Demo answers for a Reel's Edit brief (owner, 22 Dec 2026; docs/plans/instagram-edit-brief.md), in the shapes the
+ * Demo answers for a Reel's Edit brief (owner, 22 Dec 2026; docs/plans/instagram/edit-brief.md), in the shapes the
  * server sends (backend modules/instagram/brief.py). Made-up clips; no video, Google or Claude is involved. A brief asked
  * for is "being written" at the first look and ready at the next one.
  */

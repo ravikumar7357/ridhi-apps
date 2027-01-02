@@ -1,5 +1,5 @@
 """What the Instagram content engine may spend on Claude (owner, 22 Dec 2026, decision E2;
-docs/plans/instagram-content-engine.md, section 7): its own $10 a week inside the shared weekly
+docs/plans/instagram/content-engine.md, section 7): its own $10 a week inside the shared weekly
 limit, and only while the week's blogs still fit.
 
 Error strategy: a refusal is loud (HttpError 429 'daily_limit' with the figures), and it comes

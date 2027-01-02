@@ -409,7 +409,7 @@ def test_the_brand_list_shows_that_brands_and_both_brands_creators(db: CreatorDb
     assert sorted(c["handle"] for c in found) == ["both.brands", "ridhi.only"]
 
 
-# ------------------------- the new look's creator ring (docs/plans/instagram-look.md, 21 Dec 2026)
+# ------------------------- the new look's creator ring (docs/plans/instagram/look.md, 21 Dec 2026)
 def turn_on_new_look(monkeypatch: pytest.MonkeyPatch) -> None:
     """INSTAGRAM_NEW_LOOK on (it counts only with INSTAGRAM_CALENDAR on); conftest.py starts every
     test with it off."""

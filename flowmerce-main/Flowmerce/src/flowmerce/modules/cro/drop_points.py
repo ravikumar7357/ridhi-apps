@@ -1,4 +1,4 @@
-"""CRO Drop points, phase 3 (owner, 8 Dec 2026; docs/plans/cro-drop-points.md section 4): which
+"""CRO Drop points, phase 3 (owner, 8 Dec 2026; docs/plans/cro/drop-points.md section 4): which
 pages are drop points, what they cost and the likely cause. Plain rules on figures already read:
 nothing here reads or writes. Phase 4 wires them to the screen.
 

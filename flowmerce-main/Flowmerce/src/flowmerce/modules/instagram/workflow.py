@@ -1,4 +1,4 @@
-"""The Instagram work-step rules (owner, 17 Dec 2026; docs/plans/instagram-calendar.md, 2.1).
+"""The Instagram work-step rules (owner, 17 Dec 2026; docs/plans/instagram/calendar.md, 2.1).
 
 Pure: no database, no clock. The current moment and the time zones are passed in, so tests pin them.
 
@@ -35,7 +35,7 @@ TODO, DONE, SKIPPED = STATES
 SEND_BACK_TO: Final = ("script", "editing")
 STORY: Final = "story"  # the starting Story format: not a feed post (month counts)
 # Steps a new post of a format starts Skipped, while INSTAGRAM_STAGE_PANEL is on (owner, 18 Dec
-# 2026; decision 4 of docs/plans/instagram-post-panel.md): a Story has no script, voiceover or
+# 2026; decision 4 of docs/plans/instagram/post-panel.md): a Story has no script, voiceover or
 # caption to write. The team can set the step back to To do; posts already stored are not changed.
 SKIPPED_AT_START: Final[dict[str, tuple[str, ...]]] = {"story": ("script",)}
 
@@ -83,7 +83,7 @@ STARTING_LISTS: Final[dict[str, list[tuple[str, str, str]]]] = {
     ],
 }
 # Where the team films (owner, 22 Dec 2026; section 3.4 of
-# docs/plans/instagram-content-planner-fixes.md): a list like the others, there only while the
+# docs/plans/instagram/content-planner-fixes.md): a list like the others, there only while the
 # content engine is on (service._starting_lists).
 STARTING_PLACES: Final[dict[str, list[tuple[str, str, str]]]] = {
     "place": [

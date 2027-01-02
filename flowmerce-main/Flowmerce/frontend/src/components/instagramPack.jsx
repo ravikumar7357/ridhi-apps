@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram: a post's final pack (owner, 22 Dec 2026: "Build part C"; docs/plans/instagram-content-engine.md, sections 1, 5
+ * Instagram: a post's final pack (owner, 22 Dec 2026: "Build part C"; docs/plans/instagram/content-engine.md, sections 1, 5
  * and 6), shown on the post's panel while INSTAGRAM_CONTENT_ENGINE is on. It comes with the post's own request.
  *
  *   PostLinks  at Shoot and Editing: one box for the folder with the raw clips, one for the final cut. Saving the final cut
@@ -9,7 +9,7 @@
  *              and what is wrong beside it. Where a person wrote the words, Flowmerce's stand under them with "Use these
  *              words". Then who to mention, the bio link while the one last noted is another (at Post, "Bio changed"
  *              notes it), the Amazon link, and the two ready replies: one with the link for a private message, one without
- *              for a public comment (instagram-content-planner-fixes.md, 3.5). Once posted, only mention, link and replies.
+ *              for a public comment (instagram/content-planner-fixes.md, 3.5). Once posted, only mention, link and replies.
  * Every press sends the version read, so a change someone else made first is refused and the post read again; a press
  * that failed is a toast naming the post, and what was typed stays. Nothing here posts to Instagram: a person copies and
  * pastes. Writing again spends money, so it asks first and says how much.

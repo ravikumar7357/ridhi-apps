@@ -1,6 +1,6 @@
 'use client';
 /*
- * CRO > Competitors (owner, 10 Dec 2026; docs/plans/competitors.md), shown while CRO_COMPETITORS is on:
+ * CRO > Competitors (owner, 10 Dec 2026; docs/plans/general/competitors.md), shown while CRO_COMPETITORS is on:
  *
  *   CompetitorsPage   one request on open (GET /api/cro/competitors): our store(s) and the competitors ticked "compare
  *                     speed", each with Google's Chrome UX Report figures (75th percentile LCP, INP, CLS) on phone and

@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram > Lists (Advanced; owner, 17 Dec 2026; docs/plans/instagram-calendar.md): the team's own purposes,
+ * Instagram > Lists (Advanced; owner, 17 Dec 2026; docs/plans/instagram/calendar.md): the team's own purposes,
  * pillars and formats, the lead times per format (days before the post each step is due) and the days off. Shared by
  * both brands; anyone with Full access to Instagram may change them (owner's decisions 5 and 6). One request on open
  * (GET /api/instagram/lists), one save (PUT) carrying the lists' version it was read at: a save from an older copy is

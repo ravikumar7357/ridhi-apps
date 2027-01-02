@@ -1,5 +1,5 @@
 /*
- * The rules behind a post's final pack on screen (owner, 22 Dec 2026: "Build part C"; docs/plans/instagram-content-engine.md,
+ * The rules behind a post's final pack on screen (owner, 22 Dec 2026: "Build part C"; docs/plans/instagram/content-engine.md,
  * sections 1, 5 and 6). The server writes, checks and stores the pack (instagram/pack_service.py); here is only what the
  * panel draws where. Nothing here changes the object it is given.
  */

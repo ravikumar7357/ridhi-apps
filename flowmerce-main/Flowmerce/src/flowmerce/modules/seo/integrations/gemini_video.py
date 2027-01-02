@@ -1,5 +1,5 @@
 """Google Gemini watching video, for Instagram's edit briefs (owner, 22 Dec 2026; plan:
-docs/plans/instagram-edit-brief.md). By API key (GEMINI_API_KEY); pictures are image_gen.py's.
+docs/plans/instagram/edit-brief.md). By API key (GEMINI_API_KEY); pictures are image_gen.py's.
 
   * `copy_in` passes a clip on to Google in pieces of 8 MB, so a clip is never whole in memory;
   * `ask` sends one question about copied clips and returns the answer with what it cost;

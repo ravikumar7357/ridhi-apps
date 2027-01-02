@@ -1,5 +1,5 @@
 'use client';
-/* CRO Visitor journey and checkout time (owner, managers' meeting of 10 Dec 2026; docs/plans/cro-journey.md parts 3
+/* CRO Visitor journey and checkout time (owner, managers' meeting of 10 Dec 2026; docs/plans/cro/journey.md parts 3
  * and 4): landing page -> viewed a product -> cart -> checkout -> order for the whole store, per device and per busiest
  * landing page, with the average minutes to each step and an ESTIMATE of the minutes spent in checkout. GA4 gives only
  * the product step (in people, US visitors only: GA4 keeps bot visits from abroad); Shopify gives the rest (in visits), because GA4 misses about half of Shopify's

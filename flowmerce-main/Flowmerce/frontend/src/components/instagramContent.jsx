@@ -1,7 +1,7 @@
 'use client';
 /*
  * Instagram > Content (owner, 21 Dec 2026: "all the pipeline of the content making ... in one tab named Content";
- * docs/plans/instagram-content-board.md), shown while INSTAGRAM_CONTENT_PAGE is on.
+ * docs/plans/instagram/content-board.md), shown while INSTAGRAM_CONTENT_PAGE is on.
  *
  *   ContentPage   one board, four columns in the order the work goes: Ideas · Script · Shoot & edit · Verification.
  *                 Opening it is one request (GET /api/instagram/content): the first page of every column, each part

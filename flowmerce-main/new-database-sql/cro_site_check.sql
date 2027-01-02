@@ -2,7 +2,7 @@
 -- Flowmerce · new database · CRO Site health: "Why taps are slow on phones"
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Adds ONE table (docs/plans/cro-tap-checks.md, owner approved 16 Dec 2026):
+-- Adds ONE table (docs/plans/cro/tap-checks.md, owner approved 16 Dec 2026):
 --   * flowmerce.cro_site_check: one row per store, overwritten as new reads come in.
 --       - lab:  what Google's daily lab test found on our phone pages (tools and their processor
 --               time, page elements, files loaded twice, pixel and Tag Manager ids), saved by the

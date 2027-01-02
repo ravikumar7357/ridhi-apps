@@ -114,7 +114,7 @@ RULE_LIMITS: dict[str, tuple[float, float]] = {
 }
 DEFAULT_LIMITS = (0.1, 100000.0)
 
-# Where an ad loses people first. Placeholders until the owner sets them (docs/plans/ads-module.md).
+# Where an ad loses people first. Placeholders until the owner sets them (docs/plans/ads/module.md).
 WEAK_HOOK_PCT = 20.0
 WEAK_CTR_PCT = 2.5
 WEAK_ATC_PCT = 9.0

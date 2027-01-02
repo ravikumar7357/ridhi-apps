@@ -399,20 +399,29 @@ function jwStatus(r) {
     + (r.receivingDate ? `<div class="jw-sub" title="Receiving date">${esc(r.receivingDate)}</div>` : '')
     + (r.remarks ? `<div class="jw-sub" style="font-style:italic;white-space:normal;max-width:200px" title="Remarks">${esc(r.remarks)}</div>` : '');
 }
-/** One row. The Edit / Ask / WhatsApp buttons live in the ⋯ menu, drawn with the row and shown on a click. */
-function jwRow(r) {
-  const [d, t] = String(r.issueDate || '').split(/,\s*/);
-  const menu = [`<button class="jw-mi" data-jw-view="${esc(r.id)}">View details</button>`, jwWaButtons(r)].filter(Boolean).join('');
+/** Edit, Correction or "Change asked" for an entry: the same in the register and in the Order Console (orders/order-job-work.js). */
+function jwFixButtons(r) {
   /* CORRECTING A ROW IS ON THE ROW, not behind ⋯ (Ravi, 2026-09-22: "entry krne wale se koi mistake ho gya to
    * wo apna correction add kar sake and admin can correct"). Whoever may edit gets Edit on an open row; an
    * admin gets it on a completed one too (the dialog re-opens a row if pieces are left pending); whoever
    * enters rows without that right gets Correction, which goes to an approver. */
   const ask = `<button class="jw-btn jw-fix" data-jw-ask="${esc(r.id)}" title="Wrong SKU, size, karigar, pieces or date? Ask for it to be corrected — an admin approves a SKU or date change">Correction</button>`;
-  const fix = jwCorrOfRow(r.id) ? '<button class="jw-btn" disabled title="A change to this entry is waiting for approval">Change asked</button>'
+  return jwCorrOfRow(r.id) ? '<button class="jw-btn" disabled title="A change to this entry is waiting for approval">Change asked</button>'
     : ME.admin ? `<button class="jw-btn" data-bd-edit="${esc(r.id)}" title="Correct this entry">Edit</button>`
     /* An editor: Edit on an open row, and Correction always — the SKU and dates are only changed that way. */
     : ptCanEdit() ? (!r.frozen ? `<button class="jw-btn" data-bd-edit="${esc(r.id)}" title="Correct this entry">Edit</button>` : '') + (jwCanAsk() ? ask : '')
     : jwCanAsk() ? ask : '';
+}
+/** What takes pieces back: a Custom order here, an ordinary one in the Order Console (Ravi, 1 Jan). */
+function jwRecvButton(r) {
+  if (r.frozen) return `<button class="jw-btn" data-jw-view="${esc(r.id)}">View</button>`;
+  return ojwIsOrderWork(r) ? `<button class="jw-btn" data-ojw-go="${esc(r.id)}" title="An ordinary order is received in the Order Console. This opens it there.">Order Console</button>`
+    : `<button class="jw-btn jw-primary" data-bd-recv="${esc(r.id)}" title="Take in pieces that came back, and any rejects">Receive</button>`;
+}
+/** One row. View and WhatsApp live in the ⋯ menu, drawn with the row and shown on a click. */
+function jwRow(r) {
+  const [d, t] = String(r.issueDate || '').split(/,\s*/);
+  const menu = [`<button class="jw-mi" data-jw-view="${esc(r.id)}">View details</button>`, jwWaButtons(r)].filter(Boolean).join('');
   return `<tr${JW_PICK.has(r.id) ? ' class="jw-on"' : ''}>`
     + `<td class="jw-ck"><input type="checkbox" class="jw-pick" data-id="${esc(r.id)}"${JW_PICK.has(r.id) ? ' checked' : ''}></td>`
     + `<td style="text-align:left"><div class="jw-d">${esc(d || '')}</div><div class="jw-t">${esc(t || '')}</div></td>`
@@ -425,13 +434,12 @@ function jwRow(r) {
     + `<td class="num">${nf(ptNum(r.receivedPieces))} <span class="jw-u">pcs</span></td>`
     + `<td>${jwRing(r)}</td>`
     + `<td style="text-align:left">${jwStatus(r)}</td>`
-    + `<td><div class="jw-acts">${r.frozen ? `<button class="jw-btn" data-jw-view="${esc(r.id)}">View</button>`
-      : `<button class="jw-btn jw-primary" data-bd-recv="${esc(r.id)}" title="Take in pieces that came back, and any rejects">Receive</button>`}${fix}`
+    + `<td><div class="jw-acts">${jwRecvButton(r)}${jwFixButtons(r)}`
     + `<span class="jw-mwrap"><button class="jw-btn jw-more" data-jw-more="${esc(r.id)}" title="More">⋯</button><div class="jw-menu hide">${menu}</div></span></div></td>`
     + whoCell(r) + '</tr>';
 }
 
-/** Everything on one row, read-only. */
+/** Everything on one row, and its correction: on the phone a tap on the row is the only way to ask for one. */
 function jwView(id) {
   const r = (PT.base || []).find(x => x.id === id);
   if (!r) return;
@@ -447,7 +455,7 @@ function jwView(id) {
       line('Entered by', r.addedBy), line('Last changed by', r.lastEditedBy ? r.lastEditedBy + (r.lastEditedAt ? ' · ' + ptIsoDate(r.lastEditedAt) : '') : ''),
       line('WhatsApp — issue', r.waIssueSentAt ? 'sent ' + (ptIsoDate(r.waIssueSentAt) || '') : ''),
       line('WhatsApp — receipt', r.waRecvSentAt ? 'sent ' + (ptIsoDate(r.waRecvSentAt) || '') : ''),
-    ].join('') + '</tbody></table>',
+    ].join('') + `</tbody></table><div style="margin-top:10px">${jwFixButtons(r)}</div>`,   // pressed: orders/order-job-work.js
   });
 }
 
@@ -471,10 +479,10 @@ function jwBulkShow() {
   const n = bar.querySelector && bar.querySelector('.jw-bn');
   if (n) n.textContent = JW_PICK.size === 1 ? '1 job selected' : nf(JW_PICK.size) + ' jobs selected';
 }
-/** What the picked rows still have out, if all of it came back good. */
+/** What the picked Custom rows still have out, if all of it came back good. An ordinary order is received in the Order Console. */
 function jwBulkPlan() {
   const rows = (PT.base || []).filter(r => JW_PICK.has(r.id));
-  const open = rows.filter(r => !r.frozen && ptNum(r.pendingPieces) > 0);
+  const open = rows.filter(r => !r.frozen && ptNum(r.pendingPieces) > 0 && !ojwIsOrderWork(r));
   return { rows, open, pcs: open.reduce((a, r) => a + ptNum(r.pendingPieces), 0) };
 }
 async function jwBulkReceive() {
@@ -501,10 +509,10 @@ function jwBulk(kind) {
     return;
   }
   const plan = jwBulkPlan();
-  if (!plan.open.length) { $('pbMsg').className = 'err'; $('pbMsg').textContent = 'Nothing is pending on the rows you picked.'; return; }
+  if (!plan.open.length) { $('pbMsg').className = 'err'; $('pbMsg').textContent = 'No Custom order is pending on the rows you picked. Ordinary orders are received in the Order Console.'; return; }
   ptOpenDialog({
     title: `Receive ${nf(plan.pcs)} pieces?`,
-    subtitle: `${nf(plan.open.length)} open row(s) of the ${nf(plan.rows.length)} picked`,
+    subtitle: `${nf(plan.open.length)} open Custom order row(s) of the ${nf(plan.rows.length)} picked`,
     note: 'Every piece still out on these rows is taken in as received, good. Rejects are not assumed — use Receive on a row for those.',
     html: '<div style="max-height:40vh;overflow:auto;font-size:12.5px">' + plan.open.map(r => `${esc(r.empName)} — ${esc(r.sku)}: <b>${nf(ptNum(r.pendingPieces))}</b> pcs`).join('<br>') + '</div>',
     saveLabel: 'Receive ' + nf(plan.pcs),
@@ -560,6 +568,14 @@ function jwWaButtons(r) {
   return btn('issue') + btn('receive');
 }
 
+/** An entry was saved: both lists are drawn again, and it is said on the screen the person is looking at. */
+function jwSaid(text) {
+  renderPbase();
+  $('pbMsg').className = 'muted'; $('pbMsg').textContent = text;
+  if (typeof TAB_NOW === 'undefined' || TAB_NOW !== 'ord') return;
+  renderOrd();
+  $('odMsg').className = 'muted'; $('odMsg').textContent = text;
+}
 /** The Receive form: pieces back now, and the rejects on the row — the same two rules the boxes had. */
 function jwRecvOpen(id) {
   const row = (PT.base || []).find(r => r.id === id);
@@ -591,10 +607,8 @@ function jwRecvOpen(id) {
       const waWin = told ? waPreOpen(told, 'receive') : null;
       try { await bdSaveRow(next); } catch (e) { waPreClose(waWin); return 'Not saved: ' + (e.message || e); }
       const waNote = told ? await waAfterSave(waWin, told, 'receive') : '';
-      $('pbMsg').className = 'muted';
-      $('pbMsg').textContent = (next.frozen ? `${obUC(row.sku)} · ${row.empName}: complete, nothing pending.`
-        : `${obUC(row.sku)} · ${row.empName}: ${nf(next.pendingPieces)} still pending.`) + waNote;
-      if (told) renderPbase();
+      jwSaid((next.frozen ? `${obUC(row.sku)} · ${row.empName}: complete, nothing pending.`
+        : `${obUC(row.sku)} · ${row.empName}: ${nf(next.pendingPieces)} still pending.`) + waNote);
       return '';
     },
   });
@@ -613,7 +627,7 @@ $('pbTable').addEventListener('change', async e => {
   if (!kind) return;
   const id = el.getAttribute('data-id');
   const row = (PT.base || []).find(r => r.id === id);
-  if (!row) return;
+  if (!row || ojwIsOrderWork(row)) return;
   if (row.frozen) { $('pbMsg').className = 'err'; $('pbMsg').textContent = 'That row is already complete.'; return; }
 
   const res = kind === 'recv' ? bdApplyRecv(row, el.value) : bdApplyRej(row, el.value);

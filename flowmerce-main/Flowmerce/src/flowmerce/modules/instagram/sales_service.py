@@ -1,6 +1,6 @@
 """Instagram > Sales: the page's one answer, its "Where they landed" part (owner, 18 Dec 2026;
-plan: docs/plans/instagram-sales-and-creator-finder.md, phase A) and its "Sales from our own links"
-part (owner, 21 Dec 2026; docs/plans/instagram-look.md, phase D). The rules are in sales.py and
+plan: docs/plans/instagram/sales-and-creator-finder.md, phase A) and its "Sales from our own links"
+part (owner, 21 Dec 2026; docs/plans/instagram/look.md, phase D). The rules are in sales.py and
 sales_links.py.
 
 Each brand is counted on its own store's days (Ridhi New York, CPC Phoenix): the chosen period ends

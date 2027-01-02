@@ -1,4 +1,4 @@
-"""CRO > Customer interest (owner, 14 Dec 2026; docs/plans/cro-customer-interest.md): the word rules
+"""CRO > Customer interest (owner, 14 Dec 2026; docs/plans/cro/customer-interest.md): the word rules
 that sort a product, or a search, into groups. Pure functions only, no outside calls.
 
 A product is placed by the words in its title and its category (GA4's item category or Shopify's

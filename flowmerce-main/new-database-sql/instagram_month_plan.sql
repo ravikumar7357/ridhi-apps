@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Instagram: the month's focus, usual people, filming places and the bio link
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 22 Dec 2026 ("Approve as recommended, build phase A"; Flowmerce/docs/plans/instagram-content-planner-fixes.md).
+-- Owner, 22 Dec 2026 ("Approve as recommended, build phase A"; Flowmerce/docs/plans/instagram/content-planner-fixes.md).
 -- Needs instagram_calendar.sql, instagram_creator_work.sql and instagram_gift_results.sql first. One file for all four
 -- phases of the plan, so it is run once. Adds ONE NEW table, widens two lists of allowed words and adds ONE optional
 -- column; no row that is there is changed or removed:

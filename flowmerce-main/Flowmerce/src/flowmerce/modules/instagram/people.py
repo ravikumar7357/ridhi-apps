@@ -1,5 +1,5 @@
 """Who usually does each step (owner, 22 Dec 2026: "Build phase B";
-docs/plans/instagram-content-planner-fixes.md, section 3.3). The team chooses one person per step
+docs/plans/instagram/content-planner-fixes.md, section 3.3). The team chooses one person per step
 and store on Instagram > Lists. Every new post then starts with those people on its steps, and one
 button gives them the open steps that have nobody.
 

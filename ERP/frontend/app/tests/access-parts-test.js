@@ -54,7 +54,9 @@ function load(o) {
   const DEL = { removeMarker: true };
   const deleteField = o.noDeleteField ? undefined : () => DEL;
   const names = 'localStorage, console, document, window, location, getDoc, doc, db, ME, fsSetDoc, serverTimestamp, deleteField, ACX_ROLEDEFS, ACX_ROLES_DOC';
-  const code = PARTS_SRC + '\n' + SRC + '\nreturn { acpMount, apxLoad, ACP };';
+  /* who gives access is core/access-owners.js's to say (tests/access-owners-test.js); here o.notOwner is an admin who may not */
+  const giver = `const ACCESS_NOT_YOURS = 'Only the owners can give or change access.'; const mayGiveAccess = () => ME.admin === true && ${!o.notOwner};\n`;
+  const code = giver + PARTS_SRC + '\n' + SRC +'\nreturn { acpMount, apxLoad, ACP };';
   const api = new Function(names, code)(localStorage, { warn: m => warns.push(String(m)) }, document, {}, { hostname: 'fabricrush-replenish.web.app' },
     getDoc, doc, {}, ME, fsSetDoc, () => ({ ts: true }), deleteField, ACX_ROLEDEFS, ACX_ROLES_DOC);
   return Object.assign(api, { ACX_ROLES_DOC, pane, head, writes, reads, warns, DEL, ME, seenDisabled, document });
@@ -82,6 +84,11 @@ async function pickPerson(t, email) { const person = selects(t)[2]; person.value
   ok('mounted again: still one section', admin.pane.children.length === 1);
   const gone = load(); await gone.acpMount(PEOPLE); gone.ME.admin = false; await gone.acpMount(PEOPLE);
   ok('rights taken away: the section is removed', gone.pane.children.length === 0);
+
+  const notOwner = load({ notOwner: true }); await notOwner.acpMount(PEOPLE);
+  ok('an admin who may not give access sees the switches, all greyed', roleBoxes(notOwner).length > 0 && roleBoxes(notOwner).every(b => b.disabled));
+  await fire(roleBoxes(notOwner)[0], 'change');
+  ok('…and a click saves nothing', notOwner.writes.length === 0 && /Only the owners/.test(status(notOwner)), status(notOwner));
 
   /* ---- what it shows ---- */
   const text = textOf(root(admin));

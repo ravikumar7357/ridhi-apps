@@ -1,6 +1,6 @@
 /**
  * The words and small rules of an Instagram post's Edit brief box (owner, 22 Dec 2026;
- * docs/plans/instagram-edit-brief.md). Pure, so node --test covers them. The brief itself, and every rule about it, is
+ * docs/plans/instagram/edit-brief.md). Pure, so node --test covers them. The brief itself, and every rule about it, is
  * the server's (backend instagram/brief.py): this decides only what the box shows and sends.
  */
 /** Seconds between two looks while a brief is being written. */

@@ -1,5 +1,5 @@
 """Ads module: Meta Ads (and later Google Ads) next to the store's own sales
-(docs/plans/ads-module.md).
+(docs/plans/ads/module.md).
 
 * A background job (`scheduler.py`) reads each brand's Meta ad account, read-only, into schema `ads`
   in the central Supabase database: campaigns, ad sets and ads, and one row per ad per day

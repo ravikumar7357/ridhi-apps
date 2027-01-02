@@ -37,45 +37,15 @@ async function flowCutEntry(r, s) {
     if ($('cwBox').scrollIntoView) $('cwBox').scrollIntoView({ block: 'start', behavior: 'smooth' });
   } catch (e) { flowSay('Cutting Data is open — the form could not be filled in by itself (' + (e.message || e) + '); type the line in.', true); }
 }
-/** Job Work Register → a new issue to a karigar for the line: SKU, order, the pieces to issue. The karigar is picked there. */
-async function flowIssueEntry(r, s) {
-  if (!flowMay('pbase')) return flowSay('The Job Work Register is not open to this account.', true);
-  try {
-    flowEmbedOff('pbase'); showTab('pbase'); await flowOpenBox('bwBox', 'bwToggle'); if (typeof ensureBdForm === 'function') await ensureBdForm();
-    $('bwSku').value = obUC(r.sku); bdSkuTyped(); renderBdForm();
-    $('bwOrd').value = r.orderNo; renderBdForm();
-    $('bwPcs').value = Math.max(0, flowIssuable(r, s));
-    if (typeof bdMatFill === 'function') bdMatFill();
-    if ($('bwBox').scrollIntoView) $('bwBox').scrollIntoView({ block: 'start', behavior: 'smooth' });
-  } catch (e) { flowSay('The Job Work Register is open — the issue could not be filled in by itself (' + (e.message || e) + '); type it in.', true); }
+/** The line's Job Work in the Order Console, to issue it to a karigar or take pieces back: the register takes Custom orders only (Ravi, 1 Jan). */
+async function flowJobWorkEntry(r) {
+  const why = await ojwGo(r.orderNo, r.sku);
+  if (why) flowSay(why, true);
 }
 /** What can go to a karigar now: what is cut (or back from the printer as pieces) less what is issued. A line with scrapped
  *  pieces is already counted by flowState (flowCountScrap), so both give the same figure. */
 /*  Whether cutting comes first is the line's state to say (s.cutReq): PPC's "Job Work" route skips it even for an item whose
  *  master says cut (28 Nov: such a custom item showed 0 to issue while PPC showed it in store). */
 const flowIssuable = (r, s) => s.recounted ? s.canIssue : Math.max(0, ((s.cutReq != null ? s.cutReq : r.cutReq) ? s.cut : (s.printed ? s.back : +r.qty || 0)) - (s.issuedNet != null ? s.issuedNet : (s.issued || 0)));
-/** The Job Work rows of this line still out with a karigar. */
-const flowOpenIssues = r => (PT.base || []).filter(b => b && obUC(b.sku) === obUC(r.sku) && obUC(b.orderNo) === obUC(r.orderNo) && !b.frozen
-  && (+b.issuePieces || 0) - (+b.receivedPieces || 0) - (+b.rejectionPieces || 0) > 0);
-/** Job Work → receive pieces back: the karigar's issue for this line (picked when there is more than one). */
-function flowRecvEntry(r) {
-  if (!flowMay('pbase')) return flowSay('The Job Work Register is not open to this account.', true);
-  const open = flowOpenIssues(r);
-  if (!open.length) return flowSay(`Nothing of ${obUC(r.sku)} on ${r.orderNo} is out with a karigar.`, true);
-  const go = id => { jwRecvOpen(id); flowAfterDialog(); };
-  if (open.length === 1) return go(open[0].id);
-  ptOpenDialog({
-    title: `Receive — ${r.orderNo} · ${obUC(r.sku)}`, subtitle: 'Which karigar\'s issue came back?',
-    html: open.map(b => `<button class="ghost" data-flrb="${esc(b.id)}" style="display:block;width:100%;text-align:left;margin:4px 0;padding:8px 10px">${esc(b.empName || '?')} · issued ${nf(b.issuePieces)} on ${esc(String(b.issueDate || '').slice(0, 10))} · ${nf((+b.issuePieces || 0) - (+b.receivedPieces || 0) - (+b.rejectionPieces || 0))} still out</button>`).join(''),
-    saveLabel: 'Close', onSave: () => '',
-  });
-  document.querySelectorAll('[data-flrb]').forEach(b => { b.onclick = () => { ptDlgClose(); go(b.dataset.flrb); }; });
-}
-/** When a dialog opened from here closes, the lines are worked out again — a receipt changes a row in place. */
-function flowAfterDialog() {
-  const d = $('ptDlg'); if (!d || typeof MutationObserver === 'undefined') return;
-  const mo = new MutationObserver(() => { if (d.classList.contains('hide')) { mo.disconnect(); try { ORD_IX.rows = null; } catch (e) { /* the cache is rebuilt anyway */ } renderFlow(); } });
-  mo.observe(d, { attributes: true, attributeFilter: ['class'] });
-}
 /** The store's balance of a SKU's cut pieces (Store Stock Balance, P|SKU); null while the store is not read. */
 const flowStorePcs = sku => flowPrintedStock({ kind: 'sku', code: obUC(sku) }, '');

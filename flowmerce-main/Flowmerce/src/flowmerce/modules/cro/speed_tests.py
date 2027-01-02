@@ -1,6 +1,6 @@
 """CRO Site health: Google's lab test per page (PageSpeed Insights) and Google's report of real
 Chrome visitors per website (Chrome UX Report), read once a day and stored (owner, 10 Dec 2026;
-docs/plans/cro-site-health.md).
+docs/plans/cro/site-health.md).
 
 * Lab tests: the homepage and the store's CRO_LAB_TEST_PAGES busiest landing pages by visits over
   the last 7 complete days (one ShopifyQL query), each on mobile and desktop, one test at a time.

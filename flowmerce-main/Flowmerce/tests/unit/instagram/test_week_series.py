@@ -1,5 +1,5 @@
 """Each brand's weekly series and Fill month (owner, 18 Dec 2026: "Build both";
-docs/plans/instagram-calendar.md, section 9.3 item 1). The rules run as plain functions; the saves
+docs/plans/instagram/calendar.md, section 9.3 item 1). The rules run as plain functions; the saves
 run against an in-memory database. All series names and posts are made up."""
 
 from __future__ import annotations
@@ -416,7 +416,7 @@ def test_a_story_this_month_is_filled_once_its_three_days_fit(db: FakeDb) -> Non
 def test_with_the_calmer_panel_a_filled_story_starts_with_script_skipped(
     db: FakeDb, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Decision 4 of docs/plans/instagram-post-panel.md applies to Fill month as to New post.
+    # Decision 4 of docs/plans/instagram/post-panel.md applies to Fill month as to New post.
     monkeypatch.setenv("INSTAGRAM_CALENDAR", "on")
     monkeypatch.setenv("INSTAGRAM_STAGE_PANEL", "on")
     save_week(series(format="story"))

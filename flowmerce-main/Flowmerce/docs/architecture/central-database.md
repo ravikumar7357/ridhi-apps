@@ -10,7 +10,7 @@ Companion documents: `docs/FLOWMERCE_DATABASE_AND_BUILD_PLAN.md` (the phased bui
 
 - The live database has **no tracker tables**: no `order_checks` or `manual_status`, and its `public.shipments` is the hub's own (empty) table, so `ops.refresh_from_tracker()` failed on every run. It is **replaced** by `105_refresh_from_shopify_orders.sql` → `ops.refresh_from_shopify_orders()`, which reads `public.orders` (+ `raw → fulfillments`), `public.stores` and `public.sync_runs`. Still never writes to `public.*`.
 - One `ops.shipments` row per Shopify fulfillment, one `ops.tracking_numbers` row per tracking number, one `ops.tracking_scans` row per Shopify `shipment_status` word seen. Delivered time = Shopify's last update of the fulfillment; never carrier-confirmed.
-- 5,051 of 6,741 fulfillments in `raw` hold only `createdAt` and are skipped (reported as `fulfillments_incomplete`). What the hub should add: `docs/shipping-schema-needs.md`.
+- 5,051 of 6,741 fulfillments in `raw` hold only `createdAt` and are skipped (reported as `fulfillments_incomplete`). What the hub should add: `docs/database/shipping-schema-needs.md`.
 - The points below about the tracker describe the earlier design and no longer apply to this database.
 
 ## Update — 2026-11-17 (Shipping built on Supabase)

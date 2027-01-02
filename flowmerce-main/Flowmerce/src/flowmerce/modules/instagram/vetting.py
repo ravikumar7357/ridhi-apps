@@ -1,4 +1,4 @@
-"""The rules for researching one creator (owner, 17 Dec 2026; docs/plans/instagram-creators.md,
+"""The rules for researching one creator (owner, 17 Dec 2026; docs/plans/instagram/creators.md,
 2.2).
 
 Pure: no database, no clock. Today and the team's weights and thresholds are passed in.

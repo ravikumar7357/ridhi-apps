@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram > Calendar > Feed (owner, 21 Dec 2026; docs/plans/instagram-look.md, 2.3), while INSTAGRAM_NEW_LOOK is on:
+ * Instagram > Calendar > Feed (owner, 21 Dec 2026; docs/plans/instagram/look.md, 2.3), while INSTAGRAM_NEW_LOOK is on:
  * the month's feed posts as a profile grid, three across, newest first, each tile in its pillar's colour from Lists
  * (the team's own colour; none = neutral) with the format icon, the title and the day. It shows two Reels in a row, a
  * pillar missing for weeks, or a gap, before the posts go out. Stories are left out (they are not on the profile).

@@ -17,7 +17,7 @@ const ok = (n, c, d) => { if (c) { pass++; console.log('  PASS ' + n); } else { 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const settle = () => new Promise(done => setImmediate(done));
 
-const EXPOSED = 'acxWrite, acxSaveRoles, personAccess, roleAccess, sameAccess, withOther, accessBlocks, openAddRole, state: () => S';
+const EXPOSED = 'acxWrite, acxSaveRoles, personAccess, roleAccess, sameAccess, withOther, accessBlocks, openAddRole, openDrawer, acxTickBypass, state: () => S';
 const anyElement = () => ({ value: '', innerHTML: '', textContent: '', open: false, classList: { add() {}, remove() {}, toggle() {} },
   addEventListener() {}, setAttribute() {}, querySelector: () => anyElement(), querySelectorAll: () => [], focus() {}, close() {}, showModal() {} });
 /* An element the page asks for by id stays the same one, so a test can fill a box in and press a button. `ticked` = boxes ticked in it. */
@@ -27,14 +27,15 @@ function keptElement() {
 }
 
 /* One Access page: `on` is the new pages' switch, `source` the page file, `saved` the roles in config/accessRoles. */
-async function open({ on = true, people = [], saved = null, source = ACX, side = 'erp' } = {}) {
+async function open({ on = true, people = [], saved = null, source = ACX, side = 'erp', owner = true, agrees = true } = {}) {
   const writes = {}, mirrored = {}, els = {};
   const byId = id => (els[id] = els[id] || keptElement());
   const document = { getElementById: byId, addEventListener() {}, createElement: anyElement };
   const g = {
-    ACX_SIDE: side, document, ME: { email: 'admin@example.com', admin: true }, FACTORY_SECTIONS: ['pmdb', 'mst', 'ord'],
+    ACX_SIDE: side, document, ME: { email: 'admin@example.com', admin: true }, mayGiveAccess: () => owner,
+    ACCESS_OWNERS: ['owner@example.com'], BYPASS_ALSO: ['also@example.com'], FACTORY_SECTIONS: ['pmdb', 'mst', 'ord'],
     spIsVendor: () => false, $: () => null, localStorage: { getItem: k => (k === 'erp2Setup' ? (on ? '1' : '0') : null) },
-    doc: (_db, coll, id) => coll + '/' + id, db: {}, serverTimestamp: () => 'now', toast() {}, window: {}, confirm: () => true,
+    doc: (_db, coll, id) => coll + '/' + id, db: {}, serverTimestamp: () => 'now', toast() {}, window: {}, confirm: () => agrees,
     getDoc: async () => ({ exists: () => !!saved, data: () => ({ roles: saved }) }),
     fsSetDoc: async (at, data) => { writes[at] = JSON.parse(JSON.stringify(data)); }, setDoc: async (at, data) => { writes[at] = JSON.parse(JSON.stringify(data)); }, permMirror: async (email, rec) => { mirrored[email] = rec; },
     loadAccessList: async () => {}, setTimeout: () => 0, clearTimeout() {},
@@ -68,6 +69,65 @@ const EMAIL = 'a@example.com';
   await x.acxSaveRoles();
   ok('saving the roles keeps a role\'s list', same(x.writes['config/accessRoles'].roles.acc.access.setupScreens, ['recipe']));
   ok('editing a role\'s boxes keeps its list', same(x.withOther(boxes(['ord']), x.roleAccess({ key: 'acc' })).setupScreens, ['recipe']));
+
+  console.log('== who gives access (Ravi, 1 Jan) ==');
+  x = await open({ owner: false, people: [person({})] });
+  const refused = await x.acxWrite(EMAIL, boxes(['ord']), '').then(() => '', e => e.message);
+  const noRoles = await x.acxSaveRoles().then(() => '', e => e.message);
+  ok('an admin who is not an owner saves no person and no role', /only Ravi or Deepak/.test(refused) && /only Ravi or Deepak/.test(noRoles) && !Object.keys(x.writes).length, refused);
+  x = await open({ people: [person({})] });
+  await x.acxWrite(EMAIL, { admin: false, sellora: [], erp: ['ord'], rights: ['noEntryRecv'] }, '');
+  ok('an owner gives "Receive without printer\'s entry", and it goes to both copies', x.record(EMAIL).noEntryRecv === true && x.mirrored[EMAIL].noEntryRecv === true);
+  ok('the tick is offered by name', /value="noEntryRecv"/.test(x.accessBlocks(boxes([]), { editing: true })));
+  ok('an admin is not shown as holding it unless it was ticked for them', !x.personAccess({ email: EMAIL, admin: true }).rights.includes('noEntryRecv')
+    && x.personAccess({ email: EMAIL, admin: true }).rights.includes('bdReport') && x.personAccess({ email: EMAIL, admin: true, noEntryRecv: true }).rights.includes('noEntryRecv'));
+
+  console.log('== an admin and "Receive without printer\'s entry" (Ravi, 1 Jan) ==');
+  const tickOf = (page, email) => { page.openDrawer({ kind: 'person', email }); return (page.el('drawerBody').innerHTML.match(/<input[^>]*id="acx-bypassTick"[^>]*>/) || [''])[0]; };
+  const press = async (page, on) => { page.el('bypassTick').checked = on; await page.el('bypassTick').onchange(); };
+  const admin = extra => person(Object.assign({ admin: true, accessRole: 'owneradmin', setupScreens: ['sku'], tabs: ['x'], somethingNew: 7 }, extra));
+  for (const [where, accessRole] of [['in an admin role', 'owneradmin'], ['in Special cases', '__special']]) {
+    x = await open({ people: [admin({ accessRole })] });
+    const box = tickOf(x, EMAIL);
+    ok(`an admin ${where} shows the tick, empty and open to an owner`, !!box && !/checked|disabled/.test(box), box);
+    await press(x, true);
+    const { at, by, ...saved1 } = x.record(EMAIL);
+    const { email, ...before } = admin({ accessRole });
+    ok('…ticking it changes that one thing and keeps the rest, in both copies', same(Object.entries(saved1).sort(), Object.entries({ ...before, noEntryRecv: true }).sort()) && x.mirrored[EMAIL].noEntryRecv === true, JSON.stringify(saved1));
+    await x.acxTickBypass(EMAIL, true);
+    ok('…and doing it twice saves the same', same({ ...x.record(EMAIL) }, { ...saved1, at, by }));
+  }
+  x = await open({ people: [admin({ noEntryRecv: true })] });
+  ok('a ticked admin is shown ticked', /checked/.test(tickOf(x, EMAIL)));
+  await press(x, false);
+  ok('…and it can be taken away', x.record(EMAIL).noEntryRecv === false && x.record(EMAIL).admin === true);
+  x = await open({ agrees: false, people: [admin()] });
+  tickOf(x, EMAIL); await press(x, true);
+  ok('Cancel saves nothing', !Object.keys(x.writes).length);
+  x = await open({ owner: false, people: [admin()] });
+  const notOwner = await x.acxTickBypass(EMAIL, true).then(() => '', e => e.message);
+  ok('another admin sees it locked and cannot save it', /disabled/.test(tickOf(x, EMAIL)) && !x.el('bypassTick').onchange && /only Ravi or Deepak/.test(notOwner) && !Object.keys(x.writes).length);
+  x = await open({ people: [person(), admin({ email: 'owner@example.com' }), person({ email: 'also@example.com' })] });
+  for (const email of ['owner@example.com', 'also@example.com']) {
+    const box = tickOf(x, email);
+    ok(`${email} holds it by email: ticked, locked and said so`, /checked/.test(box) && /disabled/.test(box) && /goes with their email address/.test(x.el('drawerBody').innerHTML), box);
+  }
+  ok('anybody else has it among their boxes only', tickOf(x, EMAIL) === '');
+  x = await open({ side: 'sellora', people: [admin()] });
+  ok('Sellora\'s page does not show it', tickOf(x, EMAIL) === '');
+
+  console.log('== an admin in Special cases has no boxes to edit ==');
+  x = await open({ people: [admin({ accessRole: '__special' }), person({ email: 'b@example.com', accessRole: '__special' })] });
+  x.openDrawer({ kind: 'person', email: EMAIL });
+  ok('Edit boxes is not offered for an admin', !/data-edit/.test(x.el('drawerFoot').innerHTML));
+  x.openDrawer({ kind: 'person', email: EMAIL, editing: true });
+  ok('…nor opened another way', !/data-save/.test(x.el('drawerFoot').innerHTML));
+  const noBoxes = await x.acxWrite(EMAIL, boxes([]), '__special').then(() => '', e => e.message);
+  ok('…and saving boxes for one is refused', /is an admin/.test(noBoxes) && !Object.keys(x.writes).length, noBoxes);
+  x.openDrawer({ kind: 'person', email: 'b@example.com' });
+  ok('everybody else there still has Edit boxes', /data-edit/.test(x.el('drawerFoot').innerHTML));
+  await x.acxWrite(EMAIL, boxes(['ord']), 'acc');
+  ok('an admin can still be moved to an ordinary role', x.record(EMAIL).admin === false);
 
   console.log('== switch off: giving a role gives the role\'s screens ==');
   x = await open({ on: false, saved: role, people: [person({ replTabs: ['pmdb'], setupScreens: ['sku'] })] });

@@ -1,5 +1,5 @@
 // Run with: node --test tests/instagram-sales.test.mjs   (from the frontend folder; no packages needed)
-// Instagram > Sales and the tracked links (owner, 18 Dec 2026; docs/plans/instagram-sales-and-creator-finder.md, phase A):
+// Instagram > Sales and the tracked links (owner, 18 Dec 2026; docs/plans/instagram/sales-and-creator-finder.md, phase A):
 // the plain helpers behind the page. Which orders are Instagram is the server's rule (backend tests/unit/instagram/
 // test_sales.py); these pin how the page shows the figures and how the tracked links are built.
 import assert from 'node:assert/strict';
@@ -84,7 +84,7 @@ test('Sales is one of the Instagram pages the address can open', () => {
     assert.ok(PAGE_TABS.includes('sales'));
 });
 
-/* -------------------------------------------- sales from our own links (owner, 21 Dec 2026; instagram-look.md, phase D) */
+/* -------------------------------------------- sales from our own links (owner, 21 Dec 2026; instagram/look.md, phase D) */
 const salesSource = readFileSync(new URL('../src/components/instagramSales.jsx', import.meta.url), 'utf8');
 
 test('a format tag reads as words, and links without a post format are named as such', () => {

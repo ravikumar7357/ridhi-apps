@@ -1,5 +1,5 @@
 """Instagram > a gift round's Amazon links and the weekly Attribution report (owner, 22 Dec 2026,
-L5 and "build part 4"; docs/plans/instagram-gift-go-live.md, 2.5 and 2.6).
+L5 and "build part 4"; docs/plans/instagram/gift-go-live.md, 2.5 and 2.6).
 
 Someone with the Amazon Ads login makes one tagged link per gift, named with the gift number, and
 pastes it on the round. Once a week they upload Amazon's Attribution report; its rows find their

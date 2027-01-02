@@ -1,5 +1,5 @@
 """What reading ad videos may cost (Creative redesign step 4, part A, owner 22 Dec 2026; behind
-CREATIVE_VIDEO_DETAILS; docs/plans/creative-material.md): at most $0.10 for one video and $3 a week
+CREATIVE_VIDEO_DETAILS; docs/plans/creative/material.md): at most $0.10 for one video and $3 a week
 for both brands together, Monday to Sunday in business time.
 
 Google Gemini is asked, not Claude, so this is outside the shared Claude budget. The money is added

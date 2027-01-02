@@ -1,5 +1,5 @@
 'use client';
-/* CRO > Page clicks, phase 2: "Did the fix work?" (owner, 16 Dec 2026; docs/plans/cro-page-clicks.md).
+/* CRO > Page clicks, phase 2: "Did the fix work?" (owner, 16 Dec 2026; docs/plans/cro/page-clicks.md).
  * - PageActions: under a weak page, "Week by week" (one request, only when opened) and "We changed this page" (saves one CRO
  *   change-log line that starts with the page, POST /api/cro/change-log with `page`; nothing is written to Shopify).
  * - ChangesMade: each page the team marked, before and after the change, against the whole shop's own change. It comes in

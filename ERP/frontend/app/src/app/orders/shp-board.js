@@ -262,6 +262,9 @@ async function shpbFillSave(r, v) {
     rec: Object.assign({}, was.rec || {}, rq > 0 ? { [id + 'r']: { qty: rq, date: day, by, at: now } } : {}) };
   return shpbSetReady(key, { fill: next });
 }
+/** "Entries" under Issue, once something went to a karigar: who has it, and Edit / Correction (orders/order-job-work.js). */
+const shpbEntriesBtn = (r, key) => (+r.issued > 0
+  ? '<div><button type="button" class="ghost" data-shpb-act="entries" data-key="' + esc(key) + '" style="width:auto;padding:0 7px;font-size:10.5px;line-height:18px" title="The karigar entries of this line: see, receive, correct">Entries</button></div>' : '');
 function shpbCell(a, w, d, act, label, key, title, fmt, more) {   // more: a second button under the first
   const f = fmt || nf;
   if (!a && !d) return '<td class="num" style="' + SHPB_STAGE_BG + ';' + SHPB_PAD + '"><span class="muted">—</span></td>';
@@ -359,7 +362,7 @@ function shpbRow(r) {
     + (!shpbMay('print') ? '' : `<div><button type="button" class="ghost" data-shpb-act="print" data-key="${esc(k)}" style="width:auto;padding:0 7px;font-size:10.5px;line-height:18px" title="${shpbIsShp() ? 'The plan of this line: printer, fabric, accessories, dates — planned here, not in PPC' : 'The plan of this line — the same plan PPC raises; the line stays in PPC too'}">${shpbPlanOf(r) ? (prn ? 'Change' : 'Plan') : 'Plan'}</button></div>`) + '</td>'
     + shpbCell(s.prcA, s.prcW, s.prcD, 'prcv', 'Receive', k, tips.prcv, shpbPrcvFmt(r), shpbBypassBtn(r, k, s.prcW))
     + (!r.cutReq ? `<td class="num" style="${SHPB_STAGE_BG};${SHPB_PAD}"><span class="muted" style="font-size:11px">not needed</span></td>` : shpbCell(s.cutA, s.cutW, s.cutD, 'cut', 'Cut', k, tips.cut))
-    + shpbCell(s.issA, s.issW, s.issD, 'issue', 'Issue', k, tips.issue)
+    + shpbCell(s.issA, s.issW, s.issD, 'issue', 'Issue', k, tips.issue, null, shpbEntriesBtn(r, k))
     + shpbCell(s.recA, s.recW, s.recD, 'receive', 'Receive', k, tips.receive)
     + shpbCell(s.qcA, s.qcW, s.qcD, 'qc', 'QC pass', k, tips.qc)
     + (SHPB_FILLCOL ? shpbFillCell(r, k) : '')
@@ -676,6 +679,10 @@ function shpbExport() {
 async function shpbDrive(set, saveId, msgId) {
   Object.entries(set).forEach(([id, v]) => { const el = $(id); if (el) el.value = v; });
   await $(saveId).onclick();
+  return shpbFormErr(msgId);
+}
+/** What a form said when it refused; '' when it saved. */
+function shpbFormErr(msgId) {
   const m = $(msgId);
   return m && m.className === 'err' ? (m.textContent || 'Not saved.') : '';
 }
@@ -805,14 +812,17 @@ async function shpbIssueSave(r, v) {
   if (!(pcs > 0)) return 'Type how many pieces are being issued.';
   const emp = (PTE.emp || []).find(e => String(e[1]).trim().toLowerCase() === name.toLowerCase());
   if (!emp) return `"${name}" is not on the employee list.`;
-  await ensureBdForm();
-  $('bwSku').value = r.sku; $('bwSku').dataset.typed = '1';
-  $('bwType').value = String(emp[0] || '').trim(); renderBdForm(); bdSkuTyped();
-  $('bwType').value = String(emp[0] || '').trim();
-  $('bwEmp').value = String(emp[1]).trim();
-  $('bwOrd').value = r.orderNo; $('bwPcs').value = String(pcs); $('bwDate').value = v.date || shpbToday(); $('bwDate').dataset.auto = '';
-  if (typeof bdMatFill === 'function') bdMatFill();
-  return shpbDrive({}, 'bwSave', 'bwMsg');
+  return bdForOrder(async () => {
+    await ensureBdForm();
+    $('bwSku').value = r.sku; $('bwSku').dataset.typed = '1';
+    $('bwType').value = String(emp[0] || '').trim(); renderBdForm(); bdSkuTyped();
+    $('bwType').value = String(emp[0] || '').trim();
+    $('bwEmp').value = String(emp[1]).trim();
+    $('bwOrd').value = r.orderNo; $('bwPcs').value = String(pcs); $('bwDate').value = v.date || shpbToday(); $('bwDate').dataset.auto = '';
+    if (typeof bdMatFill === 'function') bdMatFill();
+    await bdIssueSave();
+    return shpbFormErr('bwMsg');
+  });
 }
 /** A press entry: the pressman, the pieces, the day. Never more than passed QC and is not yet pressed. */
 async function shpbPressSave(r, v) {
@@ -837,7 +847,8 @@ const shpbCanBack = () => typeof flowBackWrite === 'function' && !!(ME.admin || 
 function shpbDialog(act, key) {
   if (act === 'bypass') return shpbBypassOpen(key);   // orders/board-receive-bypass.js; it checks its own rights
   const r = shpbLineOf(key); if (!r) return;
-  if (!shpbMay(act)) { $('odMsg').className = 'err'; $('odMsg').textContent = 'You do not have the right for this step — ask an admin.'; return; }
+  if (act === 'entries') return ojwOpen(r.orderNo, r.sku);   // orders/order-job-work.js; each button there has its own right
+  if (!shpbMay(act)) { $('odMsg').className = 'err'; $('odMsg').textContent = 'You do not have the right for this step — ask Ravi or Deepak.'; return; }
   const s = shpbStages([r]), who = (r.shopOrderNo || r.orderNo) + ' · ' + r.sku;
   if (act === 'print' || act === 'plan') { if (typeof flowPpcOpen === 'function') flowPpcOpen(r.orderNo, r.sku); return; }
   if (act === 'mcf') {
@@ -1058,7 +1069,7 @@ function shpbJourneyOpen(orderNo) {
         return `<tr><td style="padding:2px 6px;width:22px"><span style="display:inline-block;min-width:18px;text-align:center;border-radius:9px;background:${d[0]};color:${d[1]}">${d[2]}</span></td>`
           + `<td style="padding:2px 6px;white-space:nowrap;font-weight:700">${esc(x.step)}</td><td style="padding:2px 6px;text-align:left">${esc(x.what)}</td><td style="padding:2px 6px;white-space:nowrap;color:#64748b">${esc(x.when)}</td></tr>`; }).join('') + '</table></div>';
   }).join('');
-  ptOpenDialog({ title: 'Order ' + (lines[0].shopOrderNo || no) + ' — flow', subtitle: nf(lines.length) + ' line(s). ✓ done · ◐ partly done · ● waiting here now · ○ not reached yet.', html, wide: true });
+  ptOpenDialog({ title: 'Order ' + (lines[0].shopOrderNo || no) + ' — flow', subtitle: nf(lines.length) + ' line(s). ✓ done · ◐ partly done · ● waiting here now · ○ not reached yet.', html: ojwBtn(no) + html, wide: true });
 }
 
 if (SHPB_ON && $('odView') && $('odView').insertAdjacentHTML) $('odView').insertAdjacentHTML('beforeend', Object.entries(SHPB_KINDS).map(([v, k]) => `<option value="${v}">${k[1]}</option>`).join(''));

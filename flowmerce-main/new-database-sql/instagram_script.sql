@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Instagram content engine, part B: a post's script and shot plan
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 22 Dec 2026 ("Build part B"; Flowmerce/docs/plans/instagram-content-engine.md). Needs
+-- Owner, 22 Dec 2026 ("Build part B"; Flowmerce/docs/plans/instagram/content-engine.md). Needs
 -- instagram_calendar.sql first. Adds ONE NEW table and changes nothing that is there:
 --   ig_script   at most one row a post: the Big Idea, theme and shots Flowmerce wrote (plan), the words it put in the
 --               post's older boxes (filled), up to 6 earlier versions, whether it is being written, what it cost, and

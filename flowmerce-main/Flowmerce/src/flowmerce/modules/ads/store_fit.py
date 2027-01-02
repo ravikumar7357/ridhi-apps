@@ -1,4 +1,4 @@
-"""Fit the Diagnosis advice to this store (docs/plans/ads-root-cause.md, "store-specific").
+"""Fit the Diagnosis advice to this store (docs/plans/ads/root-cause.md, "store-specific").
 
 The rules in diagnosis.py say what usually causes a leak. This module checks each cause against the
 store's own figures for the same days (the CRO reports: payments, order values, discount codes,

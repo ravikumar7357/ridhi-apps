@@ -1,7 +1,7 @@
 # Hosting the live app on DigitalOcean (paid)
 
 Written 1 Dec 2026. Not set up yet. This replaces the free Render copy (`hosting-render.md`), and goes with the move
-to the paid Supabase project (`PAID_DATABASE_PLAN.md`, `SWITCH_DAY.md` in the test folder).
+to the paid Supabase project (`docs/database/PAID_DATABASE_PLAN.md`, `docs/database/SWITCH_DAY.md` in the test folder).
 
 **What runs where:**
 - The app runs on **DigitalOcean App Platform**: one container built from `Flowmerce/Dockerfile`, the same image
@@ -23,7 +23,7 @@ outbound data included. The 1 GB size ($12) is likely too small: the free 512 MB
 - The SEO database is restored from the bucket on every start and copied back within seconds (Litestream).
 - App Platform has no permanent disk, just like Render's free plan: every deploy starts with an empty disk.
 
-The app's settings are recorded in `.do/app.yaml` at the repository root (without keys).
+The app's settings were recorded in `.do/app.yaml` (removed 2026-12-31, the live app runs on the Droplet; the file is in the Git history).
 
 ## Before you start
 
@@ -111,7 +111,7 @@ only, and no value is shown in chat. Then:
 | `SEO_AUTO_PUBLISH` | `false` | When `true` (with `ALLOW_LIVE_PUBLISH=true` and `SCHEDULER=true`), checked calendar blogs go to Shopify with no person authorizing them (owner, 9 Dec 2026). Switch on here only after it has run locally |
 | `SEO_FRESH_PICTURES` | `false` | When `true`, a store photo another blog already shows is replaced by a new AI picture of the same product, at most 3 a blog (about $0.13 each, within the AI picture limits). Off until the owner has approved real samples |
 | `FEDEX_CHECK_MINUTES` | `0` | Rehearsal |
-| `CRO_COMPETITORS`, `CREATIVE_COMPETITOR_ADS` | `false` | Competitors pages (owner, 10 Dec 2026; `docs/plans/competitors.md`). `new-database-sql/competitors.sql` was run in Supabase on 10 Dec 2026; switch each on locally first, then here. `CREATIVE_COMPETITOR_ADS` does nothing until the Creative work is in |
+| `CRO_COMPETITORS`, `CREATIVE_COMPETITOR_ADS` | `false` | Competitors pages (owner, 10 Dec 2026; `docs/plans/general/competitors.md`). `new-database-sql/competitors.sql` was run in Supabase on 10 Dec 2026; switch each on locally first, then here. `CREATIVE_COMPETITOR_ADS` does nothing until the Creative work is in |
 | `GOOGLE_SPEED_API_KEY` | The free Google Cloud key, restricted to PageSpeed Insights and the Chrome UX Report API (Encrypt) | CRO Site health's lab tests and visitor report, and the weekly speed read for CRO > Competitors; without it nothing is read and the pages say so |
 | Everything else in Main's `.env` (Shopify, Meta, Google Ads, Anthropic, Dropbox, Gemini, …) | As it is | |
 
@@ -144,8 +144,8 @@ settings can still see it, so keep that team small.
 
 ## Switch day
 
-These steps replace steps 3 and 6 of `SWITCH_DAY.md`. Its go/no-go list still applies, as do the jobs and webhooks in
-`PAID_DATABASE_PLAN.md`.
+These steps replace steps 3 and 6 of `docs/database/SWITCH_DAY.md`. Its go/no-go list still applies, as do the jobs and webhooks in
+`docs/database/PAID_DATABASE_PLAN.md`.
 
 | # | Who | Step |
 |---|---|---|
@@ -153,8 +153,8 @@ These steps replace steps 3 and 6 of `SWITCH_DAY.md`. Its go/no-go list still ap
 | 2 | You | **Render → Settings → Suspend** (do not delete it). Close the local `run_seo.bat` app, so nobody edits SEO & Blog on this PC from here on |
 | 3 | Claude | Send this PC's SEO database to the paid bucket as `seed/blog-ops.sqlite` (the command in step 1.4). This is the last copy from this PC: from now on SEO & Blog work happens on the hosted app only |
 | 4 | Claude | `copy_team_data.py`: rehearsal, then `--write` |
-| 5 | You | DigitalOcean settings: `LITESTREAM_PATH=flowmerce/seo-main` (an empty folder, so the app loads the fresh seed; `flowmerce/blog-ops` holds Render's copy and `flowmerce/seo-live` the rehearsal's), `SCHEDULER=true`, `ALLOW_LIVE_PUBLISH` as it is today, and the job settings from `PAID_DATABASE_PLAN.md`. Save; the app redeploys |
-| 6 | Both | The checks in `SWITCH_DAY.md`. The logs must show the seed being loaded |
+| 5 | You | DigitalOcean settings: `LITESTREAM_PATH=flowmerce/seo-main` (an empty folder, so the app loads the fresh seed; `flowmerce/blog-ops` holds Render's copy and `flowmerce/seo-live` the rehearsal's), `SCHEDULER=true`, `ALLOW_LIVE_PUBLISH` as it is today, and the job settings from `docs/database/PAID_DATABASE_PLAN.md`. Save; the app redeploys |
+| 6 | Both | The checks in `docs/database/SWITCH_DAY.md`. The logs must show the seed being loaded |
 | 7 | You | Give the team the new link |
 
 **Going back in the first days:**
@@ -169,7 +169,7 @@ These steps replace steps 3 and 6 of `SWITCH_DAY.md`. Its go/no-go list still ap
 - **Render:** keep it suspended for 1–2 weeks, then delete the service. Its settings hold a copy of every key.
 - **Your own address:** app → Settings → **Domains**, add for example `flowmerce.<your domain>`, then add the CNAME it
   shows at your domain's DNS. The link then stays the same if the host ever changes again.
-- **The old free project:** back it up, keep the backup 30 days, then retire it (`PAID_DATABASE_PLAN.md`, phase 5).
+- **The old free project:** back it up, keep the backup 30 days, then retire it (`docs/database/PAID_DATABASE_PLAN.md`, phase 5).
   Its `flowmerce-data` bucket holds only Render's SEO copy, which is not used, so nothing needs copying from it.
 
 ## Operating notes
@@ -181,10 +181,10 @@ These steps replace steps 3 and 6 of `SWITCH_DAY.md`. Its go/no-go list still ap
   never reach it, and the other way round.
 - **A deploy overlaps for about a minute.** App Platform starts the new container before stopping the old one. Avoid
   pushing to `main` while someone is editing in SEO & Blog: edits made in that minute can be lost.
-- **Webhooks:** `PAID_DATABASE_PLAN.md` recommends Supabase Edge Functions, which needs nothing here. If webhooks are
+- **Webhooks:** `docs/database/PAID_DATABASE_PLAN.md` recommends Supabase Edge Functions, which needs nothing here. If webhooks are
   to land on this app instead, the sign-in gate needs a signed exception for their path, like the one
   `/api/hooks/workflow` has.
 - **Change the password:** edit `FLOWMERCE_LOGIN_PASSWORD` and save. The app redeploys and everyone is signed out.
 - **Logs:** app → **Runtime Logs** (lines start with `[flowmerce-hosted]`). Build problems: **Activity** → the deploy.
-- **The settings record:** `.do/app.yaml`. Never paste it over the app spec in the dashboard: the keys entered there
+- **The settings record:** `.do/app.yaml` (removed 2026-12-31, in the Git history). Never paste it over the app spec in the dashboard: the keys entered there
   would be wiped. Change single lines instead.

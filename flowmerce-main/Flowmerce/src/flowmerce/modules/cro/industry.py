@@ -1,5 +1,5 @@
 """Published industry figures beside Drop points' cards (owner, 8 Dec 2026;
-docs/plans/cro-drop-points.md).
+docs/plans/cro/drop-points.md).
 
 Only figures that count the same thing the same way as our cards, from a source that measures
 Shopify stores per visit: Littledata's medians for Home & Furniture Shopify stores (about 78 stores,

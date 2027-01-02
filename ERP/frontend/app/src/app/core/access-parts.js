@@ -29,7 +29,7 @@ const ACP_PERSON_STATES = [['default', 'Role default'], ['on', 'On'], ['off', 'O
 /* What the editor holds: the chosen page / role / person, the saved switches read so far, and whether a preview is showing. */
 const ACP = { people: [], page: '', role: '', person: '', roleDoc: null, personDoc: null, readError: '', personError: '', previewRole: '' };
 
-const acpCanEdit = () => ME.admin === true;
+const acpCanEdit = () => mayGiveAccess();
 const acpCanSee = () => apxSwitchOn() && (ME.admin === true || ME.accessView === true);
 const acpReason = e => String((e && (e.code || e.message)) || e);
 const acpRoleDoc = () => doc(db, 'config', 'accessParts');
@@ -78,7 +78,7 @@ function acpRemove() {
 /** Run one save for one control: refuse non-admins first, disable the control while saving, say Saved or Not saved, and put the
  *  control back (restore) when the save failed. Returns true when saved. */
 async function acpApply(control, write, restore) {
-  if (!acpCanEdit()) { acpSay('Not saved: view only, only an admin can change these. Try again as an admin.'); restore(); return false; }
+  if (!acpCanEdit()) { acpSay('Not saved: view only. ' + ACCESS_NOT_YOURS); restore(); return false; }
   control.disabled = true;
   try { await write(); }
   catch (e) { acpSay('Not saved: ' + acpReason(e) + '. Try again.'); restore(); return false; }
@@ -164,7 +164,7 @@ function acpRender() {
   const status = acpEl('div', '', 'muted'); status.id = 'acp-status'; status.setAttribute('role', 'status');
   const head = acpKids(acpEl('div', '', 'card-head'), [acpKids(acpEl('div'), [acpEl('h2', 'Parts of a page'),
     acpEl('p', ACP_NOTE_WHEN, 'muted'), acpEl('p', ACP_NOTE_SECURITY, 'muted'),
-    acpEl('p', acpCanEdit() ? ACP_NOTE_PREVIEW : 'View only: only an admin can change these.', 'muted')])]);
+    acpEl('p', acpCanEdit() ? ACP_NOTE_PREVIEW : 'View only. ' + ACCESS_NOT_YOURS, 'muted')])]);
   const body = ACP.readError ? acpEl('div', ACP.readError, 'callout cannot') : acpKids(acpEl('div'), [acpPagePicker(), acpRoleCard(), acpPersonCard()]);
   root.replaceChildren(acpKids(acpEl('div', '', 'card'), [head, acpKids(acpEl('div'), [body, status])]));
 }

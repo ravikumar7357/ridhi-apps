@@ -1,5 +1,5 @@
 /**
- * Demo answers for Instagram > Creators and Collaborations (owner, 17 Dec 2026; docs/plans/instagram-creators.md), in
+ * Demo answers for Instagram > Creators and Collaborations (owner, 17 Dec 2026; docs/plans/instagram/creators.md), in
  * the shapes the server sends (backend modules/instagram/creator_service.py and collab_service.py). Made-up creators
  * with made-up handles; dates are relative to today. A simplified copy of the server's rules (score, red flags, what
  * is due next), enough to show the screens: the real rules and their tests are the server's. Registered before

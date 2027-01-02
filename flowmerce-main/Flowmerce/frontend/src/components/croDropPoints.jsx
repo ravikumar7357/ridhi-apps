@@ -1,6 +1,6 @@
 'use client';
 /* CRO "Drop points" (owner, 7-8 Dec 2026): where visitors drop between being seen and buying, shown as step cards on
- * top and a page grid below (docs/plans/cro-drop-points.md section 5). Every figure and every "worse than normal" mark
+ * top and a page grid below (docs/plans/cro/drop-points.md section 5). Every figure and every "worse than normal" mark
  * comes from /api/cro/drop-points (modules/cro/drop_funnel.py); this file only lays it out. Words as Meta Ads says them
  * (owner, 17 Dec 2026): each card a name, one number and its verdict; the rest behind its info mark. Read in 5 seconds
  * (owner, 25 Dec 2026): the answer first, each number said in counts, and "normal" for the 28 days before. When other

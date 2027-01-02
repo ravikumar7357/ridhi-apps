@@ -1,5 +1,5 @@
 """Instagram > Sales: the orders our own Instagram links brought, by post format and by link (owner,
-21 Dec 2026: "Build it now"; docs/plans/instagram-look.md, phase D, "Sales from our own links").
+21 Dec 2026: "Build it now"; docs/plans/instagram/look.md, phase D, "Sales from our own links").
 
 The database only counts (view ig_visit_links, new-database-sql/instagram_sales_links.sql: orders
 grouped by store, the store's day and the campaign and content tags of the buyer's first visit). The

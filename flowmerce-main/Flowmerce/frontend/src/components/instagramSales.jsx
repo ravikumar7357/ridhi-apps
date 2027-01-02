@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram > Sales (owner, 18 Dec 2026; docs/plans/instagram-sales-and-creator-finder.md, phase A): the orders and
+ * Instagram > Sales (owner, 18 Dec 2026; docs/plans/instagram/sales-and-creator-finder.md, phase A): the orders and
  * net sales Instagram brought, by how the buyer's first visit came (Instagram ads or our own Instagram), against the
  * days before. Creator codes and the Facebook & Instagram shop are shown beside the total, never added into it.
  *

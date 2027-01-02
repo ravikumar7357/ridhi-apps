@@ -1,6 +1,6 @@
 """The Instagram content engine, part A: once a week Flowmerce studies what is current in the United
 States and writes ideas for both stores, for a person to approve (owner, 22 Dec 2026: "Yes, build
-part A"; docs/plans/instagram-content-engine.md).
+part A"; docs/plans/instagram/content-engine.md).
 
 One read (`read_week`): which days of each store need an idea (week_plan.py), the shared study
 (engine_study.py), then one list per store that needs one (engine_write.py), the plain checks
@@ -11,7 +11,7 @@ approves it (engine_ideas.py).
 The background thread looks every 15 minutes, on the copy of Flowmerce that runs the jobs, and reads
 from Monday 8:00 India time; a missed Monday is made up later in the week. "Read again" does the
 same by hand. "Write ideas again" (`write_again`) writes only one store's list anew, from the study
-already paid for, after the month's focus changed (instagram-content-planner-fixes.md, 3.1). The
+already paid for, after the month's focus changed (instagram/content-planner-fixes.md, 3.1). The
 week's row in the database is the lock (engine_data.claim_week), so two copies never pay twice.
 
 Error strategy

@@ -1,6 +1,6 @@
 """Claude reading the live web: one question, a limited number of searches, and an answer in words
 with the links it rests on (Instagram content engine, owner 22 Dec 2026;
-docs/plans/instagram-content-engine.md). Answers that carry citations cannot be in a fixed form, so
+docs/plans/instagram/content-engine.md). Answers that carry citations cannot be in a fixed form, so
 a second call (claude._structured) turns the words into one.
 
 What this costs: every search re-reads what the earlier ones found, so the price grows faster than

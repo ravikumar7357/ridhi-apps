@@ -206,7 +206,7 @@ const spCanAssign = () => !spIsVendor() && !!(ME.admin || ME.shopAssign);
  * Either grant is enough for somebody who does both; a vendor never has it.
  */
 const bkCanAssign = () => !spIsVendor() && !!(ME.admin || ME.b2bAssign);
-const BK_NO_ASSIGN = 'Giving a line to a printer needs permission. Ask an admin to switch on '
+const BK_NO_ASSIGN = 'Giving a line to a printer needs permission. Ask Ravi or Deepak to switch on '
   + '"Can assign printers on the order book" for your account.';
 
 /**
@@ -215,7 +215,7 @@ const BK_NO_ASSIGN = 'Giving a line to a printer needs permission. Ask an admin 
  */
 const spCanAssignOrder = orderNo => (obUC(orderNo).indexOf('SHP-') === 0 ? spCanAssign() : bkCanAssign());
 const spNoAssignFor = orderNo => (obUC(orderNo).indexOf('SHP-') === 0 ? SP_NO_ASSIGN : BK_NO_ASSIGN);
-const SP_NO_ASSIGN = 'Giving a line to a printer needs permission. Ask an admin to switch on '
+const SP_NO_ASSIGN = 'Giving a line to a printer needs permission. Ask Ravi or Deepak to switch on '
   + '"Can assign printers on Shopify orders" for your account.';
 
 /**

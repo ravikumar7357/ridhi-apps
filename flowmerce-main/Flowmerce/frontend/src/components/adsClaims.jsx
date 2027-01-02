@@ -1,5 +1,5 @@
 'use client';
-/* Ads > Rules · Claims our ads may make (the offer and claims guard, owner 17 Dec 2026; docs/plans/ads-claims-guard.md).
+/* Ads > Rules · Claims our ads may make (the offer and claims guard, owner 17 Dec 2026; docs/plans/ads/claims-guard.md).
  * One row per claim in the owner's notes, ticked per brand when the owner confirms it is true. Creative's briefs, the
  * Creative agent, Ads > Checks and Today use the same list: words with a claim that is not ticked cannot be approved,
  * and a live ad that says one is a fix. A delivery-date promise cannot be ticked here. Shown only while ADS_CLAIMS_GUARD

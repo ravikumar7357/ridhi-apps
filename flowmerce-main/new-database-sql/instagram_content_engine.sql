@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Instagram content engine, part A: Monday's ideas with their proof
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 22 Dec 2026 ("Yes, build part A"; Flowmerce/docs/plans/instagram-content-engine.md). Needs
+-- Owner, 22 Dec 2026 ("Yes, build part A"; Flowmerce/docs/plans/instagram/content-engine.md). Needs
 -- instagram_calendar.sql first. Adds ONE NEW table and new OPTIONAL columns, and changes no existing row:
 --   ig_research   one row a week: what Flowmerce read about US trends and similar brands, which findings it could
 --                 confirm on the page itself, what it cost, and whether the week's ideas are ready. The row is also

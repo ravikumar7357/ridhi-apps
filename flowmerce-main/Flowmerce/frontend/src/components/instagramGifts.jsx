@@ -1,6 +1,6 @@
 'use client';
 /*
- * Instagram > Gift orders (owner, 21 and 22 Dec 2026; docs/plans/instagram-gift-orders.md, instagram-gift-go-live.md):
+ * Instagram > Gift orders (owner, 21 and 22 Dec 2026; docs/plans/instagram/gift-orders.md, instagram/gift-go-live.md):
  * the social media team sends a creator's gift through Amazon MCF. The server says which of two modes is on:
  *   test_mode     a test order is checked and saved, nothing goes to Amazon, the round's Gift sent stays empty (M1);
  *   otherwise     Send gift to Amazon places a real order, after a last check that shows what it costs.

@@ -284,9 +284,9 @@ export async function placeVendorOrder(email: string, x: PlaceVoInput, d: PlaceV
     if (await cas(`pt_vendorOrders/${code}/${id}`, null, order) === 'changed') throw changed();
 
     if (vend.email) {
-      const map = { email: low(vend.email), name: String(vend.name || code) };
-      const was = await get('pt_vendorMap/' + code);
-      if (JSON.stringify(was) !== JSON.stringify(map) && await cas('pt_vendorMap/' + code, was, map) === 'changed') throw changed();
+      /* Only the printer's NAME. Its email is what opens the Vendor Portal, and only Ravi or Deepak link a login (Ravi, 1 Jan). */
+      const path = `pt_vendorMap/${code}/name`, name = String(vend.name || code), was = await get(path);
+      if (was !== name && await cas(path, was, name) === 'changed') throw changed();
     }
     const nl = order.lines.length;
     return { ok: true as const, orderNo, id, vendor: vname, lines: nl, noEmail: !vend.email, repeat: false,

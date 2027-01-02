@@ -1,5 +1,5 @@
 /**
- * CRO team tasks (managers' request, 10 Dec 2026; docs/plans/cro-team-tasks.md): the pure helpers the Assign box and
+ * CRO team tasks (managers' request, 10 Dec 2026; docs/plans/cro/team-tasks.md): the pure helpers the Assign box and
  * the Team tasks page share, so they can be tested without a browser. The tasks themselves, whether one is late and
  * the store's own "today" come from the Python API (/api/cro/tasks); nothing here reads the clock.
  */

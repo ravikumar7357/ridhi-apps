@@ -1,5 +1,5 @@
 """Writing one edit brief, from the clips in Dropbox to a checked plan (owner, 22 Dec 2026;
-docs/plans/instagram-edit-brief.md, section 5). brief.py decides when; this does one run.
+docs/plans/instagram/edit-brief.md, section 5). brief.py decides when; this does one run.
 
   1 copy the clips Google has not watched, one at a time   2 watch them   3 look closely
   4 Claude writes the plan   5 the rules check it, one send-back

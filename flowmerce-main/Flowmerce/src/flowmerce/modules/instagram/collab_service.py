@@ -1,5 +1,5 @@
 """Instagram > Collaborations: barter gift rounds, their results and Today's Creators group (owner,
-17 Dec 2026; plan: docs/plans/instagram-creators.md, 2.3-2.6, approved "as recommended").
+17 Dec 2026; plan: docs/plans/instagram/creators.md, 2.3-2.6, approved "as recommended").
 
 Barter only: products for content, never money; the only money is a gift's own cost, typed by the
 team. The team presses what happened and the server dates it (owner, 24 Dec 2026; round_steps.py);

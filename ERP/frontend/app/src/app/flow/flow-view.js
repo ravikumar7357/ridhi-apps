@@ -921,7 +921,7 @@ async function flowTableClick(e) {
   const sz = e.target.closest('[data-flszch]'); if (sz) { flowSizeChallanOpen(sz.dataset.flszch); return; }
   const qb = e.target.closest('[data-flqb]');
   if (qb) { const [what, key] = qb.dataset.flqb.split('|'), x = flowRows().find(y => y.s.key === key); if (!x) return;
-    if (what === 'qc') flowQcEntry(x.r); else if (what === 'fg') flowFgOpen(); else if (what === 'recv') flowRecvEntry(x.r); else if (what === 'issue') flowIssueEntry(x.r, x.s);
+    if (what === 'qc') flowQcEntry(x.r); else if (what === 'fg') flowFgOpen(); else if (what === 'recv') flowJobWorkEntry(x.r); else if (what === 'issue') flowJobWorkEntry(x.r);
     return; }
   const te = e.target.closest('[data-flte]');
   if (te) { const [what, no, sku] = te.dataset.flte.split('|');
@@ -929,7 +929,7 @@ async function flowTableClick(e) {
     return; }
   const en = e.target.closest('[data-flent]');
   if (en) { const [what, key] = en.dataset.flent.split('|'), x = flowRows().find(y => y.s.key === key); if (!x) return;
-    if (what === 'cut') flowCutEntry(x.r, x.s); else if (what === 'issue') flowIssueEntry(x.r, x.s); else if (what === 'recv') flowRecvEntry(x.r); else if (what === 'qc') flowQcEntry(x.r);
+    if (what === 'cut') flowCutEntry(x.r, x.s); else if (what === 'issue') flowJobWorkEntry(x.r); else if (what === 'recv') flowJobWorkEntry(x.r); else if (what === 'qc') flowQcEntry(x.r);
     return; }
   const pop = e.target.closest('[data-flpop]'); if (pop) { const er = flowPoPrint(pop.dataset.flpop); if (er) { $('flMsg').className = 'err'; $('flMsg').textContent = er; } return; }
   const cg = e.target.closest('[data-flchg]'); if (cg) { const grp = FLOW_GROUPS[+cg.dataset.flchg]; if (grp) flowChallanForKeys(grp.keys); return; }

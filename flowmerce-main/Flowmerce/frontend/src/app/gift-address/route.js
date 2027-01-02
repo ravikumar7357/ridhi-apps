@@ -1,5 +1,5 @@
 /*
- * The creator's address page (owner, 22 Dec 2026; docs/plans/instagram-gift-go-live.md 2.2): Flowmerce's only page for
+ * The creator's address page (owner, 22 Dec 2026; docs/plans/instagram/gift-go-live.md 2.2): Flowmerce's only page for
  * people outside the team. It is written out here as one small document instead of a React page, so that nothing of the
  * app comes with it: no menu, no sign-in call, no Google Fonts, no script but its own (the security policy allows
  * nothing else). It names the brand and nothing else about the gift, the creator or Flowmerce.

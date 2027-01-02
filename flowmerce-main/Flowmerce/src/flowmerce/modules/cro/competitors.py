@@ -1,5 +1,5 @@
-"""The competitor list (owner, 10 Dec 2026; docs/plans/competitors.md): the brands the team follows,
-one list for CRO > Competitors (speed) and Creative Strategist > Competitor ads.
+"""The competitor list (owner, 10 Dec 2026; docs/plans/general/competitors.md): the brands the team
+follows, one list for CRO > Competitors (speed) and Creative Strategist > Competitor ads.
 
 The list starts with the 90 brands of the "Competitor creative playbook V2" in its five groups
 (new-database-sql/competitors.sql). The team adds websites, marks direct competitors, says which of

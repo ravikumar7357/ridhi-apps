@@ -1,4 +1,4 @@
-"""CRO Homepage ideas, phase 1 (owner, 11 Dec 2026; docs/plans/cro-homepage-ideas.md): read our
+"""CRO Homepage ideas, phase 1 (owner, 11 Dec 2026; docs/plans/cro/homepage-ideas.md): read our
 own homepage and the homepages of the brands we watch, once a week, from the public page only.
 
 Nobody can see another brand's clicks (only tools on its own site record them), so this reads

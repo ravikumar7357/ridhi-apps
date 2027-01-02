@@ -1,4 +1,4 @@
-"""Root-cause diagnosis for Meta ads (docs/plans/ads-root-cause.md, phase 1): which step of the
+"""Root-cause diagnosis for Meta ads (docs/plans/ads/root-cause.md, phase 1): which step of the
 buying journey is broken, how much it costs, and what to do. Pure functions: no database, no
 network. The service (phase 2) reads the windows and hands them in.
 

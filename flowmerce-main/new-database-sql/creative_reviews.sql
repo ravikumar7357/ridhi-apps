@@ -2,7 +2,7 @@
 -- Flowmerce · new database · Creative Strategist > Customer words
 -- Run in Supabase → SQL Editor: paste the WHOLE file, press Run. Safe to run more than once.
 --
--- Owner, 22 Dec 2026 (redesign step 4, part C; docs/plans/creative-material.md). Two NEW tables; no existing row is read
+-- Owner, 22 Dec 2026 (redesign step 4, part C; docs/plans/creative/material.md). Two NEW tables; no existing row is read
 -- or changed:
 --   creative_review         the stores' reviews from Judge.me: stars, text, product and date. NO name, email or phone.
 --   creative_review_theme   why people buy, worries and phrases, one row per product type, as Claude sorted them.

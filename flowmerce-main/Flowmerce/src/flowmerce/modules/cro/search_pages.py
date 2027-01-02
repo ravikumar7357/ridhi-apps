@@ -1,5 +1,5 @@
 """Once a day, store Google search clicks and impressions for EVERY page of each store from Search
-Console (owner, 8 Dec 2026; docs/plans/cro-drop-points.md). The SEO module reads Search Console for
+Console (owner, 8 Dec 2026; docs/plans/cro/drop-points.md). The SEO module reads Search Console for
 blog pages only, which is 6-10% of the times Google shows our stores (measured 8 Dec 2026); Drop
 points' "Seen" step needs product, collection and home pages too.
 

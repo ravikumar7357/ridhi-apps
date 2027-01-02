@@ -1,6 +1,6 @@
 """CRO team tasks: an Action plan card given to a person (rules only, no I/O).
 
-Managers' request, 10 Dec 2026 (docs/plans/cro-team-tasks.md): turn the Action plan into work the
+Managers' request, 10 Dec 2026 (docs/plans/cro/team-tasks.md): turn the Action plan into work the
 team does. Flowmerce never changes the Shopify stores, so "Fix" means "Assign": a card becomes a
 task with a role, a person, a due date and a status (To do, Doing, Done). The task keeps a copy of
 the card as it was when given (page, one line of evidence, the suggested fix, the money at stake),

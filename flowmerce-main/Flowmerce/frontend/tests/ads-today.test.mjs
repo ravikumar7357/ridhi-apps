@@ -1,5 +1,5 @@
 // Run with: node --test tests/ads-today.test.mjs   (from the frontend folder; no packages needed)
-// Ads > Today (owner, 11 Dec 2026; docs/plans/ads-today.md): the page's small helpers and the demo's answers, which
+// Ads > Today (owner, 11 Dec 2026; docs/plans/ads/today.md): the page's small helpers and the demo's answers, which
 // follow the same rules as the server (ads/today.py): one ranked list, a mark that holds, and the reasons asked for.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

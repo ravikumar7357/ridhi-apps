@@ -1,5 +1,5 @@
 /**
- * Demo answers for a post's script and shot plan (owner, 22 Dec 2026; docs/plans/instagram-content-engine.md, part B),
+ * Demo answers for a post's script and shot plan (owner, 22 Dec 2026; docs/plans/instagram/content-engine.md, part B),
  * in the shapes the server sends (backend instagram/script_service.py). Made-up words and products. The demo "writes"
  * for a few seconds and always answers the same Reel; the real checks, limits and rules (and their tests) are the
  * server's. Kept on the demo's Instagram collection, one entry a post.

@@ -7,7 +7,7 @@ Flowmerce is the owner's ERP for two home-textile brands (Ridhi and Cotton Print
 ## Where things are
 - Python backend: `Flowmerce/src/flowmerce/` (modules under `modules/`). Tests: `Flowmerce/tests/`.
 - Frontend: `Flowmerce/frontend/` (Next.js, JavaScript/JSX only, no TypeScript). Pages in `src/views/`, routes in `src/app/`.
-- Database SQL waiting to be run: `new-database-sql/`. Plans: `Flowmerce/docs/plans/`.
+- Database SQL waiting to be run: `new-database-sql/`. Plans: `Flowmerce/docs/plans/<module>/`. Database notes: `Flowmerce/docs/database/`.
 
 ## Commands (run from `Flowmerce/`)
 - Python checks: `pytest` · `ruff check .` · `mypy`

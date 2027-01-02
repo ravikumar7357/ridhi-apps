@@ -1,5 +1,5 @@
 """CRO Visitor journey and checkout time (owner, managers' meeting of 10 Dec 2026; owner's "haan"
-of 11 Dec 2026 to option A; docs/plans/cro-journey.md parts 3 and 4).
+of 11 Dec 2026 to option A; docs/plans/cro/journey.md parts 3 and 4).
 
 The path landing page -> product -> cart -> checkout -> order, for the whole store, per device and
 per landing page, over the last WINDOW_DAYS complete days. Two sources, each for what it counts

@@ -1,4 +1,4 @@
-"""Instagram routes, mounted under /api/instagram (plan: docs/plans/instagram-calendar.md).
+"""Instagram routes, mounted under /api/instagram (plan: docs/plans/instagram/calendar.md).
 
 Each page opening is one GET; each save is one POST or PATCH that answers with the fresh record,
 so the page needs no second read. Who may do what: the section lock in seo/section_access.py
@@ -10,31 +10,31 @@ Errors the page can explain come back with a `code`: 400 bad_request, 404 not_fo
 INSTAGRAM_CALENDAR is off), 409 conflict (someone else saved first), 503 schema_missing (run
 new-database-sql/instagram_calendar.sql).
 
-Part 2, Creators and Collaborations (docs/plans/instagram-creators.md), lives under
+Part 2, Creators and Collaborations (docs/plans/instagram/creators.md), lives under
 /api/instagram/creator-work/ behind INSTAGRAM_CREATOR_WORK (404 while it is off); its missing tables
 name instagram_creator_work.sql. Audit lines name a creator by id and the fields changed, never by
 handle or email, because Forget cannot reach the shared audit log.
-Part 3 phase A, Sales (docs/plans/instagram-sales-and-creator-finder.md), is /api/instagram/sales
+Part 3 phase A, Sales (docs/plans/instagram/sales-and-creator-finder.md), is /api/instagram/sales
 behind INSTAGRAM_SALES (404 while it is off). It only reads; missing views come back inside the
 answer (available false), so the page shows a Notice. Money is emptied on the server for anyone
 without Full access to Instagram or Home (owner's decision 5).
-Gift orders (docs/plans/instagram-gift-orders.md, instagram-gift-go-live.md) live under
+Gift orders (docs/plans/instagram/gift-orders.md, instagram/gift-go-live.md) live under
 /api/instagram/gift-orders behind INSTAGRAM_GIFT_ORDERS (404 while it is off). Asking Amazon needs
 INSTAGRAM_GIFT_AMAZON too, and sending a real gift INSTAGRAM_GIFT_SEND. Making, asking for speeds,
 sending, making an address link and cancelling are changes, so View only is refused by the section
 lock. A creator's received address is given only to a person who may change Instagram.
 The body carries a delivery address and a packing-slip note: neither is ever put in the audit line,
 which names the order number only.
-This week's ideas (docs/plans/instagram-content-engine.md, part A) are behind
+This week's ideas (docs/plans/instagram/content-engine.md, part A) are behind
 INSTAGRAM_CONTENT_ENGINE: /content answers them beside the board, and approve, pass and read-again
 are changes, so View only is refused by the section lock. read-again spends money (engine_budget.py
 says how much at most). Part B, a post's script and shot plan: approve starts writing it, every post
 answer carries it as `script`, and /posts/{id}/script/{action} is every press on it. Part C, the
 final pack and its Amazon links: every post answer carries it as `pack`, /posts/{id}/pack/{action}
 is every press on it, and saving the Instagram link closes the steps still open but Verification.
-Shoot days (docs/plans/instagram-content-planner-fixes.md, 3.4) are /shoot-days, behind
+Shoot days (docs/plans/instagram/content-planner-fixes.md, 3.4) are /shoot-days, behind
 INSTAGRAM_CONTENT_ENGINE too; moving posts to a day is a change, so View only is refused.
-Edit briefs (docs/plans/instagram-edit-brief.md) are behind INSTAGRAM_EDIT_BRIEF. Asking for one,
+Edit briefs (docs/plans/instagram/edit-brief.md) are behind INSTAGRAM_EDIT_BRIEF. Asking for one,
 changing one and trying again spend money and are changes, so View only is refused by the section
 lock; reading is open to everyone who sees the post. A clip folder is named by its place on the
 post, so its link never appears in an address or an audit line.

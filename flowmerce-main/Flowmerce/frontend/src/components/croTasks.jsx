@@ -1,6 +1,6 @@
 'use client';
 /*
- * CRO team tasks (managers' request, 10 Dec 2026; docs/plans/cro-team-tasks.md), shown while CRO_TEAM_TASKS is on:
+ * CRO team tasks (managers' request, 10 Dec 2026; docs/plans/cro/team-tasks.md), shown while CRO_TEAM_TASKS is on:
  *
  *   AssignDialog    "Assign" on an Action plan card: role, person, due date. Flowmerce never changes the Shopify store,
  *                   so a fix is given to someone (POST /api/cro/tasks); assigning again changes the same task.

@@ -215,15 +215,17 @@ async function vrqApprove(id, opts) {
   delete next._key;
   /* What would the server write for this approval? Compared and logged only (core/erp-server.js); every save below is the page's own, taken
    * together here. The window's button stays off while it is asked, and the order's id comes from the request, so a second press is the
-   * same order. The order number is each side's own, and the log line carries it. */
+   * same order. The order number is each side's own, and the log line carries it. The server still writes the vendor's whole login row,
+   * sign-in address too: that shows as a difference, and the page is right (only Ravi or Deepak link a login, 1 Jan). */
   if (typeof srvOn === 'function' && srvOn('approve-vendor-order')) {
     await srvTry('approve-vendor-order',
     () => ({ reqId: id, vendor: code, note, stampedLines: have ? undefined : order.lines }),
     () => { const up = { ['pt_vendorOrderReqs/' + id]: next };
       if (!have) { up['pt_vendorOrders/' + code + '/' + oid] = order;
-        if (vend.email && VO.map) up['pt_vendorMap/' + code] = { email: String(vend.email).toLowerCase(), name: vend.name || code }; }
+        if (vend.email && VO.map) up['pt_vendorMap/' + code + '/name'] = vend.name || code; }
       return up; },
-    { ignore: ['/orderNo', '/vendorOrderNo', 'approvedAt', '/log'] });
+    { ignore: ['/orderNo', '/vendorOrderNo', 'approvedAt', '/log'],
+      before: p => (p === 'pt_vendorMap/' + code && VO.map ? VO.map[code] || null : undefined) });
     const gone = await answered(); if (gone) return gone;   // rejected or withdrawn during the wait: nothing goes to the printer
   }
   if (!have) {
@@ -238,10 +240,12 @@ async function vrqApprove(id, opts) {
     }
     catch (e) { return 'Not sent: ' + (e.message || e); }
     if (vend.email && VO.map) {
-      try { await ptPut('pt_vendorMap/' + code, { email: String(vend.email).toLowerCase(), name: vend.name || code });
-        VO.map[code] = { email: String(vend.email).toLowerCase(), name: vend.name || code }; } catch (e) { /* the order is placed regardless */ }
+      /* Only the name: the sign-in address links a login, which only Ravi or Deepak may do, and the whole row wiped the phone (1 Jan). */
+      try { await ptPut('pt_vendorMap/' + code + '/name', vend.name || code);
+        VO.map[code] = Object.assign({}, VO.map[code], { name: vend.name || code });
+      } catch (e) { console.warn('[vendor request] sent, but the vendor\'s name was not saved on the portal list:', (e && e.message) || e); }
     }
-    VO.rows = (VO.rows || []).concat([Object.assign({ vendorCode: code }, put)]);
+    if (VO.rows) VO.rows = VO.rows.concat([Object.assign({ vendorCode: code }, put)]);   // not read stays not read, as in voPlace (orders/reserve.js)
   }
 
   try { const clash = await vrqWrite(id, next); if (clash) return `${order.orderNo} is with ${vname}, but the request was answered meanwhile: ${clash}`; }

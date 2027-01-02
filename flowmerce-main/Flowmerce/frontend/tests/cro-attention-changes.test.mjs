@@ -1,5 +1,5 @@
 // Run with: node --test tests/cro-attention-changes.test.mjs   (from the frontend folder; no packages needed)
-// CRO Page attention, Got worse / Got better (manager's request of 17 Dec 2026; docs/plans/cro-attention-changes.md):
+// CRO Page attention, Got worse / Got better (manager's request of 17 Dec 2026; docs/plans/cro/attention-changes.md):
 // the words lib/cro.js gives the week-on-week comparison, the filter's order, the demo answer's shape and the screen's
 // 15px text.
 import assert from 'node:assert/strict';

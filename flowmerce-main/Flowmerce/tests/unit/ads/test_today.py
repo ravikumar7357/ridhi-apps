@@ -1,4 +1,4 @@
-"""Ads > Today's rules (owner, 11 Dec 2026; docs/plans/ads-today.md): the new checks (not spending,
+"""Ads > Today's rules (owner, 11 Dec 2026; docs/plans/ads/today.md): the new checks (not spending,
 too early to judge, waiting), the team's marks, the ranking, Google's search terms and the store
 line against the break-even. Pure functions: every day is passed in."""
 

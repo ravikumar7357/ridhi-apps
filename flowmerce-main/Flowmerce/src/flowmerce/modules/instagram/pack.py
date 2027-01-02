@@ -1,5 +1,5 @@
 """Writing a post's final pack (owner, 22 Dec 2026: "Build part C";
-docs/plans/instagram-content-engine.md, section 6): caption, hashtags, alt text, the music's mood
+docs/plans/instagram/content-engine.md, section 6): caption, hashtags, alt text, the music's mood
 and a ready reply. The final cut's link starts it, or somebody presses "Write the final pack".
 
 One run: gather the post, what was filmed, its products, creators and guide; ask Claude; check the

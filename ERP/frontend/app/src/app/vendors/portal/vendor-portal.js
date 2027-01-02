@@ -2036,7 +2036,7 @@ async function voSyncAccess() {
 }
 
 $('voSync').onclick = async () => {
-  if (!ME.admin) { $('voMsg').className = 'err'; $('voMsg').textContent = 'Only an admin can give a vendor portal access.'; return; }
+  if (!mayGiveAccess()) { $('voMsg').className = 'err'; $('voMsg').textContent = ACCESS_NOT_YOURS; return; }
   /* Page registers on: the master is read first, because the vendor orders are drawn with its names and pictures. */
   if (prOn()) await ptNeed(PTG_MASTER, { why: 'vendor-portal', has: 'masters' });
   if (VO.rows === null) await ensureVo();

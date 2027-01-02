@@ -1,5 +1,5 @@
 // Run with: node --test tests/instagram-creators.test.mjs   (from the frontend folder; no packages needed)
-// Instagram > Creators and Collaborations (owner, 17 Dec 2026; docs/plans/instagram-creators.md): the plain helpers
+// Instagram > Creators and Collaborations (owner, 17 Dec 2026; docs/plans/instagram/creators.md): the plain helpers
 // behind the two pages. The score, gates, red flags and reminder dates are the server's (backend tests/unit/instagram);
 // these pin how the screens show them.
 import { readFileSync } from 'node:fs';

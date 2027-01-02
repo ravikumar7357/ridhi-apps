@@ -1,5 +1,5 @@
 """Add the creators and gift rounds from the team's outreach sheets to Instagram > Creators and
-Collaborations (owner, 18 Dec 2026; plan: docs/plans/instagram-creator-suggestions.md, 4a). Run from
+Collaborations (owner, 18 Dec 2026; plan: docs/plans/instagram/creator-suggestions.md, 4a). Run from
 the Flowmerce folder:
 
     .venv\\Scripts\\python.exe scripts\\import_past_creators.py --ridhi FILE --cpc FILE --codes FILE

@@ -1,5 +1,5 @@
 """The plain checks between what Claude writes and what the team sees (owner, 22 Dec 2026;
-docs/plans/instagram-content-engine.md, sections 3 and 11). No Claude, no database, no clock: the
+docs/plans/instagram/content-engine.md, sections 3 and 11). No Claude, no database, no clock: the
 dates are passed in.
 
 Two questions:

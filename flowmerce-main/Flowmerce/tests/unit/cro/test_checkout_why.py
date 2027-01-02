@@ -1,4 +1,4 @@
-"""CRO "Why checkouts are left" (owner, 17 Dec 2026; docs/plans/cro-checkout-why.md): the counting,
+"""CRO "Why checkouts are left" (owner, 17 Dec 2026; docs/plans/cro/checkout-why.md): the counting,
 the comparisons with the rest of the store, money in cents, the store's own days and the reading
 limits. No network: Shopify, the reports and the stored orders are stand-ins."""
 

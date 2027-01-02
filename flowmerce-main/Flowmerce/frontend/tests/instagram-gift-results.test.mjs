@@ -1,5 +1,5 @@
 // Run with: node --test tests/instagram-gift-results.test.mjs   (from the frontend folder; no packages needed)
-// What gifts cost and brought in (owner, 22 Dec 2026, part 4; docs/plans/instagram-gift-go-live.md 2.5 and 2.6). The counting
+// What gifts cost and brought in (owner, 22 Dec 2026, part 4; docs/plans/instagram/gift-go-live.md 2.5 and 2.6). The counting
 // is the server's, pinned in tests/unit/instagram/test_gift_money.py, test_link_report.py and test_gift_results.py; these pin
 // what the screens say, what an upload needs, and the demo's answers. Made-up data only.
 import assert from 'node:assert/strict';

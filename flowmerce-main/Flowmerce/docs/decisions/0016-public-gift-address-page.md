@@ -14,7 +14,7 @@ A link is 32 random bytes after the `#`, so it is never part of a page request o
 It works once, for 14 days, while the round can get a gift. Every link that does not work gets the same answer.
 
 ## Rationale
-The owner wants creators to fill in their own address (L2, `docs/plans/instagram-gift-go-live.md`): no retyping from
+The owner wants creators to fill in their own address (L2, `docs/plans/instagram/gift-go-live.md`): no retyping from
 messages, and no addresses left in chats.
 
 ## Alternatives considered

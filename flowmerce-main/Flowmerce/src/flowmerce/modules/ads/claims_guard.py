@@ -1,5 +1,5 @@
 """The offer and claims guard: what an ad's words may claim (owner, 17 Dec 2026; Meta Ads phase 3,
-docs/plans/ads-claims-guard.md).
+docs/plans/ads/claims-guard.md).
 
 One list of claims for every place Flowmerce writes or reads ad words: Creative's version briefs,
 the Creative agent's ideas, Ads > Today and Ads > Checks (live ads), and CRO's homepage ideas.

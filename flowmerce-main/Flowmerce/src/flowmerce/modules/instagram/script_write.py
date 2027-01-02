@@ -1,5 +1,5 @@
 """One post's script and shot plan: what the writer is given and the form it answers in (owner,
-22 Dec 2026; docs/plans/instagram-content-engine.md, sections 4 and 11). script_checks.py marks
+22 Dec 2026; docs/plans/instagram/content-engine.md, sections 4 and 11). script_checks.py marks
 what is wrong with the answer; nothing here is trusted.
 
 The writer is Google Gemini while INSTAGRAM_GEMINI_SCRIPT is on (gemini_writer.py; owner, 24 Dec

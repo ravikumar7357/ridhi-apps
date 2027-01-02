@@ -1,5 +1,5 @@
 """Put the brands' content calendars on Instagram > Calendar (owner, 18 Dec 2026; rules:
-modules/instagram/content_calendars.py; plan: docs/plans/instagram-calendar.md, section 9). Run from
+modules/instagram/content_calendars.py; plan: docs/plans/instagram/calendar.md, section 9). Run from
 the Flowmerce folder:
 
     .venv\\Scripts\\python.exe scripts\\import_content_calendars.py

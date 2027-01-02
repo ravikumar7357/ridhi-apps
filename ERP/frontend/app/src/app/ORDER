@@ -47,6 +47,7 @@ production/attendance.js
 vendors/printing/fabric-catalogue.js
 vendors/printing/cutting-data-look.js
 core/database-auth.js
+core/access-owners.js
 core/history.js
 core/line-hold.js
 core/mirror.js
@@ -81,6 +82,7 @@ orders/demand.js
 orders/tracking.js
 orders/shp-board.js
 orders/board-receive-bypass.js
+orders/order-job-work.js
 orders/board-report.js
 orders/shopify-pipeline-team.js
 orders/orders-one-line.js

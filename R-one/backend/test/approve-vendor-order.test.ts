@@ -39,7 +39,7 @@ test('the order, the vendor login and the approved request, as the page writes t
   assert.equal(p.order.vendorName, 'Asha Prints');
   assert.equal(p.order.createdBy, 'buyer@x.com');
   assert.equal(p.order.demandSource, 'bulk');
-  assert.deepEqual(p.map, { email: 'asha@x.com', name: 'Asha' });
+  assert.deepEqual(p.mapName, 'Asha');
   assert.equal(p.request.status, 'approved');
   assert.equal(p.request.vendorOrderNo, 'VPO-261129-004');
   assert.match(p.request.log.at(-1).what, /Approved and sent to Asha Prints as VPO-261129-004 — ok/);
@@ -49,7 +49,7 @@ test('sent to another vendor: the log says who was asked for', () => {
   const p = planVoApproval(req(), vendors, null, input({ vendor: 'V3' }), 'b', 'T', 'd', 'VPO-1') as any;
   assert.equal(p.order.vendorCode, 'V3');
   assert.match(p.request.log.at(-1).what, /\(asked for Asha Prints\)/);
-  assert.equal(p.map, null);   // V3 has no email: no login to map
+  assert.equal(p.mapName, null);   // V3 has no email: no row for it
 });
 
 test('refused: request gone or not pending, vendor inactive or unknown, no lines', () => {
@@ -63,7 +63,7 @@ test('refused: request gone or not pending, vendor inactive or unknown, no lines
 test('the order was already sent (an earlier try): it is not written again and keeps its number', () => {
   const p = planVoApproval(req(), vendors, { orderNo: 'VPO-261120-ABC' }, input(), 'b', 'T', 'd', '') as any;
   assert.equal(p.order, null);
-  assert.equal(p.map, null);
+  assert.equal(p.mapName, null);
   assert.equal(p.request.vendorOrderNo, 'VPO-261120-ABC');
 });
 
@@ -91,7 +91,7 @@ test('order + vendor login + request in ONE transaction, with a number from the 
   const r = await approveVendorOrder('boss@x.com', input(), depsOf(db));
   assert.deepEqual(r, { ok: true, orderNo: 'VPO-261129-001', vendor: 'Asha Prints', sentBefore: false });
   assert.equal(db.commits(), 1);
-  assert.deepEqual(ours(db), ['pt_vendorMap/V1', 'pt_vendorOrderReqs/vrq1', 'pt_vendorOrders/V1/vpo_vrq1']);
+  assert.deepEqual(ours(db), ['pt_vendorMap/V1/name', 'pt_vendorOrderReqs/vrq1', 'pt_vendorOrders/V1/vpo_vrq1']);
 });
 
 test('approving after an earlier half-finished try: the order is not sent twice and no new number is used', async () => {
@@ -100,7 +100,7 @@ test('approving after an earlier half-finished try: the order is not sent twice 
   assert.equal(r.sentBefore, true);
   assert.equal(r.orderNo, 'VPO-261120-ABC');
   assert.ok(!db.calls.includes('next_no'));
-  assert.equal(db.store['pt_vendorMap/V1'], undefined);
+  assert.equal(db.store['pt_vendorMap/V1/name'], undefined);
 });
 
 test('SAFE TO REPEAT (3 Dec): approving the same request again answers what was saved — no error, nothing written', async () => {

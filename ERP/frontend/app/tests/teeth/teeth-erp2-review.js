@@ -35,7 +35,7 @@ const BROKEN = [
   ['an inch mark hides the BOM', 'bom-fill', STORE, '|| RECIPE_IX.noInch.get(recNoInch(k))', ''],
   ['the old screen for one tick', 'access', PAGES, 'ERP2_DATABASE_SCREENS.every(erp2MayOpen)', 'ERP2_DATABASE_SCREENS.some(erp2MayOpen)'],
   ['another way into the old screen', 'access', PAGES, 'if (!erp2On() || !erp2MayOpenOld()) return false;', 'if (!erp2On()) return false;'],
-  ['the ticks not carried on the test ERP', 'access', SHADOW, 'rec.setupScreens = await ashSetupScreens(user);', ';'],
+  ['the ticks not carried on the test ERP', 'access', SHADOW, 'rec.setupScreens = kept.setupScreens;', ';'],
 ];
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teeth-review-'));
 const put = (file, code) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), code); };

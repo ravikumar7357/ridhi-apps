@@ -1,4 +1,4 @@
-"""The rules of an Instagram edit brief (owner, 22 Dec 2026; docs/plans/instagram-edit-brief.md,
+"""The rules of an Instagram edit brief (owner, 22 Dec 2026; docs/plans/instagram/edit-brief.md,
 section 5): from Claude's choices to exact frame numbers, and the checks no brief may break.
 
 Claude only chooses: which clip, how many beats it lasts, and which marked moment lands on which
