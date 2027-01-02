@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <!-- ================================================================================================
-     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 239 files of src/ joined into one page.
+     GENERATED FILE. DO NOT READ OR EDIT THE CODE HERE — it is the 240 files of src/ joined into one page.
      The real, grouped source: ERP/frontend/app/src/   (map and workflow: src/README.md)
        src/index.html   page markup        src/styles.css   stylesheet        src/app/ORDER   join order
        src/app/<group>/ the code, by group: core, replenishment, masters, production, vendors, orders, shopify, flow, dashboard, people-pay, inventory, reports, shared, meera
@@ -7653,7 +7653,7 @@ $('tabAdj').onclick = () => showTab('adj');
 /* The Price Research backend. Both the Shopify tab AND India stock come through it: the Shopify
  * connection and the warehouse-workbook access live only in that script, not in this app's own. */
 /* opt.timeoutMs: give up after this long, with a message that says so. Without it a call waits as long as Apps Script
- * does — which is what every caller but the Shopify orders tab still wants. */
+ * does — which is what every caller but the Shopify orders tab still wants. opt.okUnsaid: this answer carries no `ok` when all is well. */
 async function prGet(params, opt) {
   if (!PRAPI || !PRAPI.url) {
     throw new Error('No access to the Price Research backend. Its address lives in Firestore '
@@ -7676,8 +7676,30 @@ async function prGet(params, opt) {
   let d;
   try { d = JSON.parse(text); }
   catch (e) { throw new Error(`The Price Research backend returned a web page, not data (HTTP ${r.status}).`); }
-  if (!d.ok) throw new Error(d.error || 'Request failed');
+  const isFine = d.ok || (opt && opt.okUnsaid && d.ok === undefined && !d.error);
+  if (!isFine) throw new Error(d.error || 'Request failed');
   return d;
+}
+
+/* THE PHOTO BEHIND A SHARE PAGE (2 Jan: an ibb.co link on a SKU showed broken). The script (SkuPictures.gs) reads kommodo, imgur
+ * and ibb pages, https only, and answers without an `ok`, which had made every one of these asks fail unseen since 19 Oct.
+ * Gives { page as it was given: the photo's own address }. Errors: never throws; a page that could not be read is left out, with a
+ * console line, and the photos of the other pages are kept. */
+const PR_PAGES_IN_ONE_ASK = 40, PR_PAGES_LIMIT_MS = 30000;
+const PR_READABLE_PAGE = /^https:\/\/(www\.)?(kommodo\.ai\/i\/|imgur\.com\/|ibb\.co\/)/i;
+const prPageAsked = page => String(page).trim().replace(/^http:/i, 'https:').replace(/^https:\/\/m\.imgur\.com\//i, 'https://imgur.com/').replace(/\|/g, '%7C');
+async function prPicturesBehind(pages) {
+  const found = {};
+  if (!PRAPI || !PRAPI.url) return found;
+  const readable = pages.filter(page => PR_READABLE_PAGE.test(prPageAsked(page)));
+  for (let i = 0; i < readable.length; i += PR_PAGES_IN_ONE_ASK) {
+    const some = readable.slice(i, i + PR_PAGES_IN_ONE_ASK);
+    try {
+      const answer = await prGet({ piclinks: some.map(prPageAsked).join('|') }, { timeoutMs: PR_PAGES_LIMIT_MS, okUnsaid: true });
+      some.forEach(page => { const photo = (answer.d || {})[prPageAsked(page)]; if (photo) found[page] = photo; });
+    } catch (e) { console.warn(`The photos behind ${some.length} share page(s) could not be read, from ${some[0]} on.`, e); }
+  }
+  return found;
 }
 
 /* ============================== FILE: src/app/core/erp-server.js ============================== */
@@ -8603,7 +8625,7 @@ function replMasterSync() {
     const out = src.map(r => {
       const m = r && r.sku ? replMasterRow(r.sku) : null;
       if (!m) return r;
-      let img = String(m.imageUrl || '').trim();
+      let img = typeof ptImgUrl === 'function' ? ptImgUrl(m.imageUrl) : String(m.imageUrl || '').trim();   // a share page is no picture (2 Jan)
       if (!img && typeof ptImgOf === 'function') { try { img = ptImgOf(r.sku) || ''; } catch (e) { img = ''; } }
       /* THE LISTING STATUS IS THE MASTER'S (Ravi, 25 Oct: "master data base me set karenge") — the India Stock tab of the
        * sheet is gone. Discontinue / Use In Mix stops the SKU; a manual override (applyStatus) still wins over it. */
@@ -18644,7 +18666,7 @@ const ERP2_RECIPE_FRESH_MS = 30000;
 let ERP2_RECIPES_AT = 0;
 /* the boxes only the new pages have, on a SKU or a recipe (ERP 2.0 database/masters/erpSave.ts names the same ones);
  * besides these, each shop's Yes or No (shop-...) and a "No" said for an accessory (...There, ...-there) */
-const ERP2_NEW_BOXES = ['hasLabel', 'label', 'others', 'tag1', 'tag2', 'tag3', 'fabricDyeing', 'fabric2Dyeing', 'fabric3Dyeing',
+const ERP2_NEW_BOXES = ['printingType', 'hasLabel', 'label', 'others', 'tag1', 'tag2', 'tag3', 'fabricDyeing', 'fabric2Dyeing', 'fabric3Dyeing',
   'bucket', 'bucketSince', 'skuKind', 'baseCode', 'printed', 'cutSize', 'readyProduct', 'exportDesign', 'printer', 'embroidery',
   'box', 'boxSize', 'polybagType', 'polybagSize', 'accessoryLines', 'pictures'];
 /* `old`: the person is on the old Master Database for a tool; `stale`: the new pages are to be read again on the way back;
@@ -18960,6 +18982,7 @@ function erp2Host() {
     cas: (path, expect, next) => erp2Write([path], () => ptCas(path, expect, next)),
     skuUsage: erp2SkuUsage,
     skuAction: erp2CountedAction,
+    picturesBehind: prPicturesBehind,
     openOld: erp2OpenOld,
     fillFromRecipe: erp2FillFromRecipe,
     fillSkusFromRecipes: erp2FillSkusFromRecipes,
@@ -19018,7 +19041,7 @@ async function erp2SkuUsage(sku) {
 /** A new SKU takes its blank boxes from the recipe, as the old New SKU window does. */
 async function erp2FillFromRecipe(record) {
   if (Date.now() - ERP2_RECIPES_AT > ERP2_RECIPE_FRESH_MS) await erp2Reach(erp2ReadMasters);
-  return recipeFill(record).rec;
+  return erp2WithBomBoxes(recipeFill(record).rec);
 }
 /** A saved recipe fills the blank boxes of its SKUs, as the old recipe save does. Answers how many SKUs. */
 async function erp2FillSkusFromRecipes(recipeKeys) {
@@ -19289,10 +19312,11 @@ async function erp2Pictures({ skus }) {
 async function erp2FromBom({ skus }) {
   await erp2FreshSkus();
   const rows = (PTG.mdb || []).filter(erp2Asked(skus));
-  const plan = recipeApplyPlan(rows);
-  const all = plan.fill.concat(plan.change);
+  const old = recipeApplyPlan(rows);
+  const plan = { fill: old.fill, change: old.change, boxes: erp2BomBoxPlan(erp2RowsAfter(rows, old)) };
+  const all = plan.fill.concat(plan.boxes, plan.change);
   return erp2Preview(erp2SkuRefusal(), {
-    notes: [erp2AskedNote(rows.length)].concat(all.length ? [`${nf(plan.fill.length)} blank(s) to fill and ${nf(plan.change.length)} value(s) to change.`,
+    notes: [erp2AskedNote(rows.length)].concat(all.length ? [`${nf(plan.fill.length + plan.boxes.length)} blank(s) to fill and ${nf(plan.change.length)} value(s) to change.`,
       'A changed value overwrites what somebody typed on that SKU: read those first.'] : ['Each of them already matches its BOM.']),
     table: erp2Said(['SKU', 'Field', 'Now', 'From the BOM'], all.map(x => [x.sku, x.label, x.from === '' ? '(blank)' : x.from, x.to])),
     go: all.length ? { label: 'Write them', run: () => erp2FromBomRun(plan, rows) } : undefined });
@@ -19305,21 +19329,29 @@ function erp2YesNoAsStored(changes) {
   return changes.map(x => (yesNo.has(x.field) ? Object.assign({}, x, { to: x.to === 'yes' }) : x));
 }
 
+/** The SKUs as they will be once the old fields are written: a polybag's type goes with the polybag, a ruffle's process with the ruffle. */
+function erp2RowsAfter(rows, { fill, change }) {
+  const ofKey = new Map();
+  fill.concat(erp2YesNoAsStored(change)).forEach(x => { const key = x.key || x.sku; ofKey.set(key, Object.assign(ofKey.get(key) || {}, { [x.field]: x.to })); });
+  return rows.map(r => Object.assign({}, r, ofKey.get(r._key || r.sku)));
+}
+
 /** The old screen's own write: it answers with words when it did not happen. */
 async function erp2FromBomRun(plan, rows) {
-  const all = plan.fill.concat(plan.change);
+  const all = plan.fill.concat(plan.change, plan.boxes);
   const planned = new Set(all.map(x => x.sku)), shown = rows.filter(r => planned.has(r.sku));
   const unmoved = await erp2Unmoved(shown, [...new Set(all.map(x => x.field))]);
   /* the old writer goes by SKU code, so one record of a code that moved holds back that code */
   const moved = new Set(shown.filter(r => !unmoved.has(r._key)).map(r => r.sku));
   const still = list => list.filter(x => !moved.has(x.sku));
-  const fill = still(plan.fill), change = still(plan.change);
-  if (fill.length + change.length) {
-    const err = await recipeApplyRun({ fill, change: erp2YesNoAsStored(change) });
+  const fill = still(plan.fill), change = still(plan.change), boxes = still(plan.boxes);
+  if (fill.length + change.length + boxes.length) {
+    const old = fill.length + change.length ? await recipeApplyRun({ fill, change: erp2YesNoAsStored(change) }) : '';
+    const err = old || (boxes.length ? await erp2BomBoxRun(boxes) : '');
     await erp2Refresh(['pt_masterDB']);
     if (err) throw new Error(err);
   }
-  return { said: `${nf(fill.length)} blank(s) filled and ${nf(change.length)} value(s) changed.` + erp2LeftNote(moved.size) };
+  return { said: `${nf(fill.length + boxes.length)} blank(s) filled and ${nf(change.length)} value(s) changed.` + erp2LeftNote(moved.size) };
 }
 
 /* ---- cloth per piece, and writing it as consumption ---- */
@@ -19387,6 +19419,125 @@ const ERP2_SKU_ACTIONS = { changeSku: erp2ChangeSku, asin: erp2Asin, pictures: e
 function erp2SkuAction(id, ask) {
   if (spIsVendor() || !Object.prototype.hasOwnProperty.call(ERP2_SKU_ACTIONS, id)) return Promise.reject(new Error('This is not available on this sign-in.'));
   return ERP2_SKU_ACTIONS[id](ask || {});
+}
+/* ============================== FILE: src/app/masters/erp2-bom-boxes.js ============================== */
+/* ==== WHAT THE NEW PAGES' BOXES OF A BOM FILL ON ITS SKUs (2 Jan) ====
+ * The old recipe filling (inventory/store.js) knows only the old fields, so a BOM's process types, polybag type, hook and lace never
+ * reached its SKUs. Only blank boxes are filled: what a SKU says, a No for an accessory too, stays.
+ *
+ * Errors: a write that did not happen is answered in words, as recipeApplyRun does; the rest works on records and never throws. */
+
+/* boxes filled just as they stand: [box, its name on the page] */
+const ERP2_BOM_PLAIN = [['fabricDyeing', 'Fabric 1 process type'], ['embroidery', 'Embroidery'], ['others', 'Others']];
+const ERP2_BOM_TAGS = [['tag1', 'Tag 1'], ['tag2', 'Tag 2'], ['tag3', 'Tag 3']];
+/* a SKU keeps its printing type under the ERP's own name and words */
+const ERP2_PRINT_MODES = { 'cut piece': 'cutpiece', cutting: 'cutpiece', running: 'running' };
+/* what an old Polythene reads as until somebody picks LD bag or PP, so it is no answer */
+const ERP2_BAG_UNKNOWN = 'Polybag';
+/* these four have the ERP's old fields, which the old filling takes care of; a tag has boxes of its own */
+const ERP2_OLD_KINDS = ['zip', 'filler', 'ruffle', 'piping'], ERP2_BOXED_KINDS = ERP2_OLD_KINDS.concat('tag');
+/* what the old fields of a zip and a filler have no place for: [line, its Yes, its quantity, the parts only a full line holds] */
+const ERP2_MORE_PARTS = [['Zip', 'isZip', 'zipQty', ['type']], ['Filler', 'fillerFabricRequired', 'standardFillingQty', ['type', 'unit']]];
+const ERP2_LINE_PARTS = ['type', 'colour', 'size', 'use', 'unit'];
+
+/** The blank boxes of one SKU that its BOM answers: [{ field, label, value, to }], `to` being the value in words. */
+function erp2BomBoxesFor(sku, bom) {
+  const found = [];
+  const fill = (field, label, value) => { if (recSaid(value) && !recSaid(sku[field])) found.push({ field, label, value, to: String(value) }); };
+  ERP2_BOM_PLAIN.forEach(([field, label]) => fill(field, label, bom[field]));
+  const mode = ERP2_PRINT_MODES[recNorm(bom.printingType)];
+  if (mode && !recSaid(sku.printMode)) found.push({ field: 'printMode', label: 'Printing type', value: mode, to: bom.printingType });
+  /* a BOM that says No to a ruffle or piping gives nothing of it, whatever old line it still holds */
+  const isBomWithout = flag => recNorm(bom[flag]) === 'no';
+  if (sku.isRuffle === true && !isBomWithout('isRuffle')) fill('fabric2Dyeing', 'Fabric 2 process type', bom.fabric2Dyeing);
+  if (sku.isPiping === true && !isBomWithout('isPiping')) {
+    fill('fabric3Dyeing', 'Fabric 3 process type', bom.fabric3Dyeing);
+    fill('pipingFabric', 'Fabric 3', erp2LineOf(bom, 'piping').type);
+  }
+  /* a brand on the label says by itself that there is one */
+  if (!recSaid(sku.label)) fill('hasLabel', 'Label', bom.hasLabel);
+  /* a SKU with a tag of its own has said which tags it has */
+  if (!erp2TagsOf(sku).length) erp2TagsOf(bom).slice(0, ERP2_BOM_TAGS.length).forEach((tag, i) => fill(ERP2_BOM_TAGS[i][0], ERP2_BOM_TAGS[i][1], tag));
+  const bag = erp2BagTypeFor(sku, bom);
+  if (bag) found.push({ field: 'polybagType', label: 'Polybag type', value: bag, to: bag });
+  if (erp2HasSameBagInBox(sku, bom)) fill('polybagSize', 'Polybag size', bom.polybagSize);
+  const fuller = erp2FullerLines(sku, bom), lines = erp2LinesFor(sku, bom), had = erp2Lines(sku);
+  if (fuller.length + lines.length) {
+    const fullerOf = line => fuller.find(one => one.was === line);
+    const value = had.map(line => (fullerOf(line) ? fullerOf(line).now : line)).concat(fuller.filter(one => !one.was).map(one => one.now), lines);
+    found.push({ field: 'accessoryLines', label: 'Accessories', value, to: fuller.map(one => one.now).concat(lines).map(erp2LineWords).join('; ') });
+  }
+  return found;
+}
+
+const erp2Lines = rec => Object.values(rec.accessoryLines || {}).filter(line => line && recSaid(line.kind));
+const erp2LineOf = (rec, kind) => erp2Lines(rec).find(line => recNorm(line.kind) === kind) || {};
+const erp2LineWords = line => `${line.kind}: ${ERP2_LINE_PARTS.map(part => line[part]).filter(recSaid).join(', ') || 'yes'}`;
+
+/** The tags of a SKU or BOM: its tag boxes, or the tag lines an earlier page kept among the accessories. */
+function erp2TagsOf(rec) {
+  const boxed = ERP2_BOM_TAGS.map(([field]) => rec[field]).filter(recSaid);
+  return boxed.length ? boxed : erp2Lines(rec).filter(line => recNorm(line.kind) === 'tag').map(line => line.type).filter(recSaid);
+}
+
+/** A polybag inside the box: the old packing field holds only the box's size. */
+const erp2HasSameBagInBox = (sku, bom) => mdbPackType(sku.packType) === 'Box' && mdbPackType(bom.packType) === 'Box'
+  && (!recSaid(sku.polybagType) || sku.polybagType === ERP2_BAG_UNKNOWN || sku.polybagType === bom.polybagType);
+
+/** The SKU's zip and filler lines with what only a full line can hold, from the BOM's: [{ was, now }]. A filler's unit goes with its
+ *  quantity, so it is given only to a SKU whose quantity is the BOM's. */
+function erp2FullerLines(sku, bom) {
+  return ERP2_MORE_PARTS.flatMap(([kind, flag, quantity, parts]) => {
+    const was = erp2Lines(sku).find(line => recNorm(line.kind) === recNorm(kind)), from = erp2LineOf(bom, recNorm(kind));
+    if (sku[flag] !== true) return [];
+    const isSameQuantity = recSaid(sku[quantity]) && mdbNum(sku[quantity]) === mdbNum(bom[quantity]);
+    const given = parts.filter(part => recSaid(from[part]) && !recSaid((was || {})[part]) && (part !== 'unit' || isSameQuantity));
+    if (!given.length) return [];
+    const bare = { kind, type: '', colour: '', size: kind === 'Zip' && recSaid(sku.chainLength) ? sku.chainLength + ' in' : '', use: recSaid(sku[quantity]) ? String(sku[quantity]) : '', unit: kind === 'Zip' ? 'pcs' : '' };
+    return [{ was, now: Object.assign(bare, was, Object.fromEntries(given.map(part => [part, from[part]]))) }];
+  });
+}
+
+/** LD bag or PP, for a SKU packed the way its BOM is. */
+function erp2BagTypeFor(sku, bom) {
+  const isSaid = type => recSaid(type) && type !== ERP2_BAG_UNKNOWN;
+  const isSamePacking = recSaid(sku.packType) && mdbPackType(sku.packType) === mdbPackType(bom.packType);
+  return isSaid(bom.polybagType) && !isSaid(sku.polybagType) && isSamePacking ? bom.polybagType : '';
+}
+
+/** The BOM's hook, lace and other accessories that the SKU neither has nor was said to be without. */
+function erp2LinesFor(sku, bom) {
+  const has = new Set(erp2Lines(sku).map(line => recNorm(line.kind)));
+  const saidNo = Object.keys(sku).filter(k => /(There|-there)$/.test(k) && sku[k] === 'No');
+  /* an accessory added on the Accessories page keeps its No under that page's own number, which does not tell which one it is */
+  const isRefused = kind => saidNo.includes(kind + 'There') || (!['hook', 'lace'].includes(kind) && saidNo.some(k => k.endsWith('-there')));
+  return erp2Lines(bom).filter(line => { const kind = recNorm(line.kind); return !ERP2_BOXED_KINDS.includes(kind) && !has.has(kind) && !isRefused(kind); });
+}
+
+/** A new SKU with those boxes filled; one without a BOM comes back as it was. */
+function erp2WithBomBoxes(rec) {
+  const bom = recipeOf(rec);
+  return bom ? Object.assign({}, rec, Object.fromEntries(erp2BomBoxesFor(rec, bom).map(x => [x.field, x.value]))) : rec;
+}
+
+/** What those boxes would get, SKU by SKU, in the shape of recipeApplyPlan's lines. */
+function erp2BomBoxPlan(rows) {
+  return rows.flatMap(m => {
+    const bom = recipeOf(m);
+    return bom ? erp2BomBoxesFor(m, bom).map(x => Object.assign({ sku: m.sku, key: m._key || m.sku, from: '' }, x)) : [];
+  });
+}
+
+/** Write that plan, each line to its own record. Answers '' or why it was not written. */
+async function erp2BomBoxRun(plan) {
+  if (!mdbCanEdit()) return MDB_NO_EDIT;
+  const ofKey = new Map();
+  plan.forEach(x => ofKey.set(x.key, Object.assign(ofKey.get(x.key) || {}, { [x.field]: x.value })));
+  try { await ptPatch(Object.fromEntries(plan.map(x => [`pt_masterDB/${x.key}/${x.field}`, x.value]))); }
+  catch (e) { return 'Not saved: ' + (e.message || e); }
+  PTG.mdb = (PTG.mdb || []).map(m => (ofKey.has(m._key || m.sku) ? Object.assign({}, m, ofKey.get(m._key || m.sku)) : m));
+  if (typeof PT !== 'undefined' && PT) PT.mdb = PTG.mdb;
+  return '';
 }
 
 /* ####################################################################################################
@@ -28425,6 +28576,9 @@ function mdbAddNew() {
     onSave: async v => {
       const err = mdbValidate(v, '');
       if (err) return err;
+      const picture = await ptImgTyped(v.imageUrl, '');
+      if (picture.err) return picture.err;
+      v.imageUrl = picture.link;
       /* THE RECIPE FILLS WHAT THE FORM LEFT UNSAID. This is the whole of "repeat article sub article
        * aate h to again sabka data feed krna padta h" — the fifteenth colour of a 60x60 tablecloth
        * should not need its cloth, its pack, its zip and its ruffle typed again. What WAS typed is
@@ -28484,6 +28638,10 @@ function mdbEdit(sku) {
     onSave: async v => {
       const err = mdbValidate(v, r.sku);
       if (err) return err;
+      const picture = await ptImgTyped(v.imageUrl, r.imageUrl);
+      if (picture.err) return picture.err;
+      if (!(PTG.mdb || []).some(x => obUC(x.sku) === obUC(r.sku))) return 'This SKU was deleted meanwhile, so nothing was saved.';
+      v.imageUrl = picture.link;
       const made = mdbRecord(v, r.isCustom === true);
       /* the new pages' own boxes stay on the record (masters/erp2-pages.js, 30 Dec) */
       const rec = typeof erp2KeepNewBoxes === 'function' ? await erp2KeepNewBoxes('pt_masterDB/' + r._key, made, r) : made;
@@ -28531,6 +28689,9 @@ function mdbEditCustom(sku) {
       v.sku = r.sku;
       const err = mdbValidate(v, r.sku);
       if (err) return err;
+      const picture = await ptImgTyped(v.imageUrl, r.imageUrl);
+      if (picture.err) return picture.err;
+      v.imageUrl = picture.link;
       const old = Object.assign({}, r); delete old._key;
       const rec = Object.assign(old, mdbRecord(v, true), { isCustom: true, updatedAt: new Date().toISOString(), updatedBy: ME.email || '' });
       Object.keys(rec).forEach(k => { if (rec[k] === undefined) delete rec[k]; });
@@ -29160,7 +29321,7 @@ $('ptmFile').onchange = async e => {
       const merged = mdbMerge(v, existing);
       const err = mdbValidate(merged, existing ? existing.sku : '');
       if (err) { bad.push(`row ${i + 1} (${key}): ${err}`); continue; }
-      (existing ? upd : add).push({ v: merged, existing });
+      (existing ? upd : add).push({ v: merged, existing, image: v.imageUrl });
     }
 
     MDB_IMP = { add, upd, bad, name: file.name };
@@ -29190,12 +29351,24 @@ $('ptmFile').onchange = async e => {
 
 $('ptmImpCancel').onclick = () => { MDB_IMP = null; $('ptmImpBox').classList.add('hide'); $('ptmImpMsg').textContent = ''; };
 
+/* The sheet's page links give way to their photos; one with none found is left blank, which keeps what the SKU had. Returns how many. */
+async function mdbImportPhotos(values) {
+  const photoOf = await ptImgPhotos(values.map(v => v.imageUrl));
+  /* a cell that is no link at all ("710", "N/A") keeps the saved picture too */
+  return values.filter(v => { const typed = v.imageUrl, photo = photoOf(typed); v.imageUrl = ptImgIsLink(photo) ? photo : ''; return typed && !v.imageUrl; }).length;
+}
 $('ptmImpGo').onclick = async () => {
   if (!MDB_IMP) return;
-  const { add, upd } = MDB_IMP;
+  const imp = MDB_IMP, { add, upd } = imp;
   $('ptmImpGo').disabled = true;
-  let done = 0;
+  let done = 0, noPhoto = 0;
   try {
+    /* only what the file itself holds is looked up; a stored link is not the file's to change */
+    const withImage = add.concat(upd).filter(x => x.image).map(x => x.v);
+    if (withImage.length) $('ptmImpMsg').textContent = 'Looking up the picture links…';
+    noPhoto = await mdbImportPhotos(withImage);
+    /* Cancel, or another file, while the links were looked up: this one is not written */
+    if (MDB_IMP !== imp) { $('ptmImpGo').disabled = false; return; }
     for (const { v } of add) {
       /* A NEW ROW TAKES ITS RECIPE, the same as one typed into the form. An import of the fifteenth
        * colour of a size already in the catalogue should not need every figure repeated in the file. */
@@ -29224,6 +29397,7 @@ $('ptmImpGo').onclick = async () => {
     $('ptmImpMsg').className = 'muted';
     const still = PTG.mdb.filter(m => add.some(x => obUC(x.v.sku) === obUC(m.sku)) && !String(m.fabric || '').trim());
     $('ptmImpMsg').textContent = `Imported — ${nf(add.length)} added, ${nf(upd.length)} updated.`
+      + (noPhoto ? ` ${nf(noPhoto)} image cell(s) gave no photo (not a link, a web page with none, or the lookup did not answer) and were not saved; those SKUs keep the link they had.` : '')
       + (still.length ? ` ${nf(still.length)} of the new ones have no cloth on them: there is no recipe for their article, subtype and size yet.` : '');
     renderPmdb();
   } catch (e) {
@@ -29328,8 +29502,12 @@ function custNewMasterRec(c) {
   const rec = sib ? Object.assign({}, sib) : { cuttingRequired: true };
   delete rec._key; delete rec.asin; delete rec.parentAsin; delete rec.renamedFrom; delete rec.mergedInto; delete rec.pictures;
   if (typeof erp2DropNewBoxes === 'function') erp2DropNewBoxes(rec);
-  return Object.assign(rec, { sku: c.to, articleType: c.articleType, subtype: c.subtype, color: c.color, size: c.size,
+  const made = Object.assign(rec, { sku: c.to, articleType: c.articleType, subtype: c.subtype, color: c.color, size: c.size,
     brand: c.brand || rec.brand || '', imageUrl: '', isCustom: false, createdFrom: c.from, createdAt: new Date().toISOString(), createdBy: ME.email });
+  /* With no SKU like it to copy, the BOM is all there is, as for a SKU typed new. A copied one keeps that SKU's Yes and No, and the BOM
+   * answers only the new boxes, which were dropped above (2 Jan). */
+  if (!sib) return recipeFill(made).rec;
+  return typeof erp2WithBomBoxes === 'function' ? erp2WithBomBoxes(made) : made;
 }
 async function custFixRun(plan) {
   if (!mdbCanEdit()) return MDB_NO_EDIT;
@@ -29680,13 +29858,48 @@ $('ptmRename').onclick = async () => {
  */
 let _imgOwnMap = null, _imgOwnFor = null;
 /* ONLY A REAL PICTURE LINK COUNTS (28 Nov: "710" in an article's picture field drew a broken picture, asked from the ERP's
- * own address). A web or data address that is not a share page; anything else is passed over for the next source. */
-const ptImgIsLink = u => /^(https?:|data:)/i.test(String(u || '').trim()) && !/kommodo\.ai\/i\//i.test(u);
+ * own address). A web or data address that is not a share page; anything else is passed over for the next source. Every kind of
+ * share page since 2 Jan (an ibb.co link on a SKU showed broken on every screen), and a Drive or Dropbox link gives its picture. */
+const ptImgIsLink = u => /^(https?:|data:)/i.test(String(u || '').trim()) && !soImgLink(u).page;
+/** The address a stored link's picture is drawn from, '' when the link is not a picture's. */
+const ptImgUrl = u => (ptImgIsLink(u) ? soImgLink(u).url : '');
+/* A LINK BEING SAVED (2 Jan: the same on every screen). A share page gives way to the photo on it. Errors: nothing throws;
+ * a page whose photo cannot be found comes back '', and the caller keeps what was saved and says so. */
+async function ptImgPhotos(links) {
+  const isPage = u => soImgLink(u).page;
+  const pages = [...new Set(links.map(u => String(u || '').trim()).filter(isPage))];
+  const found = pages.length ? await prPicturesBehind(pages) : {};
+  return u => { const s = String(u || '').trim(); return isPage(s) ? (found[s] || '') : s; };
+}
+const PT_IMG_NO_PICTURE = 'No picture opens from the image link; it may be a web page or a private photo. Open it, right-click the photo, choose “Copy image address” and use that.';
+const PT_IMG_WAIT_MS = 15000;
+const ptImgOpens = url => new Promise(done => {
+  if (typeof Image === 'undefined') return done(true);     // a test without a browser
+  const picture = new Image(), give = setTimeout(() => done(false), PT_IMG_WAIT_MS);
+  picture.referrerPolicy = 'no-referrer';
+  picture.onload = () => { clearTimeout(give); done(true); };
+  picture.onerror = () => { clearTimeout(give); done(false); };
+  picture.src = url;
+});
+/* A lookup takes seconds, and the dialog can be closed or another opened meanwhile. Call before the lookup; the answer says after it. */
+const PT_IMG_CLOSED = 'The form was closed while the picture link was looked up, so nothing was saved.';
+const ptImgDialogWatch = () => { const open = typeof PTD === 'undefined' ? null : PTD; return () => !open || PTD === open; };
+/* One link typed on a form: { link } to save, or { err }. A link left as it was is not checked, so an old bad one does not
+ * stop the rest of the record being edited. */
+async function ptImgTyped(typed, was) {
+  const u = String(typed || '').trim();
+  if (!u || u === String(was || '').trim()) return { link: u };
+  const stillOpen = ptImgDialogWatch();
+  const photo = (await ptImgPhotos([u]))(u);
+  const opens = !!photo && ptImgIsLink(photo) && await ptImgOpens(ptImgUrl(photo));
+  if (!stillOpen()) return { err: PT_IMG_CLOSED };
+  return opens ? { link: photo } : { err: PT_IMG_NO_PICTURE };
+}
 /** sku -> a link typed on its master row. Rebuilt only when the master database itself changes. */
 function ptImgOwn() {
   if (_imgOwnMap && _imgOwnFor === PTG.mdb) return _imgOwnMap;
   const m = new Map();
-  (PTG.mdb || []).forEach(r => { if (r && ptImgIsLink(r.imageUrl)) m.set(obUC(r.sku), String(r.imageUrl).trim()); });
+  (PTG.mdb || []).forEach(r => { const u = ptImgUrl(r && r.imageUrl); if (u) m.set(obUC(r.sku), u); });
   _imgOwnMap = m; _imgOwnFor = PTG.mdb;
   return m;
 }
@@ -29758,8 +29971,8 @@ function ptImgLines() {
   const cust = (typeof MDBX !== 'undefined' && MDBX.custom) || null, ob = (typeof ptPeek === 'function' ? ptPeek('ob') : PTG.ob) || null;
   if (_imgLineMap && _imgLineFor && _imgLineFor[0] === cust && _imgLineFor[1] === ob) return _imgLineMap;
   const m = new Map();
-  (ob || []).forEach(r => { if (r && ptImgIsLink(r.shopImg)) m.set(obUC(r.sku), r.shopImg); });
-  (cust || []).forEach(r => { if (r && ptImgIsLink(r.imageUrl)) m.set(obUC(r.sku), r.imageUrl); });
+  (ob || []).forEach(r => { const u = ptImgUrl(r && r.shopImg); if (u) m.set(obUC(r.sku), u); });
+  (cust || []).forEach(r => { const u = ptImgUrl(r && r.imageUrl); if (u) m.set(obUC(r.sku), u); });
   _imgLineMap = m; _imgLineFor = [cust, ob];
   return m;
 }
@@ -29837,7 +30050,7 @@ function ptImgCell(sku, px) {
  * showing a blank, because the catalogue's photo is better than none.
  */
 function ptImgCellSrc(sku, url, px) {
-  const u = String(url || '').trim();
+  const u = ptImgUrl(url);
   if (!u) return ptImgCell(sku, px);
   const s = px || 38;
   return `<td><img src="${esc(ptImgSrc(u, s))}" alt="" loading="lazy" title="${esc(sku)}"`
@@ -30269,7 +30482,7 @@ async function spMirror(orderNo, sku, code, add) {
       /* The photo the order was placed against, so the printer is looking at the right cloth. It
        * travels WITH the line because a printer cannot read the picture cache: the rules give them
        * their own branch and nothing else. */
-      img: String(ob.shopImg || ''),
+      img: ptImgUrl(ob.shopImg),
       kind: 'cut',
       sku: obUC(sku),
       qty: spShopQty(orderNo, sku),
@@ -30493,7 +30706,7 @@ function shpHandRegister() {
     const log = (Array.isArray(sp.handLog) ? sp.handLog : []).filter(e => e && Number(e.qty) > 0);
     const row = (at, pcs, by, acc, how, i) => out.push({ key: l.orderNo + '|' + l.sku + '|' + i, at: at || '', day: ptIsoDate(at) || '', ms: ptDtMs(at) || 0,
       orderNo: l.orderNo, sku: l.sku, shop: l.shopOrderNo || l.orderNo, shopOrderId: String(l.shopOrderId || ''), store: shpStoreOfSku(l.sku),
-      item: [l.articleSubtype || l.articleType || l.itemName, l.color, l.size].filter(Boolean).join(' · '), img: l.shopImg || '',
+      item: [l.articleSubtype || l.articleType || l.itemName, l.color, l.size].filter(Boolean).join(' · '), img: ptImgUrl(l.shopImg),
       pcs, by: String(by || ''), acceptedBy: String(acc || ''), how, qty: l.qty, lineDone: !!l.handedAt, shopDoneAt: l.shopDoneAt || '', shopDoneWhy: l.shopDoneWhy || '' });
     let logged = 0;
     log.forEach((e, i) => { const q = Math.round(Number(e.qty)); logged += q; row(e.at, q, '', e.by, 'accepted', i); });
@@ -31866,7 +32079,7 @@ function shppApply(rows, f) {
  */
 /** The picture, inline, for a line that came with its own — a Shopify order line. */
 function ptImgSpanSrc(sku, url, px) {
-  const u = String(url || '').trim();
+  const u = ptImgUrl(url);
   if (!u) return ptImgSpan(sku, px);
   const n = px || 42;
   return `<img src="${esc(ptImgSrc(u, n))}" alt="" loading="lazy" title="${esc(sku)}"`
@@ -62068,14 +62281,21 @@ const SO_B2B_COLS = [
 function soImgLink(u) {
   const s = String(u || '').trim();
   if (!s) return { url: '', page: false };
-  let m = s.match(/^https?:\/\/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([A-Za-z0-9_-]{10,})/);
-  if (m) return { url: 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w800', page: false };
-  if (/^https?:\/\/(www\.)?dropbox\.com\//i.test(s)) {
-    const t = s.replace(/([?&])dl=0\b/, '$1raw=1');
-    return { url: /[?&](raw=1|dl=1)\b/.test(t) ? t : t + (t.includes('?') ? '&' : '?') + 'raw=1', page: false };
+  let m = s.match(/^https?:\/\/drive\.google\.com\/(?:(?:a\/[^\/]+\/)?file\/(?:u\/\d+\/)?d\/|(?:open|uc)\?(?:[^#]*&)?id=)([A-Za-z0-9_-]{10,})/i);
+  if (m) {
+    const key = (s.match(/[?&](resourcekey=[\w-]+)/i) || [])[1];     // an older Drive file opens only with the key its link carries
+    return { url: 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w800' + (key ? '&' + key : ''), page: false };
   }
-  const page = /^https?:\/\/(www\.)?kommodo\.ai\/i\//i.test(s) || /^https?:\/\/(www\.)?imgur\.com\/(?!.*\.(png|jpe?g|gif|webp)$)/i.test(s)
-    || /^https?:\/\/(photos\.app\.goo\.gl|photos\.google\.com)\//i.test(s) || /^https?:\/\/(www\.)?ibb\.co\//i.test(s);
+  /* a folder is a page too (2 Jan) */
+  if (/^https?:\/\/(drive\.google\.com\/(drive\/|folderview)|((www|m)\.)?dropbox\.com\/(scl\/fo|sh)\/)/i.test(s)) return { url: s, page: true };
+  if (/^https?:\/\/((www|m)\.)?dropbox\.com\//i.test(s) && !/dropbox\.com\/(scl\/fo|sh)\//i.test(s)) {
+    const [address, ...anchor] = s.split('#');
+    let t = address.replace(/([?&])(dl|raw)=0\b/, '$1raw=1');
+    if (!/[?&](raw=1|dl=1)\b/.test(t)) t += (t.includes('?') ? '&' : '?') + 'raw=1';
+    return { url: [t, ...anchor].join('#'), page: false };
+  }
+  const page = /^https?:\/\/(www\.)?kommodo\.ai\/i\//i.test(s) || /^https?:\/\/((www|m)\.)?imgur\.com\/(?![^?#]*\.(png|jpe?g|gif|webp|avif)([?#]|$))/i.test(s)
+    || /^https?:\/\/(photos\.app\.goo\.gl|photos\.google\.com)\//i.test(s) || /^https?:\/\/(www\.)?ibb\.co(\.com)?\//i.test(s);
   return { url: s, page };
 }
 /** A code for a B2B item that has none: the brand's initials, CUST, the date, a free number. */
@@ -62275,7 +62495,7 @@ function soFormLines() {
         const i = from + k;
         const extra = l.extra && Object.keys(l.extra).length ? Object.entries(l.extra).map(([a, b]) => a + ': ' + b).join(' · ') : '';
         return `<tr><td class="muted">${i + 1}</td>`
-          + `<td${sofColPart('Image')} style="padding:3px 6px">${(() => { const pic = String(l.img || '').trim() || l.imgData || B2BIMG.map[obUC(l.sku)] || '';
+          + `<td${sofColPart('Image')} style="padding:3px 6px">${(() => { const pic = ptImgUrl(l.img) || l.imgData || B2BIMG.map[obUC(l.sku)] || '';
             return pic ? `<img src="${esc(pic)}" alt="" loading="lazy" style="width:40px;height:40px;object-fit:cover;border-radius:6px;display:block;margin-bottom:2px">` : ''; })()}`
           + `${!String(l.img || '').trim() && (l.imgData || B2BIMG.map[obUC(l.sku)]) ? '<div class="muted" style="font-size:10px">picture from the sheet</div>' : ''}`
           + `${soImgLink(l.img).page ? '<div style="font-size:10px;color:var(--bad);max-width:120px;white-space:normal">a page link, not a picture — copy the picture\'s own address</div>' : ''}${inp(i, 'img', l, 110, 'image link')}</td>`
@@ -62597,14 +62817,10 @@ async function soB2BFile(file, rows) {
   /* PAGE LINKS → PICTURES (19 Oct): the backend reads a kommodo / imgur / ibb page and hands back the picture on it. */
   let pageFixed = 0;
   const pages = [...new Set(got.lines.filter(l => l.imgPage && l.img).map(l => l.img))];
-  if (pages.length && typeof prGet === 'function' && typeof PRAPI !== 'undefined' && PRAPI && PRAPI.url) {
+  if (pages.length) {
     ptDlgMsg(`Finding the pictures behind ${nf(pages.length)} page link(s)…`);
-    for (let i = 0; i < pages.length; i += 40) {
-      try {
-        const d = await prGet({ piclinks: pages.slice(i, i + 40).join('|') });
-        got.lines.forEach(l => { const to = l.imgPage && d && d.d && d.d[l.img]; if (to) { l.img = to; delete l.imgPage; pageFixed++; } });
-      } catch (e) { /* left as page links; the message below says so */ }
-    }
+    const photoOf = await prPicturesBehind(pages);     // one not found stays a page link; the message below says so
+    got.lines.forEach(l => { const to = l.imgPage && photoOf[l.img]; if (to) { l.img = to; delete l.imgPage; pageFixed++; } });
   }
   const real = SOF.lines.filter(l => String(l.sku || l.itemName || '').trim()).length;
   SOF.lines = real && confirm(`Add ${nf(got.lines.length)} line(s) to the ${nf(real)} already here?\n\nOK adds them. Cancel replaces everything.`)
@@ -62692,6 +62908,21 @@ function soBigAsk(lines) {
   if (!big.length) return '';
   return ptNumBig(Math.abs(big[0].qty), big[0].sku, 'pcs') + (big.length > 1 ? ` (${big.length - 1} more line(s) are as big.)` : '');
 }
+async function soLinePhotos(lines) {
+  const linked = lines.filter(l => soImgLink(l.img).page);
+  if (!linked.length) return;
+  const photoOf = await ptImgPhotos(linked.map(l => l.img));
+  linked.forEach(l => { l.img = photoOf(l.img) || l.img; });
+}
+/* Looked up before anything of the form is saved: a second press waits, and a form closed or changed for another order saves nothing. */
+let SO_LOOKING = false;
+async function soFormPhotos() {
+  if (SO_LOOKING) return 'Still looking up the picture links. Wait a moment.';
+  const form = SOF, stillOpen = ptImgDialogWatch();
+  SO_LOOKING = true;
+  try { await soLinePhotos(form.lines); } finally { SO_LOOKING = false; }
+  return stillOpen() && SOF === form ? '' : PT_IMG_CLOSED;
+}
 async function soFormSave(place) {
   const orderDate = $('sof_date').value || '';
   if (!orderDate) return 'Pick the order date.';
@@ -62715,6 +62946,8 @@ async function soFormSave(place) {
   if (existing && !soCanEdit(existing)) return 'This order is no longer yours to change.';
   const halfDone = soHalfLineErr(SOF.lines, b2b, existing);
   if (halfDone) return halfDone;
+  /* a page link typed on the form gives way to its photo; one not found stays, and the line's sheet picture is kept below */
+  if (b2b) { const stopped = await soFormPhotos(); if (stopped) return stopped; }
   const lines = SOF.lines.map(l => Object.assign({
     sku: obUC(l.sku), qty: parseFloat(l.qty) || 0, deliveryDate: l.deliveryDate || '',
     orderTypeKey: (l.orderTypeKey === 'newdev' || l.orderTypeKey === 'regular') ? l.orderTypeKey : headerType,
@@ -62842,7 +63075,7 @@ async function soFormSave(place) {
   let picSaved = 0, picFail = 0;
   if (b2b) {
     const inOrder = new Set(lines.map(l => l.sku));
-    const todo = SOF.lines.filter(l => l.imgData && !l.imgSaved && inOrder.has(obUC(l.sku)) && !String(l.img || '').trim());
+    const todo = SOF.lines.filter(l => l.imgData && !l.imgSaved && inOrder.has(obUC(l.sku)) && (!String(l.img || '').trim() || soImgLink(l.img).page));
     if (todo.length) {
       const r = await b2bImgSave(todo.map(l => ({ sku: obUC(l.sku), d: l.imgData })), rec._id);
       picSaved = r.saved; picFail = r.failed;
@@ -63594,7 +63827,7 @@ function fsManual() {
     return { manual: true, brand, code: String(r.code || '').trim(), colour: String(r.colour || '').trim(),
       fabric: String(r.fabric || '').trim(), width: String(r.fabric || '').replace(/[^0-9]/g, ''),
       dir: String(r.dir || '').trim(), side: String(r.side || '').trim(), sku: String(r.sku).trim().toUpperCase(),
-      imageUrl: String(r.imageUrl || '').trim(), imageFrom: 'added by hand', alsoCalled: [], note: String(r.note || ''), at: String(r.editedAt || r.addedAt || ''),
+      imageUrl: ptImgUrl(r.imageUrl), imageFrom: 'added by hand', alsoCalled: [], note: String(r.note || ''), at: String(r.editedAt || r.addedAt || ''),
       brandName: (FS_BRANDS.find(b => b.key === brand) || {}).name || brand || '—' };
   });
 }
@@ -63670,6 +63903,9 @@ function fsManualEdit(sku) {
     onSave: async v => {
       const r = fsManualCheck(Object.assign({}, v, sku ? { sku } : {}), fsBuiltSkus(), null);
       if (r.err) return r.err;
+      const picture = await ptImgTyped(r.rec.imageUrl, cur.imageUrl);
+      if (picture.err) return picture.err;
+      r.rec.imageUrl = picture.link;
       if (!sku && ((PTG.masters || {}).fabricSku || {})[fsManKey(r.rec.sku)]) return `${r.rec.sku} is already added — find it in the list and press Edit.`;
       const err = await fsManualSave([r.rec]);
       if (err) return err;
@@ -63717,6 +63953,17 @@ function fsManualPlan(rows) {
   return { add, upd, bad };
 }
 
+/* A sheet's picture cells: an empty one changes nothing, as on the SKU sheet (2 Jan: a second upload erased the saved link). */
+async function fsManualPictures(recs) {
+  const photoOf = await ptImgPhotos(recs.map(r => r.imageUrl)), have = (PTG.masters || {}).fabricSku || {};
+  let noPhoto = 0;
+  const ready = recs.map(r => {
+    const photo = photoOf(r.imageUrl), usable = ptImgIsLink(photo);
+    if (r.imageUrl && !usable) noPhoto++;
+    return Object.assign({}, r, { imageUrl: usable ? photo : (have[fsManKey(r.sku)] || {}).imageUrl || '' });
+  });
+  return { recs: ready, noPhoto };
+}
 async function fsManualFile(file) {
   let rows;
   try { rows = await pkReadFile(file); } catch (e) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = 'Could not read that file: ' + (e.message || e); return; }
@@ -63734,11 +63981,16 @@ async function fsManualFile(file) {
         + (p.bad.length > 20 ? '<br>… and ' + nf(p.bad.length - 20) + ' more' : '') + '</div>' : ''),
     onSave: async () => {
       if (p.bad.length) return nf(p.bad.length) + ' row(s) need fixing — nothing has been saved.';
-      const err = await fsManualSave(p.add.concat(p.upd));
+      const typed = p.add.concat(p.upd), stillOpen = ptImgDialogWatch();
+      const ready = await fsManualPictures(typed);
+      if (!stillOpen()) return PT_IMG_CLOSED;
+      const err = await fsManualSave(ready.recs);
       if (err) return err;
+
       renderPmdb();
       $('ptmMsg').className = 'muted';
-      $('ptmMsg').textContent = `${nf(p.add.length)} fabric SKU(s) added, ${nf(p.upd.length)} updated.`;
+      $('ptmMsg').textContent = `${nf(p.add.length)} fabric SKU(s) added, ${nf(p.upd.length)} updated.`
+        + (ready.noPhoto ? ` ${nf(ready.noPhoto)} image cell(s) gave no photo and were not saved.` : '');
       return '';
     },
     saveLabel: 'Save',
@@ -65638,7 +65890,7 @@ function vpCustomSheet(rows, f) {
     /* WHAT IT IS: a cut line is its article; a running (cloth) line is its fabric and print. The colour and the SKU sit under it, small. */
     const what = run ? [l.fabricType, l.printDirection].filter(Boolean).join(' · ') : (l.articleSubtype || l.articleType || '');
     const sub = [l.color, run ? (l.sku || '') : l.sku].filter(Boolean).join(' · ');
-    const pic = l.img ? ptImgCellSrc(l.sku, l.img) : (run ? vpRunPic(l, 38, true) : ptImgCell(l.sku));
+    const pic = run ? vpRunPic(l, 38, true) : ptImgCellSrc(l.sku, l.img);
     const extra = vpVsApproved(vpVsOf(o, l));
     const due = voDueOf(o, l);
     return `<tr class="${vpDueClass(due)}">`
@@ -65683,7 +65935,7 @@ function vpSheetCells(o, l, note) {
   const run = o.orderType === 'running', unit = run ? 'm' : 'pcs', due = voDueOf(o, l), ord = vpOrdOf(o, l), rc = vpRecvOf(l, o);
   const what = run ? [l.fabricType, l.printDirection].filter(Boolean).join(' · ') : (l.articleSubtype || l.articleType || '');
   const sub = [l.color, l.sku, run ? '' : l.size].filter(Boolean).join(' · ');
-  const pic = l.img ? ptImgCellSrc(l.sku, l.img) : (run ? vpRunPic(l, 38, true) : ptImgCell(l.sku));
+  const pic = run ? vpRunPic(l, 38, true) : ptImgCellSrc(l.sku, l.img);
   const extra = vpVsApproved(vpVsOf(o, l));
   return `<td style="font-size:12px;white-space:nowrap">${esc(o.orderDate || '') || '<span class="muted">—</span>'}</td>`
     + pic
@@ -66133,7 +66385,8 @@ function vpPicSku(l) {
 }
 /** The picture for a running line: as a span (board) or a table cell. */
 function vpRunPic(l, px, cell) {
-  if (l.img) return cell ? ptImgCellSrc(l.sku, l.img) : `<img src="${esc(ptImgSrc(l.img, px))}" alt="" loading="lazy" class="vpb-pic">`;
+  const own = ptImgUrl(l.img);
+  if (own) return cell ? ptImgCellSrc(l.sku, own) : `<img src="${esc(ptImgSrc(own, px))}" alt="" loading="lazy" class="vpb-pic">`;
   const s = vpPicSku(l);
   if (s) return cell ? ptImgCell(s, px) : ptImgSpan(s, px);
   return cell ? '<td class="muted">—</td>' : ptImgSpan(l.sku, px);
@@ -67558,7 +67811,8 @@ function vprGroupItems(items) {
  * are said once, not repeated per order. */
 const VPR_GRID_COLS = ['Image', 'Item', 'Order Date', 'Due Date', 'Order Number', 'Size', 'Ordered', 'Sent by printer', 'To receive'];
 function vprGridImgInner(l, run) {
-  if (l.img) return `<img src="${esc(ptImgSrc(l.img, 48))}" alt="" loading="lazy" style="width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--line)">`;
+  const own = ptImgUrl(l.img);
+  if (own) return `<img src="${esc(ptImgSrc(own, 48))}" alt="" loading="lazy" style="width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--line)">`;
   const s = run ? vpPicSku(l) : l.sku;
   return s ? ptImgInner(s, 48) : '<span class="muted" style="font-size:11px">—</span>';
 }
@@ -89465,7 +89719,10 @@ $('ptmRecSeed').onclick = async () => {
 
 $('ptmRecApply').onclick = async () => {
   const plan = recipeApplyPlan();
-  if (!plan.fill.length && !plan.change.length) {
+  /* the new pages' boxes, as they stand once the old fields are written (masters/erp2-bom-boxes.js) */
+  const boxes = typeof erp2BomBoxPlan === 'function' ? erp2BomBoxPlan(erp2RowsAfter(PTG.mdb || [], plan)) : [];
+  const filled = plan.fill.concat(boxes);
+  if (!filled.length && !plan.change.length) {
     $('ptmMsg').className = 'muted';
     $('ptmMsg').textContent = 'Every SKU already matches its recipe.';
     return;
@@ -89474,24 +89731,24 @@ $('ptmRecApply').onclick = async () => {
     + (x.from === '' ? '<i>blank</i>' : esc(String(x.from))) + ' → <b>' + esc(String(x.to)) + '</b>').join('<br>');
   ptOpenDialog({
     title: 'Write the recipes onto the SKUs?',
-    subtitle: `${nf(plan.fill.length)} blank(s) filled · ${nf(plan.change.length)} value(s) changed`,
+    subtitle: `${nf(filled.length)} blank(s) filled · ${nf(plan.change.length)} value(s) changed`,
     /* FILLING A BLANK AND CONTRADICTING A VALUE ARE DIFFERENT THINGS. The first is what this feature
      * is for; the second overwrites something somebody typed, and deserves to be looked at. */
     note: 'Filling a blank is what the recipes are for. Changing a value that is already there '
       + 'overwrites what somebody typed on that SKU — read those before agreeing.',
     html: `<div class="muted" style="font-size:12.5px;line-height:1.7">`
-      + (plan.fill.length ? `<b>Blanks filled in</b><br>${show(plan.fill)}`
-        + (plan.fill.length > 10 ? `<br>…and ${nf(plan.fill.length - 10)} more.` : '') + '<br><br>' : '')
+      + (filled.length ? `<b>Blanks filled in</b><br>${show(filled)}`
+        + (filled.length > 10 ? `<br>…and ${nf(filled.length - 10)} more.` : '') + '<br><br>' : '')
       + (plan.change.length ? `<b style="color:var(--bad)">Values changed</b><br>${show(plan.change)}`
         + (plan.change.length > 10 ? `<br>…and ${nf(plan.change.length - 10)} more.` : '') : '')
       + '</div>',
     saveLabel: 'Write them',
     onSave: async () => {
-      const err = await recipeApplyRun(plan);
+      const err = (plan.fill.length + plan.change.length ? await recipeApplyRun(plan) : '') || (boxes.length ? await erp2BomBoxRun(boxes) : '');
       if (err) return err;
       renderPmdb();
       $('ptmMsg').className = 'muted';
-      $('ptmMsg').textContent = `${nf(plan.fill.length)} blank(s) filled and ${nf(plan.change.length)} value(s) changed.`;
+      $('ptmMsg').textContent = `${nf(filled.length)} blank(s) filled and ${nf(plan.change.length)} value(s) changed.`;
       return '';
     },
   });
@@ -89563,10 +89820,10 @@ function recipeSheetEntries(rows) {
 function recipeUploadPlan(entries) {
   const set = [], change = [], skip = [];
   const known = new Map();
-  recipeCombos().forEach(c => known.set(c.key, c));
+  recipeCombos().forEach(c => known.set(recNoInch(c.key), c));
   (entries || []).forEach(e => {
-    const key = recKey(e);
-    const c = known.get(key);
+    const c = known.get(recNoInch(recKey(e)));
+    const key = c ? c.key : recKey(e);
     if (!c) {
       skip.push({ row: e.row, key, why: 'no SKU in the catalogue has that article, subtype and size.' });
       return;
@@ -91554,19 +91811,25 @@ const recNorm = v => String(v == null ? '' : v).trim().toLowerCase().replace(/\s
 const recKey = m => [recNorm(m && m.articleType), recNorm(m && m.subtype), recNorm(m && m.size)].join('|');
 const recSaid = v => v !== undefined && v !== null && String(v).trim() !== '';
 
-let RECIPE_IX = { src: null, map: null };
+let RECIPE_IX = { src: null, map: null, noInch: null };
 /** Every recipe, by key, built once per change of the master. */
 function recipeMap() {
   const src = (PTG.masters || {}).recipe;
   if (RECIPE_IX.src === src && RECIPE_IX.map) return RECIPE_IX.map;
   const map = new Map();
   ptList(src).forEach(r => { if (r) map.set(recKey(r), r); });
-  RECIPE_IX = { src, map };
+  RECIPE_IX = { src, map, noInch: new Map([...map].map(([k, r]) => [recNoInch(k), r])) };
   return map;
 }
 const recipeRows = () => ptList((PTG.masters || {}).recipe).filter(Boolean);
+/* An inch mark says nothing new: 18"x18" is 18x18 (2 Jan: the BOM page counted such a SKU under its BOM, and nothing was filled). The
+ * same spelling wins where there is one, and the key a recipe is stored under stays as it was. */
+const recNoInch = k => k.replace(/(\d)\s*["”″]/g, '$1').replace(/\s*x\s*(?=\d)/g, 'x');
 /** The recipe for a SKU — or for a bare {articleType, subtype, size}. */
-const recipeOf = m => recipeMap().get(recKey(m)) || null;
+function recipeOf(m) {
+  const map = recipeMap(), k = recKey(m);
+  return map.get(k) || RECIPE_IX.noInch.get(recNoInch(k)) || null;
+}
 
 /**
  * What a SKU's field should be, given the recipe behind it.
@@ -91590,9 +91853,12 @@ const RECIPE_DETAIL_OF = { zipQty: 'isZip', chainLength: 'isZip', ruffleMeters: 
   pipingMeters: 'isPiping', standardFillingQty: 'fillerFabricRequired' };
 /** Is the SKU packed in something other than what its recipe says? No packing on either side is not a difference. */
 const recipePacksOther = (m, r) => recSaid(m.packType) && recSaid(r.packType) && mdbPackType(m.packType) !== mdbPackType(r.packType);
+/** "Box: No" on the new pages is an answer, though the packing itself is blank: a BOM's box does not go over it (2 Jan). */
+const recipeBoxRefused = (m, r, field) => (field === 'packType' || field === 'packMaterial') && recNorm(m.box) === 'no' && !recSaid(m.packType) && mdbPackType(r.packType) === 'Box';
 /** Where a SKU's blank box goes: 'fill', or 'change' when it is right only once the SKU's packing or Yes/No is changed too,
  *  or '' when the SKU would not keep it. */
 function recipeBlankGoesTo(m, r, field) {
+  if (recipeBoxRefused(m, r, field)) return '';
   const answer = RECIPE_DETAIL_OF[field];
   if (answer && m[answer] !== true) return recNorm(r[answer]) === 'yes' ? 'change' : '';
   return field === 'packMaterial' && recipePacksOther(m, r) ? 'change' : 'fill';
@@ -91622,6 +91888,7 @@ function recipeFill(rec) {
     }
     if (recSaid(out[f])) return;                  // the row said something; leave it alone
     if (f === 'packMaterial' && recipePacksOther(out, r)) return;   // a box size is not a polybag's
+    if (recipeBoxRefused(out, r, f)) return;
     out[f] = kind === 'num' ? mdbNum(r[f]) : kind === 'pack' ? mdbPackType(r[f]) : String(r[f]).trim();
     from.push(f);
   });
@@ -91632,7 +91899,8 @@ function recipeFill(rec) {
   if (out.isRuffle !== true) { out.ruffleMeters = null; out.ruffleFabric = ''; }
   if (out.isPiping !== true) out.pipingMeters = null;
   if (out.fillerFabricRequired !== true) out.standardFillingQty = null;
-  return { rec: out, from };
+  /* the new pages' own boxes too, so a SKU made the old way is no poorer (masters/erp2-bom-boxes.js, 2 Jan) */
+  return { rec: typeof erp2WithBomBoxes === 'function' ? erp2WithBomBoxes(out) : out, from };
 }
 
 /**
@@ -91663,15 +91931,16 @@ function recipeCombos() {
   const by = new Map();
   (PTG.mdb || []).forEach(m => {
     if (!m) return;
-    const k = recKey(m);
-    if (!by.has(k)) by.set(k, { key: k, articleType: String(m.articleType || '').trim(),
-      subtype: String(m.subtype || '').trim(), size: String(m.size || '').trim(), rows: [] });
+    /* one combination per BOM: 18"x18" SKUs count under an 18x18 BOM, in its spelling, so no second BOM is made (2 Jan) */
+    const of = recipeOf(m) || m, k = recNoInch(recKey(of));
+    if (!by.has(k)) by.set(k, { key: recKey(of), articleType: String(of.articleType || '').trim(),
+      subtype: String(of.subtype || '').trim(), size: String(of.size || '').trim(), rows: [] });
     by.get(k).rows.push(m);
   });
   return [...by.values()].map(c => {
     const says = {};
     RECIPE_FIELDS.forEach(([f]) => { says[f] = recipeSays(c.rows, f); });
-    return Object.assign(c, { n: c.rows.length, recipe: recipeMap().get(c.key) || null, says });
+    return Object.assign(c, { n: c.rows.length, recipe: recipeOf(c), says });
   }).sort((a, b) => b.n - a.n
     || a.articleType.localeCompare(b.articleType) || a.subtype.localeCompare(b.subtype)
     || a.size.localeCompare(b.size));
@@ -91710,15 +91979,17 @@ function recipeSeedPlan() {
  */
 async function recipeApplyRun(plan) {
   if (!mdbCanEdit()) return MDB_NO_EDIT;
-  const bySku = new Map();
+  /* by record: of two records with one code, only the blank one is filled (2 Jan) */
+  const byRecord = new Map();
   plan.fill.concat(plan.change).forEach(x => {
-    if (!bySku.has(x.sku)) bySku.set(x.sku, {});
-    bySku.get(x.sku)[x.field] = x.to;
+    const of = x.key || x.sku;
+    if (!byRecord.has(of)) byRecord.set(of, {});
+    byRecord.get(of)[x.field] = x.to;
   });
-  if (!bySku.size) return 'There is nothing to write.';
+  if (!byRecord.size) return 'There is nothing to write.';
   const patch = {}, next = [];
   (PTG.mdb || []).forEach(m => {
-    const ch = bySku.get(m.sku);
+    const ch = byRecord.get(m._key || m.sku) || byRecord.get(m.sku);
     if (!ch) { next.push(m); return; }
     const row = Object.assign({}, m, ch);
     MDB_M2.forEach(f => { if (f in ch && ch[f] != null && ch[f] !== '') row[f] = mdbM2(ch[f]); });
@@ -91746,16 +92017,24 @@ const recPath = k => String(k).replace(/[.#$\[\]\/]/g, '_');
  * FILL THE BLANKS OF THESE COMBINATIONS' SKUs FROM THEIR RECIPES (2026-09-25, the permanent fix). Called by every
  * recipe save and upload, so a recipe never again sits apart from the SKUs it describes. Only empty fields are
  * written; a SKU that says something keeps it. Returns { skus, fields } or { err }.
+ * The boxes only the new pages have are filled after these, by their own rules (masters/erp2-bom-boxes.js, 2 Jan).
  */
 async function recipeFillBlanks(keys) {
   const want = new Set(keys || []);
-  const rows = (PTG.mdb || []).filter(m => m && want.has(recKey(m)));
-  if (!rows.length) return { skus: 0, fields: 0 };
-  const plan = recipeApplyPlan(rows);
-  if (!plan.fill.length) return { skus: 0, fields: 0 };
-  const err = await recipeApplyRun({ fill: plan.fill, change: [] });
-  if (err) return { err };
-  return { skus: new Set(plan.fill.map(x => x.sku)).size, fields: plan.fill.length };
+  const isOfThese = m => { const r = m && recipeOf(m); return !!r && want.has(recKey(r)); };
+  const fill = recipeApplyPlan((PTG.mdb || []).filter(isOfThese)).fill;
+  if (fill.length) {
+    const err = await recipeApplyRun({ fill, change: [] });
+    if (err) return { err };
+  }
+  /* after the old fields, as a ruffle's process needs the ruffle and a polybag's type the polybag */
+  const boxes = typeof erp2BomBoxPlan === 'function' ? erp2BomBoxPlan((PTG.mdb || []).filter(isOfThese)) : [];
+  if (boxes.length) {
+    const err = await erp2BomBoxRun(boxes);
+    if (err) return { err };
+  }
+  const all = fill.concat(boxes);
+  return { skus: new Set(all.map(x => x.sku)).size, fields: all.length };
 }
 /** What the last save or upload filled, for the message that follows it. */
 let RECIPE_FILLED = null;
@@ -91775,7 +92054,7 @@ async function recipeSave(rec) {
       : (MDB_M2.indexOf(f) >= 0 && mdbM2(next[f]) != null ? String(mdbM2(next[f])) : String(next[f]).trim());
   });
   /* the new pages' own boxes stay on the recipe (masters/erp2-pages.js, 30 Dec) */
-  if (typeof erp2KeepNewBoxes === 'function') next = await erp2KeepNewBoxes('pt_masters/recipe/' + recPath(k), next, recipeOf(next));
+  if (typeof erp2KeepNewBoxes === 'function') next = await erp2KeepNewBoxes('pt_masters/recipe/' + recPath(k), next, recipeMap().get(k) || null);
   try { await ptPut('pt_masters/recipe/' + recPath(k), next); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   const masters = Object.assign({}, PTG.masters || {});
@@ -91824,6 +92103,7 @@ function recipeApplyPlan(rows) {
   (rows || PTG.mdb || []).forEach(m => {
     const r = recipeOf(m);
     if (!r) return;
+    const key = m._key || m.sku;
     RECIPE_FIELDS.forEach(([f, label, kind]) => {
       if (!recSaid(r[f])) return;
       const want = kind === 'yn' ? (recNorm(r[f]) === 'yes')
@@ -91832,16 +92112,16 @@ function recipeApplyPlan(rows) {
       const had = m[f];
       if (kind === 'yn') {
         if (had === want) return;
-        change.push({ sku: m.sku, field: f, label, from: had === true ? 'yes' : 'no', to: want ? 'yes' : 'no' });
+        change.push({ sku: m.sku, key, field: f, label, from: had === true ? 'yes' : 'no', to: want ? 'yes' : 'no' });
         return;
       }
       if (!recSaid(had)) {
         const list = { fill, change }[recipeBlankGoesTo(m, r, f)];
-        if (list) list.push({ sku: m.sku, field: f, label, from: '', to: want });
+        if (list) list.push({ sku: m.sku, key, field: f, label, from: '', to: want });
         return;
       }
       if (String(had).trim() === String(want).trim()) return;
-      change.push({ sku: m.sku, field: f, label, from: had, to: want });
+      change.push({ sku: m.sku, key, field: f, label, from: had, to: want });
     });
   });
   return { fill, change };
@@ -100359,7 +100639,7 @@ function shbRender() {
   } else if (SHB.tab === 'done') {
     head = '<th>Shopify order</th><th>SKU</th><th>Item</th><th class="num">Qty</th><th>Opened by</th><th>Note</th>';
     body = done.map(r => `<tr><td style="text-align:left"><b>${esc(r.shopOrderNo || r.orderNo)}</b><div class="muted" style="font-size:11px">${esc(r.orderNo)}</div></td>`
-      + `<td style="font-family:ui-monospace,monospace">${esc(r.sku)}</td><td>${itemCell([r.articleSubtype || r.articleType, r.color, r.size].filter(Boolean).join(' · '), r.shopImg, '')}</td>`
+      + `<td style="font-family:ui-monospace,monospace">${esc(r.sku)}</td><td>${itemCell([r.articleSubtype || r.articleType, r.color, r.size].filter(Boolean).join(' · '), ptImgUrl(r.shopImg), '')}</td>`
       + `<td class="num"><b>${nf(r.qty)}</b></td><td>${esc(String(r.openedBy || '').split('@')[0])} <span class="muted">${esc(String(r.openedAt || '').slice(11, 16))}</span></td>`
       + `<td style="text-align:left;font-size:12px;white-space:normal">${r.forced ? '<span class="pill pill-low">opened anyway</span> ' + esc(r.forcedWhy || '') : ''}</td></tr>`).join('');
   } else {

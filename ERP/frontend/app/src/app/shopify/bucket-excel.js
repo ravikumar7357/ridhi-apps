@@ -279,7 +279,7 @@ function shbRender() {
   } else if (SHB.tab === 'done') {
     head = '<th>Shopify order</th><th>SKU</th><th>Item</th><th class="num">Qty</th><th>Opened by</th><th>Note</th>';
     body = done.map(r => `<tr><td style="text-align:left"><b>${esc(r.shopOrderNo || r.orderNo)}</b><div class="muted" style="font-size:11px">${esc(r.orderNo)}</div></td>`
-      + `<td style="font-family:ui-monospace,monospace">${esc(r.sku)}</td><td>${itemCell([r.articleSubtype || r.articleType, r.color, r.size].filter(Boolean).join(' · '), r.shopImg, '')}</td>`
+      + `<td style="font-family:ui-monospace,monospace">${esc(r.sku)}</td><td>${itemCell([r.articleSubtype || r.articleType, r.color, r.size].filter(Boolean).join(' · '), ptImgUrl(r.shopImg), '')}</td>`
       + `<td class="num"><b>${nf(r.qty)}</b></td><td>${esc(String(r.openedBy || '').split('@')[0])} <span class="muted">${esc(String(r.openedAt || '').slice(11, 16))}</span></td>`
       + `<td style="text-align:left;font-size:12px;white-space:normal">${r.forced ? '<span class="pill pill-low">opened anyway</span> ' + esc(r.forcedWhy || '') : ''}</td></tr>`).join('');
   } else {

@@ -826,7 +826,7 @@ function vpCustomSheet(rows, f) {
     /* WHAT IT IS: a cut line is its article; a running (cloth) line is its fabric and print. The colour and the SKU sit under it, small. */
     const what = run ? [l.fabricType, l.printDirection].filter(Boolean).join(' · ') : (l.articleSubtype || l.articleType || '');
     const sub = [l.color, run ? (l.sku || '') : l.sku].filter(Boolean).join(' · ');
-    const pic = l.img ? ptImgCellSrc(l.sku, l.img) : (run ? vpRunPic(l, 38, true) : ptImgCell(l.sku));
+    const pic = run ? vpRunPic(l, 38, true) : ptImgCellSrc(l.sku, l.img);
     const extra = vpVsApproved(vpVsOf(o, l));
     const due = voDueOf(o, l);
     return `<tr class="${vpDueClass(due)}">`
@@ -871,7 +871,7 @@ function vpSheetCells(o, l, note) {
   const run = o.orderType === 'running', unit = run ? 'm' : 'pcs', due = voDueOf(o, l), ord = vpOrdOf(o, l), rc = vpRecvOf(l, o);
   const what = run ? [l.fabricType, l.printDirection].filter(Boolean).join(' · ') : (l.articleSubtype || l.articleType || '');
   const sub = [l.color, l.sku, run ? '' : l.size].filter(Boolean).join(' · ');
-  const pic = l.img ? ptImgCellSrc(l.sku, l.img) : (run ? vpRunPic(l, 38, true) : ptImgCell(l.sku));
+  const pic = run ? vpRunPic(l, 38, true) : ptImgCellSrc(l.sku, l.img);
   const extra = vpVsApproved(vpVsOf(o, l));
   return `<td style="font-size:12px;white-space:nowrap">${esc(o.orderDate || '') || '<span class="muted">—</span>'}</td>`
     + pic
@@ -1321,7 +1321,8 @@ function vpPicSku(l) {
 }
 /** The picture for a running line: as a span (board) or a table cell. */
 function vpRunPic(l, px, cell) {
-  if (l.img) return cell ? ptImgCellSrc(l.sku, l.img) : `<img src="${esc(ptImgSrc(l.img, px))}" alt="" loading="lazy" class="vpb-pic">`;
+  const own = ptImgUrl(l.img);
+  if (own) return cell ? ptImgCellSrc(l.sku, own) : `<img src="${esc(ptImgSrc(own, px))}" alt="" loading="lazy" class="vpb-pic">`;
   const s = vpPicSku(l);
   if (s) return cell ? ptImgCell(s, px) : ptImgSpan(s, px);
   return cell ? '<td class="muted">—</td>' : ptImgSpan(l.sku, px);

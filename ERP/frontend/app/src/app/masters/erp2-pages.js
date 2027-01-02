@@ -32,7 +32,7 @@ const ERP2_RECIPE_FRESH_MS = 30000;
 let ERP2_RECIPES_AT = 0;
 /* the boxes only the new pages have, on a SKU or a recipe (ERP 2.0 database/masters/erpSave.ts names the same ones);
  * besides these, each shop's Yes or No (shop-...) and a "No" said for an accessory (...There, ...-there) */
-const ERP2_NEW_BOXES = ['hasLabel', 'label', 'others', 'tag1', 'tag2', 'tag3', 'fabricDyeing', 'fabric2Dyeing', 'fabric3Dyeing',
+const ERP2_NEW_BOXES = ['printingType', 'hasLabel', 'label', 'others', 'tag1', 'tag2', 'tag3', 'fabricDyeing', 'fabric2Dyeing', 'fabric3Dyeing',
   'bucket', 'bucketSince', 'skuKind', 'baseCode', 'printed', 'cutSize', 'readyProduct', 'exportDesign', 'printer', 'embroidery',
   'box', 'boxSize', 'polybagType', 'polybagSize', 'accessoryLines', 'pictures'];
 /* `old`: the person is on the old Master Database for a tool; `stale`: the new pages are to be read again on the way back;
@@ -348,6 +348,7 @@ function erp2Host() {
     cas: (path, expect, next) => erp2Write([path], () => ptCas(path, expect, next)),
     skuUsage: erp2SkuUsage,
     skuAction: erp2CountedAction,
+    picturesBehind: prPicturesBehind,
     openOld: erp2OpenOld,
     fillFromRecipe: erp2FillFromRecipe,
     fillSkusFromRecipes: erp2FillSkusFromRecipes,
@@ -406,7 +407,7 @@ async function erp2SkuUsage(sku) {
 /** A new SKU takes its blank boxes from the recipe, as the old New SKU window does. */
 async function erp2FillFromRecipe(record) {
   if (Date.now() - ERP2_RECIPES_AT > ERP2_RECIPE_FRESH_MS) await erp2Reach(erp2ReadMasters);
-  return recipeFill(record).rec;
+  return erp2WithBomBoxes(recipeFill(record).rec);
 }
 /** A saved recipe fills the blank boxes of its SKUs, as the old recipe save does. Answers how many SKUs. */
 async function erp2FillSkusFromRecipes(recipeKeys) {

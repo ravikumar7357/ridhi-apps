@@ -338,7 +338,7 @@ async function spMirror(orderNo, sku, code, add) {
       /* The photo the order was placed against, so the printer is looking at the right cloth. It
        * travels WITH the line because a printer cannot read the picture cache: the rules give them
        * their own branch and nothing else. */
-      img: String(ob.shopImg || ''),
+      img: ptImgUrl(ob.shopImg),
       kind: 'cut',
       sku: obUC(sku),
       qty: spShopQty(orderNo, sku),

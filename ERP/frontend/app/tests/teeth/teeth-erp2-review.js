@@ -4,7 +4,8 @@ const fs = require('fs'), os = require('os'), path = require('path'), cp = requi
 const TESTS = path.join(__dirname, '..'), APP = path.join(TESTS, '..', 'src', 'app');
 const PAGES = 'masters/erp2-pages.js', NAV = 'core/nav.js', STORE = 'inventory/store.js', AUTH = 'core/auth.js', SHADOW = 'core/access-shadow.js';
 const MEERA = 'core/meera-bridge.js';
-const USED = [MEERA, PAGES, NAV, STORE, AUTH, SHADOW, 'masters/master-database-edit.js', 'core/database-read.js'];
+const BOXES = 'masters/erp2-bom-boxes.js';
+const USED = [BOXES, MEERA, PAGES, NAV, STORE, AUTH, SHADOW, 'masters/master-database-edit.js', 'core/database-read.js'];
 const BROKEN = [
   ['a tab opens without asking', 'leaving', NAV, 'which = erp2Stay();', ';'],
   ['a menu link asks twice', 'leaving', NAV, '{ e.preventDefault(); e.stopPropagation(); }', ';'],
@@ -20,6 +21,18 @@ const BROKEN = [
   ['a box size on any packing', 'bom-fill', STORE, "field === 'packMaterial' && recipePacksOther(m, r) ? 'change' : 'fill'", "'fill'"],
   ['a new SKU takes the other packing\'s size', 'bom-fill', STORE, "if (f === 'packMaterial' && recipePacksOther(out, r)) return;", ''],
   ['a zip size for a SKU with no zip', 'bom-fill', STORE, 'if (answer && m[answer] !== true)', 'if (false)'],
+  ['a filled box is written over', 'bom-fill', BOXES, 'if (recSaid(value) && !recSaid(sku[field]))', 'if (recSaid(value))'],
+  ['a process type for a ruffle that is not there', 'bom-fill', BOXES, 'if (sku.isRuffle === true && ', 'if (true && '],
+  ['a No for the hook is overruled', 'bom-fill', BOXES, "saidNo.includes(kind + 'There')", 'false'],
+  ['the SKU\'s own accessories are lost', 'bom-fill', BOXES, 'const value = had.map(line => (fullerOf(line) ? fullerOf(line).now : line)).concat(', 'const value = [].concat('],
+  ['a polybag type for a box', 'bom-fill', BOXES, '&& isSamePacking ?', '?'],
+  ['a No for the box is overruled', 'bom-fill', STORE, "recNorm(m.box) === 'no'", 'false'],
+  ['a typed value on a second record is written over', 'bom-fill', STORE, 'const of = x.key || x.sku;', 'const of = x.sku;'],
+  ['a tag line is copied as an accessory', 'bom-fill', BOXES, ".concat('tag')", ''],
+  ['a unit for another quantity', 'bom-fill', BOXES, "(part !== 'unit' || isSameQuantity)", 'true'],
+  ['a SKU made the old way misses the new boxes', 'bom-fill', STORE, "typeof erp2WithBomBoxes === 'function' ? erp2WithBomBoxes(out) : out, from", 'out, from'],
+  ['a piping the BOM says No to is given', 'bom-fill', BOXES, "!isBomWithout('isPiping')", 'true'],
+  ['an inch mark hides the BOM', 'bom-fill', STORE, '|| RECIPE_IX.noInch.get(recNoInch(k))', ''],
   ['the old screen for one tick', 'access', PAGES, 'ERP2_DATABASE_SCREENS.every(erp2MayOpen)', 'ERP2_DATABASE_SCREENS.some(erp2MayOpen)'],
   ['another way into the old screen', 'access', PAGES, 'if (!erp2On() || !erp2MayOpenOld()) return false;', 'if (!erp2On()) return false;'],
   ['the ticks not carried on the test ERP', 'access', SHADOW, 'rec.setupScreens = await ashSetupScreens(user);', ';'],

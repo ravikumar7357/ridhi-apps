@@ -14,7 +14,7 @@ const BROKEN = [
   ['consumption for every SKU', 'return r => want.has(obUC(r.sku));', 'return () => true;'],
   ['empty list taken as every SKU', 'if (!skus) return', 'if (!skus || !skus.length) return'],
   ['ASIN ignores the ticks', '.filter(w => asked(w.r));', ';'],
-  ['Fill from BOM ignores the ticks', '(PTG.mdb || []).filter(erp2Asked(skus));\n  const plan', '(PTG.mdb || []);\n  const plan'],
+  ['Fill from BOM ignores the ticks', '(PTG.mdb || []).filter(erp2Asked(skus));\n  const old', '(PTG.mdb || []);\n  const old'],
   ['number of SKUs not said', 'notes: [erp2AskedNote(rows.length)]', "notes: ['']"],
   ['deleted SKU made again', 'now.has(r._key) && says(now.get(r._key)) === says(r)', '!now.has(r._key) || says(now.get(r._key)) === says(r)'],
   ['typed value written over', '&& says(now.get(r._key)) === says(r)', ''],

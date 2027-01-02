@@ -15,6 +15,8 @@ const CODE = [
   part('inventory/store.js', 'const RECIPE_FIELDS', '\n];') + '\n];',
   part('inventory/store.js', 'async function recipeApplyRun', '/** The key a recipe is stored under'),
   process.env.ACTIONS ? fs.readFileSync(path.resolve(process.env.ACTIONS), 'utf8') : read('masters/erp2-actions.js'),
+  /* its own rules are tested in erp2-bom-fill-test.js */
+  'let erp2BomBoxPlan = () => []; let erp2BomBoxRun = async () => "";',
 ].join('\n');
 
 let pass = 0, fail = 0;
@@ -186,6 +188,13 @@ const sheet = (from, to) => [['Old SKU', 'New SKU'], [from, to]];
   ok('pictures that could not be fetched are said', /offline/.test((await a.go.run()).said));
   a = await p.ask('fabricPrinting');
   ok('the fabric list is shown, with the colour to check marked, and writes nothing', a.table.rows[0][1] === 'Blue (check)' && a.table.rows[0][5] === 'CPCF1' && !a.go);
+
+  /* the boxes are worked out on the SKUs as the old fields will leave them (2 Jan) */
+  { const q = page(); let seen; q.c.recipeApplyPlan = () => ({ fill: [{ sku: 'RPC1-1818', key: 'm1', field: 'packType', label: 'Packing', from: '', to: 'Polythene' }],
+      change: [{ sku: 'RPC1-1818', key: 'm1', field: 'isRuffle', label: 'Ruffle', from: 'no', to: 'yes' }] });
+    vm.runInContext('erp2BomBoxPlan = rows => { seenRows = rows; return []; }; var seenRows;', q.c);
+    await q.c.erp2FromBom({ skus: ['RPC1-1818'] }); seen = q.c.seenRows[0];
+    ok('a polybag type and a ruffle process are offered in the same press', seen.packType === 'Polythene' && seen.isRuffle === true && !q.c.PTG.mdb[0].packType); }
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

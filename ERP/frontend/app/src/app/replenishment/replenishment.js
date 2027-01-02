@@ -116,7 +116,7 @@ function replMasterSync() {
     const out = src.map(r => {
       const m = r && r.sku ? replMasterRow(r.sku) : null;
       if (!m) return r;
-      let img = String(m.imageUrl || '').trim();
+      let img = typeof ptImgUrl === 'function' ? ptImgUrl(m.imageUrl) : String(m.imageUrl || '').trim();   // a share page is no picture (2 Jan)
       if (!img && typeof ptImgOf === 'function') { try { img = ptImgOf(r.sku) || ''; } catch (e) { img = ''; } }
       /* THE LISTING STATUS IS THE MASTER'S (Ravi, 25 Oct: "master data base me set karenge") — the India Stock tab of the
        * sheet is gone. Discontinue / Use In Mix stops the SKU; a manual override (applyStatus) still wins over it. */

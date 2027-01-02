@@ -41,6 +41,7 @@ masters/master-database.js
 masters/erp2-pages.js
 masters/erp2-menu.js
 masters/erp2-actions.js
+masters/erp2-bom-boxes.js
 production/job-work.js
 production/attendance.js
 vendors/printing/fabric-catalogue.js

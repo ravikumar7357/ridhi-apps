@@ -199,7 +199,8 @@ function vprGroupItems(items) {
  * are said once, not repeated per order. */
 const VPR_GRID_COLS = ['Image', 'Item', 'Order Date', 'Due Date', 'Order Number', 'Size', 'Ordered', 'Sent by printer', 'To receive'];
 function vprGridImgInner(l, run) {
-  if (l.img) return `<img src="${esc(ptImgSrc(l.img, 48))}" alt="" loading="lazy" style="width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--line)">`;
+  const own = ptImgUrl(l.img);
+  if (own) return `<img src="${esc(ptImgSrc(own, 48))}" alt="" loading="lazy" style="width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--line)">`;
   const s = run ? vpPicSku(l) : l.sku;
   return s ? ptImgInner(s, 48) : '<span class="muted" style="font-size:11px">—</span>';
 }

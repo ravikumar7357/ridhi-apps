@@ -46,6 +46,16 @@ const PRINT_BY_WIDTH = '*';
 const ptPrintRuleOf = m => Object.values((PTG.masters || {}).printRule || {}).find(r => ptNorm(r.articleType) === ptNorm(m && m.articleType) && ptNorm(r.subtype) === ptNorm(m && m.subtype)) || null;
 
 /* ---- Amazon and the pictures, made up ---- */
+/* share pages: one whose photo is found, every other one not (2 Jan) */
+const PRAPI = { url: 'https://backend.demo.test/', key: 'demo' };
+const realFetch = window.fetch.bind(window);
+/* the real prGet asks; the script's answer has no `ok`, as in life */
+window.fetch = async (url, options) => {
+  const links = String(url).startsWith(PRAPI.url) && new URL(url).searchParams.get('piclinks');
+  if (!links) return realFetch(url, options);
+  await wait();
+  return new Response(JSON.stringify({ d: links.split('|').includes('https://ibb.co/demo') ? { 'https://ibb.co/demo': location.origin + '/pic.svg' } : {}, n: 1 }));
+};
 const MDB_ASIN_RE = /^[A-Z0-9]{10}$/;
 let MDB_ASIN = null;
 const LST = {};

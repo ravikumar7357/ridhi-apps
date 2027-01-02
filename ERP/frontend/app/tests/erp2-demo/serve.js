@@ -19,6 +19,9 @@ function part(file, from, to) {
 const oldScreen = () => [
   part('core/gates.js', 'const obUC', '\n') + '\n',
   part('core/setup.js', 'const nf =', '\n') + '\n',
+  source('core/backend.js'),
+  part('orders/raise-sales-order.js', 'function soImgLink', '/** A code for a B2B item'),
+  part('orders/custom-order-skus.js', 'const ptImgIsLink', '/** sku -> a link typed'),
   part('core/database-read.js', 'function ptList', '/* Dates arrive'),
   part('masters/master-database-edit.js', 'const mdbNum', 'const mdbM2Txt'),
   part('inventory/store.js', 'const RECIPE_FIELDS', '/**\n * What the SKUs of one combination'),
@@ -37,6 +40,7 @@ const MADE = {
   '/old-screen.js': () => ['.js', oldScreen()],
   '/erp2-pages.js': () => ['.js', source('masters/erp2-pages.js')],
   '/erp2-actions.js': () => ['.js', source('masters/erp2-actions.js')],
+  '/erp2-bom-boxes.js': () => ['.js', source('masters/erp2-bom-boxes.js')],
   '/pic.svg': () => ['.svg', PICTURE],
   '/': () => ['.html', fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')],
   '/data.js': () => ['.js', fs.readFileSync(path.join(__dirname, 'data.js'), 'utf8')],

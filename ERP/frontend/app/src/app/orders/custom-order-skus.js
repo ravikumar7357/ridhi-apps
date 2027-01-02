@@ -87,8 +87,12 @@ function custNewMasterRec(c) {
   const rec = sib ? Object.assign({}, sib) : { cuttingRequired: true };
   delete rec._key; delete rec.asin; delete rec.parentAsin; delete rec.renamedFrom; delete rec.mergedInto; delete rec.pictures;
   if (typeof erp2DropNewBoxes === 'function') erp2DropNewBoxes(rec);
-  return Object.assign(rec, { sku: c.to, articleType: c.articleType, subtype: c.subtype, color: c.color, size: c.size,
+  const made = Object.assign(rec, { sku: c.to, articleType: c.articleType, subtype: c.subtype, color: c.color, size: c.size,
     brand: c.brand || rec.brand || '', imageUrl: '', isCustom: false, createdFrom: c.from, createdAt: new Date().toISOString(), createdBy: ME.email });
+  /* With no SKU like it to copy, the BOM is all there is, as for a SKU typed new. A copied one keeps that SKU's Yes and No, and the BOM
+   * answers only the new boxes, which were dropped above (2 Jan). */
+  if (!sib) return recipeFill(made).rec;
+  return typeof erp2WithBomBoxes === 'function' ? erp2WithBomBoxes(made) : made;
 }
 async function custFixRun(plan) {
   if (!mdbCanEdit()) return MDB_NO_EDIT;
@@ -439,13 +443,48 @@ $('ptmRename').onclick = async () => {
  */
 let _imgOwnMap = null, _imgOwnFor = null;
 /* ONLY A REAL PICTURE LINK COUNTS (28 Nov: "710" in an article's picture field drew a broken picture, asked from the ERP's
- * own address). A web or data address that is not a share page; anything else is passed over for the next source. */
-const ptImgIsLink = u => /^(https?:|data:)/i.test(String(u || '').trim()) && !/kommodo\.ai\/i\//i.test(u);
+ * own address). A web or data address that is not a share page; anything else is passed over for the next source. Every kind of
+ * share page since 2 Jan (an ibb.co link on a SKU showed broken on every screen), and a Drive or Dropbox link gives its picture. */
+const ptImgIsLink = u => /^(https?:|data:)/i.test(String(u || '').trim()) && !soImgLink(u).page;
+/** The address a stored link's picture is drawn from, '' when the link is not a picture's. */
+const ptImgUrl = u => (ptImgIsLink(u) ? soImgLink(u).url : '');
+/* A LINK BEING SAVED (2 Jan: the same on every screen). A share page gives way to the photo on it. Errors: nothing throws;
+ * a page whose photo cannot be found comes back '', and the caller keeps what was saved and says so. */
+async function ptImgPhotos(links) {
+  const isPage = u => soImgLink(u).page;
+  const pages = [...new Set(links.map(u => String(u || '').trim()).filter(isPage))];
+  const found = pages.length ? await prPicturesBehind(pages) : {};
+  return u => { const s = String(u || '').trim(); return isPage(s) ? (found[s] || '') : s; };
+}
+const PT_IMG_NO_PICTURE = 'No picture opens from the image link; it may be a web page or a private photo. Open it, right-click the photo, choose “Copy image address” and use that.';
+const PT_IMG_WAIT_MS = 15000;
+const ptImgOpens = url => new Promise(done => {
+  if (typeof Image === 'undefined') return done(true);     // a test without a browser
+  const picture = new Image(), give = setTimeout(() => done(false), PT_IMG_WAIT_MS);
+  picture.referrerPolicy = 'no-referrer';
+  picture.onload = () => { clearTimeout(give); done(true); };
+  picture.onerror = () => { clearTimeout(give); done(false); };
+  picture.src = url;
+});
+/* A lookup takes seconds, and the dialog can be closed or another opened meanwhile. Call before the lookup; the answer says after it. */
+const PT_IMG_CLOSED = 'The form was closed while the picture link was looked up, so nothing was saved.';
+const ptImgDialogWatch = () => { const open = typeof PTD === 'undefined' ? null : PTD; return () => !open || PTD === open; };
+/* One link typed on a form: { link } to save, or { err }. A link left as it was is not checked, so an old bad one does not
+ * stop the rest of the record being edited. */
+async function ptImgTyped(typed, was) {
+  const u = String(typed || '').trim();
+  if (!u || u === String(was || '').trim()) return { link: u };
+  const stillOpen = ptImgDialogWatch();
+  const photo = (await ptImgPhotos([u]))(u);
+  const opens = !!photo && ptImgIsLink(photo) && await ptImgOpens(ptImgUrl(photo));
+  if (!stillOpen()) return { err: PT_IMG_CLOSED };
+  return opens ? { link: photo } : { err: PT_IMG_NO_PICTURE };
+}
 /** sku -> a link typed on its master row. Rebuilt only when the master database itself changes. */
 function ptImgOwn() {
   if (_imgOwnMap && _imgOwnFor === PTG.mdb) return _imgOwnMap;
   const m = new Map();
-  (PTG.mdb || []).forEach(r => { if (r && ptImgIsLink(r.imageUrl)) m.set(obUC(r.sku), String(r.imageUrl).trim()); });
+  (PTG.mdb || []).forEach(r => { const u = ptImgUrl(r && r.imageUrl); if (u) m.set(obUC(r.sku), u); });
   _imgOwnMap = m; _imgOwnFor = PTG.mdb;
   return m;
 }
@@ -517,8 +556,8 @@ function ptImgLines() {
   const cust = (typeof MDBX !== 'undefined' && MDBX.custom) || null, ob = (typeof ptPeek === 'function' ? ptPeek('ob') : PTG.ob) || null;
   if (_imgLineMap && _imgLineFor && _imgLineFor[0] === cust && _imgLineFor[1] === ob) return _imgLineMap;
   const m = new Map();
-  (ob || []).forEach(r => { if (r && ptImgIsLink(r.shopImg)) m.set(obUC(r.sku), r.shopImg); });
-  (cust || []).forEach(r => { if (r && ptImgIsLink(r.imageUrl)) m.set(obUC(r.sku), r.imageUrl); });
+  (ob || []).forEach(r => { const u = ptImgUrl(r && r.shopImg); if (u) m.set(obUC(r.sku), u); });
+  (cust || []).forEach(r => { const u = ptImgUrl(r && r.imageUrl); if (u) m.set(obUC(r.sku), u); });
   _imgLineMap = m; _imgLineFor = [cust, ob];
   return m;
 }
@@ -596,7 +635,7 @@ function ptImgCell(sku, px) {
  * showing a blank, because the catalogue's photo is better than none.
  */
 function ptImgCellSrc(sku, url, px) {
-  const u = String(url || '').trim();
+  const u = ptImgUrl(url);
   if (!u) return ptImgCell(sku, px);
   const s = px || 38;
   return `<td><img src="${esc(ptImgSrc(u, s))}" alt="" loading="lazy" title="${esc(sku)}"`

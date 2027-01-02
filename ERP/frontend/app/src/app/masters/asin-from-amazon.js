@@ -341,7 +341,7 @@ $('ptmFile').onchange = async e => {
       const merged = mdbMerge(v, existing);
       const err = mdbValidate(merged, existing ? existing.sku : '');
       if (err) { bad.push(`row ${i + 1} (${key}): ${err}`); continue; }
-      (existing ? upd : add).push({ v: merged, existing });
+      (existing ? upd : add).push({ v: merged, existing, image: v.imageUrl });
     }
 
     MDB_IMP = { add, upd, bad, name: file.name };
@@ -371,12 +371,24 @@ $('ptmFile').onchange = async e => {
 
 $('ptmImpCancel').onclick = () => { MDB_IMP = null; $('ptmImpBox').classList.add('hide'); $('ptmImpMsg').textContent = ''; };
 
+/* The sheet's page links give way to their photos; one with none found is left blank, which keeps what the SKU had. Returns how many. */
+async function mdbImportPhotos(values) {
+  const photoOf = await ptImgPhotos(values.map(v => v.imageUrl));
+  /* a cell that is no link at all ("710", "N/A") keeps the saved picture too */
+  return values.filter(v => { const typed = v.imageUrl, photo = photoOf(typed); v.imageUrl = ptImgIsLink(photo) ? photo : ''; return typed && !v.imageUrl; }).length;
+}
 $('ptmImpGo').onclick = async () => {
   if (!MDB_IMP) return;
-  const { add, upd } = MDB_IMP;
+  const imp = MDB_IMP, { add, upd } = imp;
   $('ptmImpGo').disabled = true;
-  let done = 0;
+  let done = 0, noPhoto = 0;
   try {
+    /* only what the file itself holds is looked up; a stored link is not the file's to change */
+    const withImage = add.concat(upd).filter(x => x.image).map(x => x.v);
+    if (withImage.length) $('ptmImpMsg').textContent = 'Looking up the picture links…';
+    noPhoto = await mdbImportPhotos(withImage);
+    /* Cancel, or another file, while the links were looked up: this one is not written */
+    if (MDB_IMP !== imp) { $('ptmImpGo').disabled = false; return; }
     for (const { v } of add) {
       /* A NEW ROW TAKES ITS RECIPE, the same as one typed into the form. An import of the fifteenth
        * colour of a size already in the catalogue should not need every figure repeated in the file. */
@@ -405,6 +417,7 @@ $('ptmImpGo').onclick = async () => {
     $('ptmImpMsg').className = 'muted';
     const still = PTG.mdb.filter(m => add.some(x => obUC(x.v.sku) === obUC(m.sku)) && !String(m.fabric || '').trim());
     $('ptmImpMsg').textContent = `Imported — ${nf(add.length)} added, ${nf(upd.length)} updated.`
+      + (noPhoto ? ` ${nf(noPhoto)} image cell(s) gave no photo (not a link, a web page with none, or the lookup did not answer) and were not saved; those SKUs keep the link they had.` : '')
       + (still.length ? ` ${nf(still.length)} of the new ones have no cloth on them: there is no recipe for their article, subtype and size yet.` : '');
     renderPmdb();
   } catch (e) {

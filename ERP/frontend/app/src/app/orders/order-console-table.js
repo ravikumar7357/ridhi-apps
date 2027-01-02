@@ -12,7 +12,7 @@
  */
 /** The picture, inline, for a line that came with its own — a Shopify order line. */
 function ptImgSpanSrc(sku, url, px) {
-  const u = String(url || '').trim();
+  const u = ptImgUrl(url);
   if (!u) return ptImgSpan(sku, px);
   const n = px || 42;
   return `<img src="${esc(ptImgSrc(u, n))}" alt="" loading="lazy" title="${esc(sku)}"`

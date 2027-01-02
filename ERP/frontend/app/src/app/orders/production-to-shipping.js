@@ -85,7 +85,7 @@ function shpHandRegister() {
     const log = (Array.isArray(sp.handLog) ? sp.handLog : []).filter(e => e && Number(e.qty) > 0);
     const row = (at, pcs, by, acc, how, i) => out.push({ key: l.orderNo + '|' + l.sku + '|' + i, at: at || '', day: ptIsoDate(at) || '', ms: ptDtMs(at) || 0,
       orderNo: l.orderNo, sku: l.sku, shop: l.shopOrderNo || l.orderNo, shopOrderId: String(l.shopOrderId || ''), store: shpStoreOfSku(l.sku),
-      item: [l.articleSubtype || l.articleType || l.itemName, l.color, l.size].filter(Boolean).join(' · '), img: l.shopImg || '',
+      item: [l.articleSubtype || l.articleType || l.itemName, l.color, l.size].filter(Boolean).join(' · '), img: ptImgUrl(l.shopImg),
       pcs, by: String(by || ''), acceptedBy: String(acc || ''), how, qty: l.qty, lineDone: !!l.handedAt, shopDoneAt: l.shopDoneAt || '', shopDoneWhy: l.shopDoneWhy || '' });
     let logged = 0;
     log.forEach((e, i) => { const q = Math.round(Number(e.qty)); logged += q; row(e.at, q, '', e.by, 'accepted', i); });

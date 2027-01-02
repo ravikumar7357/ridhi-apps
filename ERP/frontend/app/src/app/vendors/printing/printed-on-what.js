@@ -158,7 +158,10 @@ $('ptmRecSeed').onclick = async () => {
 
 $('ptmRecApply').onclick = async () => {
   const plan = recipeApplyPlan();
-  if (!plan.fill.length && !plan.change.length) {
+  /* the new pages' boxes, as they stand once the old fields are written (masters/erp2-bom-boxes.js) */
+  const boxes = typeof erp2BomBoxPlan === 'function' ? erp2BomBoxPlan(erp2RowsAfter(PTG.mdb || [], plan)) : [];
+  const filled = plan.fill.concat(boxes);
+  if (!filled.length && !plan.change.length) {
     $('ptmMsg').className = 'muted';
     $('ptmMsg').textContent = 'Every SKU already matches its recipe.';
     return;
@@ -167,24 +170,24 @@ $('ptmRecApply').onclick = async () => {
     + (x.from === '' ? '<i>blank</i>' : esc(String(x.from))) + ' → <b>' + esc(String(x.to)) + '</b>').join('<br>');
   ptOpenDialog({
     title: 'Write the recipes onto the SKUs?',
-    subtitle: `${nf(plan.fill.length)} blank(s) filled · ${nf(plan.change.length)} value(s) changed`,
+    subtitle: `${nf(filled.length)} blank(s) filled · ${nf(plan.change.length)} value(s) changed`,
     /* FILLING A BLANK AND CONTRADICTING A VALUE ARE DIFFERENT THINGS. The first is what this feature
      * is for; the second overwrites something somebody typed, and deserves to be looked at. */
     note: 'Filling a blank is what the recipes are for. Changing a value that is already there '
       + 'overwrites what somebody typed on that SKU — read those before agreeing.',
     html: `<div class="muted" style="font-size:12.5px;line-height:1.7">`
-      + (plan.fill.length ? `<b>Blanks filled in</b><br>${show(plan.fill)}`
-        + (plan.fill.length > 10 ? `<br>…and ${nf(plan.fill.length - 10)} more.` : '') + '<br><br>' : '')
+      + (filled.length ? `<b>Blanks filled in</b><br>${show(filled)}`
+        + (filled.length > 10 ? `<br>…and ${nf(filled.length - 10)} more.` : '') + '<br><br>' : '')
       + (plan.change.length ? `<b style="color:var(--bad)">Values changed</b><br>${show(plan.change)}`
         + (plan.change.length > 10 ? `<br>…and ${nf(plan.change.length - 10)} more.` : '') : '')
       + '</div>',
     saveLabel: 'Write them',
     onSave: async () => {
-      const err = await recipeApplyRun(plan);
+      const err = (plan.fill.length + plan.change.length ? await recipeApplyRun(plan) : '') || (boxes.length ? await erp2BomBoxRun(boxes) : '');
       if (err) return err;
       renderPmdb();
       $('ptmMsg').className = 'muted';
-      $('ptmMsg').textContent = `${nf(plan.fill.length)} blank(s) filled and ${nf(plan.change.length)} value(s) changed.`;
+      $('ptmMsg').textContent = `${nf(filled.length)} blank(s) filled and ${nf(plan.change.length)} value(s) changed.`;
       return '';
     },
   });
@@ -256,10 +259,10 @@ function recipeSheetEntries(rows) {
 function recipeUploadPlan(entries) {
   const set = [], change = [], skip = [];
   const known = new Map();
-  recipeCombos().forEach(c => known.set(c.key, c));
+  recipeCombos().forEach(c => known.set(recNoInch(c.key), c));
   (entries || []).forEach(e => {
-    const key = recKey(e);
-    const c = known.get(key);
+    const c = known.get(recNoInch(recKey(e)));
+    const key = c ? c.key : recKey(e);
     if (!c) {
       skip.push({ row: e.row, key, why: 'no SKU in the catalogue has that article, subtype and size.' });
       return;

@@ -152,10 +152,11 @@ async function erp2Pictures({ skus }) {
 async function erp2FromBom({ skus }) {
   await erp2FreshSkus();
   const rows = (PTG.mdb || []).filter(erp2Asked(skus));
-  const plan = recipeApplyPlan(rows);
-  const all = plan.fill.concat(plan.change);
+  const old = recipeApplyPlan(rows);
+  const plan = { fill: old.fill, change: old.change, boxes: erp2BomBoxPlan(erp2RowsAfter(rows, old)) };
+  const all = plan.fill.concat(plan.boxes, plan.change);
   return erp2Preview(erp2SkuRefusal(), {
-    notes: [erp2AskedNote(rows.length)].concat(all.length ? [`${nf(plan.fill.length)} blank(s) to fill and ${nf(plan.change.length)} value(s) to change.`,
+    notes: [erp2AskedNote(rows.length)].concat(all.length ? [`${nf(plan.fill.length + plan.boxes.length)} blank(s) to fill and ${nf(plan.change.length)} value(s) to change.`,
       'A changed value overwrites what somebody typed on that SKU: read those first.'] : ['Each of them already matches its BOM.']),
     table: erp2Said(['SKU', 'Field', 'Now', 'From the BOM'], all.map(x => [x.sku, x.label, x.from === '' ? '(blank)' : x.from, x.to])),
     go: all.length ? { label: 'Write them', run: () => erp2FromBomRun(plan, rows) } : undefined });
@@ -168,21 +169,29 @@ function erp2YesNoAsStored(changes) {
   return changes.map(x => (yesNo.has(x.field) ? Object.assign({}, x, { to: x.to === 'yes' }) : x));
 }
 
+/** The SKUs as they will be once the old fields are written: a polybag's type goes with the polybag, a ruffle's process with the ruffle. */
+function erp2RowsAfter(rows, { fill, change }) {
+  const ofKey = new Map();
+  fill.concat(erp2YesNoAsStored(change)).forEach(x => { const key = x.key || x.sku; ofKey.set(key, Object.assign(ofKey.get(key) || {}, { [x.field]: x.to })); });
+  return rows.map(r => Object.assign({}, r, ofKey.get(r._key || r.sku)));
+}
+
 /** The old screen's own write: it answers with words when it did not happen. */
 async function erp2FromBomRun(plan, rows) {
-  const all = plan.fill.concat(plan.change);
+  const all = plan.fill.concat(plan.change, plan.boxes);
   const planned = new Set(all.map(x => x.sku)), shown = rows.filter(r => planned.has(r.sku));
   const unmoved = await erp2Unmoved(shown, [...new Set(all.map(x => x.field))]);
   /* the old writer goes by SKU code, so one record of a code that moved holds back that code */
   const moved = new Set(shown.filter(r => !unmoved.has(r._key)).map(r => r.sku));
   const still = list => list.filter(x => !moved.has(x.sku));
-  const fill = still(plan.fill), change = still(plan.change);
-  if (fill.length + change.length) {
-    const err = await recipeApplyRun({ fill, change: erp2YesNoAsStored(change) });
+  const fill = still(plan.fill), change = still(plan.change), boxes = still(plan.boxes);
+  if (fill.length + change.length + boxes.length) {
+    const old = fill.length + change.length ? await recipeApplyRun({ fill, change: erp2YesNoAsStored(change) }) : '';
+    const err = old || (boxes.length ? await erp2BomBoxRun(boxes) : '');
     await erp2Refresh(['pt_masterDB']);
     if (err) throw new Error(err);
   }
-  return { said: `${nf(fill.length)} blank(s) filled and ${nf(change.length)} value(s) changed.` + erp2LeftNote(moved.size) };
+  return { said: `${nf(fill.length + boxes.length)} blank(s) filled and ${nf(change.length)} value(s) changed.` + erp2LeftNote(moved.size) };
 }
 
 /* ---- cloth per piece, and writing it as consumption ---- */

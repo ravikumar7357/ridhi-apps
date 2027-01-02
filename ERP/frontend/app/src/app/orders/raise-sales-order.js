@@ -309,14 +309,21 @@ const SO_B2B_COLS = [
 function soImgLink(u) {
   const s = String(u || '').trim();
   if (!s) return { url: '', page: false };
-  let m = s.match(/^https?:\/\/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([A-Za-z0-9_-]{10,})/);
-  if (m) return { url: 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w800', page: false };
-  if (/^https?:\/\/(www\.)?dropbox\.com\//i.test(s)) {
-    const t = s.replace(/([?&])dl=0\b/, '$1raw=1');
-    return { url: /[?&](raw=1|dl=1)\b/.test(t) ? t : t + (t.includes('?') ? '&' : '?') + 'raw=1', page: false };
+  let m = s.match(/^https?:\/\/drive\.google\.com\/(?:(?:a\/[^\/]+\/)?file\/(?:u\/\d+\/)?d\/|(?:open|uc)\?(?:[^#]*&)?id=)([A-Za-z0-9_-]{10,})/i);
+  if (m) {
+    const key = (s.match(/[?&](resourcekey=[\w-]+)/i) || [])[1];     // an older Drive file opens only with the key its link carries
+    return { url: 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w800' + (key ? '&' + key : ''), page: false };
   }
-  const page = /^https?:\/\/(www\.)?kommodo\.ai\/i\//i.test(s) || /^https?:\/\/(www\.)?imgur\.com\/(?!.*\.(png|jpe?g|gif|webp)$)/i.test(s)
-    || /^https?:\/\/(photos\.app\.goo\.gl|photos\.google\.com)\//i.test(s) || /^https?:\/\/(www\.)?ibb\.co\//i.test(s);
+  /* a folder is a page too (2 Jan) */
+  if (/^https?:\/\/(drive\.google\.com\/(drive\/|folderview)|((www|m)\.)?dropbox\.com\/(scl\/fo|sh)\/)/i.test(s)) return { url: s, page: true };
+  if (/^https?:\/\/((www|m)\.)?dropbox\.com\//i.test(s) && !/dropbox\.com\/(scl\/fo|sh)\//i.test(s)) {
+    const [address, ...anchor] = s.split('#');
+    let t = address.replace(/([?&])(dl|raw)=0\b/, '$1raw=1');
+    if (!/[?&](raw=1|dl=1)\b/.test(t)) t += (t.includes('?') ? '&' : '?') + 'raw=1';
+    return { url: [t, ...anchor].join('#'), page: false };
+  }
+  const page = /^https?:\/\/(www\.)?kommodo\.ai\/i\//i.test(s) || /^https?:\/\/((www|m)\.)?imgur\.com\/(?![^?#]*\.(png|jpe?g|gif|webp|avif)([?#]|$))/i.test(s)
+    || /^https?:\/\/(photos\.app\.goo\.gl|photos\.google\.com)\//i.test(s) || /^https?:\/\/(www\.)?ibb\.co(\.com)?\//i.test(s);
   return { url: s, page };
 }
 /** A code for a B2B item that has none: the brand's initials, CUST, the date, a free number. */
@@ -516,7 +523,7 @@ function soFormLines() {
         const i = from + k;
         const extra = l.extra && Object.keys(l.extra).length ? Object.entries(l.extra).map(([a, b]) => a + ': ' + b).join(' · ') : '';
         return `<tr><td class="muted">${i + 1}</td>`
-          + `<td${sofColPart('Image')} style="padding:3px 6px">${(() => { const pic = String(l.img || '').trim() || l.imgData || B2BIMG.map[obUC(l.sku)] || '';
+          + `<td${sofColPart('Image')} style="padding:3px 6px">${(() => { const pic = ptImgUrl(l.img) || l.imgData || B2BIMG.map[obUC(l.sku)] || '';
             return pic ? `<img src="${esc(pic)}" alt="" loading="lazy" style="width:40px;height:40px;object-fit:cover;border-radius:6px;display:block;margin-bottom:2px">` : ''; })()}`
           + `${!String(l.img || '').trim() && (l.imgData || B2BIMG.map[obUC(l.sku)]) ? '<div class="muted" style="font-size:10px">picture from the sheet</div>' : ''}`
           + `${soImgLink(l.img).page ? '<div style="font-size:10px;color:var(--bad);max-width:120px;white-space:normal">a page link, not a picture — copy the picture\'s own address</div>' : ''}${inp(i, 'img', l, 110, 'image link')}</td>`
@@ -838,14 +845,10 @@ async function soB2BFile(file, rows) {
   /* PAGE LINKS → PICTURES (19 Oct): the backend reads a kommodo / imgur / ibb page and hands back the picture on it. */
   let pageFixed = 0;
   const pages = [...new Set(got.lines.filter(l => l.imgPage && l.img).map(l => l.img))];
-  if (pages.length && typeof prGet === 'function' && typeof PRAPI !== 'undefined' && PRAPI && PRAPI.url) {
+  if (pages.length) {
     ptDlgMsg(`Finding the pictures behind ${nf(pages.length)} page link(s)…`);
-    for (let i = 0; i < pages.length; i += 40) {
-      try {
-        const d = await prGet({ piclinks: pages.slice(i, i + 40).join('|') });
-        got.lines.forEach(l => { const to = l.imgPage && d && d.d && d.d[l.img]; if (to) { l.img = to; delete l.imgPage; pageFixed++; } });
-      } catch (e) { /* left as page links; the message below says so */ }
-    }
+    const photoOf = await prPicturesBehind(pages);     // one not found stays a page link; the message below says so
+    got.lines.forEach(l => { const to = l.imgPage && photoOf[l.img]; if (to) { l.img = to; delete l.imgPage; pageFixed++; } });
   }
   const real = SOF.lines.filter(l => String(l.sku || l.itemName || '').trim()).length;
   SOF.lines = real && confirm(`Add ${nf(got.lines.length)} line(s) to the ${nf(real)} already here?\n\nOK adds them. Cancel replaces everything.`)
@@ -933,6 +936,21 @@ function soBigAsk(lines) {
   if (!big.length) return '';
   return ptNumBig(Math.abs(big[0].qty), big[0].sku, 'pcs') + (big.length > 1 ? ` (${big.length - 1} more line(s) are as big.)` : '');
 }
+async function soLinePhotos(lines) {
+  const linked = lines.filter(l => soImgLink(l.img).page);
+  if (!linked.length) return;
+  const photoOf = await ptImgPhotos(linked.map(l => l.img));
+  linked.forEach(l => { l.img = photoOf(l.img) || l.img; });
+}
+/* Looked up before anything of the form is saved: a second press waits, and a form closed or changed for another order saves nothing. */
+let SO_LOOKING = false;
+async function soFormPhotos() {
+  if (SO_LOOKING) return 'Still looking up the picture links. Wait a moment.';
+  const form = SOF, stillOpen = ptImgDialogWatch();
+  SO_LOOKING = true;
+  try { await soLinePhotos(form.lines); } finally { SO_LOOKING = false; }
+  return stillOpen() && SOF === form ? '' : PT_IMG_CLOSED;
+}
 async function soFormSave(place) {
   const orderDate = $('sof_date').value || '';
   if (!orderDate) return 'Pick the order date.';
@@ -956,6 +974,8 @@ async function soFormSave(place) {
   if (existing && !soCanEdit(existing)) return 'This order is no longer yours to change.';
   const halfDone = soHalfLineErr(SOF.lines, b2b, existing);
   if (halfDone) return halfDone;
+  /* a page link typed on the form gives way to its photo; one not found stays, and the line's sheet picture is kept below */
+  if (b2b) { const stopped = await soFormPhotos(); if (stopped) return stopped; }
   const lines = SOF.lines.map(l => Object.assign({
     sku: obUC(l.sku), qty: parseFloat(l.qty) || 0, deliveryDate: l.deliveryDate || '',
     orderTypeKey: (l.orderTypeKey === 'newdev' || l.orderTypeKey === 'regular') ? l.orderTypeKey : headerType,
@@ -1083,7 +1103,7 @@ async function soFormSave(place) {
   let picSaved = 0, picFail = 0;
   if (b2b) {
     const inOrder = new Set(lines.map(l => l.sku));
-    const todo = SOF.lines.filter(l => l.imgData && !l.imgSaved && inOrder.has(obUC(l.sku)) && !String(l.img || '').trim());
+    const todo = SOF.lines.filter(l => l.imgData && !l.imgSaved && inOrder.has(obUC(l.sku)) && (!String(l.img || '').trim() || soImgLink(l.img).page));
     if (todo.length) {
       const r = await b2bImgSave(todo.map(l => ({ sku: obUC(l.sku), d: l.imgData })), rec._id);
       picSaved = r.saved; picFail = r.failed;

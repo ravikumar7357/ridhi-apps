@@ -416,7 +416,7 @@ function fsManual() {
     return { manual: true, brand, code: String(r.code || '').trim(), colour: String(r.colour || '').trim(),
       fabric: String(r.fabric || '').trim(), width: String(r.fabric || '').replace(/[^0-9]/g, ''),
       dir: String(r.dir || '').trim(), side: String(r.side || '').trim(), sku: String(r.sku).trim().toUpperCase(),
-      imageUrl: String(r.imageUrl || '').trim(), imageFrom: 'added by hand', alsoCalled: [], note: String(r.note || ''), at: String(r.editedAt || r.addedAt || ''),
+      imageUrl: ptImgUrl(r.imageUrl), imageFrom: 'added by hand', alsoCalled: [], note: String(r.note || ''), at: String(r.editedAt || r.addedAt || ''),
       brandName: (FS_BRANDS.find(b => b.key === brand) || {}).name || brand || '—' };
   });
 }
@@ -492,6 +492,9 @@ function fsManualEdit(sku) {
     onSave: async v => {
       const r = fsManualCheck(Object.assign({}, v, sku ? { sku } : {}), fsBuiltSkus(), null);
       if (r.err) return r.err;
+      const picture = await ptImgTyped(r.rec.imageUrl, cur.imageUrl);
+      if (picture.err) return picture.err;
+      r.rec.imageUrl = picture.link;
       if (!sku && ((PTG.masters || {}).fabricSku || {})[fsManKey(r.rec.sku)]) return `${r.rec.sku} is already added — find it in the list and press Edit.`;
       const err = await fsManualSave([r.rec]);
       if (err) return err;
@@ -539,6 +542,17 @@ function fsManualPlan(rows) {
   return { add, upd, bad };
 }
 
+/* A sheet's picture cells: an empty one changes nothing, as on the SKU sheet (2 Jan: a second upload erased the saved link). */
+async function fsManualPictures(recs) {
+  const photoOf = await ptImgPhotos(recs.map(r => r.imageUrl)), have = (PTG.masters || {}).fabricSku || {};
+  let noPhoto = 0;
+  const ready = recs.map(r => {
+    const photo = photoOf(r.imageUrl), usable = ptImgIsLink(photo);
+    if (r.imageUrl && !usable) noPhoto++;
+    return Object.assign({}, r, { imageUrl: usable ? photo : (have[fsManKey(r.sku)] || {}).imageUrl || '' });
+  });
+  return { recs: ready, noPhoto };
+}
 async function fsManualFile(file) {
   let rows;
   try { rows = await pkReadFile(file); } catch (e) { $('ptmMsg').className = 'err'; $('ptmMsg').textContent = 'Could not read that file: ' + (e.message || e); return; }
@@ -556,11 +570,16 @@ async function fsManualFile(file) {
         + (p.bad.length > 20 ? '<br>… and ' + nf(p.bad.length - 20) + ' more' : '') + '</div>' : ''),
     onSave: async () => {
       if (p.bad.length) return nf(p.bad.length) + ' row(s) need fixing — nothing has been saved.';
-      const err = await fsManualSave(p.add.concat(p.upd));
+      const typed = p.add.concat(p.upd), stillOpen = ptImgDialogWatch();
+      const ready = await fsManualPictures(typed);
+      if (!stillOpen()) return PT_IMG_CLOSED;
+      const err = await fsManualSave(ready.recs);
       if (err) return err;
+
       renderPmdb();
       $('ptmMsg').className = 'muted';
-      $('ptmMsg').textContent = `${nf(p.add.length)} fabric SKU(s) added, ${nf(p.upd.length)} updated.`;
+      $('ptmMsg').textContent = `${nf(p.add.length)} fabric SKU(s) added, ${nf(p.upd.length)} updated.`
+        + (ready.noPhoto ? ` ${nf(ready.noPhoto)} image cell(s) gave no photo and were not saved.` : '');
       return '';
     },
     saveLabel: 'Save',

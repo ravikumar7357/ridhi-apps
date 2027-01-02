@@ -1223,19 +1223,25 @@ const recNorm = v => String(v == null ? '' : v).trim().toLowerCase().replace(/\s
 const recKey = m => [recNorm(m && m.articleType), recNorm(m && m.subtype), recNorm(m && m.size)].join('|');
 const recSaid = v => v !== undefined && v !== null && String(v).trim() !== '';
 
-let RECIPE_IX = { src: null, map: null };
+let RECIPE_IX = { src: null, map: null, noInch: null };
 /** Every recipe, by key, built once per change of the master. */
 function recipeMap() {
   const src = (PTG.masters || {}).recipe;
   if (RECIPE_IX.src === src && RECIPE_IX.map) return RECIPE_IX.map;
   const map = new Map();
   ptList(src).forEach(r => { if (r) map.set(recKey(r), r); });
-  RECIPE_IX = { src, map };
+  RECIPE_IX = { src, map, noInch: new Map([...map].map(([k, r]) => [recNoInch(k), r])) };
   return map;
 }
 const recipeRows = () => ptList((PTG.masters || {}).recipe).filter(Boolean);
+/* An inch mark says nothing new: 18"x18" is 18x18 (2 Jan: the BOM page counted such a SKU under its BOM, and nothing was filled). The
+ * same spelling wins where there is one, and the key a recipe is stored under stays as it was. */
+const recNoInch = k => k.replace(/(\d)\s*["”″]/g, '$1').replace(/\s*x\s*(?=\d)/g, 'x');
 /** The recipe for a SKU — or for a bare {articleType, subtype, size}. */
-const recipeOf = m => recipeMap().get(recKey(m)) || null;
+function recipeOf(m) {
+  const map = recipeMap(), k = recKey(m);
+  return map.get(k) || RECIPE_IX.noInch.get(recNoInch(k)) || null;
+}
 
 /**
  * What a SKU's field should be, given the recipe behind it.
@@ -1259,9 +1265,12 @@ const RECIPE_DETAIL_OF = { zipQty: 'isZip', chainLength: 'isZip', ruffleMeters: 
   pipingMeters: 'isPiping', standardFillingQty: 'fillerFabricRequired' };
 /** Is the SKU packed in something other than what its recipe says? No packing on either side is not a difference. */
 const recipePacksOther = (m, r) => recSaid(m.packType) && recSaid(r.packType) && mdbPackType(m.packType) !== mdbPackType(r.packType);
+/** "Box: No" on the new pages is an answer, though the packing itself is blank: a BOM's box does not go over it (2 Jan). */
+const recipeBoxRefused = (m, r, field) => (field === 'packType' || field === 'packMaterial') && recNorm(m.box) === 'no' && !recSaid(m.packType) && mdbPackType(r.packType) === 'Box';
 /** Where a SKU's blank box goes: 'fill', or 'change' when it is right only once the SKU's packing or Yes/No is changed too,
  *  or '' when the SKU would not keep it. */
 function recipeBlankGoesTo(m, r, field) {
+  if (recipeBoxRefused(m, r, field)) return '';
   const answer = RECIPE_DETAIL_OF[field];
   if (answer && m[answer] !== true) return recNorm(r[answer]) === 'yes' ? 'change' : '';
   return field === 'packMaterial' && recipePacksOther(m, r) ? 'change' : 'fill';
@@ -1291,6 +1300,7 @@ function recipeFill(rec) {
     }
     if (recSaid(out[f])) return;                  // the row said something; leave it alone
     if (f === 'packMaterial' && recipePacksOther(out, r)) return;   // a box size is not a polybag's
+    if (recipeBoxRefused(out, r, f)) return;
     out[f] = kind === 'num' ? mdbNum(r[f]) : kind === 'pack' ? mdbPackType(r[f]) : String(r[f]).trim();
     from.push(f);
   });
@@ -1301,7 +1311,8 @@ function recipeFill(rec) {
   if (out.isRuffle !== true) { out.ruffleMeters = null; out.ruffleFabric = ''; }
   if (out.isPiping !== true) out.pipingMeters = null;
   if (out.fillerFabricRequired !== true) out.standardFillingQty = null;
-  return { rec: out, from };
+  /* the new pages' own boxes too, so a SKU made the old way is no poorer (masters/erp2-bom-boxes.js, 2 Jan) */
+  return { rec: typeof erp2WithBomBoxes === 'function' ? erp2WithBomBoxes(out) : out, from };
 }
 
 /**
@@ -1332,15 +1343,16 @@ function recipeCombos() {
   const by = new Map();
   (PTG.mdb || []).forEach(m => {
     if (!m) return;
-    const k = recKey(m);
-    if (!by.has(k)) by.set(k, { key: k, articleType: String(m.articleType || '').trim(),
-      subtype: String(m.subtype || '').trim(), size: String(m.size || '').trim(), rows: [] });
+    /* one combination per BOM: 18"x18" SKUs count under an 18x18 BOM, in its spelling, so no second BOM is made (2 Jan) */
+    const of = recipeOf(m) || m, k = recNoInch(recKey(of));
+    if (!by.has(k)) by.set(k, { key: recKey(of), articleType: String(of.articleType || '').trim(),
+      subtype: String(of.subtype || '').trim(), size: String(of.size || '').trim(), rows: [] });
     by.get(k).rows.push(m);
   });
   return [...by.values()].map(c => {
     const says = {};
     RECIPE_FIELDS.forEach(([f]) => { says[f] = recipeSays(c.rows, f); });
-    return Object.assign(c, { n: c.rows.length, recipe: recipeMap().get(c.key) || null, says });
+    return Object.assign(c, { n: c.rows.length, recipe: recipeOf(c), says });
   }).sort((a, b) => b.n - a.n
     || a.articleType.localeCompare(b.articleType) || a.subtype.localeCompare(b.subtype)
     || a.size.localeCompare(b.size));
@@ -1379,15 +1391,17 @@ function recipeSeedPlan() {
  */
 async function recipeApplyRun(plan) {
   if (!mdbCanEdit()) return MDB_NO_EDIT;
-  const bySku = new Map();
+  /* by record: of two records with one code, only the blank one is filled (2 Jan) */
+  const byRecord = new Map();
   plan.fill.concat(plan.change).forEach(x => {
-    if (!bySku.has(x.sku)) bySku.set(x.sku, {});
-    bySku.get(x.sku)[x.field] = x.to;
+    const of = x.key || x.sku;
+    if (!byRecord.has(of)) byRecord.set(of, {});
+    byRecord.get(of)[x.field] = x.to;
   });
-  if (!bySku.size) return 'There is nothing to write.';
+  if (!byRecord.size) return 'There is nothing to write.';
   const patch = {}, next = [];
   (PTG.mdb || []).forEach(m => {
-    const ch = bySku.get(m.sku);
+    const ch = byRecord.get(m._key || m.sku) || byRecord.get(m.sku);
     if (!ch) { next.push(m); return; }
     const row = Object.assign({}, m, ch);
     MDB_M2.forEach(f => { if (f in ch && ch[f] != null && ch[f] !== '') row[f] = mdbM2(ch[f]); });
@@ -1415,16 +1429,24 @@ const recPath = k => String(k).replace(/[.#$\[\]\/]/g, '_');
  * FILL THE BLANKS OF THESE COMBINATIONS' SKUs FROM THEIR RECIPES (2026-09-25, the permanent fix). Called by every
  * recipe save and upload, so a recipe never again sits apart from the SKUs it describes. Only empty fields are
  * written; a SKU that says something keeps it. Returns { skus, fields } or { err }.
+ * The boxes only the new pages have are filled after these, by their own rules (masters/erp2-bom-boxes.js, 2 Jan).
  */
 async function recipeFillBlanks(keys) {
   const want = new Set(keys || []);
-  const rows = (PTG.mdb || []).filter(m => m && want.has(recKey(m)));
-  if (!rows.length) return { skus: 0, fields: 0 };
-  const plan = recipeApplyPlan(rows);
-  if (!plan.fill.length) return { skus: 0, fields: 0 };
-  const err = await recipeApplyRun({ fill: plan.fill, change: [] });
-  if (err) return { err };
-  return { skus: new Set(plan.fill.map(x => x.sku)).size, fields: plan.fill.length };
+  const isOfThese = m => { const r = m && recipeOf(m); return !!r && want.has(recKey(r)); };
+  const fill = recipeApplyPlan((PTG.mdb || []).filter(isOfThese)).fill;
+  if (fill.length) {
+    const err = await recipeApplyRun({ fill, change: [] });
+    if (err) return { err };
+  }
+  /* after the old fields, as a ruffle's process needs the ruffle and a polybag's type the polybag */
+  const boxes = typeof erp2BomBoxPlan === 'function' ? erp2BomBoxPlan((PTG.mdb || []).filter(isOfThese)) : [];
+  if (boxes.length) {
+    const err = await erp2BomBoxRun(boxes);
+    if (err) return { err };
+  }
+  const all = fill.concat(boxes);
+  return { skus: new Set(all.map(x => x.sku)).size, fields: all.length };
 }
 /** What the last save or upload filled, for the message that follows it. */
 let RECIPE_FILLED = null;
@@ -1444,7 +1466,7 @@ async function recipeSave(rec) {
       : (MDB_M2.indexOf(f) >= 0 && mdbM2(next[f]) != null ? String(mdbM2(next[f])) : String(next[f]).trim());
   });
   /* the new pages' own boxes stay on the recipe (masters/erp2-pages.js, 30 Dec) */
-  if (typeof erp2KeepNewBoxes === 'function') next = await erp2KeepNewBoxes('pt_masters/recipe/' + recPath(k), next, recipeOf(next));
+  if (typeof erp2KeepNewBoxes === 'function') next = await erp2KeepNewBoxes('pt_masters/recipe/' + recPath(k), next, recipeMap().get(k) || null);
   try { await ptPut('pt_masters/recipe/' + recPath(k), next); }
   catch (e) { return 'Not saved: ' + (e.message || e); }
   const masters = Object.assign({}, PTG.masters || {});
@@ -1493,6 +1515,7 @@ function recipeApplyPlan(rows) {
   (rows || PTG.mdb || []).forEach(m => {
     const r = recipeOf(m);
     if (!r) return;
+    const key = m._key || m.sku;
     RECIPE_FIELDS.forEach(([f, label, kind]) => {
       if (!recSaid(r[f])) return;
       const want = kind === 'yn' ? (recNorm(r[f]) === 'yes')
@@ -1501,16 +1524,16 @@ function recipeApplyPlan(rows) {
       const had = m[f];
       if (kind === 'yn') {
         if (had === want) return;
-        change.push({ sku: m.sku, field: f, label, from: had === true ? 'yes' : 'no', to: want ? 'yes' : 'no' });
+        change.push({ sku: m.sku, key, field: f, label, from: had === true ? 'yes' : 'no', to: want ? 'yes' : 'no' });
         return;
       }
       if (!recSaid(had)) {
         const list = { fill, change }[recipeBlankGoesTo(m, r, f)];
-        if (list) list.push({ sku: m.sku, field: f, label, from: '', to: want });
+        if (list) list.push({ sku: m.sku, key, field: f, label, from: '', to: want });
         return;
       }
       if (String(had).trim() === String(want).trim()) return;
-      change.push({ sku: m.sku, field: f, label, from: had, to: want });
+      change.push({ sku: m.sku, key, field: f, label, from: had, to: want });
     });
   });
   return { fill, change };

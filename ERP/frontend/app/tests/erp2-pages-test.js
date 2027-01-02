@@ -47,9 +47,10 @@ function page({ flag, mine, vendor = false, me = {}, tree = {} } = {}) {
     ptNeed: async (set_, o) => { calls.push('need ' + set_.join() + (o.force ? ' afresh' : '')); if (c.needFails) c.PTG.err = c.needFails; },
     mdbUsage: sku => ({ total: c.QC.checks.filter(r => r.sku === sku).length, breakdown: {} }),
     recipeFill: rec => ({ rec: Object.assign({ fabric: ((c.PTG.masters || {}).recipe || {}).r1 ? c.PTG.masters.recipe.r1.fabric : '' }, rec) }),
+    erp2WithBomBoxes: rec => rec,
     recipeFillBlanks: async keys => (c.fillErr ? { err: c.fillErr } : { skus: keys.length * 2 }),
     showTab: which => { shown.push(which); c.erp2Show(which); },
-    erp2SkuAction: () => {},
+    erp2SkuAction: () => {}, prPicturesBehind: async pages => ({ [pages[0]]: 'https://example.com/photo.jpg' }),
     addEventListener() {}, scrollTo() {}, innerHeight: 900,
   };
   c.window = c;
@@ -185,6 +186,7 @@ const rejects = async f => { try { await f(); return ''; } catch (e) { return e.
   ok('nothing there reads as null', (await h.get('pt_masters/none')) === null);
   p.c.PTG.mdb = [{ sku: 'OLD' }]; p.c.PT.mdb = p.c.PTG.mdb;
   await h.patch({ 'pt_masterDB/a/color': 'Blue' });
+  ok('the new pages can ask for the photo behind a share page', (await p.c.erp2Host().picturesBehind(['https://ibb.co/abc']))['https://ibb.co/abc'] === 'https://example.com/photo.jpg');
   ok('a patch writes only its fields, with a time limit', p.tree.pt_masterDB.a.color === 'Blue' && p.tree.pt_masterDB.a.keep === 'x' && p.calls.includes('patch pt_masterDB/a/color 45000'));
   ok('the old screens then hold what was saved', p.c.PTG.mdb[0].color === 'Blue' && p.c.PT.mdb === p.c.PTG.mdb);
   p.calls.length = 0; p.c.PTG.mdb = null; p.c.PT.mdb = null;
@@ -231,7 +233,7 @@ const rejects = async f => { try { await f(); return ''; } catch (e) { return e.
   /* the old recipe save itself, run on a recipe that has new boxes */
   p = page({ tree: { pt_masters: { recipe: { 'cushion|plain|18x18': { fabric: 'Cotton', fabricDyeing: 'Printing', box: 'Yes' } } } } });
   const store = read('app/inventory/store.js').replace(/\r\n/g, '\n');
-  Object.assign(p.c, { mdbCanEdit: () => true, recKey: r => [r.articleType, r.subtype, r.size].join('|').toLowerCase(), recPath: k => k, recipeOf: () => null,
+  Object.assign(p.c, { mdbCanEdit: () => true, recKey: r => [r.articleType, r.subtype, r.size].join('|').toLowerCase(), recPath: k => k, recipeOf: () => null, recipeMap: () => new Map(),
     RECIPE_FIELDS: [['fabric', 'Fabric', 'fab']], MDB_M2: [], mdbM2: v => v, recSaid: v => !!v, recNorm: v => v });
   vm.runInContext(store.slice(store.indexOf('async function recipeSave'), store.indexOf('/** Write a whole seed')), p.c);
   await p.c.recipeSave({ articleType: 'Cushion', subtype: 'Plain', size: '18x18', fabric: 'Silk' });
@@ -261,7 +263,7 @@ const rejects = async f => { try { await f(); return ''; } catch (e) { return e.
     const rows = [{ _key: 'a', sku: 'A' }, { _key: 'b', sku: 'B', label: 'on screen' }], el = {}, calls = [];
     const env = { $: id => (el[id] = el[id] || { classList: { add() {} } }), nf: String, obUC: v => String(v || '').toUpperCase(), renderPmdb() {}, PT: {}, PTG: { mdb: rows },
       MDB_IMP: { add: [], upd: rows.map(r => ({ v: { sku: r.sku, color: 'Blue' }, existing: r })) }, mdbRecord: v => ({ sku: v.sku, color: v.color, isZip: false }),
-      recipeFill: rec => ({ rec }), ptGetFresh: async () => { calls.push('read'); return tree; }, ptGet: async () => { calls.push('read'); return tree; },
+      recipeFill: rec => ({ rec }), mdbImportPhotos: async () => 0, ptGetFresh: async () => { calls.push('read'); return tree; }, ptGet: async () => { calls.push('read'); return tree; },
       ptPut: async (at, v) => { calls.push('put'); tree[at.split('/')[1]] = v; },
       ptPatch: async u => { calls.push('patch'); Object.keys(u).forEach(k => { const [, key, field] = k.split('/'); tree[key][field] = u[k]; }); tree.b.bucket = 'typed meanwhile'; } };
     new Function(...Object.keys(env), button)(...Object.values(env));
@@ -270,6 +272,19 @@ const rejects = async f => { try { await f(); return ''; } catch (e) { return e.
     ok('it changes its own fields and leaves the new boxes, those saved meanwhile too', tree.a.color === 'Blue' && tree.a.label === 'CPC' && tree.a.addedAt === 'then'
       && tree.b.color === 'Blue' && tree.b.bucket === 'typed meanwhile', JSON.stringify(tree));
     ok('the screen\'s own copy keeps them too', env.PTG.mdb[1].label === 'on screen' && env.PTG.mdb[1].color === 'Blue');
+    /* the picture links (2 Jan): only the file's own are looked up, and Cancel during the lookup writes nothing */
+    const looked = [], writes = calls.length;
+    const run = async (rows, meanwhile) => {
+      const e = Object.assign({}, env, { MDB_IMP: { add: [], upd: rows } });
+      const holder = new Function(...Object.keys(e), 'let first = true; return { set: v => { MDB_IMP = v; } , run: () => { ' + button + ' } };');
+      const h = holder(...Object.values(Object.assign(e, { mdbImportPhotos: async v => { looked.push(v.length); if (meanwhile) h.set(null); return 0; } })));
+      h.run(); await e.$('ptmImpGo').onclick();
+    };
+    await run([{ v: { sku: 'A', imageUrl: 'stored' }, existing: { _key: 'a', sku: 'A' } }]);
+    ok('a file with no image cells looks nothing up', looked.join() === '0');
+    const before = calls.length;
+    await run([{ v: { sku: 'A', imageUrl: 'https://ibb.co/x' }, existing: { _key: 'a', sku: 'A' }, image: 'https://ibb.co/x' }], true);
+    ok('Cancel while the links are looked up writes nothing', calls.length === before && looked.join() === '0,1', calls.join());
   }
   {
     const q = page();

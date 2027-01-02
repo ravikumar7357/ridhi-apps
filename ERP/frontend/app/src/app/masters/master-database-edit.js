@@ -219,6 +219,9 @@ function mdbAddNew() {
     onSave: async v => {
       const err = mdbValidate(v, '');
       if (err) return err;
+      const picture = await ptImgTyped(v.imageUrl, '');
+      if (picture.err) return picture.err;
+      v.imageUrl = picture.link;
       /* THE RECIPE FILLS WHAT THE FORM LEFT UNSAID. This is the whole of "repeat article sub article
        * aate h to again sabka data feed krna padta h" — the fifteenth colour of a 60x60 tablecloth
        * should not need its cloth, its pack, its zip and its ruffle typed again. What WAS typed is
@@ -278,6 +281,10 @@ function mdbEdit(sku) {
     onSave: async v => {
       const err = mdbValidate(v, r.sku);
       if (err) return err;
+      const picture = await ptImgTyped(v.imageUrl, r.imageUrl);
+      if (picture.err) return picture.err;
+      if (!(PTG.mdb || []).some(x => obUC(x.sku) === obUC(r.sku))) return 'This SKU was deleted meanwhile, so nothing was saved.';
+      v.imageUrl = picture.link;
       const made = mdbRecord(v, r.isCustom === true);
       /* the new pages' own boxes stay on the record (masters/erp2-pages.js, 30 Dec) */
       const rec = typeof erp2KeepNewBoxes === 'function' ? await erp2KeepNewBoxes('pt_masterDB/' + r._key, made, r) : made;
@@ -325,6 +332,9 @@ function mdbEditCustom(sku) {
       v.sku = r.sku;
       const err = mdbValidate(v, r.sku);
       if (err) return err;
+      const picture = await ptImgTyped(v.imageUrl, r.imageUrl);
+      if (picture.err) return picture.err;
+      v.imageUrl = picture.link;
       const old = Object.assign({}, r); delete old._key;
       const rec = Object.assign(old, mdbRecord(v, true), { isCustom: true, updatedAt: new Date().toISOString(), updatedBy: ME.email || '' });
       Object.keys(rec).forEach(k => { if (rec[k] === undefined) delete rec[k]; });
