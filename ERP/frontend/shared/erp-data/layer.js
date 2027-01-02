@@ -23,9 +23,23 @@
   /* the test link's checks read window.__TEST_ERP — the same object, so the existing check tools work on this build too */
   window.__TEST_ERP = R1; R1.sbOn = true; R1.sbReads = 0;
 
+  /* A READ THAT NEVER ANSWERS IS A FAILED READ (2 Jan 2027: without a limit a stalled connection stopped the updates with nothing
+   * said). The limit covers the answer's body too. Saves are left alone: one cut off here might still have been applied. */
+  var SB_READ = /^rt_(changes|list_upto|live_upto|live_lists|list_count|copy_note|get)$/, SB_LIMIT = C.timeoutMs || 60000;
+  function sbTimed(of, url, init) {
+    if (typeof AbortController !== 'function') return of(url, init);
+    var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, SB_LIMIT);
+    init.signal = ctl.signal;
+    var over = function (e) { clearTimeout(t); throw e; };
+    return of(url, init).then(function (r) {
+      return r.text().then(function (x) { clearTimeout(t); return { ok: r.ok, status: r.status, text: function () { return Promise.resolve(x); } }; }, over);
+    }, over);
+  }
   function sbRpc(fn, body, tok, of) {
-    return of(SB.url + '/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(body),
-      headers: { apikey: SB.key, Authorization: 'Bearer ' + (tok || SB.key), 'Content-Type': 'application/json', 'Content-Profile': 'core', 'Accept-Profile': 'core' } })
+    var init = { method: 'POST', body: JSON.stringify(body),
+      headers: { apikey: SB.key, Authorization: 'Bearer ' + (tok || SB.key), 'Content-Type': 'application/json', 'Content-Profile': 'core', 'Accept-Profile': 'core' } };
+    var url = SB.url + '/rest/v1/rpc/' + fn;
+    return (SB_READ.test(fn) ? sbTimed(of, url, init) : of(url, init))
       .then(function (r) { return r.text().then(function (t) {
         if (r.ok) return t ? JSON.parse(t) : null;
         var why = t; try { var j = JSON.parse(t); why = [j.message, j.hint].filter(Boolean).join(' · ') || t; } catch (e) {}
@@ -71,10 +85,142 @@
    * answered "not allowed" here for 10 minutes, without asking ERP data; then it is tried once more (rights may have been given). */
   var SBDENY = {}, SBDENY_MS = 600000;
   var sbDenied = function (e) { return /not an ERP sign-in|permission denied/.test(String(e && e.message)); };
-  function sbStore(key, m) { SBMEM[key] = m; sbCopy(key, { text: m.text, upto: m.upto, at: m.at }); }
+  function sbStore(key, m) { SBMEM[key] = m; sbCopy(key, { text: m.text, upto: m.upto, at: m.at, chk: m.chk }); }
+
+  /* AN OLD COPY IS NEVER SHOWN SILENTLY (2 Jan 2027). A catch-up that fails is tried again, then the list is downloaded afresh; if
+   * that fails too the copy is still shown, under a red bar saying since when it has not been updated, and it keeps being tried. */
+  /* SBBAD: a copy found different from ERP data — nothing but a whole download may call it good again */
+  var SBLATE = {}, SBGOOD = {}, SBAGAIN = {}, SBNOTED = {}, SBBAD = {}, SBLOAD = {};
+  var SB_WAITS = C.retryWaits || [1000, 3000], SB_AGAIN_MS = 600000, SB_QUIET_MS = 120000;
+  R1.late = SBLATE;
+  function sbWait(ms) { return ms ? new Promise(function (r) { setTimeout(r, ms); }) : Promise.resolve(); }
+  function sbPc() {
+    var id = '';
+    try { id = localStorage.getItem('r1.pc') || ''; if (!id) { id = pushId().slice(-8); localStorage.setItem('r1.pc', id); } } catch (e) {}
+    var ua = ''; try { ua = String(navigator.userAgent).slice(0, 150); } catch (e) {}
+    return id + ' ' + ua;
+  }
+  /* a note of what went wrong, so the reason can be read later (core.copy_notes); never in the way of the page */
+  function sbNote(p, kind, why) {
+    note(p, 'copy: ' + kind, 0, why);
+    if (SBNOTED[p + '|' + kind] && Date.now() - SBNOTED[p + '|' + kind] < SB_AGAIN_MS) return;
+    SBNOTED[p + '|' + kind] = Date.now();
+    freshTok().then(function (t) { if (t) return sbRpc('rt_copy_note', { p_reg: p, p_kind: kind, p_detail: String(why || '').slice(0, 400), p_pc: sbPc() }, t, R1.origFetch); }).catch(function () {});
+  }
+  function sbBar() {
+    try {
+      var el = document.getElementById('r1Late'), keys = Object.keys(SBLATE);
+      if (!keys.length) { if (el) el.style.display = 'none'; return; }
+      if (!el) {
+        if (!document.body) return;
+        el = document.createElement('div'); el.id = 'r1Late'; el.setAttribute('role', 'alert');
+        el.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483646;background:#b91c1c;color:#fff;font:600 14px/1.4 system-ui,sans-serif;padding:10px 16px;text-align:center';
+        var s = document.createElement('span'), b = document.createElement('button');
+        b.style.cssText = 'margin-left:12px;font:inherit;padding:2px 12px;border:0;border-radius:6px;background:#fff;color:#b91c1c;cursor:pointer';
+        /* the 5 s question failing is most often a sign-in that ran out: only loading the page again renews it from here */
+        b.onclick = function () {
+          if (SBLATE.live) { location.reload(); return; }
+          Object.keys(SBLATE).forEach(function (k) { SBLATE[k].next = 0; delete SBAGAIN[k]; }); sbRetryLate();
+        };
+        el.appendChild(s); el.appendChild(b); document.body.appendChild(el);
+      }
+      var since = new Date(Math.min.apply(null, keys.map(function (k) { return SBLATE[k].since; })));
+      var two = function (n) { return (n < 10 ? '0' : '') + n; };
+      var when = two(since.getHours()) + ':' + two(since.getMinutes());
+      if (since.toDateString() !== new Date().toDateString()) when = since.getDate() + '/' + (since.getMonth() + 1) + ' ' + when;
+      el.firstChild.textContent = 'Data not updated since ' + when + '. Figures on this screen may be old — trying again.';
+      el.children[1].textContent = SBLATE.live ? 'Reload page' : 'Try now';
+      el.style.display = 'block';
+    } catch (e) {}
+  }
+  /* fresh data arrived: the bar goes. Only a catch-up ERP data answered (sbGood) also lets one day be read from the copy (SBOK) */
+  function sbArrived(key) {
+    SBGOOD[key] = Date.now();
+    var l = SBLATE[key]; if (l) { delete SBLATE[key]; sbNote(l.p, 'recovered', l.why); sbBar(); }
+  }
+  function sbGood(key) { SBOK[key] = true; sbArrived(key); }
+  function sbForget(key) { if (SBLATE[key]) { delete SBLATE[key]; sbBar(); } }
+  function sbMarkLate(key, p, why) {
+    var l = SBLATE[key], m = SBMEM[key] || {};
+    if (!l) { l = SBLATE[key] = { p: p, since: SBGOOD[key] || m.chk || m.at || Date.now(), tries: 0, next: 0, why: why }; sbNote(p, 'not updated', why); }
+    l.tries++; l.next = Date.now() + Math.min(60000, 15000 * l.tries); sbBar();
+  }
+  function sbAgain(key, p, tok, of) {
+    if (Date.now() - (SBAGAIN[key] || 0) < SB_AGAIN_MS) return Promise.reject(new Error('downloaded again a moment ago'));
+    SBAGAIN[key] = Date.now();
+    return sbFullDb(key, p, tok, of);
+  }
+  function sbRecover(key, p, tok, of, err) {
+    if (sbDenied(err)) { sbForget(key); return Promise.reject(err); }
+    SBOK[key] = false;
+    try { console.warn('[R1] could not ask ERP data for changes of ' + p + ': ' + err.message); } catch (x) {}
+    var t = tok, last = err;
+    var failed = function (e) { if (sbDenied(e)) throw e; last = e; };
+    var run;
+    /* already known late: this read does not wait through the retries again — only the fresh download, when its turn has come */
+    if (SBLATE[key]) run = sbAgain(key, p, t, of);
+    else run = SB_WAITS.reduce(function (chain, ms) {
+      return chain.catch(function (e) {
+        failed(e);
+        return sbWait(ms).then(freshTok).then(function (f) { t = f || tok; return sbCatchUp(key, p, t, of); });
+      });
+    }, Promise.reject(err)).catch(function (e) { failed(e); return sbAgain(key, p, t, of).then(function () { return sbCatchUp(key, p, t, of, true); }); })
+      .then(function (x) { sbNote(p, 'recovered', err.message); return x; });
+    /* a fresh download alone does not clear the bar: it can be behind, and only an answered catch-up shows it can be kept current */
+    if (SBLATE[key]) run = run.then(function () { return sbCatchUp(key, p, t, of, true); });
+    return run.catch(function (e) {
+      if (sbDenied(e)) { sbForget(key); throw e; }
+      sbMarkLate(key, p, last.message); return SBMEM[key];
+    });
+  }
+  /* the late lists are tried again on their own, also when no screen is reading them */
+  function sbRetryLate() {
+    if (document.visibilityState === 'hidden') return;
+    Object.keys(SBLATE).forEach(function (key) {
+      var l = SBLATE[key];
+      if (key === 'live' || Date.now() < l.next) return;
+      l.next = Date.now() + 60000;
+      freshTok().then(function (t) { if (t) return sbRefresh(key, l.p, t, R1.origFetch); }).catch(function () {});
+    });
+  }
+  setInterval(sbRetryLate, 5000);
+
+  /* COMPARE with ERP data: one list every 2 minutes, by its number of records (core.rt_list_count, change 016). A copy that differs
+   * is downloaded again. Until 016 is on the server the question is not asked again. */
+  var CHECK = { on: true, i: 0 };
+  function sbCount(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    var n = 0;
+    Object.keys(v).forEach(function (k) {
+      var c = v[k]; if (k.charAt(0) === '_' || c === null) return;
+      n += typeof c === 'object' && !Array.isArray(c) ? Object.keys(c).filter(function (x) { return c[x] !== null; }).length : 1;
+    });
+    return n;
+  }
+  function sbCheck() {
+    if (!CHECK.on || document.visibilityState === 'hidden') return Promise.resolve();
+    var keys = Object.keys(LIVE.used).filter(function (k) { return SBMEM[k] && SBOK[k] && !SBLATE[k] && !SBBUSY[k]; });
+    if (!keys.length) return Promise.resolve();
+    var key = keys[CHECK.i++ % keys.length], p = LIVE.used[key], m = SBMEM[key];
+    return freshTok().then(function (tok) {
+      if (!tok) return;
+      return sbRpc('rt_list_count', { p_reg: p, p_upto: m.upto }, tok, R1.origFetch).then(function (n) {
+        if (n === null || n === undefined || SBMEM[key] !== m) return;
+        var mine = sbCount(JSON.parse(m.text));
+        if (mine === null || mine === Number(n) || Date.now() - (SBAGAIN[key] || 0) < SB_AGAIN_MS) return;
+        sbNote(p, 'different', 'this PC ' + mine + ', ERP data ' + n);
+        SBOK[key] = false; R1.memo = {}; SBBAD[key] = 1;
+        /* through the one-at-a-time catch-up, after any already running, so an older answer cannot be written over the fresh one */
+        var again = function () { return sbRefresh(key, p, tok, R1.origFetch); };
+        return (SBBUSY[key] || Promise.resolve()).then(again, again);
+      });
+    }).catch(function (e) { if (/404|not find the function/.test(String(e && e.message))) CHECK.on = false; });
+  }
+  R1.sbCheck = sbCheck;
+  setInterval(sbCheck, 120000);
   var SBMAN = null;
   function sbStorageGet(path, tok, of) {
-    return of(SB.url + '/storage/v1/object/authenticated/erp-lists/' + path, { headers: { apikey: SB.key, Authorization: 'Bearer ' + (tok || SB.key) }, cache: 'no-store' })
+    return sbTimed(of, SB.url + '/storage/v1/object/authenticated/erp-lists/' + path, { headers: { apikey: SB.key, Authorization: 'Bearer ' + (tok || SB.key) }, cache: 'no-store' })
       .then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; });
   }
   function sbManifest(tok, of) {
@@ -87,55 +233,66 @@
       /* 20 Nov (FGI stuck on "Loading…"): the catch-up after a whole download goes straight to sbRefreshNow. Going through
        * sbRefresh waited for the very refresh that had asked for this download — each waited for the other, for ever. */
       if (!e || e.upto == null) return sbFullDb(key, p, tok, of).then(function (m) {
-        return sbRefreshNow(key, p, tok, of, true).then(function (x) { return x || SBMEM[key] || m; });
+        return sbCatchUp(key, p, tok, of, true).then(function (x) { return x || SBMEM[key] || m; });
       });
       return sbStorageGet(p + '.json?v=' + e.upto, tok, of).then(function (t) {
         if (!t) return sbFullDb(key, p, tok, of);
         var m = { text: t, upto: e.upto, at: Date.now() }; SBOK[key] = false; sbStore(key, m);
-        return sbRefreshNow(key, p, tok, of, true).then(function (x) { return x || SBMEM[key] || m; });
+        return sbCatchUp(key, p, tok, of, true).then(function (x) { return x || SBMEM[key] || m; });
       });
     });
   }
   function sbErr(r, t) { var why = t; try { var j = JSON.parse(t); why = [j.message, j.hint].filter(Boolean).join(' · ') || t; } catch (e) {} return new Error('ERP data ' + r.status + ': ' + why); }
   function sbFullDb(key, p, tok, of) {
     return sbRpc('rt_list_upto', { p_reg: p }, tok, of).then(function (upto) {
-      return of(SB.url + '/rest/v1/rpc/rt_get_text', { method: 'POST', body: JSON.stringify({ p_path: p }),
+      return sbTimed(of, SB.url + '/rest/v1/rpc/rt_get_text', { method: 'POST', body: JSON.stringify({ p_path: p }),
         headers: { apikey: SB.key, Authorization: 'Bearer ' + (tok || SB.key), 'Content-Type': 'application/json', Accept: 'text/plain', 'Content-Profile': 'core', 'Accept-Profile': 'core' } })
         .then(function (r) { return r.text().then(function (t) {
           if (r.status === 406) return sbFullJson(key, p, upto, tok, of);
           if (!r.ok) throw sbErr(r, t);
-          var m = { text: t || 'null', upto: upto, at: Date.now() }; SBOK[key] = false; sbStore(key, m); return m;
+          var m = { text: t || 'null', upto: upto, at: Date.now(), chk: Date.now() }; SBOK[key] = false; delete SBBAD[key]; sbStore(key, m); return m;
         }); });
     });
   }
   function sbFullJson(key, p, upto, tok, of) {
-    return of(SB.url + '/rest/v1/rpc/rt_get_json', { method: 'POST', body: JSON.stringify({ p_path: p }),
+    return sbTimed(of, SB.url + '/rest/v1/rpc/rt_get_json', { method: 'POST', body: JSON.stringify({ p_path: p }),
       headers: { apikey: SB.key, Authorization: 'Bearer ' + (tok || SB.key), 'Content-Type': 'application/json', 'Content-Profile': 'core', 'Accept-Profile': 'core' } })
       .then(function (r) { return r.text().then(function (t) {
         if (!r.ok) throw sbErr(r, t);
-        var m = { text: t || 'null', upto: upto, at: Date.now() }; SBOK[key] = false; sbStore(key, m); return m;
+        var m = { text: t || 'null', upto: upto, at: Date.now(), chk: Date.now() }; SBOK[key] = false; delete SBBAD[key]; sbStore(key, m); return m;
       }); });
   }
   /* one catch-up at a time per list (others wait for it) */
-  function sbRefresh(key, p, tok, of, afterFile) {
+  function sbRefresh(key, p, tok, of) {
     if (SBBUSY[key]) return SBBUSY[key];
-    var job = sbRefreshNow(key, p, tok, of, afterFile).then(function (x) { delete SBBUSY[key]; return x; });
+    var job = sbRefreshNow(key, p, tok, of);
+    var done = function () { delete SBBUSY[key]; };
     SBBUSY[key] = job;
+    job.then(done, done);
     return job;
   }
+  function sbRefreshNow(key, p, tok, of) {
+    return sbCatchUp(key, p, tok, of).catch(function (e) { if (!SBMEM[key]) throw e; return sbRecover(key, p, tok, of, e); });
+  }
   /* the catch-up itself: the saves since this copy; too many, or an odd shape → the whole list again (never back into sbRefresh) */
-  function sbRefreshNow(key, p, tok, of, afterFile) {
+  function sbCatchUp(key, p, tok, of, afterFile) {
     var m = SBMEM[key];
     if (!m) return sbFullDb(key, p, tok, of);
+    if (SBBAD[key]) {
+      if (Date.now() - (SBAGAIN[key] || 0) < 60000) return Promise.reject(new Error('waiting to download again'));
+      SBAGAIN[key] = Date.now();
+      return sbFullDb(key, p, tok, of).then(function (x) { sbArrived(key); return x; });
+    }
+    var whole = function () { return (afterFile ? sbFullDb(key, p, tok, of) : sbFull(key, p, tok, of)).then(function (x) { sbArrived(key); return x; }); };
     return sbRpc('rt_changes', { p_reg: p, p_upto: m.upto }, tok, of).then(function (r) {
-      if (!r || r.full) return afterFile ? sbFullDb(key, p, tok, of) : sbFull(key, p, tok, of);
+      if (!r || r.full) return whole();
       var ks = Object.keys(r.ch || {});
-      if (!ks.length) { SBOK[key] = true; if (r.upto !== m.upto) sbStore(key, { text: m.text, upto: r.upto, at: m.at }); return SBMEM[key]; }
+      if (!ks.length) { if (r.upto !== m.upto) sbStore(key, { text: m.text, upto: r.upto, at: m.at, chk: Date.now() }); sbGood(key); return SBMEM[key]; }
       var v = JSON.parse(m.text);
-      if (Array.isArray(v) || v == null || typeof v !== 'object') return afterFile ? sbFullDb(key, p, tok, of) : sbFull(key, p, tok, of);
+      if (Array.isArray(v) || v == null || typeof v !== 'object') return whole();
       ks.forEach(function (k) { sbSet(v, k.split('/'), r.ch[k]); });
-      var n = { text: JSON.stringify(v), upto: r.upto, at: m.at }; SBOK[key] = true; sbStore(key, n); return n;
-    }).catch(function (e) { SBOK[key] = false; try { console.warn('[R1] could not ask ERP data for changes of ' + p + ': ' + e.message); } catch (x) {} return SBMEM[key]; });
+      var n = { text: JSON.stringify(v), upto: r.upto, at: m.at, chk: Date.now() }; sbStore(key, n); sbGood(key); return n;
+    });
   }
   /* LIVE: every 5 s (page in front) the newest save ERP data has applied; when it moved, the lists held here catch up */
   var LIVE = { upto: null, busy: false, used: {}, tok: '', ok: true, lists: true };
@@ -165,12 +322,21 @@
       } catch (e) { res(''); }
     });
   }
+  /* the 5 s question itself failing is also "not updated": after 2 minutes of it the red bar says so */
+  function liveAnswered() { LIVE.bad = 0; LIVE.good = Date.now(); if (SBLATE.live) { delete SBLATE.live; sbBar(); } }
+  function liveFailed(why) {
+    if (!LIVE.bad) LIVE.bad = Date.now();
+    if (SBLATE.live || Date.now() - LIVE.bad < SB_QUIET_MS) return;
+    SBLATE.live = { p: 'live', since: LIVE.good || LIVE.bad, tries: 0, next: 0, why: why }; sbNote('live', 'not updated', why); sbBar();
+  }
   setInterval(function () {
-    if (LIVE.busy || !LIVE.ok || !LIVE.tok || document.visibilityState === 'hidden' || !Object.keys(LIVE.used).length) return;
-    LIVE.busy = true;
+    if (document.visibilityState === 'hidden') { LIVE.bad = 0; return; }
+    if (LIVE.busy && Date.now() - LIVE.since >= SB_QUIET_MS) { LIVE.bad = LIVE.bad || LIVE.since; liveFailed('the check has not finished'); }
+    if (LIVE.busy || !LIVE.ok || !LIVE.tok || !Object.keys(LIVE.used).length) return;
+    LIVE.busy = true; LIVE.since = Date.now();
     var of = R1.origFetch;
     freshTok().then(function (tok) {
-      if (!tok) return;                                          // no valid sign-in right now: ask nothing
+      if (!tok) return liveFailed('no valid sign-in');           // no valid sign-in right now: ask nothing
       /* 27 Nov: ask WHICH lists changed (core.rt_live_lists, change 003) and refresh only those. Before, every list this page
        * held was refreshed after any save by anyone. Until 003 is on the server (404), the old question is asked as before. */
       var ask = LIVE.lists === false || LIVE.upto === null
@@ -182,6 +348,7 @@
           });
       return ask.then(function (a) {
       var u = a.upto, changed = a.lists;
+      liveAnswered();
       if (LIVE.upto !== null && u === LIVE.upto) return;
       var first = LIVE.upto === null, prev = LIVE.upto; LIVE.upto = u;
       if (first) return;
@@ -193,11 +360,11 @@
         return changed.indexOf(reg.indexOf('fs') === 0 ? 'fs' : reg) >= 0;
       };
       return Object.keys(LIVE.used).reduce(function (chain, key) {
-        return chain.then(function () { var m = SBMEM[key]; if (!m || m.upto == null || m.upto >= u) return; if (!want(key)) { sbStore(key, { text: m.text, upto: u, at: m.at }); return; } return sbRefresh(key, LIVE.used[key], tok, of); })
+        return chain.then(function () { var m = SBMEM[key]; if (!m || m.upto == null || m.upto >= u) return; if (!want(key)) { sbStore(key, { text: m.text, upto: u, at: m.at, chk: Date.now() }); return; } return sbRefresh(key, LIVE.used[key], tok, of); })
           .catch(function (e) { if (sbDenied(e)) { SBDENY[key] = Date.now(); delete LIVE.used[key]; } });   // one list failing does not stop the others
       }, Promise.resolve());
       });
-    }).catch(function (e) { if (/404|not find the function/.test(String(e && e.message))) LIVE.ok = false; })
+    }).catch(function (e) { if (/404|not find the function/.test(String(e && e.message))) LIVE.ok = false; else liveFailed(String(e && e.message)); })
       .then(function () { LIVE.busy = false; });
   }, 5000);
   function sbWhole(p, tok, of) {
@@ -212,12 +379,25 @@
     return fromMem.then(function (m) {
       /* 27 Nov: this browser's copy is kept for 7 days (was 6 hours, so every morning everyone downloaded every list again).
        * It is still caught up with the saves since its number, and ERP data answers "full" when the gap is too big (rt_changes). */
-      if (!m || Date.now() - (m.at || 0) > 7 * 24 * 3600000) return sbFull(key, p, tok, of).then(function (x) { return x.text; });
+      /* a whole download whose catch-up fails is recovered too; a download that brought nothing still fails as before */
+      /* screens asking together for a list not held yet share one download */
+      if (!m || Date.now() - (m.at || 0) > 7 * 24 * 3600000) {
+        if (!SBLOAD[key]) {
+          SBLOAD[key] = sbFull(key, p, tok, of)
+            .catch(function (e) { if (!SBMEM[key] || SBMEM[key] === m) throw e; return sbRecover(key, p, tok, of, e); })
+            .then(function (x) { return x.text; });
+          var loaded = function () { delete SBLOAD[key]; };
+          SBLOAD[key].then(loaded, loaded);
+        }
+        return SBLOAD[key];
+      }
       if (SBSTALE[key]) {
         delete SBSTALE[key];
-        return (SBBUSY[key] || Promise.resolve()).then(function () { return sbRefresh(key, p, tok, of); }).then(function (x) { return (x || SBMEM[key]).text; });
+        var late = function () { return sbRefresh(key, p, tok, of); };
+        return (SBBUSY[key] || Promise.resolve()).then(late, late).then(function (x) { return (x || SBMEM[key]).text; });
       }
-      return sbRefresh(key, p, tok, of).then(function (x) { return (x || SBMEM[key] || m).text; }, function () { return m.text; });
+      /* refused: said as "not allowed", never answered with the old copy */
+      return sbRefresh(key, p, tok, of).then(function (x) { return (x || SBMEM[key] || m).text; }, function (e) { if (sbDenied(e)) throw e; return m.text; });
     });
   }
   function sbPart(key, text, segs) {
