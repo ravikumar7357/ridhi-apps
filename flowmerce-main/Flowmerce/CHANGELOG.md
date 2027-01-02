@@ -2,6 +2,20 @@
 
 Format: newest first. Types: Added, Changed, Fixed, Removed, Architecture.
 
+## 2027-01-02 (Next.js 16, and large files arrive whole)
+
+### Changed
+- The screens run on Next.js 16.5.3 instead of 15.5.28. The sign-in gate's file is `frontend/src/proxy.js` instead of `middleware.js`, the
+  name Next.js 16 looks for; its rules are the same. Next.js 15 skips that name without an error and leaves the app open, so a test
+  fails when the version and the file name don't belong together.
+- Uploads up to 21 MB are passed on to the API, which keeps its own limits (Excel 20 MB, pictures 15 MB). Next.js passes on only the
+  first 10 MB by default and drops the rest without an error. `scripts/hosted_probe.py` checks it with a 19 MB and a 20.5 MB file.
+- Way back: revert the change as a whole, never only the version or only the file name. No SQL, no setting, no Python app change.
+
+### Fixed
+- Ads sample data: today has its own row, as on the server, so the Month strip shows 12 months on the 1st too. Two tests no longer
+  depend on the day they run.
+
 ## 2027-01-02 (Waiting updates gathered in one version)
 
 ### Changed

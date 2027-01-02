@@ -30,7 +30,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 FLOWMERCE_ROOT=/app NODE_ENV=pr
     NEXT_TELEMETRY_DISABLED=1 FLOWMERCE_HOSTED=1 PORT=10000 \
     CRO_WARM_VIEWS=false CRO_CACHE_MAX=500 MALLOC_ARENA_MAX=2 CRO_READ_WORKERS=3
 # The sub-path must also be known when the app RUNS, not only when it is built: `next start` reads next.config.mjs again, and
-# src/middleware.js then sees "/flowmerce/healthz" instead of "/healthz", so the open health address is sent to the sign-in page
+# src/proxy.js then sees "/flowmerce/healthz" instead of "/healthz", so the open health address is sent to the sign-in page
 # (a redirect loop) and the container never turns healthy. Found on the Droplet on 2026-12-02. Empty by default = served at the
 # root, as on Render and App Platform. The Droplet build passes --build-arg NEXT_PUBLIC_BASE_PATH=/flowmerce.
 ARG NEXT_PUBLIC_BASE_PATH=""

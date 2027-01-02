@@ -11,7 +11,7 @@ import { creatorHistoryText } from '../src/lib/instagramCreators.js';
 import { ADDRESS_FIELDS, linkText, startAddress } from '../src/lib/instagramGifts.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const gate = read('../src/middleware.js');
+const gate = read('../src/proxy.js');
 const asking = (text) => new Request('http://x.test/api/gift-address', { method: 'POST', body: text });
 
 test('without signing in, exactly one page and two calls open', () => {

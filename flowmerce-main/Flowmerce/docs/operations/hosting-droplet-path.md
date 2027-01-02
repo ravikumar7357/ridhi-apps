@@ -19,7 +19,7 @@ Left empty (the default) nothing changes: local, Render, App Platform and the Gi
 |---|---|
 | `frontend/next.config.mjs` | `basePath` from `NEXT_PUBLIC_BASE_PATH` (Next.js then serves pages, files and `/api` forwarding under it) |
 | `frontend/src/lib/base.js` | One place for the path: `withBase('/api/x')`, `stripBase(...)` |
-| `frontend/src/middleware.js` | The sign-in gate adds the path to its redirects, and limits its cookies to `Path=/flowmerce` (never sent to the ERP or the R-one backend on the same address) |
+| `frontend/src/proxy.js` | The sign-in gate adds the path to its redirects, and limits its cookies to `Path=/flowmerce` (never sent to the ERP or the R-one backend on the same address) |
 | `frontend/src/lib/api.js` | API calls go to `/flowmerce/api/...`; a signed-out page returns to `/flowmerce/login?next=<the app's own path>` |
 | `app/login/page.jsx`, `components/Shell.jsx` | The sign-in form and the Sign out link |
 | `components/claude.jsx`, `creativeTags.jsx`, `DropboxPicker.jsx` | Plain `<a href>` and `<img src>` addresses |

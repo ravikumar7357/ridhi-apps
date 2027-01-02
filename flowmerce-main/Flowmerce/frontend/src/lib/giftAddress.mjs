@@ -1,6 +1,6 @@
 /*
  * A creator's private address link (owner, 22 Dec 2026; docs/plans/instagram/gift-go-live.md 2.2 and 4.4): the pure
- * parts of the sign-in gate's exception for it (middleware.js) and of the round's link state.
+ * parts of the sign-in gate's exception for it (proxy.js) and of the round's link state.
  *
  * Without signing in a visitor reaches exactly one page and two calls, each matched whole, and only while
  * INSTAGRAM_GIFT_ADDRESS_LINK is on. The link's secret sits after the # and so is never sent with a page request;

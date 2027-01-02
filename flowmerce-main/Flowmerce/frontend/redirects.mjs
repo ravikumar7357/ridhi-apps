@@ -16,5 +16,5 @@ export const REDIRECTS = [
     { source: '/audit', destination: '/settings/audit' },
     { source: '/settings', destination: '/settings/integrations' },
     { source: '/write', destination: '/pipeline' },
-    // /login is handled by src/middleware.js: the sign-in page on the hosted copy, Home on your own computer.
+    // /login is handled by src/proxy.js: the sign-in page on the hosted copy, Home on your own computer.
 ];

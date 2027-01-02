@@ -28,7 +28,8 @@ The owner chose Next.js and JavaScript over Vite and TypeScript. This also resol
 - Node.js and npm are required on the owner's computer, in addition to Python.
 - Without TypeScript there is no compile-time type check; the pages were converted mechanically from typed source and verified by the Next.js build, a route smoke test and a manual browser check, not by a frontend unit-test suite (none exists).
 - The proxy target is fixed at build time (`FLOWMERCE_API_ORIGIN`, default `http://127.0.0.1:8787`), so the ports are fixed.
-- Next.js 15 is a pinned major version; Next.js 16 exists and was not adopted.
+- Next.js 15 was the pinned major version until 2 Jan 2027, when Next.js 16 was adopted (see the changelog). The sign-in gate
+  is `src/proxy.js` there; Next.js 15 skips that file without an error, so never go back to 15 without renaming it.
 
 ## Consequences
 - `PROJECT_RULES.md` section 1 was updated. `tests/unit/test_frontend_javascript_only.py` fails if TypeScript or Vite files or dependencies return, or if unfinished pages are mounted.

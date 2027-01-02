@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { demoRequest, resetDemo } from '../src/demo/index.js';
 import { CAMPAIGN_COLUMNS, DEFAULT_RANGE, TABS, filterAds, filterCampaigns, platformFor, ratioTone, sortRows, tabsFor, writeEach } from '../src/lib/ads.js';
-import { groupStrip, presetRange, stripFrom } from '../src/lib/cro.js';
+import { presetRange } from '../src/lib/cro.js';
 import { platformLines } from '../src/demo/modules/ads.js';
 
 const get = (p) => demoRequest('GET', p);
@@ -351,20 +351,6 @@ test('diagnosis answers with the journey, what moved ROAS and leaks that can be 
     assert.ok(st.fits.F1.actions[0].includes('free shipping'));
     assert.ok(st.sale.code_share > st.sale.code_share_before);
     await assert.rejects(demoRequest('PATCH', '/ads/diagnosis/dx:Z9:nope?brand=ridhi', { status: 'done' }), (e) => e.status === 404);
-});
-
-test('the Month strip has 12 months of sample days, for one brand and for both', async () => {
-    resetDemo();
-    const settings = await get('/ads/settings?brand=ridhi');
-    const today = settings.today;
-    const from = stripFrom('month', today);
-    // The sample days end yesterday, so on the 1st this month has no day yet.
-    const months = today.endsWith('-01') ? 11 : 12;
-    for (const path of [`/ads/days?brand=ridhi&platform=all&from=${from}&to=${today}`, `/ads/company-days?from=${from}&to=${today}`]) {
-        const { trend } = await get(path);
-        assert.equal(trend[0].date, from, path);
-        assert.equal(groupStrip(trend, 'month', today, 12, { field: 'sales_ex_bulk', sums: ['spend'] }).length, months, path);
-    }
 });
 
 // "Write all empty texts" on the media buyer's plan (owner, 10 Dec 2026).

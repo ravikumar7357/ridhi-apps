@@ -1,13 +1,13 @@
 /**
- * Hosted-mode sign-in cookie (used by src/middleware.js only).
+ * Hosted-mode sign-in cookie (used by src/proxy.js only).
  *
  * The cookie holds `v2.<expiry seconds>.<session token>.<HMAC-SHA256 signature>`.
  *   - The session token comes from the Python API when a person signs in. The API looks it up on every call,
  *     so it decides who the person is, what their role allows, and whether the session still exists.
- *   - The signature lets the middleware refuse a made-up or expired cookie on every page without asking the
+ *   - The signature lets the gate refuse a made-up or expired cookie on every page without asking the
  *     API. Its key is derived from the owner key (FLOWMERCE_LOGIN_USER and FLOWMERCE_LOGIN_PASSWORD), so
  *     changing FLOWMERCE_LOGIN_PASSWORD signs everyone out.
- * Web Crypto only: runs in Next.js middleware and in Node.
+ * Web Crypto only: runs in the Next.js proxy file and in Node.
  */
 
 export const SESSION_COOKIE = 'fm_session';
