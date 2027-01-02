@@ -32,7 +32,8 @@ const BASE = { on: typeof BASE_SPLIT_OFF === 'undefined' || !BASE_SPLIT_OFF, whe
 const BASE_NODE = 'pt_baseData', DONE_NODE = 'pt_baseDone';
 const BASE_MOVE_BATCH = 400, BASE_AUTO_EVERY_MS = 6 * 3600 * 1000;
 const BASE_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-const BASE_IDB = 'replenish-cache', BASE_IDB_STORE = 'baseDone';
+/* '-2' since 2 Jan 2027: a browser had kept a completed day that was short; under a new name every day is read afresh once. */
+const BASE_IDB = 'replenish-cache-2', BASE_IDB_STORE = 'baseDone', BASE_IDB_OLD = 'replenish-cache';
 
 /* ---- the browser's own copy of the completed days ---- */
 function baseIdb() {
@@ -72,12 +73,14 @@ async function baseCachePut(day, val) {
 async function baseDoneAll() {
   const ver = (await ptGet(DONE_NODE + '/_ver', true)) || {};
   const rows = {}, where = new Map(), days = {};
+  try { if (typeof indexedDB !== 'undefined' && indexedDB.deleteDatabase) indexedDB.deleteDatabase(BASE_IDB_OLD); } catch (e) { /* only tidying */ }
   for (const d of Object.keys(ver).filter(k => BASE_DAY_RE.test(k)).sort()) {
     let got = await baseCacheGet(d);
     if (!got || got.ver !== ver[d]) {
       const data = (await ptGet(DONE_NODE + '/' + d, true)) || {};
       got = { ver: ver[d], rows: data };
-      await baseCachePut(d, got);
+      /* An empty answer is never kept: a day that has a version normally has entries, and one kept empty stayed hidden. */
+      if (Object.keys(data).length) await baseCachePut(d, got); else await baseCachePut(d, null);
     }
     days[d] = got.ver;
     Object.entries(got.rows || {}).forEach(([id, r]) => { if (r && typeof r === 'object') { rows[id] = r; where.set(id, d); } });
