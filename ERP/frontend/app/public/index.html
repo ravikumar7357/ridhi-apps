@@ -18192,14 +18192,27 @@ async function baseCachePut(day, val) {
   });
 }
 
-/** The completed part: { rows: {id: row}, where: Map(id → day), days }. Days unchanged since this browser last read them
- *  come from IndexedDB; the rest are read and kept. */
+/* ONE COPY, NOT TWO (2 Jan 2027). On ERP data the data layer (shared/erp-data/layer.js) already keeps pt_baseDone in this
+ * browser, brings it up to date and says so when it cannot: the days kept here were a second copy that could go wrong on
+ * its own. With the layer, the completed part is one read of the whole list; without it (tests, the test ERP) as before. */
+const baseLayerKeeps = () => !!(typeof window !== 'undefined' && window.__R1 && window.__R1.sbOn);
+
+/** The completed part: { rows: {id: row}, where: Map(id → day), days }. */
 async function baseDoneAll() {
-  const ver = (await ptGet(DONE_NODE + '/_ver', true)) || {};
+  const held = baseLayerKeeps();
+  const all = held ? (await ptGet(DONE_NODE, true)) || {} : null;
+  /* An old completed part beside a fresh open one does not just look old: entries moved since are in neither, and a correction
+   * to one would be written to the wrong place. So it is refused until the layer has it up to date again. */
+  if (held && Object.values(window.__R1.late || {}).some(l => l.p === DONE_NODE)) {
+    throw new Error('Completed job work could not be updated on this PC. Wait a minute and refresh; entries are not shown so that none are missed.');
+  }
+  const ver = (held ? all._ver : await ptGet(DONE_NODE + '/_ver', true)) || {};
   const rows = {}, where = new Map(), days = {};
-  try { if (typeof indexedDB !== 'undefined' && indexedDB.deleteDatabase) indexedDB.deleteDatabase(BASE_IDB_OLD); } catch (e) { /* only tidying */ }
+  try {
+    if (typeof indexedDB !== 'undefined' && indexedDB.deleteDatabase) (held ? [BASE_IDB_OLD, BASE_IDB] : [BASE_IDB_OLD]).forEach(n => indexedDB.deleteDatabase(n));
+  } catch (e) { /* only tidying */ }
   for (const d of Object.keys(ver).filter(k => BASE_DAY_RE.test(k)).sort()) {
-    let got = await baseCacheGet(d);
+    let got = held ? { ver: ver[d], rows: all[d] || {} } : await baseCacheGet(d);
     if (!got || got.ver !== ver[d]) {
       const data = (await ptGet(DONE_NODE + '/' + d, true)) || {};
       got = { ver: ver[d], rows: data };
@@ -18252,7 +18265,7 @@ function baseRouteUpdates(updates) {
   return { updates: out, months: [...days] };
 }
 /** This page changed a completed day: its copy in this browser is no longer that day. */
-async function baseForget(days) { for (const d of days || []) await baseCachePut(d, null); }
+async function baseForget(days) { if (baseLayerKeeps()) return; for (const d of days || []) await baseCachePut(d, null); }
 
 /* ---- moving completed entries ---- */
 /** "DD/MM/YYYY, HH:MM" → "YYYY-MM-DD". */

@@ -21,7 +21,7 @@ function page(changes) {
     if (u.includes('/rpc/rt_get')) { calls.push('direct ' + body.p_path); const s = body.p_path.split('/'); return R(NOW[s[1]] || null); }
     return R('null');
   };
-  const w = { __R1_DATA: { url: 'https://db.example', key: 'k', mode: 'live', app: 'ERP', sha: '' }, fetch: f };
+  const w = { __R1_DATA: { url: 'https://db.example', key: 'k', mode: 'live', app: 'ERP', sha: '', retryWaits: [0, 0] }, fetch: f };
   const ctx = vm.createContext({ window: w, location: { hash: '' }, localStorage: { getItem: () => null }, document: { addEventListener() {} }, console: { warn() {}, log() {}, info() {} },
     setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, clearInterval() {}, Date, URL, Response, Promise });
   vm.runInContext(layer, ctx);
