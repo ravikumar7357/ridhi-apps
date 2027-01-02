@@ -183,7 +183,9 @@ $('ptmRecApply').onclick = async () => {
       + '</div>',
     saveLabel: 'Write them',
     onSave: async () => {
-      const err = (plan.fill.length + plan.change.length ? await recipeApplyRun(plan) : '') || (boxes.length ? await erp2BomBoxRun(boxes) : '');
+      /* a Yes is stored as a Yes, not as the word: as the word, the zip size and ruffle metres were wiped (2 Jan) */
+      const old = { fill: erp2YesNoAsStored(plan.fill), change: erp2YesNoAsStored(plan.change) };
+      const err = (plan.fill.length + plan.change.length ? await recipeApplyRun(old) : '') || (boxes.length ? await erp2BomBoxRun(boxes) : '');
       if (err) return err;
       renderPmdb();
       $('ptmMsg').className = 'muted';

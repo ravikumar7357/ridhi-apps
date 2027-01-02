@@ -19537,14 +19537,27 @@ function erp2BomBoxPlan(rows) {
   });
 }
 
+/** The planned boxes as the SKUs stand now: one filled meanwhile stays, an accessory line added meanwhile is kept, a deleted SKU is not
+ *  brought back. */
+function erp2BomBoxesStill(plan, skus) {
+  const fieldsOf = new Map();
+  plan.forEach(x => fieldsOf.set(x.key, (fieldsOf.get(x.key) || new Set()).add(x.field)));
+  return erp2BomBoxPlan(skus.filter(m => fieldsOf.has(m._key || m.sku))).filter(x => fieldsOf.get(x.key).has(x.field));
+}
+
 /** Write that plan, each line to its own record. Answers '' or why it was not written. */
 async function erp2BomBoxRun(plan) {
   if (!mdbCanEdit()) return MDB_NO_EDIT;
+  let skus, still;
+  try {
+    /* read again just before writing: another PC may have typed on these SKUs since this page read them (2 Jan) */
+    skus = ptList(await ptGet('pt_masterDB')).map(mdbYnFix);
+    still = erp2BomBoxesStill(plan, skus);
+    if (still.length) await ptPatch(Object.fromEntries(still.map(x => [`pt_masterDB/${x.key}/${x.field}`, x.value])));
+  } catch (e) { return 'Not saved: ' + (e.message || e); }
   const ofKey = new Map();
-  plan.forEach(x => ofKey.set(x.key, Object.assign(ofKey.get(x.key) || {}, { [x.field]: x.value })));
-  try { await ptPatch(Object.fromEntries(plan.map(x => [`pt_masterDB/${x.key}/${x.field}`, x.value]))); }
-  catch (e) { return 'Not saved: ' + (e.message || e); }
-  PTG.mdb = (PTG.mdb || []).map(m => (ofKey.has(m._key || m.sku) ? Object.assign({}, m, ofKey.get(m._key || m.sku)) : m));
+  still.forEach(x => ofKey.set(x.key, Object.assign(ofKey.get(x.key) || {}, { [x.field]: x.value })));
+  PTG.mdb = skus.map(m => (ofKey.has(m._key || m.sku) ? Object.assign({}, m, ofKey.get(m._key || m.sku)) : m));
   if (typeof PT !== 'undefined' && PT) PT.mdb = PTG.mdb;
   return '';
 }
@@ -89949,7 +89962,9 @@ $('ptmRecApply').onclick = async () => {
       + '</div>',
     saveLabel: 'Write them',
     onSave: async () => {
-      const err = (plan.fill.length + plan.change.length ? await recipeApplyRun(plan) : '') || (boxes.length ? await erp2BomBoxRun(boxes) : '');
+      /* a Yes is stored as a Yes, not as the word: as the word, the zip size and ruffle metres were wiped (2 Jan) */
+      const old = { fill: erp2YesNoAsStored(plan.fill), change: erp2YesNoAsStored(plan.change) };
+      const err = (plan.fill.length + plan.change.length ? await recipeApplyRun(old) : '') || (boxes.length ? await erp2BomBoxRun(boxes) : '');
       if (err) return err;
       renderPmdb();
       $('ptmMsg').className = 'muted';

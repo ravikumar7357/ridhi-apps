@@ -23,9 +23,11 @@ const KIND = { articleType: 'Cushion', subtype: 'Plain', size: '18x18' };
 const makeSku = fields => Object.assign({ _key: 'a', sku: 'DEMO-1', packOf: '1', isZip: false, isRuffle: false, isPiping: false, fillerFabricRequired: false, cuttingRequired: false }, KIND, fields);
 function erp(bom, ...skus) {
   const sent = [], PTG = { mdb: skus, masters: { recipe: { r: Object.assign({}, KIND, bom) } } }, PT = {};
-  const env = { PTG, PT, MDB_NO_EDIT: 'no', mdbCanEdit: () => true, ptPatch: async u => { if (app.isRefused) throw new Error('no internet'); sent.push(u); } };
+  const env = { PTG, PT, MDB_NO_EDIT: 'no', mdbCanEdit: () => true, ptPatch: async u => { if (app.isRefused) throw new Error('no internet'); sent.push(u); },
+    /* the database as it stands at the moment of writing; `elsewhere` is what another PC did since the page read it */
+    mdbYnFix: r => r, ptGet: async () => Object.fromEntries(app.elsewhere(PTG.mdb).map(({ _key, ...r }) => [_key, r])) };
   const app = new Function(...Object.keys(env), CODE + '\nreturn { fillBlanks: () => recipeFillBlanks([recKey(PTG.mdb[0])]), recipeApplyPlan, recipeApplyRun, recipeFill, newSku: rec => erp2WithBomBoxes(recipeFill(rec).rec) };')(...Object.values(env));
-  return Object.assign(app, { sent, sku: () => PTG.mdb[0] });
+  return Object.assign(app, { sent, sku: () => PTG.mdb[0], elsewhere: rows => rows });
 }
 const BOX = { packType: 'Box', packMaterial: '10x10x5' };
 
@@ -138,6 +140,21 @@ const BOX = { packType: 'Box', packMaterial: '10x10x5' };
   s = await filledOf({ isPiping: 'no', fabric3Dyeing: 'Vat', accessoryLines: [{ kind: 'Piping', type: 'Cambric' }] }, { isPiping: true });
   ok('a BOM saying No piping gives no cloth or process of it', !s.pipingFabric && !s.fabric3Dyeing, JSON.stringify(s.sent));
 
+  console.log('== another PC typed meanwhile ==');
+  const ELSEWHERE_BOM = { fabricDyeing: 'Vat', accessoryLines: [{ kind: 'Lace', type: 'Cotton' }] };
+  const meanwhile = erp(ELSEWHERE_BOM, makeSku({}));
+  meanwhile.elsewhere = rows => rows.map(r => Object.assign({}, r, { fabricDyeing: 'Reactive', accessoryLines: [{ kind: 'Button', type: 'Wood' }] }));
+  await meanwhile.fillBlanks();
+  const written = Object.assign({}, ...meanwhile.sent);
+  ok('a box filled elsewhere stays, and a line added elsewhere is kept', !('pt_masterDB/a/fabricDyeing' in written)
+    && (written['pt_masterDB/a/accessoryLines'] || []).map(l => l.kind).join() === 'Button,Lace', JSON.stringify(meanwhile.sent));
+  const gone = erp(ELSEWHERE_BOM, makeSku({}));
+  gone.elsewhere = () => [];
+  await gone.fillBlanks();
+  ok('a SKU deleted elsewhere is not brought back', !gone.sent.length, JSON.stringify(gone.sent));
+
+  ok('the old Apply recipes button writes a Yes as a Yes', read('vendors/printing/printed-on-what.js').includes('recipeApplyRun(old)')
+    && read('vendors/printing/printed-on-what.js').includes('change: erp2YesNoAsStored(plan.change)'));
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.log('  FAIL ' + (e.stack || e)); process.exit(1); });
