@@ -20,6 +20,8 @@
  * calls (lib/giftAddress.mjs), which this gate passes on itself: at most 4 KB, with the visitor's network address
  * for the limit on wrong tries. Switched off, those addresses are treated like any other.
  * The Python API listens only inside the container, so this gate is the one way in.
+ * The name matters: Next.js 16 looks for proxy.js (the old middleware.js still works there, with a warning), but Next.js 15
+ * knows only middleware.js and silently skips this file, which leaves the app open. Never go back to 15 without renaming it.
  */
 import { NextResponse } from 'next/server';
 import { LEGACY_NAME_COOKIE, SESSION_COOKIE, createToken, verifyToken } from './lib/session.mjs';
@@ -151,7 +153,7 @@ async function handleAddressCall(request, pathname) {
   }
 }
 
-export async function middleware(request) {
+export async function proxy(request) {
   const password = process.env.FLOWMERCE_LOGIN_PASSWORD || '';
   const hosted = process.env.FLOWMERCE_HOSTED === '1';
   const { pathname, search } = request.nextUrl;

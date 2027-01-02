@@ -1,9 +1,9 @@
 'use client';
 /**
  * Sign-in page for the hosted copy. Each person signs in with their own email and password. The form posts to
- * /auth/login, which src/middleware.js handles (the API checks the password, the middleware sets the session
+ * /auth/login, which src/proxy.js handles (the API checks the password, the gate sets the session
  * cookie), so it works even before JavaScript loads. On your own computer
- * (no FLOWMERCE_LOGIN_PASSWORD) the middleware sends /login straight to Home, and the demo build does the same.
+ * (no FLOWMERCE_LOGIN_PASSWORD) the gate sends /login straight to Home, and the demo build does the same.
  */
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';

@@ -63,7 +63,7 @@ Python 3.14 is the primary language (one version everywhere: [ADR 0010](Flowmerc
 |---|---|
 | Backend | Python, FastAPI, uvicorn, httpx, openpyxl, anthropic, google-auth (the `seo` extra) |
 | Database | SQLite `data/blog-ops.sqlite` today → Supabase PostgreSQL (`db/central/`) |
-| Frontend | Next.js 15, React 19, JavaScript/JSX, hand-written CSS |
+| Frontend | Next.js 16, React 19, JavaScript/JSX, hand-written CSS |
 | Tests | pytest (backend) |
 | Shipping data access | Supabase REST API via `httpx` (already installed). No new package was added. `psycopg` (approved) is only needed later for a direct Postgres connection |
 

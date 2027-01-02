@@ -43,18 +43,18 @@ test('alarm rules can be added, changed and switched off; bad thresholds are ref
     await assert.rejects(demoRequest('PATCH', '/cro/alarms/1?brand=cpc', { threshold: 10 }), (e) => e.status === 404);   // rule 1 is Ridhi's
 });
 
+const iso = (d) => d.toISOString().slice(0, 10);
+const daysAgoIso = (n) => iso(new Date(Date.now() - n * 864e5));
+
 test('change log entries are added and removed per store', async () => {
     resetDemo();
-    const e = await demoRequest('POST', '/cro/change-log?brand=ridhi', { change: 'New banner', area: 'theme', entry_date: '2026-11-19' });
+    const e = await demoRequest('POST', '/cro/change-log?brand=ridhi', { change: 'New banner', area: 'theme', entry_date: daysAgoIso(30) });
     assert.ok((await get('/cro/change-log?brand=ridhi&days=365')).entries.some((x) => x.id === e.id));
     assert.ok(!(await get('/cro/change-log?brand=cpc&days=365')).entries.some((x) => x.id === e.id));
     await assert.rejects(demoRequest('DELETE', `/cro/change-log/${e.id}?brand=cpc`), (x) => x.status === 404);
     await demoRequest('DELETE', `/cro/change-log/${e.id}?brand=ridhi`);
     await assert.rejects(demoRequest('POST', '/cro/change-log?brand=ridhi', { change: '  ' }), (x) => x.status === 400);
 });
-
-const iso = (d) => d.toISOString().slice(0, 10);
-const daysAgoIso = (n) => iso(new Date(Date.now() - n * 864e5));
 
 test('any calendar range works, with each comparison', async () => {
     resetDemo();

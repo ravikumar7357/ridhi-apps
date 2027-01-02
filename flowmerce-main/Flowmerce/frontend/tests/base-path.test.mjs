@@ -15,7 +15,7 @@ const ADDRESS_ATTRIBUTE = /\b(?:href|src|srcSet|poster|action|data)=/g;
 const BROWSER_CALL = /\b(?:fetch|window\.open|location\.(?:assign|replace)|sendBeacon|new EventSource)\(/g;
 const BROWSER_SET = /\blocation(?:\.href)?\s*=(?![=>])|\.(?:src|href)\s*=(?![=>])/g;
 // These work with the app's own paths on the server side, where the base path is never part of the address.
-const SERVER_FILES = ['middleware.js', 'lib/giftAddress.mjs'];
+const SERVER_FILES = ['proxy.js', 'lib/giftAddress.mjs'];
 
 const files = readdirSync(SRC, { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).filter((f) => /\.(jsx?|mjs)$/.test(f));
 const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/(^|\s)\/\/.*$/gm, '$1');

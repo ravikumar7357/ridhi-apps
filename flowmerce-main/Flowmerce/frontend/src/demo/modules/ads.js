@@ -680,17 +680,19 @@ export const routes = [
         c.brand === 'ridhi' ? `Meta is billed in rupees and shown in dollars at Rs ${c.rules.fx_rate} = $1 (Rules tab).` : null].filter(Boolean) };
   }],
   // The Overview strip by week or month: one row a day from `from` to `to`, as in the overview's trend (sample data starts
-  // HISTORY_DAYS ago, so older days are left out).
+  // HISTORY_DAYS ago, so older days are left out). Asked up to today, today has its own row too, as on the server: nothing
+  // is sold in it yet, but without it the strip lost the new month on the 1st (found 2 Jan 2027).
   ['GET', '/ads/days', ({ query, db }) => {
     const c = ctx({ ...query, compare: 'none' }, db);
+    const to = query.to === isoOf(todayNum()) ? todayNum() : c.to;
     const trend = [];
-    for (let d = Math.max(c.from, todayNum() - HISTORY_DAYS); d <= c.to; d++) {
-      const meta = platformTotals(c.acc, 'meta', d, d, c.fx), google = platformTotals(c.acc, 'google', d, d, 1), store = storeDay(c.acc, d, c.rules);
+    for (let d = Math.max(c.from, todayNum() - HISTORY_DAYS); d <= to; d++) {
+      const meta = platformTotals(c.acc, 'meta', d, d, c.fx), google = platformTotals(c.acc, 'google', d, d, 1), store = storeTotals(c.acc, d, d, c.rules);
       const mer = div(store.sales_ex_bulk, meta.spend + google.spend);
       trend.push({ date: isoOf(d), meta_spend: round2(meta.spend), google_spend: round2(google.spend), spend: round2(meta.spend + google.spend), sales: round2(store.sales), sales_ex_bulk: round2(store.sales_ex_bulk),
         mer: ratio(store.sales, meta.spend + google.spend), mer_ex_bulk: mer === null ? null : round2(mer), orders: store.orders, colour: dayColour(mer, c.rules), in_range: true });
     }
-    return { ...info(c), trend, gate_lines: { green: c.rules.gate_green_3d, red: c.rules.gate_red } };
+    return { ...info({ ...c, to, days: to - c.from + 1 }), trend, gate_lines: { green: c.rules.gate_green_3d, red: c.rules.gate_red } };
   }],
   // Both brands' days added up (ads/service.py company_days).
   ['GET', '/ads/company-days', ({ query, db }) => {

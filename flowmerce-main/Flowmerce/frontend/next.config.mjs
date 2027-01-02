@@ -17,7 +17,9 @@ const nextConfig = {
   poweredByHeader: false,
   // Refresh now / Sync MCF sheet now read Shopify, Supabase and Google before answering (about 20-35 s). Next's
   // default 30 s limit for /api/* turned a finished refresh into "Request failed (500)"; wait up to 3 minutes.
-  experimental: { proxyTimeout: 180_000 },
+  // Next passes on only the first 10 MB of an upload by default and drops the rest without an error. The app takes Excel
+  // files up to 20 MB (Data) and pictures up to 15 MB; 1 MB more lets the API itself refuse a file that is too large.
+  experimental: { proxyTimeout: 180_000, proxyClientMaxBodySize: '21mb' },
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${API_ORIGIN}/api/:path*` }];
   },
@@ -35,7 +37,7 @@ const nextConfig = {
   async redirects() {
     // Pages that were merged keep working through their old addresses (see redirects.mjs).
     // Local operator mode has no sign-in, so /login goes to Home. The hosted image is built with FLOWMERCE_HOSTED=1
-    // and leaves this out: there src/middleware.js shows the sign-in page.
+    // and leaves this out: there src/proxy.js shows the sign-in page.
     const login = process.env.FLOWMERCE_HOSTED === '1' ? [] : [{ source: '/login', destination: '/' }];
     return [...REDIRECTS, ...login].map((r) => ({ ...r, permanent: false }));
   },

@@ -1,5 +1,5 @@
-// Run with: node --test tests/middleware-gift-address.test.mjs   (from the frontend folder; no packages needed)
-// The sign-in gate itself (src/middleware.js) run for a creator's private address link (owner, 22 Dec 2026): what it
+// Run with: node --test tests/proxy-gift-address.test.mjs   (from the frontend folder; no packages needed)
+// The sign-in gate itself (src/proxy.js) run for a creator's private address link (owner, 22 Dec 2026): what it
 // passes on to the API, and what stays behind sign-in. next/server is a small stand-in and the API is faked.
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
@@ -11,7 +11,7 @@ const STAND_IN = `data:text/javascript,${encodeURIComponent(`export class NextRe
   static redirect(url, status) { return new NextResponse(null, { status, headers: { location: String(url) } }); }
 }`)}`;
 registerHooks({ resolve: (name, context, next) => (name === 'next/server' ? { url: STAND_IN, shortCircuit: true } : next(name, context)) });
-const { middleware } = await import('../src/middleware.js');
+const { proxy } = await import('../src/proxy.js');
 
 let calls;
 let api;
@@ -26,7 +26,7 @@ beforeEach(() => {
 
 function visit(method, path, { body, headers = {} } = {}) {
     const request = new Request(`http://site.test${path}`, { method, body, headers: { host: 'site.test', 'x-forwarded-for': '203.0.113.7', ...headers } });
-    return middleware(Object.assign(request, { nextUrl: new URL(request.url), cookies: { get: () => undefined } }));
+    return proxy(Object.assign(request, { nextUrl: new URL(request.url), cookies: { get: () => undefined } }));
 }
 const sent = JSON.stringify({ secret: 's', address: { city: 'Exampleville' }, network: 'mine', other: 1 });
 

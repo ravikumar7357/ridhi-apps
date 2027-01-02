@@ -1,21 +1,24 @@
 """Probe a running hosted Flowmerce (CI uses it against the container): the sign-in gate must hold, the app must
-work after signing in through the /login form, and each person must act under their own account and role.
+work after signing in through the /login form, large Excel files must arrive whole, and each person must act under
+their own account and role.
 
     python scripts/hosted_probe.py http://127.0.0.1:10000 <owner key password> [user] [--gate-only]
 
-The team checks add a person ("Probe reviewer") and deactivate them again. Pass --gate-only to leave them out,
-for example against a live workspace.
+The team checks add a person ("Probe reviewer") and deactivate them again. Pass --gate-only to leave them and the
+large Excel files out, for example against a live workspace. The Excel checks only ask for a preview and save nothing.
 """
 
 from __future__ import annotations
 
 import http.cookiejar
+import io
 import json
 import secrets
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -54,6 +57,40 @@ def call(op: urllib.request.OpenerDirector, method: str, url: str, body: dict[st
     except ValueError:
         data = {}
     return status, data if isinstance(data, dict) else {}
+
+
+MB = 1024 * 1024
+LARGE_FILE = 19 * MB       # just under the app's 20 MB limit for an Excel file
+TOO_LARGE_FILE = 20 * MB + MB // 2
+
+
+def padded_workbook(template: bytes, size: int) -> bytes:
+    """The workbook made `size` bytes big. A workbook is a zip file with its list of contents at the very end, so one that
+    loses its end on the way can no longer be opened."""
+    buf = io.BytesIO(template)
+    with zipfile.ZipFile(buf, "a", zipfile.ZIP_STORED) as z:
+        z.writestr("xl/media/probe-padding.bin", bytes(size - len(template)))
+    return buf.getvalue()
+
+
+def upload_checks(base: str, owner: urllib.request.OpenerDirector) -> list[tuple[str, bool]]:
+    """Excel files up to the limit arrive whole through the frontend, and a larger one gets a clear answer."""
+    with owner.open(f"{base}/api/data/templates/topics", timeout=30) as resp:
+        template = resp.read()
+
+    def preview(size: int) -> int:
+        req = urllib.request.Request(  # noqa: S310
+            f"{base}/api/data/import/topics?mode=preview", data=padded_workbook(template, size),
+            headers={"X-Requested-With": "blog-ops", "X-Filename": "probe.xlsx", "Content-Type": "application/octet-stream"})
+        try:
+            with owner.open(req, timeout=120) as resp:
+                return int(resp.status)
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    large, too_large = preview(LARGE_FILE), preview(TOO_LARGE_FILE)
+    return [(f"a 19 MB Excel file arrives whole (HTTP {large})", large == 200),
+            (f"an Excel file over 20 MB is refused as too large (HTTP {too_large})", too_large == 413)]
 
 
 PROBE_EMAIL = "probe-reviewer@flowmerce.invalid"
@@ -150,6 +187,7 @@ def main() -> None:
     forged.addheaders = [("Cookie", "fm_session=v2.4102444800.made-up-session-token-0123456789.made-up-signature")]
     checks.append(("a made-up session cookie is refused", fetch(forged, f"{base}/api/home")[0] == 401))
     if not gate_only:
+        checks.extend(upload_checks(base, session))
         checks.extend(team_checks(base, session))
 
     status, final, _ = fetch(session, f"{base}/auth/logout")

@@ -1,5 +1,5 @@
 /**
- * The visitor's address, used only by the hosted sign-in lockout: middleware.js passes it to the Python API,
+ * The visitor's address, used only by the hosted sign-in lockout: proxy.js passes it to the Python API,
  * which pauses an address after repeated wrong passwords (modules/seo/auth.py).
  *
  * Each host passes the real address in its own header:
