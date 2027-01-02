@@ -60,6 +60,12 @@
     for (var j = segs.length - 2; j >= 0; j--) { if (Object.keys(path[j + 1]).length === 0) delete path[j][segs[j]]; else break; }
   }
   var SBMEM = {}, SBBUSY = {}, SBSTALE = {};
+  /* WHICH HELD COPIES ARE REALLY UP TO DATE (2 Jan 2027: one PC showed Job Work without the whole of 31 Dec — its saved copy of
+   * pt_baseDone could not be caught up, and was served as it was, silently). True only after ERP data answered the catch-up.
+   * One day of completed job work is read from the copy only when this says so; otherwise it is asked of ERP data itself. */
+  var SBOK = {};
+  /* pt_baseDone has a new name in this browser's store, so a copy that is already wrong is downloaded afresh once */
+  function sbKey(p) { return SB.url + '|' + p + (p === 'pt_baseDone' ? '|2' : ''); }
   /* A LIST THIS SIGN-IN MAY NOT READ (23 Nov: ~4,500 refusals an hour on a Monday morning — the list stayed in LIVE.used after its first
    * refusal, so every 5 s it was asked for again, by 6–8 accounts at once). After a refusal the list leaves the live updates and is
    * answered "not allowed" here for 10 minutes, without asking ERP data; then it is tried once more (rights may have been given). */
@@ -85,7 +91,7 @@
       });
       return sbStorageGet(p + '.json?v=' + e.upto, tok, of).then(function (t) {
         if (!t) return sbFullDb(key, p, tok, of);
-        var m = { text: t, upto: e.upto, at: Date.now() }; sbStore(key, m);
+        var m = { text: t, upto: e.upto, at: Date.now() }; SBOK[key] = false; sbStore(key, m);
         return sbRefreshNow(key, p, tok, of, true).then(function (x) { return x || SBMEM[key] || m; });
       });
     });
@@ -98,7 +104,7 @@
         .then(function (r) { return r.text().then(function (t) {
           if (r.status === 406) return sbFullJson(key, p, upto, tok, of);
           if (!r.ok) throw sbErr(r, t);
-          var m = { text: t || 'null', upto: upto, at: Date.now() }; sbStore(key, m); return m;
+          var m = { text: t || 'null', upto: upto, at: Date.now() }; SBOK[key] = false; sbStore(key, m); return m;
         }); });
     });
   }
@@ -107,7 +113,7 @@
       headers: { apikey: SB.key, Authorization: 'Bearer ' + (tok || SB.key), 'Content-Type': 'application/json', 'Content-Profile': 'core', 'Accept-Profile': 'core' } })
       .then(function (r) { return r.text().then(function (t) {
         if (!r.ok) throw sbErr(r, t);
-        var m = { text: t || 'null', upto: upto, at: Date.now() }; sbStore(key, m); return m;
+        var m = { text: t || 'null', upto: upto, at: Date.now() }; SBOK[key] = false; sbStore(key, m); return m;
       }); });
   }
   /* one catch-up at a time per list (others wait for it) */
@@ -124,12 +130,12 @@
     return sbRpc('rt_changes', { p_reg: p, p_upto: m.upto }, tok, of).then(function (r) {
       if (!r || r.full) return afterFile ? sbFullDb(key, p, tok, of) : sbFull(key, p, tok, of);
       var ks = Object.keys(r.ch || {});
-      if (!ks.length) { if (r.upto !== m.upto) sbStore(key, { text: m.text, upto: r.upto, at: m.at }); return SBMEM[key]; }
+      if (!ks.length) { SBOK[key] = true; if (r.upto !== m.upto) sbStore(key, { text: m.text, upto: r.upto, at: m.at }); return SBMEM[key]; }
       var v = JSON.parse(m.text);
       if (Array.isArray(v) || v == null || typeof v !== 'object') return afterFile ? sbFullDb(key, p, tok, of) : sbFull(key, p, tok, of);
       ks.forEach(function (k) { sbSet(v, k.split('/'), r.ch[k]); });
-      var n = { text: JSON.stringify(v), upto: r.upto, at: m.at }; sbStore(key, n); return n;
-    }).catch(function (e) { try { console.warn('[R1] could not ask ERP data for changes of ' + p + ': ' + e.message); } catch (x) {} return SBMEM[key]; });
+      var n = { text: JSON.stringify(v), upto: r.upto, at: m.at }; SBOK[key] = true; sbStore(key, n); return n;
+    }).catch(function (e) { SBOK[key] = false; try { console.warn('[R1] could not ask ERP data for changes of ' + p + ': ' + e.message); } catch (x) {} return SBMEM[key]; });
   }
   /* LIVE: every 5 s (page in front) the newest save ERP data has applied; when it moved, the lists held here catch up */
   var LIVE = { upto: null, busy: false, used: {}, tok: '', ok: true, lists: true };
@@ -195,7 +201,7 @@
       .then(function () { LIVE.busy = false; });
   }, 5000);
   function sbWhole(p, tok, of) {
-    var key = SB.url + '|' + p;
+    var key = sbKey(p);
     if (SBDENY[key] && Date.now() - SBDENY[key] < SBDENY_MS) return Promise.reject(new Error('rt_list_upto: not an ERP sign-in (asked a moment ago)'));
     return sbWholeAsk(key, p, tok, of).catch(function (e) { if (sbDenied(e)) { SBDENY[key] = Date.now(); delete LIVE.used[key]; } throw e; });
   }
@@ -240,7 +246,9 @@
     var part = !whole && !body.p_order_by && !q.get('shallow') && /^pt_baseDone\/[^/]+$/.test(p);
     var t0 = Date.now();
     var vp = whole ? sbWhole(p, tok, of)
-      : part ? sbWhole('pt_baseDone', tok, of).then(function (t) { return sbPart(SB.url + '|pt_baseDone', t, p.split('/').slice(1)); })
+      : part ? sbWhole('pt_baseDone', tok, of).then(function (t) {
+          return SBOK[sbKey('pt_baseDone')] ? sbPart(sbKey('pt_baseDone'), t, p.split('/').slice(1)) : sbRpc('rt_get', body, tok, of);
+        }, function (e) { if (sbDenied(e)) throw e; return sbRpc('rt_get', body, tok, of); })
       : sbRpc('rt_get', body, tok, of);
     vp.then(function () { note(p, whole ? 'whole' : part ? 'part' : 'read', Date.now() - t0); }, function (e) { note(p, 'read', Date.now() - t0, e.message); });
     var p0 = vp.then(function (v) {
@@ -275,7 +283,7 @@
   }
   function touched(paths) {
     R1.memo = {};
-    paths.forEach(function (p) { var reg = String(p).split('/')[0]; if (reg) SBSTALE[SB.url + '|' + (reg.indexOf('fs') === 0 ? 'fs' : reg)] = 1; });
+    paths.forEach(function (p) { var reg = String(p).split('/')[0]; if (reg) SBSTALE[sbKey(reg.indexOf('fs') === 0 ? 'fs' : reg)] = 1; });
   }
   /* THE SERVER DOOR SWITCH (28 Nov) — OFF unless set. When set, saves go to the R-one server (/erp/save), which checks
    * the sign-in and then saves; when not set, saves go straight to ERP data as before. Set by the build (window.__R1_DATA.door)
